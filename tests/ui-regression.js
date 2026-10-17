@@ -84,7 +84,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   ok(await p.evaluate(() => document.documentElement.dataset.theme === 'dark'), 'theme switch applies dark');
   await p.screenshot({ path: out + '/i-settings-dark.png' });
   await p.tap('[data-theme-pick="auto"]'); await p.waitForTimeout(200);
-  await p.tap('label.switch-row'); await p.waitForTimeout(200); await vib();
+  await p.tap('label.switch-row:has(#haptics-toggle)'); await p.waitForTimeout(200); await vib();
   await p.tap('.bottom-nav [data-nav="home"]'); await p.waitForTimeout(300);
   ok((await vib()).length === 0, 'haptics off: no vibration');
   // gate: new vault, mismatch -> shake
