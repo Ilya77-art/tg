@@ -55,8 +55,12 @@ svg{display:block;flex:none}
 .bub.done{background:var(--pink2)}
 .bub.done::after{border-top-color:var(--pink2)}
 .bub.sad{color:var(--ink2);font-size:14px;padding:3px 9px}
+.bub.rush{box-shadow:0 0 0 2px #ffd25e,0 3px 0 rgba(90,53,80,.14)}
 .fl{display:flex;align-items:center;gap:2px;font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--pinkd),0 0 6px rgba(217,87,127,.55);animation:flUp 1.1s ease-out forwards}
 .fl svg{width:18px;height:18px}
+.cmb{display:flex;align-items:baseline;gap:4px;font-weight:700;font-size:13px;color:#c4721c;background:#fffaf0;border:2px solid #ffd25e;border-radius:999px;padding:1px 10px 2px;box-shadow:0 3px 0 rgba(90,53,80,.14)}
+.cmb b{font-size:19px}
+.cmb.pop{animation:bump .3s}
 .fl.mint{text-shadow:0 2px 0 var(--mintd),0 0 6px rgba(63,174,134,.5)}
 @keyframes flUp{0%{opacity:0;transform:translateY(8px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.12)}100%{opacity:0;transform:translateY(-40px) scale(1)}}
 @keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -80,6 +84,10 @@ svg{display:block;flex:none}
 @keyframes pulse{50%{transform:scale(1.06)}}
 #toast{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 92px);z-index:6;transform:translate(-50%,-8px);max-width:calc(100vw - 32px);background:var(--ink);color:#fff;padding:8px 16px;border-radius:999px;font-size:15px;line-height:1.3;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #toast.on{opacity:1;transform:translate(-50%,0)}
+#rush{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 90px);z-index:6;transform:translate(-50%,-8px);display:flex;align-items:center;gap:5px;background:var(--cream);color:#c4721c;border:2px solid #ffd25e;padding:3px 12px 3px 6px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 3px 0 rgba(90,53,80,.14);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;font-variant-numeric:tabular-nums}
+#rush svg{width:18px;height:18px}
+body.rushing #rush{opacity:1;transform:translate(-50%,0);animation:pulse 1.2s infinite}
+body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
 #hint{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 8px);z-index:4;transform:translate(-50%,10px);max-width:calc(100vw - 32px);background:rgba(255,250,242,.94);border:3px solid #fff;padding:8px 16px;border-radius:999px;font-size:16px;font-weight:600;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;box-shadow:0 3px 0 rgba(90,53,80,.15);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #hint.on{opacity:1;transform:translate(-50%,0)}
 #joy{position:fixed;left:0;top:0;z-index:3;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(255,255,255,.85);pointer-events:none;display:none}
@@ -127,7 +135,7 @@ svg{display:block;flex:none}
 #load .ls{font-size:16px;color:var(--ink2)}
 #load svg{width:64px;height:64px;animation:hop 1s infinite ease-in-out}
 @keyframes hop{50%{transform:translateY(-10px)}}
-@media (prefers-reduced-motion:reduce){#load svg,.bag.full{animation:none}}
+@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush{animation:none}}
 </style>
 </head>
 <body>
@@ -144,6 +152,7 @@ svg{display:block;flex:none}
   <button class="rb" id="bGear" aria-label="Settings"></button>
 </header>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="rush" aria-live="polite"><span id="rushIcon"></span><span id="rushTxt">Rush hour!</span></div>
 <div id="hint"></div>
 <div id="joy"><i></i></div>
 
@@ -185,21 +194,28 @@ svg{display:block;flex:none}
    ===================================================================== */
 const CONFIG = {
   render:  { maxPixelRatio: 2, minPixelRatio: 1, shadowMapSize: 1024, sky: '#fbe3ec', fogNear: 4, fogFar: 46, hemi: 1.65, sun: 2.0, slowFrameMs: 24 },
-  camera:  { fov: 34, pitch: 56, distance: 22, maxDistance: 44, minVisibleWidth: 12, follow: 5, leadZ: -1.6 },
+  camera:  { fov: 34, pitch: 56, distance: 22, maxDistance: 44, minVisibleWidth: 12, follow: 5, leadZ: -1.6, marketFrame: [2.6, 1.4] },  // shift toward the customers while serving
   player:  { speed: 5.6, radius: 0.42, edgeMargin: 0.55, harvestRadius: 1.7, stationRadius: 1.25, padRadius: 1.05, maxStackHeight: 5.5, start: [0, 2] },
   bag:     { start: 15, perLevel: 5 },
-  harvest: { interval: 0.5, speedFactor: 0.87, minInterval: 0.12, berriesPerBush: 3, regrowSeconds: 2.4 },
+  harvest: { interval: 0.4, speedFactor: 0.87, minInterval: 0.1, berriesPerBush: 3, regrowSeconds: 1.7 },
   items: {
     berry:  { name: 'Strawberry',      value: 2 },
     cake:   { name: 'Strawberry Cake', value: 9 },
     sundae: { name: 'Berry Sundae',    value: 20 },
   },
   orders: {
-    baseQueue: 3, queuePerArea: 1, spawnDelay: [1.0, 3.0], serveInterval: 0.13, bulkBonus: 0.08, patience: 50, walkSpeed: 3.2,
+    counters: 3,                     // customers served at the same time at the Sweet Market counter
+    baseQueue: 6, queuePerArea: 1,   // customers allowed at the market (counter + line), +1 per unlocked area
+    spawnDelay: [0.45, 1.2],         // seconds between new customers (random range)
+    serveInterval: 0.11,             // each counter customer gets one item this often while Momo stands in SERVE
+    switchDelay: 0.45,               // a counter customer whose item Momo doesn't carry switches to one Momo has (or pays for what they got)
+    bulkBonus: 0.08, patience: 30, walkSpeed: 4.4,
     qty: { berry: [2, 8], cake: [1, 4], sundae: [1, 3] },          // [low, high] cap of the random order size
     weights: { berry: 3, cake: 2, sundae: 2 },
-    carryBias: 0.5,                                                  // chance a new order asks for an item Momo is carrying
+    carryBias: 0.6,                                                  // chance a new order asks for an item Momo is carrying
+    comboWindow: 2.5, comboBonus: 0.03, comboMax: 10,                // orders finished within 2.5s of each other: +3% per step, up to x10
   },
+  rush: { firstAfter: 35, every: [55, 85], duration: 18, extraCustomers: 3, spawnFactor: 0.35, payBonus: 0.25 },  // "Rush hour" waves
   costGrowth: 1.6,                                                   // cost = base * 1.6^level
   upgrades: {
     bag:   { name: 'Bigger Bag',   base: 20, max: 25 },
@@ -302,7 +318,7 @@ const Sound = {
   deny() { if (!this.gate('deny', 400)) return; this.tone(240, 0.16, 'triangle', 0.18, 0.75); this.tone(190, 0.18, 'triangle', 0.14, 0.75, 0.1); },
   fanfare() { [523, 659, 784, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.18, 'triangle', 0.2, 0, i * 0.11)); [523, 659, 784, 1047].forEach(f => this.tone(f, 0.8, 'sine', 0.07, 0, 0.66)); },
   bake() { if (!this.gate('bake', 150)) return; this.tone(880, 0.12, 'sine', 0.12, 1.25); this.tone(1175, 0.18, 'sine', 0.09, 1, 0.08); },
-  happy() { this.tone(784, 0.1, 'sine', 0.13, 1.2); this.tone(1047, 0.14, 'sine', 0.11, 1.1, 0.08); },
+  happy(n = 1) { if (!this.gate('happy', 90)) return; const k = Math.pow(1.06, Math.min(n, 10) - 1); this.tone(784 * k, 0.1, 'sine', 0.13, 1.2); this.tone(1047 * k, 0.14, 'sine', 0.11, 1.1, 0.08); },
   click() { this.tone(720, 0.05, 'sine', 0.1, 1.3); },
 };
 
@@ -319,7 +335,7 @@ const ICON = {
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg>',
 };
 $('#bHome').innerHTML = ICON.home; $('#bGear').innerHTML = ICON.gear;
-$('#coinIcon').innerHTML = ICON.coin; $('#bagIcon').innerHTML = ICON.berry; $('#wbIcon').innerHTML = ICON.coin;
+$('#coinIcon').innerHTML = ICON.coin; $('#bagIcon').innerHTML = ICON.berry; $('#wbIcon').innerHTML = ICON.coin; $('#rushIcon').innerHTML = ICON.coin;
 document.querySelectorAll('[data-close]').forEach(b => { b.innerHTML = ICON.close; });
 
 /* =====================================================================
@@ -1328,35 +1344,48 @@ function pile(type, n, tx, tz) {
 }
 function renderMachinePiles() { for (const id in MACH) { const M = MACH[id]; if (!M.unlocked || M.appear < 0.5) continue; pile(M.cfg.input, M.in, M.inTray[0], M.inTray[1]); pile(id, M.out, M.outTray[0], M.outTray[1]); } }
 
-/* ---------- customers & orders at the Sweet Market ---------- */
+/* ---------- customers & orders at the Sweet Market ----------
+   Customers line up east of the stand; the front ones step up to one of the counter
+   spots and are all served at once while Momo stands in SERVE. */
 const SPECIES = ['mouse', 'hedgehog', 'duckling'], custPool = { mouse: [], hedgehog: [], duckling: [] };
-const queue = [], leaving = [];
-let spawnT = 1.2, serveT = 0;
-const queueSlot = i => [8.5 + 0.35 * i, -7 + 1.55 * i];
-const maxQueue = () => CONFIG.orders.baseQueue + areasOpen() * CONFIG.orders.queuePerArea;
-function makeOrder() {
-  const types = ['berry']; if (S.tier >= 1) types.push('cake'); if (S.tier >= 2) types.push('sundae');
-  const W = CONFIG.orders.weights; let r = Math.random() * types.reduce((a, t) => a + W[t], 0), type = types[0];
-  for (const t of types) { r -= W[t]; if (r <= 0) { type = t; break; } }
-  // cozy bias: half the time, ask for something Momo is already carrying
-  const carried = types.filter(t => stack.some(e => e.type === t));
-  if (carried.length && Math.random() < CONFIG.orders.carryBias) type = pick(carried);
-  const [lo, hi] = CONFIG.orders.qty[type], mx = clamp(lo + 1 + areasOpen() + Math.floor(S.lv.bag / 4), lo, hi);
+const queue = [], leaving = [], counters = new Array(CONFIG.orders.counters).fill(null), _gone = [];
+let spawnT = 0.6, serveT = 0, combo = 0, lastSale = -99;
+const counterPos = k => [SPOT.market[0] + 1.6, SPOT.market[1] + (k - (counters.length - 1) / 2) * 1.2];
+const lineSlot = i => [SPOT.market[0] + 3.3, SPOT.market[1] - 1.6 + 1.22 * i];
+const LINE_MAX = 9;
+const rush = { next: CONFIG.rush.firstAfter, left: 0 };
+const rushOn = () => rush.left > 0;
+const maxQueue = () => Math.min(counters.length + LINE_MAX, CONFIG.orders.baseQueue + areasOpen() * CONFIG.orders.queuePerArea + (rushOn() ? CONFIG.rush.extraCustomers : 0));
+const orderTypes = () => { const t = ['berry']; if (S.tier >= 1) t.push('cake'); if (S.tier >= 2) t.push('sundae'); return t; };
+const carriedTypes = () => orderTypes().filter(t => stack.some(e => e.type === t));
+function orderOf(type) {
+  const [lo, hi] = CONFIG.orders.qty[type], mx = clamp(lo + 2 + areasOpen() + Math.floor(S.lv.bag / 3), lo, hi);
   return { type, qty: rndi(1, mx) };
+}
+function makeOrder() {
+  const types = orderTypes(), W = CONFIG.orders.weights;
+  let r = Math.random() * types.reduce((a, t) => a + W[t], 0), type = types[0];
+  for (const t of types) { r -= W[t]; if (r <= 0) { type = t; break; } }
+  // cozy bias: most of the time, ask for something Momo is already carrying
+  const carried = carriedTypes();
+  if (carried.length && Math.random() < CONFIG.orders.carryBias) type = pick(carried);
+  return orderOf(type);
 }
 const orderPay = (type, qty) => Math.max(1, Math.round(qty * CONFIG.items[type].value * sellMult() * (1 + CONFIG.orders.bulkBonus * (qty - 1))));
 function bubbleHTML(c) {
   if (c.mood === 'happy') return `<div class="bub done">${ICON.heart}</div>`;
   if (c.mood === 'sad') return '<div class="bub sad">Maybe later!</div>';
-  return `<div class="bub">${ICON[c.order.type]}×${c.order.qty - c.got}</div>`;
+  return `<div class="bub${rushOn() ? ' rush' : ''}">${ICON[c.order.type]}×${c.order.qty - c.got}</div>`;
 }
+// only customers at the counter (or reacting) show a bubble, so the line stays tidy
+function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0; c.label.show = c.spot >= 0 || c.mood !== ''; }
 function spawnCustomer() {
   const sp = pick(SPECIES); let mesh = custPool[sp].pop();
   if (!mesh) { mesh = new T.Mesh(CHAR_GEO[sp], MAT.vc); mesh.castShadow = true; scene.add(mesh); }
   mesh.visible = true; mesh.scale.setScalar(0.01);
-  const c = { sp, mesh, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', order: makeOrder(), got: 0, inc: 0, t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, mood: '', moving: true };
+  const c = { sp, mesh, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: -1, order: makeOrder(), got: 0, inc: 0, t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, mood: '', moving: true };
   const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el);
-  c.label = addLabel(el, null, { obj: mesh, dy: 1.18 }); el.innerHTML = bubbleHTML(c);
+  c.label = addLabel(el, null, { obj: mesh, dy: 1.18 }); setBubble(c);
   queue.push(c);
 }
 function moveChar(c, tx, tz, speed, dt) {
@@ -1371,32 +1400,54 @@ function poseCustomer(c, dt) {
   const hopY = c.moving ? Math.abs(Math.sin(c.hop)) * 0.14 : (c.state === 'happy' ? Math.abs(Math.sin(c.t * 9)) * 0.22 : 0);
   c.mesh.position.set(c.x, hopY, c.z); c.mesh.rotation.y = c.yaw; c.mesh.scale.set(s, s * (1 + c.recv * 0.15), s);
 }
+function leaveMarket(c, mood) {
+  c.state = 'happy'; c.t = 0; c.mood = mood; setBubble(c);
+  if (c.spot >= 0) counters[c.spot] = null;
+  const i = queue.indexOf(c); if (i >= 0) queue.splice(i, 1);
+  leaving.push(c);
+}
 function completeOrder(c, partial) {
-  const qty = partial ? c.got : c.order.qty, pay = orderPay(c.order.type, qty);
+  const O = CONFIG.orders, qty = partial ? c.got : c.order.qty;
+  combo = clock.t - lastSale < O.comboWindow ? Math.min(O.comboMax, combo + 1) : 1; lastSale = clock.t;
+  const pay = Math.round(orderPay(c.order.type, qty) * (1 + O.comboBonus * (combo - 1)) * (rushOn() ? 1 + CONFIG.rush.payBonus : 1));
   addCoins(pay); floaty(c.x, 1.6, c.z, `+${fmt(pay)}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(qty)));
-  Sound.coin(); Sound.happy(); burst('heart', c.x, 1, c.z, 5, ['#ff8fb1', '#ffb3c9', '#ffd25e']);
-  c.state = 'happy'; c.t = 0; c.mood = 'happy'; c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0;
-  queue.splice(queue.indexOf(c), 1); leaving.push(c);
+  if (combo >= 2) showCombo();
+  Sound.coin(); Sound.happy(combo); burst('heart', c.x, 1, c.z, 5, ['#ff8fb1', '#ffb3c9', '#ffd25e']);
+  leaveMarket(c, 'happy');
+}
+// one combo badge floating above the counter (created lazily: the label system is set up later)
+let comboL = null;
+function showCombo() {
+  if (!comboL) { const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el); el.style.zIndex = 3; comboL = addLabel(el, new T.Vector3(SPOT.market[0] + 3.4, 2.6, SPOT.market[1] - 2.0)); }
+  const el = comboL.el; el.innerHTML = `<div class="cmb">Combo <b>×${combo}</b></div>`; comboL.w = 0; comboL.show = true;
+  const d = el.firstChild; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop');
 }
 function updateCustomers(dt) {
+  const O = CONFIG.orders;
+  if (comboL && comboL.show && clock.t - lastSale > O.comboWindow) comboL.show = false;
   spawnT -= dt;
-  if (spawnT <= 0) { if (queue.length < maxQueue()) spawnCustomer(); spawnT = rnd(...CONFIG.orders.spawnDelay); }
-  for (let i = queue.length - 1; i >= 0; i--) {
-    const c = queue[i], [sx, sz] = queueSlot(i), arrived = moveChar(c, sx, sz, CONFIG.orders.walkSpeed, dt);
-    if (arrived) { if (c.state === 'in') c.state = 'wait'; c.yaw = angleDamp(c.yaw, -Math.PI / 2, 8, dt); }
-    if (c.state === 'wait' && c.inc === 0) {
-      c.wait += dt;
-      if (c.wait > CONFIG.orders.patience) {
-        if (c.got > 0) completeOrder(c, true);
-        else { c.state = 'happy'; c.t = 0; c.mood = 'sad'; c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0; queue.splice(i, 1); leaving.push(c); }
-      }
+  if (spawnT <= 0) { if (queue.length < maxQueue()) spawnCustomer(); spawnT = rnd(...O.spawnDelay) * (rushOn() ? CONFIG.rush.spawnFactor : 1); }
+  // step up to any free counter spot, front of the line first
+  for (let k = 0; k < counters.length; k++) {
+    if (counters[k]) continue;
+    const c = queue.find(q => q.spot < 0); if (!c) break;
+    c.spot = k; counters[k] = c; c.state = 'in'; c.wait = 0; c.idle = 0; setBubble(c);
+  }
+  let li = 0; _gone.length = 0;
+  for (const c of queue) {
+    const [tx, tz] = c.spot >= 0 ? counterPos(c.spot) : lineSlot(li++);
+    if (moveChar(c, tx, tz, O.walkSpeed, dt)) {
+      if (c.state === 'in') c.state = c.spot >= 0 ? 'wait' : 'line';
+      c.yaw = angleDamp(c.yaw, -Math.PI / 2, 8, dt);
     }
+    if (c.state === 'wait' && c.inc === 0) { c.wait += dt; if (c.wait > O.patience) _gone.push(c); }
     poseCustomer(c, dt);
   }
+  for (const c of _gone) { if (c.got > 0) completeOrder(c, true); else leaveMarket(c, 'sad'); }
   for (let i = leaving.length - 1; i >= 0; i--) {
     const c = leaving[i]; c.t += dt;
-    if (c.state === 'happy') { c.moving = false; if (c.t > 0.9) { c.state = 'leave'; c.label.show = false; } }
-    else if (moveChar(c, SPOT.custExit[0], SPOT.custExit[1], CONFIG.orders.walkSpeed * 1.2, dt)) {
+    if (c.state === 'happy') { c.moving = false; if (c.t > 0.55) { c.state = 'leave'; c.label.show = false; } }
+    else if (moveChar(c, SPOT.custExit[0], SPOT.custExit[1], O.walkSpeed * 1.2, dt)) {
       c.vanish = Math.min(1, c.vanish + dt * 4);
       if (c.vanish >= 1) { c.mesh.visible = false; custPool[c.sp].push(c.mesh); removeLabel(c.label); leaving.splice(i, 1); continue; }
     }
@@ -1404,21 +1455,51 @@ function updateCustomers(dt) {
   }
 }
 function updateServe(dt) {
-  const inC = (momo.x - SPOT.serve[0]) ** 2 + (momo.z - SPOT.serve[1]) ** 2 < CONFIG.player.stationRadius ** 2;
-  if (!inC) { serveT = 0; return; }
-  serveT += dt; if (serveT < CONFIG.orders.serveInterval) return; serveT = 0;
-  for (const c of queue) {
-    if (c.state !== 'wait' || c.moving || c.order.qty - c.got - c.inc <= 0) continue;
-    const idx = topIndexOf(c.order.type); if (idx < 0) continue;
-    const from = takeItem(idx); c.inc++; Sound.drop();
-    fly(c.order.type, from, o => o.set(c.x, c.mesh.position.y + 0.55, c.z), 0.32, 1.2, () => {
+  const O = CONFIG.orders, inC = (momo.x - SPOT.serve[0]) ** 2 + (momo.z - SPOT.serve[1]) ** 2 < CONFIG.player.stationRadius ** 2;
+  if (!inC) { serveT = 0; for (const c of counters) if (c) c.idle = 0; return; }
+  serveT += dt; const tick = serveT >= O.serveInterval; if (tick) serveT = 0;
+  let served = false;
+  for (const c of counters) {
+    if (!c || c.state !== 'wait' || c.order.qty - c.got - c.inc <= 0) continue;
+    const idx = topIndexOf(c.order.type);
+    if (idx < 0) {
+      // nothing of theirs on Momo's back: switch to what Momo has, or pay for what they already got
+      if (c.inc > 0) continue;
+      c.idle += dt; if (c.idle < O.switchDelay) continue; c.idle = 0;
+      if (c.got > 0) { completeOrder(c, true); continue; }
+      const carried = carriedTypes(); if (!carried.length) continue;
+      c.order = orderOf(pick(carried)); c.recv = 1; setBubble(c); Sound.click();
+      continue;
+    }
+    c.idle = 0; if (!tick) continue;
+    const from = takeItem(idx); c.inc++; served = true;
+    fly(c.order.type, from, o => o.set(c.x, c.mesh.position.y + 0.55, c.z), 0.3, 1.1, () => {
       c.inc--; c.got++; c.recv = 1; c.wait = 0; Sound.pop(c.got);
-      if (c.got >= c.order.qty) completeOrder(c, false); else c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0;
+      if (c.got >= c.order.qty) completeOrder(c, false); else setBubble(c);
     });
-    return;
   }
+  if (served) Sound.drop();
 }
 
+/* ---------- rush hour: a wave of extra customers who pay a bit more ---------- */
+const rushEl = $('#rush'), rushTxt = $('#rushTxt');
+let rushShown = -1;
+function updateRush(dt) {
+  const R = CONFIG.rush;
+  if (rush.left > 0) {
+    rush.left -= dt;
+    if (rush.left <= 0) { rush.left = 0; rush.next = rnd(...R.every); document.body.classList.remove('rushing'); rushShown = -1; for (const c of queue) setBubble(c); }
+    else { const n = Math.ceil(rush.left); if (n !== rushShown) { rushShown = n; rushTxt.textContent = `Rush hour! ×${(1 + R.payBonus).toFixed(2).replace(/0$/, '')} · ${n}s`; } }
+    return;
+  }
+  if (S.bought < 1 || UI.modal || areaAt(momo.x, momo.z) !== 'home') return;
+  rush.next -= dt;
+  if (rush.next <= 0) {
+    rush.left = R.duration; spawnT = 0; document.body.classList.add('rushing');
+    for (const c of queue) setBubble(c);
+    toast('Rush hour! Customers are lining up'); Sound.fanfare();
+  }
+}
 /* ---------- friends: recruited helpers that harvest and sell on their own ---------- */
 const friendObjs = {};
 const friendBushes = id => bushes.filter(b => b.area === CONFIG.friends[id].area && b.active);
@@ -1490,14 +1571,17 @@ function collectOffline() {
 /* =====================================================================
    UI · camera, world labels, HUD, toasts, sheets, tutorial
    ===================================================================== */
-const cam = { x: momo.x, z: momo.z + CONFIG.camera.leadZ, dist: CONFIG.camera.distance };
+const cam = { x: momo.x, z: momo.z + CONFIG.camera.leadZ, dist: CONFIG.camera.distance, frame: 0 };
 function camDist() {
   const a = VIEW.w / VIEW.h, v = CONFIG.camera.fov * DEG, h = 2 * Math.atan(Math.tan(v / 2) * a);
   return clamp(Math.max(CONFIG.camera.distance, (CONFIG.camera.minVisibleWidth / 2) / Math.tan(h / 2)), 10, CONFIG.camera.maxDistance);
 }
 function updateCamera(dt, snap) {
   const k = snap ? 1 : 1 - Math.exp(-CONFIG.camera.follow * dt);
-  cam.x += (momo.x - cam.x) * k; cam.z += (momo.z + CONFIG.camera.leadZ - cam.z) * k;
+  // near the SERVE circle, slide the view toward the counter so the customers are in frame
+  const dS = Math.hypot(momo.x - SPOT.serve[0], momo.z - SPOT.serve[1]), fr = CONFIG.camera.marketFrame;
+  cam.frame += (1 - smooth(clamp((dS - 2) / 3, 0, 1)) - cam.frame) * (snap ? 1 : 1 - Math.exp(-2.5 * dt));
+  cam.x += (momo.x + cam.frame * fr[0] - cam.x) * k; cam.z += (momo.z + CONFIG.camera.leadZ + cam.frame * fr[1] - cam.z) * k;
   const p = CONFIG.camera.pitch * DEG;
   camera.position.set(cam.x, cam.dist * Math.sin(p), cam.z + cam.dist * Math.cos(p)); camera.lookAt(cam.x, 0, cam.z); camera.updateMatrixWorld();
   sun.target.position.set(cam.x, 0, cam.z - 4); sun.position.set(cam.x + 9, 22, cam.z + 4);
@@ -1536,7 +1620,7 @@ function updateLabels() {
 }
 function buildLabels() {
   const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z)); };
-  sign('Sweet Market', '', SPOT.market[0], 3.7, SPOT.market[1] + 1.9);
+  sign('Sweet Market', '', SPOT.market[0], 4.3, SPOT.market[1] - 1.4);
   sign('Friends House', 'lilac', SPOT.house[0], 4.4, SPOT.house[1]);
   for (const id in MACH) {
     const M = MACH[id], el = document.createElement('div'); el.className = 'wl';
@@ -1546,9 +1630,9 @@ function buildLabels() {
 }
 /* ---------- floating "+coins" and coins flying to the HUD ---------- */
 const floaties = [];
-function floaty(x, y, z, text, cls = '') {
+function floaty(x, y, z, text, cls = '', icon = true) {
   if (floaties.length > 14) { const f = floaties.shift(); f.el.remove(); }
-  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="fl ${cls}">${ICON.coin}${text}</div>`; labelsEl.appendChild(el);
+  const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="fl ${cls}">${icon ? ICON.coin : ''}${text}</div>`; labelsEl.appendChild(el);
   floaties.push({ el, x, y, z, t: 0 });
 }
 function updateFloaties(dt) {
@@ -1726,7 +1810,7 @@ function step(dt) {
   clock.t += dt;
   readInput(); updatePlayer(dt);
   updateHarvest(dt); updateServe(dt); updateMachines(dt); updatePads(dt);
-  updateCustomers(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt);
+  updateCustomers(dt); updateRush(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt);
   for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); updateFlyers(dt); irEnd();
@@ -1766,7 +1850,7 @@ requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 $('#load').classList.add('gone'); setTimeout(() => $('#load').remove(), 600);
 if (saved) offerOffline((Date.now() - (+saved.t || Date.now())) / 1000);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit"), 2500);
-window.momoGame = { S, stack, step, momo, save, MACH, queue, pads, AREA };
+window.momoGame = { S, stack, step, momo, save, MACH, queue, counters, rush, pads, AREA };
 } // end startGame
 
 /* ---------- boot: three.js from cdnjs (r160), with a jsDelivr fallback ---------- */
