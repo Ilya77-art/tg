@@ -26,6 +26,7 @@ svg{display:block;flex:none}
 .wl{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
 .wl.off{display:none}
 .wl.thru{opacity:.28}
+.wl.crowd{opacity:.12}
 .wl{transition:opacity .15s}
 /* world labels */
 .pl{background:var(--cream);border:3px solid #fff;border-radius:16px;padding:4px 10px 5px;text-align:center;box-shadow:0 3px 0 rgba(90,53,80,.16),0 6px 14px rgba(90,53,80,.12);transition:border-color .2s}
@@ -42,6 +43,8 @@ svg{display:block;flex:none}
 .pl.gate .t{font-size:16px;display:flex;align-items:center;justify-content:center;gap:4px}
 .pl.gate .t svg{width:16px;height:16px;color:#a990e6}
 .pl.gate.can{border-color:var(--mint)}
+.pl .c .cr{display:inline-flex;margin-left:6px;padding-left:6px;border-left:2px solid #efe6f5}
+.pl .c .cr svg{width:20px;height:20px}
 .pl.shake{animation:shake .4s}
 .sign{background:var(--pink);color:#fff;font-weight:700;font-size:15px;padding:4px 12px;border-radius:999px;box-shadow:0 3px 0 var(--pinkd)}
 .sign.mint{background:var(--mintd);box-shadow:0 3px 0 #2f8a69}
@@ -58,9 +61,9 @@ svg{display:block;flex:none}
 .bub.rush{box-shadow:0 0 0 2px #ffd25e,0 3px 0 rgba(90,53,80,.14)}
 .fl{display:flex;align-items:center;gap:2px;font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--pinkd),0 0 6px rgba(217,87,127,.55);animation:flUp 1.1s ease-out forwards}
 .fl svg{width:18px;height:18px}
-.cmb{display:flex;align-items:baseline;gap:4px;font-weight:700;font-size:13px;color:#c4721c;background:#fffaf0;border:2px solid #ffd25e;border-radius:999px;padding:1px 10px 2px;box-shadow:0 3px 0 rgba(90,53,80,.14)}
-.cmb b{font-size:19px}
-.cmb.pop{animation:bump .3s}
+.boxl{display:flex;align-items:center;gap:3px;font-weight:700;font-size:13px;color:var(--ink);background:#fffaf0;border:2px solid #f2cfae;border-radius:999px;padding:1px 9px 1px 5px;box-shadow:0 3px 0 rgba(90,53,80,.14);font-variant-numeric:tabular-nums}
+.boxl svg{width:16px;height:16px}
+.boxl.full{border-color:#ff8fa3;color:#d9466c}
 .fl.mint{text-shadow:0 2px 0 var(--mintd),0 0 6px rgba(63,174,134,.5)}
 @keyframes flUp{0%{opacity:0;transform:translateY(8px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.12)}100%{opacity:0;transform:translateY(-40px) scale(1)}}
 @keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
@@ -117,6 +120,11 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
 .btn:disabled{background:#eddde5;color:#a3879a;box-shadow:0 3px 0 #dcc6d2;cursor:default}
 .btn:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 var(--pinkd)}
 .btn.wide{width:100%;margin-top:14px;font-size:17px}
+.tasks{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:38px;border:2px solid #f1dce6;border-radius:12px;background:#fff;color:var(--ink);padding:0 10px 0 6px;font-weight:600;font-size:13px;display:inline-flex;align-items:center;gap:3px;cursor:pointer}
+.chip svg{width:20px;height:20px}
+.chip.on{border-color:var(--mintd);background:#e9fbf3}
+.chip:focus-visible{outline:3px solid var(--mintd);outline-offset:2px}
 .tot{margin-top:12px;font-size:15px;color:var(--ink2);display:grid;grid-template-columns:18px minmax(0,1fr);gap:6px;align-items:start}
 .tot svg{width:18px;height:18px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-radius:16px;padding:8px 12px;margin-top:8px;min-height:60px}
@@ -160,7 +168,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
 <section class="sheet" id="sh-friends" role="dialog" aria-modal="true" aria-labelledby="frH">
   <button class="rb x" data-close aria-label="Close"></button>
   <h2 id="frH">Friends House</h2>
-  <p class="sub">Friends tend their own garden plot and sell the berries for you, even while you're away.</p>
+  <p class="sub">Friends pick crops and carry them to the market box. Tap a task to choose where each friend works.</p>
   <div id="frList"></div>
   <div class="tot" id="frTot"></div>
 </section>
@@ -194,34 +202,41 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
    ===================================================================== */
 const CONFIG = {
   render:  { maxPixelRatio: 2, minPixelRatio: 1, shadowMapSize: 1024, sky: '#fbe3ec', fogNear: 4, fogFar: 46, hemi: 1.65, sun: 2.0, slowFrameMs: 24 },
-  camera:  { fov: 34, pitch: 56, distance: 22, maxDistance: 44, minVisibleWidth: 12, follow: 5, leadZ: -1.6, marketFrame: [2.6, 1.4] },  // shift toward the customers while serving
+  camera:  { fov: 34, pitch: 56, distance: 22, maxDistance: 44, minVisibleWidth: 12, follow: 5, leadZ: -1.6, marketFrame: [3.2, 0.6] },  // shift toward the buyers near the market
   player:  { speed: 5.6, radius: 0.42, edgeMargin: 0.55, harvestRadius: 1.7, stationRadius: 1.25, padRadius: 1.05, maxStackHeight: 5.5, start: [0, 2] },
   bag:     { start: 15, perLevel: 5 },
-  harvest: { interval: 0.4, speedFactor: 0.87, minInterval: 0.1, berriesPerBush: 3, regrowSeconds: 1.7 },
+  harvest: { interval: 0.4, speedFactor: 0.87, minInterval: 0.1, perPlant: 3 },
+  // Crops (one per location) and desserts. value = coins each · regrow = seconds per crop on a plant
+  // weight = how often buyers ask for it (newer crops are rarer) · qty = [low, high] order size
   items: {
-    berry:  { name: 'Strawberry',      value: 2 },
-    cake:   { name: 'Strawberry Cake', value: 9 },
-    sundae: { name: 'Berry Sundae',    value: 20 },
+    berry:  { name: 'Strawberry',      value: 2,  regrow: 1.7, weight: 3,   qty: [2, 8] },
+    peach:  { name: 'Peach',           value: 5,  regrow: 2.2, weight: 1.6, qty: [1, 6] },
+    puff:   { name: 'Cloud Puff',      value: 11, regrow: 2.8, weight: 1.0, qty: [1, 5] },
+    melon:  { name: 'Mint Melon',      value: 24, regrow: 3.4, weight: 0.6, qty: [1, 4] },
+    cake:   { name: 'Strawberry Cake', value: 9,  weight: 2,   qty: [1, 4] },
+    sundae: { name: 'Berry Sundae',    value: 20, weight: 1.6, qty: [1, 3] },
   },
-  orders: {
-    counters: 3,                     // customers served at the same time at the Sweet Market counter
-    baseQueue: 6, queuePerArea: 1,   // customers allowed at the market (counter + line), +1 per unlocked area
-    spawnDelay: [0.45, 1.2],         // seconds between new customers (random range)
-    serveInterval: 0.11,             // each counter customer gets one item this often while Momo stands in SERVE
-    switchDelay: 0.45,               // a counter customer whose item Momo doesn't carry switches to one Momo has (or pays for what they got)
+  market: {
+    counters: 3,            // buyers at the counter at once (+1 per Extra Counter level)
+    respawn: [0.4, 1.1],    // seconds before a new buyer takes the place of one who left
+    boxStart: 30,           // market box capacity (+ Bigger Box upgrade)
+    dropInterval: 0.06,     // Momo drops one item into the box this often while standing in SELL
+    sellInterval: 0.45,     // each buyer takes one matching item from the box this often
+    switchDelay: 1.0,       // a buyer whose item isn't in the box switches to one that is (or pays for what they got)
+    boxBias: 0.85,          // chance a new buyer asks for something that's already in the box
     bulkBonus: 0.08, patience: 30, walkSpeed: 4.4,
-    qty: { berry: [2, 8], cake: [1, 4], sundae: [1, 3] },          // [low, high] cap of the random order size
-    weights: { berry: 3, cake: 2, sundae: 2 },
-    carryBias: 0.6,                                                  // chance a new order asks for an item Momo is carrying
-    comboWindow: 2.5, comboBonus: 0.03, comboMax: 10,                // orders finished within 2.5s of each other: +3% per step, up to x10
   },
-  rush: { firstAfter: 35, every: [55, 85], duration: 18, extraCustomers: 3, spawnFactor: 0.35, payBonus: 0.25 },  // "Rush hour" waves
+  rush: { firstAfter: 35, every: [55, 85], duration: 18, extraCounters: 1, respawnFactor: 0.3, payBonus: 0.25 },  // "Rush hour" waves
   costGrowth: 1.6,                                                   // cost = base * 1.6^level
   upgrades: {
-    bag:   { name: 'Bigger Bag',   base: 20, max: 25 },
-    speed: { name: 'Quick Paws',   base: 30, max: 12 },
-    price: { name: 'Sweet Prices', base: 45, max: 20, perLevel: 0.15 },
-    plot:  { name: 'Garden Plot',  base: 35, max: 6, startBushes: 6 },
+    bag:     { name: 'Bigger Bag',    base: 20,  max: 25 },
+    speed:   { name: 'Quick Paws',    base: 30,  max: 12 },
+    reach:   { name: 'Long Reach',    base: 40,  max: 10, perLevel: 0.2 },    // harvest radius +20% per level
+    walk:    { name: 'Swift Feet',    base: 35,  max: 10, perLevel: 0.07 },   // walking speed +7% per level
+    price:   { name: 'Sweet Prices',  base: 45,  max: 20, perLevel: 0.15 },
+    box:     { name: 'Bigger Box',    base: 50,  max: 15, perLevel: 10 },     // +10 market box space per level
+    counter: { name: 'Extra Counter', base: 150, max: 2 },                    // +1 buyer at the counter per level
+    plot:    { name: 'Garden Plot',   base: 35,  max: 6, startBushes: 6 },
   },
   dessert: {
     tiers: [ { item: 'cake', name: 'Cake Oven', cost: 120 }, { item: 'sundae', name: 'Sundae Bar', cost: 600 } ],
@@ -232,18 +247,20 @@ const CONFIG = {
     },
     ioInterval: 0.11,
   },
-  areas: {
-    meadow: { name: 'Pink Meadow',   cost: 300,  sellBonus: 0.10 },
-    cloud:  { name: 'Cloud Land',    cost: 800,  sellBonus: 0.10 },
-    ribbon: { name: 'Ribbon Garden', cost: 1500, sellBonus: 0.15 },
+  areas: {   // each new location grows its own crop
+    meadow: { name: 'Pink Meadow',   cost: 300,  sellBonus: 0.10, crop: 'peach' },
+    cloud:  { name: 'Cloud Land',    cost: 800,  sellBonus: 0.10, crop: 'puff' },
+    ribbon: { name: 'Ribbon Garden', cost: 1500, sellBonus: 0.15, crop: 'melon' },
   },
-  friends: {
-    coco:  { name: 'Coco',  kind: 'Cream chick',      area: 'home',   cost: 60,   rate: 0.30 },  // rate = berries per second at Lv 1
-    lulu:  { name: 'Lulu',  kind: 'Lilac bunny',      area: 'meadow', cost: 350,  rate: 0.45 },
-    puffy: { name: 'Puffy', kind: 'Cloud-sheep',      area: 'cloud',  cost: 900,  rate: 0.65 },
-    pip:   { name: 'Pip',   kind: 'Mint baby dragon', area: 'ribbon', cost: 1800, rate: 0.90 },
+  friends: {   // area = where they start working (their task can be changed in the Friends House)
+    coco:  { name: 'Coco',  kind: 'Cream chick',      area: 'home',   cost: 60 },
+    lulu:  { name: 'Lulu',  kind: 'Lilac bunny',      area: 'meadow', cost: 350 },
+    puffy: { name: 'Puffy', kind: 'Cloud-sheep',      area: 'cloud',  cost: 900 },
+    pip:   { name: 'Pip',   kind: 'Mint baby dragon', area: 'ribbon', cost: 1800 },
   },
-  friendUpgrade: { costFactor: 0.55, outputPerLevel: 0.4, max: 20 },
+  // friends pick crops, carry them and drop them in the market box (or work the kitchen)
+  friendWork: { carry: 4, carryPerLevel: 1, carryMax: 24, speed: 2.8, speedPerLevel: 0.05, pick: 0.8, pickFactor: 0.93, pickMin: 0.25, dropInterval: 0.15 },
+  friendUpgrade: { costFactor: 0.55, max: 20 },
   offline: { capHours: 4, efficiency: 0.5, popupAfterSeconds: 60 },
   padDwell: 0.7,
   particles: { puffs: 26, hearts: 14 },                              // 40 total
@@ -328,6 +345,9 @@ const ICON = {
   berry: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29C9.5 25.5 5 20 5 14.6 5 10.8 7.9 9 10.7 9.3c2.1.2 3.6 1.1 5.3 2.3 1.7-1.2 3.2-2.1 5.3-2.3C24.1 9 27 10.8 27 14.6 27 20 22.5 25.5 16 29z" fill="#ff5f86" stroke="#d9466c" stroke-width="1.5"/><path d="M16 11.5 11 6.8l3.1.6L16 4l1.9 3.4 3.1-.6z" fill="#5fc27f" stroke="#3f9e62" stroke-width="1.2" stroke-linejoin="round"/><g fill="#fff3b8"><ellipse cx="11" cy="15" rx="1" ry="1.4"/><ellipse cx="16" cy="16.5" rx="1" ry="1.4"/><ellipse cx="21" cy="15" rx="1" ry="1.4"/><ellipse cx="13.5" cy="21" rx="1" ry="1.4"/><ellipse cx="18.5" cy="21" rx="1" ry="1.4"/></g></svg>',
   cake: '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="27" rx="13" ry="3" fill="#e9d6f7"/><path d="M5 15h22v10.5c0 1.4-4.9 2.5-11 2.5S5 26.9 5 25.5z" fill="#fff1dc" stroke="#e9c79f" stroke-width="1.3"/><path d="M5 19.5h22v2.2H5z" fill="#ff9fbd"/><path d="M4.5 15.5c0-2.5 5.1-4.5 11.5-4.5s11.5 2 11.5 4.5c0 1-1 1.2-1.6 2.2-.6-1-1.6-1-2.2 0-.6-1-1.7-1-2.3 0-.6-1-1.6-1-2.2 0-.6-1-1.7-1-2.3 0-.6-1-1.6-1-2.2 0-.6-1-1.7-1-2.3 0-.6-1-1.6-1-2.2 0-.5-1-1.2-1.2-1.2-2.2z" fill="#ffb3c9" stroke="#f08aa8" stroke-width="1.2" stroke-linejoin="round"/><path d="M16 11.2c-2.4-1.3-3.6-3.2-3.6-4.8 0-1.3 1-2 2-1.9.7.1 1.1.4 1.6.8.5-.4.9-.7 1.6-.8 1-.1 2 .6 2 1.9 0 1.6-1.2 3.5-3.6 4.8z" fill="#ff5f86"/></svg>',
   sundae: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M7.5 17h17l-3.4 8.5H10.9z" fill="#cdb8f7" stroke="#a990e6" stroke-width="1.3" stroke-linejoin="round"/><path d="M12 25.5h8v2.5h-8z" fill="#a990e6"/><circle cx="12.4" cy="14.6" r="4.6" fill="#ffb3c9"/><circle cx="19.6" cy="14.6" r="4.6" fill="#a8ecd0"/><circle cx="16" cy="10.6" r="4.6" fill="#fff1dc"/><circle cx="16" cy="5.6" r="2.4" fill="#ff5f86"/><path d="M16 3.4c.4-1.3 1.3-2 2.5-2.1" stroke="#3f9e62" stroke-width="1.3" fill="none" stroke-linecap="round"/></svg>',
+  peach: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28.5c-6.6 0-11-4.6-11-10.4C5 12.4 9.6 8.6 15 9c.4 0 .7.1 1 .2.3-.1.6-.2 1-.2 5.4-.4 10 3.4 10 9.1 0 5.8-4.4 10.4-11 10.4z" fill="#ffb48c" stroke="#ec8a63" stroke-width="1.5"/><ellipse cx="21.5" cy="17.5" rx="4" ry="5" fill="#ff8f8f" opacity=".45"/><path d="M16 10.4c-1.4 3-1.6 9.4.4 15.6" stroke="#ec8a63" stroke-width="1.3" fill="none" stroke-linecap="round" opacity=".7"/><path d="M16.2 9.4c1.2-3 3.9-4.8 7.6-4.6-.9 3.2-3.7 5-7.6 4.6z" fill="#62c57f" stroke="#3f9e62" stroke-width="1.2" stroke-linejoin="round"/><path d="M10 14.5c.8-1.6 2.3-2.4 3.8-2.4" stroke="#fff" stroke-width="1.8" stroke-linecap="round" fill="none" opacity=".8"/></svg>',
+  puff: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 26c-3.3 0-5.5-2.3-5.5-5.1 0-2.6 2-4.6 4.6-4.8C8.5 11.9 11.8 9 15.8 9c3.4 0 6.3 2.1 7.3 5.2 3 .1 5.4 2.6 5.4 5.8 0 3.3-2.6 6-5.9 6z" fill="#e3f1ff" stroke="#9cc4ec" stroke-width="1.5" stroke-linejoin="round"/><circle cx="12.5" cy="18.5" r="3.2" fill="#ffd3e6"/><circle cx="20" cy="16.5" r="3.6" fill="#fff"/><circle cx="18" cy="22" r="2.6" fill="#e8dcff"/><path d="M25 4.5l.9 2 2 .9-2 .9-.9 2-.9-2-2-.9 2-.9z" fill="#ffd25e" stroke="#f0a43a" stroke-width=".8" stroke-linejoin="round"/></svg>',
+  melon: '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="18.5" rx="12.5" ry="9" fill="#a8e6bf" stroke="#4fb27a" stroke-width="1.5"/><path d="M5.5 16c3 1.2 6.4 1.7 10.5 1.7s7.5-.5 10.5-1.7M4.6 20.2c3.4 1.3 7.2 1.8 11.4 1.8s8-.5 11.4-1.8" stroke="#5cc188" stroke-width="1.6" fill="none" stroke-linecap="round"/><path d="M16 9.5c.2-2.1 1.5-3.6 3.6-4.1" stroke="#3f9e62" stroke-width="1.7" fill="none" stroke-linecap="round"/><path d="M9.8 13.3c1.2-1.4 2.8-2.1 4.5-2.1" stroke="#fff" stroke-width="1.8" fill="none" stroke-linecap="round" opacity=".85"/></svg>',
   heart: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 28S4 21 4 12.4C4 8.3 7 5.5 10.6 5.5c2.4 0 4.2 1.2 5.4 3.1 1.2-1.9 3-3.1 5.4-3.1C25 5.5 28 8.3 28 12.4 28 21 16 28 16 28z" fill="#ff7fa6" stroke="#e25d88" stroke-width="1.6"/><path d="M9 10.5c.7-1.2 1.9-1.8 3-1.6" stroke="#fff" stroke-width="2" stroke-linecap="round" fill="none"/></svg>',
   home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 11 12 4l8.5 7"/><path d="M6 9.5V19a1 1 0 0 0 1 1h3.5v-5h3v5H17a1 1 0 0 0 1-1V9.5"/></svg>',
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" aria-hidden="true"><g stroke-width="3.4"><path d="M12 2.6v2.6M12 18.8v2.6M2.6 12h2.6M18.8 12h2.6M5.4 5.4l1.8 1.8M16.8 16.8l1.8 1.8M5.4 18.6l1.8-1.8M16.8 7.2l1.8-1.8"/></g><circle cx="12" cy="12" r="6" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" stroke-width="2.2"/></svg>',
@@ -465,7 +485,8 @@ function addBerry(P, x, y, z, s = 1) {
   for (const [a, h] of [[0, .22], [1.3, .17], [2.6, .22], [3.9, .15], [5.2, .2], [0.65, .12], [-0.65, .12]])
     P.add(GEO.tiny, C.seed, [x + Math.sin(a) * 0.142 * s, y + h * s, z + Math.cos(a) * 0.142 * s], 0.016 * s);
 }
-const ITEM_GEO = {}, ITEM_H = { berry: 0.34, cake: 0.3, sundae: 0.52 };
+const ITEM_GEO = {}, ITEM_H = { berry: 0.34, peach: 0.36, puff: 0.36, melon: 0.31, cake: 0.3, sundae: 0.52 };
+const CROPS = ['berry', 'peach', 'puff', 'melon'], ITEM_TYPES = [...CROPS, 'cake', 'sundae'];
 {
   let P = new Parts(); addBerry(P, 0, 0, 0, 1); ITEM_GEO.berry = P.build();
   P = new Parts();
@@ -482,6 +503,23 @@ const ITEM_GEO = {}, ITEM_H = { berry: 0.34, cake: 0.3, sundae: 0.52 };
   P.add(GEO.ball, '#fff1dc', [0, 0.38, 0], 0.1); P.add(GEO.ball, '#ff5f86', [0, 0.47, 0], 0.045);
   P.add(GEO.cyl8, C.leafD, [0.01, 0.52, 0], [0.008, 0.05, 0.008], [0, 0, -0.4]);
   ITEM_GEO.sundae = P.build();
+  // Peach (Pink Meadow)
+  P = new Parts();
+  P.add(GEO.sph, '#ffb48c', [0, 0.17, 0], [0.175, 0.165, 0.17]); P.add(GEO.sph, '#ff9d8c', [0.05, 0.165, 0.055], [0.135, 0.135, 0.13]);
+  P.add(GEO.cyl8, C.leafD, [0, 0.34, 0], [0.014, 0.05, 0.014]); P.add(GEO.ball, C.leaf, [0.065, 0.35, 0.01], [0.085, 0.02, 0.04], [0, 0.3, 0.35]);
+  ITEM_GEO.peach = P.build();
+  // Cloud Puff (Cloud Land): a little cotton-candy cloud with a star sparkle
+  P = new Parts();
+  P.add(GEO.ball, '#e3f1ff', [0, 0.15, 0], [0.16, 0.13, 0.15]); P.add(GEO.ball, '#ffd6e8', [-0.1, 0.2, 0.05], 0.095);
+  P.add(GEO.ball, '#ffffff', [0.095, 0.21, 0.03], 0.1); P.add(GEO.ball, '#ebe0ff', [0, 0.28, -0.02], 0.09);
+  P.add(STAR, '#ffd25e', [0.11, 0.34, 0.07], 0.05);
+  ITEM_GEO.puff = P.build();
+  // Mint Melon (Ribbon Garden): striped and lying on its side
+  P = new Parts();
+  P.add(GEO.sph, '#a8e6bf', [0, 0.15, 0], [0.19, 0.15, 0.25]);
+  for (const a of [-1.15, -0.58, 0, 0.58, 1.15]) P.add(GEO.sph, '#62c08b', [Math.sin(a) * 0.178, 0.15 + Math.cos(a) * 0.137, 0], [0.024, 0.02, 0.236], [0, 0, -a]);
+  P.add(GEO.cyl8, C.leafD, [0, 0.19, 0.255], [0.016, 0.07, 0.016], [1.2, 0, 0]);
+  ITEM_GEO.melon = P.build();
 }
 
 /* ---------- characters (all original): faces & bodies ---------- */
@@ -618,6 +656,27 @@ const BUSH_GEO = (() => {
   return P.build();
 })();
 const BERRY_SLOTS = [[0.3, 0.38, 0.36], [-0.3, 0.5, 0.34], [0.04, 0.72, 0.28]];
+// one plant model per crop; slots = where the 3 crops sit on it
+const PLANT = { berry: { geo: BUSH_GEO, slots: BERRY_SLOTS, s: 0.85 } };
+{
+  let P = new Parts();   // peach tree
+  P.add(GEO.cyl8, C.trunk, [0, 0.36, 0], [0.09, 0.72, 0.09]);
+  P.add(GEO.sph, '#8fd690', [0, 0.98, 0], [0.62, 0.44, 0.56]); P.add(GEO.sph, '#a3e0a0', [-0.34, 0.9, 0.16], [0.36, 0.3, 0.32]);
+  P.add(GEO.sph, '#7fcb85', [0.35, 0.92, 0.1], [0.34, 0.3, 0.32]); P.add(GEO.sph, '#b2e8ad', [0.04, 1.24, -0.04], [0.34, 0.24, 0.3]);
+  for (const [x, y, z] of [[-0.45, 1.05, 0.25], [0.3, 1.25, 0.2], [0.5, 0.95, -0.2], [-0.15, 1.35, -0.2]]) P.add(GEO.tiny, '#ffd3e0', [x, y, z], 0.06);
+  PLANT.peach = { geo: P.build(), slots: [[0.36, 0.58, 0.36], [-0.36, 0.64, 0.36], [0.04, 0.76, 0.5]], s: 0.9 };
+  P = new Parts();       // cloud-puff plant: a fluffy cloud with three lilac stems
+  [[0, 0.22, 0, 0.42], [0.3, 0.17, 0.14, 0.3], [-0.32, 0.17, 0.12, 0.3], [0.04, 0.27, -0.22, 0.33]].forEach(([x, y, z, r], i) => P.add(GEO.ball, i % 2 ? '#ffffff' : '#f1ecff', [x, y, z], [r, r * 0.75, r]));
+  const puffSlots = [[0.3, 0.8, 0.24], [-0.3, 0.92, 0.2], [0.02, 1.08, 0.02]];
+  for (const [x, y, z] of puffSlots) P.add(GEO.cyl8, '#b9a6ec', [x, (0.3 + y) / 2, z], [0.022, y - 0.3, 0.022]);
+  PLANT.puff = { geo: P.build(), slots: puffSlots, s: 0.9 };
+  P = new Parts();       // melon vine: a ring of leaves, little flowers and curls
+  for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + 0.3; P.add(GEO.sph, k % 2 ? '#7fcf8f' : '#94dc9c', [Math.cos(a) * 0.4, 0.09, Math.sin(a) * 0.4], [0.3, 0.06, 0.2], [0, -a, 0.12]); }
+  P.add(GEO.sph, '#8bd897', [0, 0.16, 0], [0.26, 0.12, 0.24]);
+  for (const [x, z] of [[0.15, -0.3], [-0.3, -0.1], [0.32, 0.1]]) P.add(GEO.tiny, '#fff1b0', [x, 0.24, z], 0.06);
+  P.add(GEO.torus, '#5cc188', [0.42, 0.22, -0.28], 0.08, [1.2, 0, 0]); P.add(GEO.torus, '#5cc188', [-0.46, 0.2, -0.1], 0.07, [1.3, 0.4, 0]);
+  PLANT.melon = { geo: P.build(), slots: [[0.44, 0, 0.42], [-0.46, 0, 0.34], [0.02, 0.17, -0.04]], s: 0.95 };
+}
 const CLOUD_GEO = (() => {
   const P = new Parts();
   [[0, 0, 0, 1], [0.9, -0.1, 0.1, 0.75], [-0.9, -0.12, 0, 0.7], [0.4, 0.35, -0.1, 0.7], [-0.4, 0.3, 0.1, 0.65], [1.5, -0.25, 0, 0.5], [-1.5, -0.25, 0.05, 0.45]]
@@ -637,10 +696,10 @@ const CORE_GEO = (() => { const P = new Parts(); P.add(GEO.cyl8, '#7cc98a', [0, 
    WORLD · layout data
    ===================================================================== */
 const AREA_DEF = {
-  home:   { x0: -13, z0: -12, x1: 13, z1: 12, corners: [0, 0, 0, 0], ground: '#bfeab0', spawn: [0, 2], name: 'Home Garden', desc: 'Berry plot, Sweet Market and the kitchen' },
-  meadow: { x0: -37, z0: -12, x1: -13, z1: 12, corners: [3, 0, 0, 3], ground: '#ffd5e4', spawn: [-16.5, 1.5], gate: [-13, 1.5], pad: [-11.3, 1.5], edge: 'x', desc: 'Flower patches and fluffy friends' },
-  cloud:  { x0: -13, z0: -36, x1: 13, z1: -12, corners: [4, 4, 0, 0], ground: '#f1ecff', spawn: [4.2, -15], gate: [4.2, -12], pad: [4.2, -10.3], edge: 'z', desc: 'Floating fields above the sky' },
-  ribbon: { x0: 13, z0: -12, x1: 37, z1: 12, corners: [0, 3, 3, 0], ground: '#c8f0d8', spawn: [16.5, 4], gate: [13, 4], pad: [11.3, 4], edge: 'x', desc: 'Berry rows tied with ribbons' },
+  home:   { x0: -13, z0: -12, x1: 13, z1: 12, corners: [0, 0, 0, 0], ground: '#bfeab0', spawn: [0, 2], name: 'Home Garden', desc: 'Strawberries, the Sweet Market and the kitchen' },
+  meadow: { x0: -37, z0: -12, x1: -13, z1: 12, corners: [3, 0, 0, 3], ground: '#ffd5e4', spawn: [-16.5, 1.5], gate: [-13, 1.5], pad: [-11.3, 1.5], edge: 'x', desc: 'Peach trees among the flowers' },
+  cloud:  { x0: -13, z0: -36, x1: 13, z1: -12, corners: [4, 4, 0, 0], ground: '#f1ecff', spawn: [4.2, -15], gate: [4.2, -12], pad: [4.2, -10.3], edge: 'z', desc: 'Cloud Puffs on floating fields' },
+  ribbon: { x0: 13, z0: -12, x1: 37, z1: 12, corners: [0, 3, 3, 0], ground: '#c8f0d8', spawn: [16.5, 4], gate: [13, 4], pad: [11.3, 4], edge: 'x', desc: 'Mint Melons in ribbon rows' },
 };
 const GATED = ['meadow', 'cloud', 'ribbon'];
 for (const id of GATED) Object.assign(AREA_DEF[id], { name: CONFIG.areas[id].name });
@@ -650,8 +709,11 @@ const PLOTS = {
   cloud: { cx: 0, cz: -24, cols: 4, rows: 2, gap: 2.1, soil: '#c7b3ee', edge: '#efe8ff' },
   ribbon: { cx: 25, cz: -3, cols: 4, rows: 2, gap: 2.1, soil: C.plot, edge: '#fff1f6' },
 };
-const SPOT = { serve: [4.5, -7], market: [6.6, -7], house: [0.3, -9.6], pond: [7.6, 8.8], custSpawn: [12, -10.8], custExit: [12.6, -11.3] };
-const PAD_POS = { bag: [-4.6, 6], speed: [0, 8.2], price: [4.6, 6], plot: [-7, 0.9], dessert: [-5.8, 10.4], friends: [0.3, -6.3] };
+// serve = Momo's SELL circle next to the market box; boxN/boxS = where friends drop their crops
+const SPOT = { serve: [3.4, -7], box: [5.3, -7], boxN: [5.3, -8.55], boxS: [5.3, -5.45], market: [6.6, -7], house: [0.3, -9.6], pond: [7.6, 8.8], custSpawn: [12, -10.8], custExit: [12.6, -11.3] };
+// Momo's own upgrades sit south of the start, market upgrades next to the Sweet Market
+const PAD_POS = { bag: [-4.6, 6], speed: [0, 8.2], reach: [4.6, 6], walk: [3.6, 1.6], price: [5.9, -2.0], box: [10.9, -2.0], counter: [8.4, 1.6],
+  plot: [-7, 0.9], dessert: [-5.8, 10.4], friends: [0.3, -6.3] };
 const MACH_POS = { cake: [-10.9, 4.6], sundae: [-10.9, 8.8] };
 const colliders = [];          // {x,z,r} circles or {b:1,x0,z0,x1,z1} boxes; .off = ignored
 const excl = { home: [], meadow: [], cloud: [], ribbon: [] }; // no grass/flowers here
@@ -760,10 +822,13 @@ function addPond(P, x, z) {
   P.add(GEO.ball, '#ffb3c9', [x - 0.7, 0.12, z + 0.3], [0.1, 0.07, 0.1]);
   colliders.push({ x: x - 1.1, z, r: 1.5 }, { x: x + 1.1, z, r: 1.5 }, { x, z, r: 1.6 }); exC('home', x, z, 2.9);
 }
-function addCrate(P, x, z) {
-  P.add(GEO.box, '#e8c39e', [x, 0.3, z], [0.9, 0.6, 0.7]); P.add(GEO.box, '#f6d6b5', [x, 0.3, z], [0.94, 0.12, 0.74]);
-  for (const [dx, dz] of [[-0.22, -0.12], [0.18, -0.15], [0, 0.12], [-0.25, 0.16], [0.24, 0.14]]) addBerry(P, x + dx, 0.55, z + dz, 1);
-  colliders.push({ x, z, r: 0.55 });
+function addMarketBox(P, x, z) {   // the big wooden box buyers take their crops from
+  P.push([x, 0, z]);
+  P.add(GEO.box, '#e8c39e', [0, 0.27, 0], [1.1, 0.54, 1.8]); P.add(GEO.box, '#f6d6b5', [0, 0.56, 0], [1.18, 0.07, 1.88]);
+  P.add(GEO.box, '#ff9fbd', [0, 0.33, 0], [1.13, 0.1, 1.83]);
+  for (const dz of [-0.62, 0.62]) P.add(GEO.box, '#dcb08a', [-0.56, 0.27, dz], [0.03, 0.5, 0.08]);
+  P.add(GEO.box, '#fff6e8', [-0.57, 0.3, 0], [0.04, 0.36, 0.62]); P.add(HEART, '#ff7fa6', [-0.6, 0.3, 0], 0.12, [0, -Math.PI / 2, 0]);
+  P.pop(); colliders.push({ b: 1, x0: x - 0.6, z0: z - 0.95, x1: x + 0.6, z1: z + 0.95 }); exB('home', x - 0.9, z - 1.2, x + 0.9, z + 1.2);
 }
 function addRibbonPlot(P, pl) {
   const r = plotRect(pl), x0 = r.x0 - 0.25, x1 = r.x1 + 0.25, z0 = r.z0 - 0.25, z1 = r.z1 + 0.25;
@@ -843,11 +908,11 @@ function buildArea(id) {
   addPlotSoil(G, pl); exB(id, pr.x0 - 0.2, pr.z0 - 0.2, pr.x1 + 0.2, pr.z1 + 0.2);
   if (id === 'home') {
     for (const s of plotSpots(pl)) G.add(GEO.ball, '#c5876f', [s.x, 0.09, s.z], [0.45, 0.08, 0.4]);
-    for (const [a, b] of [[[0, 5.2], [0, -5.0]], [[0.6, -1.6], [3.6, -5.8]], [[-0.6, -0.6], [-5.6, 0.8]], [[-1.2, 3.6], [-7.2, 4.8]], [[1.2, 4.4], [9.8, 4.2]], [[-1.0, 2.6], [-10.1, 2.2]], [[2.0, -5.6], [3.8, -9]]]) addStones(G, a, b);
+    for (const [a, b] of [[[0, 5.2], [0, -5.0]], [[0.6, -1.6], [2.9, -5.6]], [[-0.6, -0.6], [-5.6, 0.8]], [[-1.2, 3.6], [-7.2, 4.8]], [[1.2, 4.4], [9.8, 4.2]], [[-1.0, 2.6], [-10.1, 2.2]]]) addStones(G, a, b);
     for (const k in PAD_POS) exC('home', PAD_POS[k][0], PAD_POS[k][1], 1.35);
     exC('home', SPOT.serve[0], SPOT.serve[1], 1.6);
     for (const g of GATED) exC('home', AREA_DEF[g].pad[0], AREA_DEF[g].pad[1], 1.35);
-    addMarket(P, SPOT.market[0], SPOT.market[1]); addHouse(P, SPOT.house[0], SPOT.house[1]); addPond(P, SPOT.pond[0], SPOT.pond[1]); addCrate(P, 7.8, -10.4);
+    addMarket(P, SPOT.market[0], SPOT.market[1]); addHouse(P, SPOT.house[0], SPOT.house[1]); addPond(P, SPOT.pond[0], SPOT.pond[1]); addMarketBox(P, SPOT.box[0], SPOT.box[1]);
     for (const [x, z, k, s] of [[-11.6, -10.4, 'pink', 1], [-4.4, -10.9, 'mint', 0.9], [11.8, 10.6, 'mint', 1], [-11.9, 11, 'lilac', 1], [3.2, 11.3, 'pink', 0.9], [9.4, -11.1, 'lilac', 0.85], [-12.2, -6.6, 'mint', 0.75]]) addTree(P, x, z, k, s);
     for (const [x, z, a, b] of [[3.6, -2.6, '#ff9fbd', '#ffffff'], [-12.2, -1.2, '#9fe6c8', '#ffffff'], [12.2, 7.4, '#cdb9f7', '#ffffff'], [-2.8, 11.3, '#ff9fbd', '#fff1b0'], [12.2, -1.6, '#9fe6c8', '#ffffff'], [-1.8, -11.2, '#fff1b0', '#ff9fbd']]) addLolly(P, x, z, a, b);
     for (const [x, z, s, c] of [[-1.8, 9.8, 1, C.pink], [-2.4, 10.4, 0.75, '#cdb9f7'], [12.3, 2.6, 0.9, C.pink], [5.4, 11.6, 1, '#cdb9f7'], [-12.3, 10.2, 0.8, C.pink]]) addShroom(P, x, z, s, c);
@@ -893,15 +958,18 @@ buildFoliage('home', 260, ['#a3dc95', '#b2e5a1', '#93d18a'], [[-2.4, -1.8, 10, 1
 buildFoliage('meadow', 200, ['#f5a9c5', '#f9bfd4', '#b8e0a3', '#ffc9dc'], [[-33, -5, 22, 1.8], [-30, 4, 20, 1.6], [-24.5, 3.8, 18, 1.5], [-18.5, -2, 16, 1.4], [-21, -9, 18, 1.6], [-27, -9.5, 14, 1.4], [-35, 9.5, 14, 1.4], [-17, 9, 14, 1.3], [-31.5, 8.5, 16, 1.5], [-25, 9.8, 12, 1.3], [-34.5, -0.5, 14, 1.4], [-20, 2.6, 12, 1.2]], ['#ffb3c9', '#ff9fbd', '#ffd1e0', '#ffffff', '#f7c6ff', '#fff1b0'], 50);
 buildFoliage('ribbon', 200, ['#94dcae', '#a8e6bd', '#86d3a2'], [[18, 2, 14, 1.4], [31, -6, 14, 1.4], [29, 5, 12, 1.3], [19, -6.5, 12, 1.3], [35, 10, 10, 1.2], [24, 10.4, 10, 1.2]], ['#ffffff', '#d9c8ff', '#ffd1e0', '#bfefff', '#fff1b0'], 30);
 
-/* ---------- berry bushes (one instanced mesh for every bush) ---------- */
+/* ---------- crop plants: each location grows its own crop (one instanced mesh per crop) ---------- */
+const CROP_OF = { home: 'berry' }; for (const id of GATED) CROP_OF[id] = CONFIG.areas[id].crop;
+const plantMesh = {}, plantN = {};
 for (const id of ['home', 'meadow', 'cloud', 'ribbon']) {
-  let spots = plotSpots(PLOTS[id]);
+  let spots = plotSpots(PLOTS[id]); const crop = CROP_OF[id];
   if (id === 'home') { const g = s => (s.r < 2 && s.c > 0) ? 0 : (s.r < 2 ? 1 : 2); spots.sort((a, b) => g(a) - g(b) || a.r - b.r || a.c - b.c); }
-  spots.forEach((s, i) => bushes.push({ x: s.x, z: s.z, area: id, idx: i, active: id !== 'home', berries: 3, regrow: 0, squash: 0, pop: 1, bp: [1, 1, 1], yaw: sr(-0.35, 0.35) }));
+  spots.forEach((s, i) => { const mi = plantN[crop] = (plantN[crop] || 0) + 1; bushes.push({ x: s.x, z: s.z, area: id, crop, mi: mi - 1, idx: i, active: id !== 'home', berries: 3, regrow: 0, squash: 0, pop: 1, bp: [1, 1, 1], yaw: sr(-0.35, 0.35) }); });
 }
-const bushMesh = new T.InstancedMesh(BUSH_GEO, MAT.vc, bushes.length);
-{ const tint = { home: '#ffffff', meadow: '#fff0f4', cloud: '#eef6ff', ribbon: '#ffffff' }, col = new T.Color(); bushes.forEach((b, i) => bushMesh.setColorAt(i, col.set(tint[b.area]))); }
-bushMesh.castShadow = true; bushMesh.receiveShadow = true; bushMesh.frustumCulled = false; scene.add(bushMesh);
+for (const crop in plantN) {
+  const m = new T.InstancedMesh(PLANT[crop].geo, MAT.vc, plantN[crop]);
+  m.castShadow = true; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); plantMesh[crop] = m;
+}
 
 /* ---------- drifting clouds around the floating garden ---------- */
 const skyClouds = [];
@@ -961,7 +1029,7 @@ function drawDecal(x, kind) {
     x.fillStyle = fill; x.beginPath(); x.arc(c, c + 12, 9, 0, Math.PI * 2); x.fill();
   } else {
     x.fillStyle = ring; x.font = `700 ${kind === 'scoop' ? 46 : 52}px Fredoka, Nunito, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
-    x.fillText({ serve: 'SERVE', bake: 'BAKE', scoop: 'SCOOP' }[kind], c, c + 4);
+    x.fillText({ serve: 'SELL', bake: 'BAKE', scoop: 'SCOOP' }[kind], c, c + 4);
   }
 }
 function decalMat(kind) {
@@ -983,8 +1051,8 @@ const tutArrow = new T.Mesh(new T.ConeGeometry(0.3, 0.6, 12).rotateX(Math.PI), M
 /* =====================================================================
    PLAYER · Momo, joystick/keys, movement, berry tower
    ===================================================================== */
-const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, price: 0, plot: 0, bake: 0 }, tier: 0,
-  areas: { home: true, meadow: false, cloud: false, ribbon: false }, friends: {}, sound: true, shadows: true, tut: 0, bought: 0 };
+const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0 }, tier: 0,
+  areas: { home: true, meadow: false, cloud: false, ribbon: false }, friends: {}, tasks: {}, sound: true, shadows: true, tut: 0, bought: 0 };
 const momo = { x: CONFIG.player.start[0], z: CONFIG.player.start[1], vx: 0, vz: 0, yaw: 0, walkT: 0, bob: 0, blink: 2.5, moving: false, dustT: 0, area: 'home' };
 momo.root = new T.Group(); momo.pivot = new T.Group(); momo.root.add(momo.pivot);
 {
@@ -1045,7 +1113,7 @@ function pushOut(p, r, list) {
 const custColliders = [];
 function areaAt(x, z) { for (const id in AREA_DEF) { const A = AREA_DEF[id]; if (x >= A.x0 && x <= A.x1 && z >= A.z0 && z <= A.z1) return id; } return 'home'; }
 function updatePlayer(dt) {
-  const sp = CONFIG.player.speed, mag = Math.min(1, Math.hypot(input.x, input.z));
+  const sp = moveSpeed(), mag = Math.min(1, Math.hypot(input.x, input.z));
   momo.vx = damp(momo.vx, input.x * sp, 14, dt); momo.vz = damp(momo.vz, input.z * sp, 14, dt);
   const speed = Math.hypot(momo.vx, momo.vz);
   momo.moving = speed > 0.35;
@@ -1096,9 +1164,9 @@ function pushItem(type, from) {
 }
 function takeItem(idx) { const e = stack[idx]; stackWorld(e, _sv); stack.splice(idx, 1); return { x: _sv.x, y: _sv.y, z: _sv.z }; }
 
-/* ---------- instanced item renderer: every strawberry, cake and sundae in 3 draw calls ---------- */
-const IR = { mesh: {}, n: {}, cap: { berry: 420, cake: 200, sundae: 200 } };
-for (const t of ['berry', 'cake', 'sundae']) {
+/* ---------- instanced item renderer: every crop and dessert, one draw call per type ---------- */
+const IR = { mesh: {}, n: {}, cap: { berry: 420, peach: 280, puff: 280, melon: 280, cake: 220, sundae: 220 } };
+for (const t of ITEM_TYPES) {
   const m = new T.InstancedMesh(ITEM_GEO[t], MAT.vc, IR.cap[t]); m.instanceMatrix.setUsage(T.DynamicDrawUsage);
   m.frustumCulled = false; m.castShadow = true; m.count = 0; scene.add(m); IR.mesh[t] = m;
 }
@@ -1130,25 +1198,27 @@ function updateFlyers(dt) {
 /* ---------- bushes: regrow, squash, render berries ---------- */
 let harvestT = 0, fullWarned = false;
 function updateBushes(dt) {
-  const regrow = CONFIG.harvest.regrowSeconds, maxB = CONFIG.harvest.berriesPerBush;
-  bushes.forEach((b, i) => {
+  const maxB = CONFIG.harvest.perPlant;
+  for (const b of bushes) {
+    const P = PLANT[b.crop];
     if (b.active) {
       b.pop = Math.min(1, b.pop + dt * 2.2);
-      if (b.berries < maxB) { b.regrow += dt; if (b.regrow >= regrow) { b.regrow = 0; b.bp[b.berries] = 0; b.berries++; } }
+      if (b.berries < maxB) { b.regrow += dt; if (b.regrow >= CONFIG.items[b.crop].regrow) { b.regrow = 0; b.bp[b.berries] = 0; b.berries++; } }
       for (let k = 0; k < 3; k++) b.bp[k] = Math.min(1, b.bp[k] + dt * 3.5);
     }
     b.squash = Math.max(0, b.squash - dt / 0.3);
     const s = b.active ? easeOutBack(b.pop) : 0, sq = Math.sin(b.squash * Math.PI) * 0.16;
     _m.compose(_p.set(b.x, 0, b.z), _q.setFromEuler(_e.set(0, b.yaw, 0)), _s.set(s * (1 + sq * 0.6), s * (1 - sq), s * (1 + sq * 0.6)));
-    bushMesh.setMatrixAt(i, _m);
+    plantMesh[b.crop].setMatrixAt(b.mi, _m);
     if (b.active && b.pop > 0.6) for (let k = 0; k < b.berries; k++) {
-      const o = BERRY_SLOTS[k]; irPut('berry', b.x + o[0], o[1] * (1 - sq) - 0.06, b.z + o[2], k * 1.7, 0.85 * easeOutBack(b.bp[k]), 0.25);
+      const o = P.slots[k]; irPut(b.crop, b.x + o[0], o[1] * (1 - sq) - 0.06, b.z + o[2], k * 1.7, P.s * easeOutBack(b.bp[k]), b.crop === 'melon' ? 0 : 0.25);
     }
-  });
-  bushMesh.instanceMatrix.needsUpdate = true;
+  }
+  for (const c in plantMesh) plantMesh[c].instanceMatrix.needsUpdate = true;
 }
+const cropSlot = (b, k) => { const o = PLANT[b.crop].slots[k]; return { x: b.x + o[0], y: o[1], z: b.z + o[2] }; };
 function updateHarvest(dt) {
-  const iv = pickInterval(), r2 = CONFIG.player.harvestRadius ** 2;
+  const iv = pickInterval(), r2 = harvestRadius() ** 2;
   let best = null, bd = r2;
   for (const b of bushes) { if (!b.active || b.berries <= 0 || b.pop < 0.8) continue; const d = (b.x - momo.x) ** 2 + (b.z - momo.z) ** 2; if (d < bd) { bd = d; best = b; } }
   if (stack.length >= bagCap()) {
@@ -1161,8 +1231,7 @@ function updateHarvest(dt) {
   if (!best || harvestT < iv) return;
   harvestT -= iv;
   best.berries--; best.squash = 1;
-  const o = BERRY_SLOTS[best.berries];
-  pushItem('berry', { x: best.x + o[0], y: o[1], z: best.z + o[2] });
+  pushItem(best.crop, cropSlot(best, best.berries));
   burst('puff', best.x, 0.6, best.z + 0.3, 2, ['#9be3a6', '#ffc2d4', '#ffffff'], { sp: [0.8, 1.6], up: [1.5, 2.5], size: 0.8, life: 0.6 });
 }
 
@@ -1171,15 +1240,14 @@ function updateHarvest(dt) {
    ===================================================================== */
 const UPG = CONFIG.upgrades, clock = { t: 0 };
 const bagCap = () => CONFIG.bag.start + S.lv.bag * CONFIG.bag.perLevel;
+const harvestRadius = (lv = S.lv.reach) => CONFIG.player.harvestRadius * (1 + lv * UPG.reach.perLevel);
+const moveSpeed = (lv = S.lv.walk) => CONFIG.player.speed * (1 + lv * UPG.walk.perLevel);
 const pickInterval = (lv = S.lv.speed) => Math.max(CONFIG.harvest.minInterval, CONFIG.harvest.interval * Math.pow(CONFIG.harvest.speedFactor, lv));
 const areasOpen = () => GATED.filter(id => S.areas[id]).length;
 function sellMult() { let m = 1 + S.lv.price * UPG.price.perLevel; for (const id of GATED) if (S.areas[id]) m += CONFIG.areas[id].sellBonus; return m; }
 const homeBushTarget = () => UPG.plot.startBushes + S.lv.plot;
 const bakeFactor = () => Math.pow(CONFIG.dessert.bake.factor, S.lv.bake);
 const FRIEND_IDS = ['coco', 'lulu', 'puffy', 'pip'];
-function friendItemsPerSec(id) { const lv = S.friends[id] || 0; return lv ? CONFIG.friends[id].rate * (1 + CONFIG.friendUpgrade.outputPerLevel * (lv - 1)) : 0; }
-const friendCoinsPerSec = id => friendItemsPerSec(id) * CONFIG.items.berry.value * sellMult();
-const totalFriendRate = () => FRIEND_IDS.reduce((a, id) => a + friendCoinsPerSec(id), 0);
 const friendUpCost = id => costAt(CONFIG.friends[id].cost * CONFIG.friendUpgrade.costFactor, S.friends[id] || 0);
 function addCoins(n) { S.coins += n; S.total += n; }
 function spend(n) { if (S.coins + 1e-6 < n) return false; S.coins = Math.max(0, S.coins - n); return true; }
@@ -1215,11 +1283,19 @@ function updateFx(dt) {
 const CONFETTI = ['#ff8fb1', '#ffd25e', '#9fe6c8', '#cdb9f7', '#ffffff'];
 function confetti(x, z) { burst('heart', x, 1, z, 10, CONFETTI, { sp: [1.5, 3], up: [3, 5], size: 1.3, life: 1.4 }); burst('puff', x, 0.6, z, 14, CONFETTI, { sp: [2, 4], up: [3, 6], life: 1 }); }
 
+/* ---------- a ring that shows Momo's picking reach for a moment after Long Reach ---------- */
+const reachRing = new T.Mesh(new T.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
+reachRing.renderOrder = 3; reachRing.visible = false; scene.add(reachRing);
+let reachT = 0;
+function updateReachRing(dt) {
+  reachRing.visible = reachT > 0; if (!reachRing.visible) return; reachT -= dt;
+  reachRing.position.set(momo.x, 0.06, momo.z); reachRing.scale.setScalar(harvestRadius()); reachRing.material.opacity = Math.min(1, reachT) * 0.85;
+}
 /* ---------- upgrade pads: stand still to buy ---------- */
 const pads = [];
 function padHTML(p, info) {
   const cost = info.cost == null ? '' : `${ICON.coin}${fmt(info.cost)}`;
-  if (p.kind === 'gate') return `<div class="t">${ICON.lock}${info.title}</div><div class="c">${cost}</div>`;
+  if (p.kind === 'gate') return `<div class="t">${ICON.lock}${info.title}</div><div class="c">${cost}<span class="cr">${ICON[info.crop]}</span></div>`;
   if (p.kind === 'open') return `<div class="t">${info.title}</div><div class="s">${info.sub}</div>`;
   return `<div class="t">${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div>`;
 }
@@ -1227,7 +1303,7 @@ function makePad(id, x, z, kind, decal, info, buy) {
   const p = { id, x, z, kind, info, buy, prog: 0, inside: false, denied: false, cool: 0, key: '', enabled: true, pulse: 0 };
   p.mesh = makeDisc(x, z, CONFIG.player.padRadius, decal); p.ring = makeRing(x, z, CONFIG.player.padRadius);
   const el = document.createElement('div'); el.className = 'wl pl' + (kind === 'gate' ? ' gate' : kind === 'open' ? '' : ' up'); labelsEl.appendChild(el);
-  p.label = addLabel(el, new T.Vector3(x, kind === 'gate' ? 2.5 : 2.0, z));
+  p.label = addLabel(el, new T.Vector3(x, kind === 'gate' ? 2.5 : 2.0, z)); p.label.crowds = true;
   pads.push(p); return p;
 }
 function refreshPadLabel(p) {
@@ -1269,6 +1345,10 @@ function buildPads() {
   const P = PAD_POS;
   makePad('bag', P.bag[0], P.bag[1], 'upg', 'upg', () => { const lv = S.lv.bag, max = lv >= UPG.bag.max; return { title: UPG.bag.name, lv, max, cost: max ? null : costAt(UPG.bag.base, lv), sub: max ? `${bagCap()} space` : `${bagCap()} → ${bagCap() + CONFIG.bag.perLevel} space` }; }, () => { S.lv.bag++; toast(`Bag holds ${bagCap()} now`); });
   makePad('speed', P.speed[0], P.speed[1], 'upg', 'upg', () => { const lv = S.lv.speed, max = lv >= UPG.speed.max || pickInterval(lv + 1) >= pickInterval(lv); return { title: UPG.speed.name, lv, max, cost: max ? null : costAt(UPG.speed.base, lv), sub: `${(1 / pickInterval()).toFixed(1)}${max ? '' : ` → ${(1 / pickInterval(lv + 1)).toFixed(1)}`} picks/s` }; }, () => { S.lv.speed++; });
+  makePad('reach', P.reach[0], P.reach[1], 'upg', 'upg', () => { const lv = S.lv.reach, max = lv >= UPG.reach.max; return { title: UPG.reach.name, lv, max, cost: max ? null : costAt(UPG.reach.base, lv), sub: `Reach ${harvestRadius().toFixed(1)}${max ? '' : ` → ${harvestRadius(lv + 1).toFixed(1)}`} m` }; }, () => { S.lv.reach++; reachT = 2.4; });
+  makePad('walk', P.walk[0], P.walk[1], 'upg', 'upg', () => { const lv = S.lv.walk, max = lv >= UPG.walk.max, k = l => (moveSpeed(l) / CONFIG.player.speed).toFixed(2); return { title: UPG.walk.name, lv, max, cost: max ? null : costAt(UPG.walk.base, lv), sub: `Speed ×${k(lv)}${max ? '' : ` → ×${k(lv + 1)}`}` }; }, () => { S.lv.walk++; });
+  makePad('box', P.box[0], P.box[1], 'upg', 'upg', () => { const lv = S.lv.box, max = lv >= UPG.box.max; return { title: UPG.box.name, lv, max, cost: max ? null : costAt(UPG.box.base, lv), sub: max ? `${boxCap()} in the box` : `${boxCap()} → ${boxCap() + UPG.box.perLevel} in the box` }; }, () => { S.lv.box++; toast(`The market box holds ${boxCap()} now`); });
+  makePad('counter', P.counter[0], P.counter[1], 'upg', 'upg', () => { const lv = S.lv.counter, max = lv >= UPG.counter.max, n = CONFIG.market.counters + lv; return { title: UPG.counter.name, lv, max, cost: max ? null : costAt(UPG.counter.base, lv), sub: max ? `${n} buyers at once` : `${n} → ${n + 1} buyers at once` }; }, () => { S.lv.counter++; toast('One more buyer can shop at once'); });
   makePad('price', P.price[0], P.price[1], 'upg', 'upg', () => { const lv = S.lv.price, max = lv >= UPG.price.max; return { title: UPG.price.name, lv, max, cost: max ? null : costAt(UPG.price.base, lv), sub: `Prices ×${sellMult().toFixed(2)}` }; }, () => { S.lv.price++; });
   makePad('plot', P.plot[0], P.plot[1], 'upg', 'upg', () => { const lv = S.lv.plot, max = lv >= UPG.plot.max; return { title: UPG.plot.name, lv, max, cost: max ? null : costAt(UPG.plot.base, lv), sub: `${homeBushTarget()}/${UPG.plot.startBushes + UPG.plot.max} bushes` }; }, () => { S.lv.plot++; applyPlot(true); });
   makePad('dessert', P.dessert[0], P.dessert[1], 'upg', 'upg', () => {
@@ -1279,7 +1359,7 @@ function buildPads() {
   makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length; return { title: 'Friends', sub: `${n}/4 helping` }; }, () => openFriends());
   for (const id of GATED) {
     const A = AREA_DEF[id];
-    AREA[id].pad = makePad('gate-' + id, A.pad[0], A.pad[1], 'gate', 'gate', () => ({ title: A.name, cost: CONFIG.areas[id].cost }), () => unlockArea(id, false));
+    AREA[id].pad = makePad('gate-' + id, A.pad[0], A.pad[1], 'gate', 'gate', () => ({ title: A.name, cost: CONFIG.areas[id].cost, crop: CROP_OF[id] }), () => unlockArea(id, false));
   }
 }
 
@@ -1290,7 +1370,7 @@ function unlockArea(id, instant) {
   R0.pad.enabled = false; R0.pad.mesh.visible = false; R0.pad.ring.visible = false; R0.pad.label.show = false;
   if (instant) { R0.fence.visible = false; R0.mist.visible = false; return; }
   R0.anim = 0; Sound.fanfare(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]);
-  toast(`${A.name} unlocked! Prices +${Math.round(CONFIG.areas[id].sellBonus * 100)}%`);
+  toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`);
 }
 function updateUnlockAnims(dt) {
   for (const id of GATED) {
@@ -1344,49 +1424,79 @@ function pile(type, n, tx, tz) {
 }
 function renderMachinePiles() { for (const id in MACH) { const M = MACH[id]; if (!M.unlocked || M.appear < 0.5) continue; pile(M.cfg.input, M.in, M.inTray[0], M.inTray[1]); pile(id, M.out, M.outTray[0], M.outTray[1]); } }
 
-/* ---------- customers & orders at the Sweet Market ----------
-   Customers line up east of the stand; the front ones step up to one of the counter
-   spots and are all served at once while Momo stands in SERVE. */
+/* ---------- the market box: Momo and friends fill it, buyers empty it a little at a time ---------- */
+const box = { items: [], pend: 0, air: [], count: {} };   // air: items flying into the box
+for (const t of ITEM_TYPES) box.count[t] = 0;
+const boxCap = () => CONFIG.market.boxStart + S.lv.box * UPG.box.perLevel;
+const boxSpace = () => boxCap() - box.items.length - box.pend;
+const BOX_SHOW = 45;   // items drawn on top of the box (3 layers of 15)
+function boxSlotPos(i, out) {
+  const j = Math.min(i, BOX_SHOW - 1), layer = Math.floor(j / 15), k = j % 15;
+  return out.set(SPOT.box[0] + (k % 3 - 1) * 0.3, 0.56 + layer * 0.24, SPOT.box[1] + (Math.floor(k / 3) - 2) * 0.32);
+}
+function boxAdd(type) { if (!ITEM_TYPES.includes(type)) return; box.items.push(type); box.count[type]++; }
+function boxTake(type) {
+  const i = box.items.lastIndexOf(type); if (i < 0) return null;
+  const p = boxSlotPos(i, new T.Vector3()); box.items.splice(i, 1); box.count[type]--; return p;
+}
+function sendToBox(type, from) {
+  const slot = box.items.length + box.pend; box.pend++; box.air.push(type);
+  fly(type, from, o => boxSlotPos(slot, o), 0.3, 1.0, () => { box.pend--; box.air.splice(box.air.indexOf(type), 1); boxAdd(type); });
+}
+function renderBox() {
+  const n = Math.min(box.items.length, BOX_SHOW);
+  for (let i = 0; i < n; i++) { boxSlotPos(i, _p2); irPut(box.items[i], _p2.x, _p2.y, _p2.z, i * 0.9, 0.82); }
+}
+const _p2 = new T.Vector3();
+// Momo standing in the SELL circle tips the tower into the box
+let dropT = 0, boxFullWarned = false;
+function updateDrop(dt) {
+  const inC = (momo.x - SPOT.serve[0]) ** 2 + (momo.z - SPOT.serve[1]) ** 2 < CONFIG.player.stationRadius ** 2;
+  if (!inC) { dropT = 0; boxFullWarned = false; return; }
+  dropT += dt; if (dropT < CONFIG.market.dropInterval) return; dropT = 0;
+  const i = stack.length - 1; if (i < 0 || !stack[i].shown) return;
+  if (boxSpace() <= 0) { if (!boxFullWarned) { boxFullWarned = true; Sound.deny(); toast('The market box is full'); } return; }
+  sendToBox(stack[i].type, takeItem(i)); Sound.drop();
+}
+
+/* ---------- buyers at the Sweet Market counter ----------
+   No queue: each counter spot gets a new buyer shortly after the last one leaves.
+   Buyers take what they ordered from the market box. */
 const SPECIES = ['mouse', 'hedgehog', 'duckling'], custPool = { mouse: [], hedgehog: [], duckling: [] };
-const queue = [], leaving = [], counters = new Array(CONFIG.orders.counters).fill(null), _gone = [];
-let spawnT = 0.6, serveT = 0, combo = 0, lastSale = -99;
-const counterPos = k => [SPOT.market[0] + 1.6, SPOT.market[1] + (k - (counters.length - 1) / 2) * 1.2];
-const lineSlot = i => [SPOT.market[0] + 3.3, SPOT.market[1] - 1.6 + 1.22 * i];
-const LINE_MAX = 9;
+const COUNTER_OFF = [0, -1.1, 1.1, -2.2, 2.2, -3.3];
+const MAX_COUNTERS = Math.min(COUNTER_OFF.length, CONFIG.market.counters + UPG.counter.max + CONFIG.rush.extraCounters);
+const queue = [], leaving = [], counters = new Array(MAX_COUNTERS).fill(null), counterCool = counters.map((_, k) => 0.4 + k * 0.45), _gone = [];
+const counterPos = k => [SPOT.market[0] + 1.6, SPOT.market[1] + COUNTER_OFF[k]];
 const rush = { next: CONFIG.rush.firstAfter, left: 0 };
 const rushOn = () => rush.left > 0;
-const maxQueue = () => Math.min(counters.length + LINE_MAX, CONFIG.orders.baseQueue + areasOpen() * CONFIG.orders.queuePerArea + (rushOn() ? CONFIG.rush.extraCustomers : 0));
-const orderTypes = () => { const t = ['berry']; if (S.tier >= 1) t.push('cake'); if (S.tier >= 2) t.push('sundae'); return t; };
-const carriedTypes = () => orderTypes().filter(t => stack.some(e => e.type === t));
+const activeCounters = () => Math.min(MAX_COUNTERS, CONFIG.market.counters + S.lv.counter + (rushOn() ? CONFIG.rush.extraCounters : 0));
+const orderTypes = () => { const t = []; for (const a of ['home', ...GATED]) if (S.areas[a]) t.push(CROP_OF[a]); if (S.tier >= 1) t.push('cake'); if (S.tier >= 2) t.push('sundae'); return t; };
+const inBoxTypes = () => orderTypes().filter(t => box.count[t] > 0);
+function weightedPick(types) {
+  const I = CONFIG.items; let r = Math.random() * types.reduce((a, t) => a + I[t].weight, 0);
+  for (const t of types) { r -= I[t].weight; if (r <= 0) return t; } return types[types.length - 1];
+}
 function orderOf(type) {
-  const [lo, hi] = CONFIG.orders.qty[type], mx = clamp(lo + 2 + areasOpen() + Math.floor(S.lv.bag / 3), lo, hi);
+  const [lo, hi] = CONFIG.items[type].qty, mx = clamp(lo + 2 + areasOpen() + Math.floor(S.lv.bag / 3), lo, hi);
   return { type, qty: rndi(1, mx) };
 }
-function makeOrder() {
-  const types = orderTypes(), W = CONFIG.orders.weights;
-  let r = Math.random() * types.reduce((a, t) => a + W[t], 0), type = types[0];
-  for (const t of types) { r -= W[t]; if (r <= 0) { type = t; break; } }
-  // cozy bias: most of the time, ask for something Momo is already carrying
-  const carried = carriedTypes();
-  if (carried.length && Math.random() < CONFIG.orders.carryBias) type = pick(carried);
-  return orderOf(type);
-}
-const orderPay = (type, qty) => Math.max(1, Math.round(qty * CONFIG.items[type].value * sellMult() * (1 + CONFIG.orders.bulkBonus * (qty - 1))));
+// newer crops have a lower weight, so fewer buyers ask for them (but they pay more)
+function makeOrder() { const inBox = inBoxTypes(); return orderOf(weightedPick(inBox.length && Math.random() < CONFIG.market.boxBias ? inBox : orderTypes())); }
+const orderPay = (type, qty) => Math.max(1, Math.round(qty * CONFIG.items[type].value * sellMult() * (1 + CONFIG.market.bulkBonus * (qty - 1))));
 function bubbleHTML(c) {
   if (c.mood === 'happy') return `<div class="bub done">${ICON.heart}</div>`;
   if (c.mood === 'sad') return '<div class="bub sad">Maybe later!</div>';
   return `<div class="bub${rushOn() ? ' rush' : ''}">${ICON[c.order.type]}×${c.order.qty - c.got}</div>`;
 }
-// only customers at the counter (or reacting) show a bubble, so the line stays tidy
-function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0; c.label.show = c.spot >= 0 || c.mood !== ''; }
-function spawnCustomer() {
+function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0; }
+function spawnCustomer(k) {
   const sp = pick(SPECIES); let mesh = custPool[sp].pop();
   if (!mesh) { mesh = new T.Mesh(CHAR_GEO[sp], MAT.vc); mesh.castShadow = true; scene.add(mesh); }
   mesh.visible = true; mesh.scale.setScalar(0.01);
-  const c = { sp, mesh, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: -1, order: makeOrder(), got: 0, inc: 0, t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, mood: '', moving: true };
+  const c = { sp, mesh, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(), got: 0, inc: 0, t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true };
   const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el);
-  c.label = addLabel(el, null, { obj: mesh, dy: 1.18 }); setBubble(c);
-  queue.push(c);
+  c.label = addLabel(el, null, { obj: mesh, dy: 1.18 }); c.label.crowds = true; setBubble(c);
+  counters[k] = c; queue.push(c);
 }
 function moveChar(c, tx, tz, speed, dt) {
   const dx = tx - c.x, dz = tz - c.z, d = Math.hypot(dx, dz);
@@ -1402,86 +1512,63 @@ function poseCustomer(c, dt) {
 }
 function leaveMarket(c, mood) {
   c.state = 'happy'; c.t = 0; c.mood = mood; setBubble(c);
-  if (c.spot >= 0) counters[c.spot] = null;
+  counters[c.spot] = null; counterCool[c.spot] = rnd(...CONFIG.market.respawn) * (rushOn() ? CONFIG.rush.respawnFactor : 1);
   const i = queue.indexOf(c); if (i >= 0) queue.splice(i, 1);
   leaving.push(c);
 }
 function completeOrder(c, partial) {
-  const O = CONFIG.orders, qty = partial ? c.got : c.order.qty;
-  combo = clock.t - lastSale < O.comboWindow ? Math.min(O.comboMax, combo + 1) : 1; lastSale = clock.t;
-  const pay = Math.round(orderPay(c.order.type, qty) * (1 + O.comboBonus * (combo - 1)) * (rushOn() ? 1 + CONFIG.rush.payBonus : 1));
+  const qty = partial ? c.got : c.order.qty;
+  const pay = Math.round(orderPay(c.order.type, qty) * (rushOn() ? 1 + CONFIG.rush.payBonus : 1));
   addCoins(pay); floaty(c.x, 1.6, c.z, `+${fmt(pay)}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(qty)));
-  if (combo >= 2) showCombo();
-  Sound.coin(); Sound.happy(combo); burst('heart', c.x, 1, c.z, 5, ['#ff8fb1', '#ffb3c9', '#ffd25e']);
+  Sound.coin(); Sound.happy(); burst('heart', c.x, 1, c.z, 5, ['#ff8fb1', '#ffb3c9', '#ffd25e']);
   leaveMarket(c, 'happy');
 }
-// one combo badge floating above the counter (created lazily: the label system is set up later)
-let comboL = null;
-function showCombo() {
-  if (!comboL) { const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el); el.style.zIndex = 3; comboL = addLabel(el, new T.Vector3(SPOT.market[0] + 3.4, 2.6, SPOT.market[1] - 2.0)); }
-  const el = comboL.el; el.innerHTML = `<div class="cmb">Combo <b>×${combo}</b></div>`; comboL.w = 0; comboL.show = true;
-  const d = el.firstChild; d.classList.remove('pop'); void d.offsetWidth; d.classList.add('pop');
+// a buyer at the counter takes one matching item from the box every sellInterval
+function serveFromBox(c, dt) {
+  const M = CONFIG.market; if (c.order.qty - c.got - c.inc <= 0) return;
+  if (box.count[c.order.type] > 0) {
+    c.idle = 0; c.sellT += dt; if (c.sellT < M.sellInterval) return; c.sellT = 0;
+    const from = boxTake(c.order.type); c.inc++;
+    fly(c.order.type, from, o => o.set(c.x, c.mesh.position.y + 0.55, c.z), 0.45, 2.3, () => {
+      c.inc--; c.got++; c.recv = 1; c.wait = 0; Sound.pop(c.got);
+      if (c.got >= c.order.qty) completeOrder(c, false); else setBubble(c);
+    });
+    return;
+  }
+  c.sellT = M.sellInterval * 0.6;
+  if (c.inc > 0 || (c.got === 0 && !box.items.length)) { c.idle = 0; return; }   // nothing to switch to yet: keep waiting
+  // what they want isn't in the box: pay for what they got, or ask for something that is there
+  c.idle += dt; if (c.idle < M.switchDelay) return; c.idle = 0;
+  if (c.got > 0) { _gone.push(c); return; }
+  const inBox = inBoxTypes(); if (!inBox.length) return;
+  c.order = orderOf(weightedPick(inBox)); c.recv = 1; setBubble(c); Sound.click();
 }
 function updateCustomers(dt) {
-  const O = CONFIG.orders;
-  if (comboL && comboL.show && clock.t - lastSale > O.comboWindow) comboL.show = false;
-  spawnT -= dt;
-  if (spawnT <= 0) { if (queue.length < maxQueue()) spawnCustomer(); spawnT = rnd(...O.spawnDelay) * (rushOn() ? CONFIG.rush.spawnFactor : 1); }
-  // step up to any free counter spot, front of the line first
-  for (let k = 0; k < counters.length; k++) {
-    if (counters[k]) continue;
-    const c = queue.find(q => q.spot < 0); if (!c) break;
-    c.spot = k; counters[k] = c; c.state = 'in'; c.wait = 0; c.idle = 0; setBubble(c);
-  }
-  let li = 0; _gone.length = 0;
+  const M = CONFIG.market, n = activeCounters();
+  for (let k = 0; k < n; k++) if (!counters[k] && (counterCool[k] -= dt) <= 0) spawnCustomer(k);
+  _gone.length = 0;
   for (const c of queue) {
-    const [tx, tz] = c.spot >= 0 ? counterPos(c.spot) : lineSlot(li++);
-    if (moveChar(c, tx, tz, O.walkSpeed, dt)) {
-      if (c.state === 'in') c.state = c.spot >= 0 ? 'wait' : 'line';
-      c.yaw = angleDamp(c.yaw, -Math.PI / 2, 8, dt);
+    const [tx, tz] = counterPos(c.spot);
+    if (moveChar(c, tx, tz, M.walkSpeed, dt)) { if (c.state === 'in') { c.state = 'wait'; c.wait = 0; } c.yaw = angleDamp(c.yaw, -Math.PI / 2, 8, dt); }
+    if (c.state === 'wait') {
+      serveFromBox(c, dt);
+      if (c.inc === 0) { c.wait += dt; if (c.wait > M.patience) _gone.push(c); }
     }
-    if (c.state === 'wait' && c.inc === 0) { c.wait += dt; if (c.wait > O.patience) _gone.push(c); }
     poseCustomer(c, dt);
   }
-  for (const c of _gone) { if (c.got > 0) completeOrder(c, true); else leaveMarket(c, 'sad'); }
+  for (const c of _gone) if (queue.includes(c)) { if (c.got > 0) completeOrder(c, true); else leaveMarket(c, 'sad'); }
   for (let i = leaving.length - 1; i >= 0; i--) {
     const c = leaving[i]; c.t += dt;
     if (c.state === 'happy') { c.moving = false; if (c.t > 0.55) { c.state = 'leave'; c.label.show = false; } }
-    else if (moveChar(c, SPOT.custExit[0], SPOT.custExit[1], O.walkSpeed * 1.2, dt)) {
+    else if (moveChar(c, SPOT.custExit[0], SPOT.custExit[1], M.walkSpeed * 1.2, dt)) {
       c.vanish = Math.min(1, c.vanish + dt * 4);
       if (c.vanish >= 1) { c.mesh.visible = false; custPool[c.sp].push(c.mesh); removeLabel(c.label); leaving.splice(i, 1); continue; }
     }
     poseCustomer(c, dt);
   }
 }
-function updateServe(dt) {
-  const O = CONFIG.orders, inC = (momo.x - SPOT.serve[0]) ** 2 + (momo.z - SPOT.serve[1]) ** 2 < CONFIG.player.stationRadius ** 2;
-  if (!inC) { serveT = 0; for (const c of counters) if (c) c.idle = 0; return; }
-  serveT += dt; const tick = serveT >= O.serveInterval; if (tick) serveT = 0;
-  let served = false;
-  for (const c of counters) {
-    if (!c || c.state !== 'wait' || c.order.qty - c.got - c.inc <= 0) continue;
-    const idx = topIndexOf(c.order.type);
-    if (idx < 0) {
-      // nothing of theirs on Momo's back: switch to what Momo has, or pay for what they already got
-      if (c.inc > 0) continue;
-      c.idle += dt; if (c.idle < O.switchDelay) continue; c.idle = 0;
-      if (c.got > 0) { completeOrder(c, true); continue; }
-      const carried = carriedTypes(); if (!carried.length) continue;
-      c.order = orderOf(pick(carried)); c.recv = 1; setBubble(c); Sound.click();
-      continue;
-    }
-    c.idle = 0; if (!tick) continue;
-    const from = takeItem(idx); c.inc++; served = true;
-    fly(c.order.type, from, o => o.set(c.x, c.mesh.position.y + 0.55, c.z), 0.3, 1.1, () => {
-      c.inc--; c.got++; c.recv = 1; c.wait = 0; Sound.pop(c.got);
-      if (c.got >= c.order.qty) completeOrder(c, false); else setBubble(c);
-    });
-  }
-  if (served) Sound.drop();
-}
 
-/* ---------- rush hour: a wave of extra customers who pay a bit more ---------- */
+/* ---------- rush hour: an extra buyer, quicker arrivals and better pay for a while ---------- */
 const rushEl = $('#rush'), rushTxt = $('#rushTxt');
 let rushShown = -1;
 function updateRush(dt) {
@@ -1495,35 +1582,139 @@ function updateRush(dt) {
   if (S.bought < 1 || UI.modal || areaAt(momo.x, momo.z) !== 'home') return;
   rush.next -= dt;
   if (rush.next <= 0) {
-    rush.left = R.duration; spawnT = 0; document.body.classList.add('rushing');
+    rush.left = R.duration; document.body.classList.add('rushing');
+    for (let k = 0; k < MAX_COUNTERS; k++) counterCool[k] = Math.min(counterCool[k], 0.2 * k);
     for (const c of queue) setBubble(c);
-    toast('Rush hour! Customers are lining up'); Sound.fanfare();
+    toast('Rush hour! More buyers are coming'); Sound.fanfare();
   }
 }
-/* ---------- friends: recruited helpers that harvest and sell on their own ---------- */
+/* ---------- friends: they pick crops, carry them to the market box, or run the kitchen ----------
+   Each friend has a task: a field to pick in (any unlocked location) or "kitchen" (strawberries →
+   oven → sundae bar → box). They walk simple waypoint routes through the gates. */
 const friendObjs = {};
-const friendBushes = id => bushes.filter(b => b.area === CONFIG.friends[id].area && b.active);
+const PLURAL = { berry: 'strawberries', peach: 'peaches', puff: 'cloud puffs', melon: 'mint melons', cake: 'cakes', sundae: 'sundaes' };
+const FIELD_EXIT = { home: [-2.0, -4.2], meadow: [-19.6, -3.5], cloud: [0, -20.4], ribbon: [25, 0.8] };
+const TO_BOX = { home: [SPOT.boxS], meadow: [[-13, 1.5], [-2, 1], SPOT.boxS], cloud: [[4.2, -12.6], SPOT.boxN], ribbon: [[13, 4], [7.6, -1.8], SPOT.boxS] };
+const STOP = { cake: [MACH.cake.cx + 0.2, MACH.cake.cz - 1.15], sundae: [MACH.sundae.cx + 0.2, MACH.sundae.cz - 1.15] };
+const KITCHEN_IN = [[-2, 0.8]], KITCHEN_OUT = [[-2, 1.0], SPOT.boxS];
+const taskField = t => t === 'kitchen' ? 'home' : t;
+const sideOf = field => TO_BOX[field][TO_BOX[field].length - 1] === SPOT.boxN ? 'N' : 'S';
+function taskChoices() { const t = ['home', ...GATED].filter(a => S.areas[a]); if (S.tier >= 1) t.push('kitchen'); return t; }
+function friendTask(id) { const t = S.tasks[id]; return t && taskChoices().includes(t) ? t : CONFIG.friends[id].area; }
+function friendStats(lv) {
+  const F = CONFIG.friendWork; lv = Math.max(1, lv);
+  return { carry: Math.min(F.carryMax, F.carry + (lv - 1) * F.carryPerLevel), speed: F.speed * (1 + (lv - 1) * F.speedPerLevel), pick: Math.max(F.pickMin, F.pick * Math.pow(F.pickFactor, lv - 1)) };
+}
+const pathLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; };
+// rough coins per second for a friend's task (shown in the Friends House and used for offline earnings)
+function friendCoinsPerSec(id, lv = S.friends[id] || 0) {
+  if (!lv) return 0;
+  const st = friendStats(lv), t = friendTask(id), field = taskField(t), F = CONFIG.friendWork, kit = t === 'kitchen';
+  const route = kit ? [FIELD_EXIT.home, ...KITCHEN_IN, STOP.cake, ...(S.tier >= 2 ? [STOP.sundae] : []), ...KITCHEN_OUT] : [FIELD_EXIT[field], ...TO_BOX[field]];
+  const trip = st.carry * (st.pick + F.dropInterval) + (pathLen(route) * 2 + 6) / st.speed;
+  const each = kit ? CONFIG.items[S.tier >= 2 ? 'sundae' : 'cake'].value / CONFIG.dessert.machines.cake.need : CONFIG.items[CROP_OF[field]].value;
+  return st.carry / trip * each * sellMult();
+}
+const totalFriendRate = () => FRIEND_IDS.reduce((a, id) => a + friendCoinsPerSec(id), 0);
 function spawnFriend(id, announce) {
   if (friendObjs[id]) return;
   const mesh = new T.Mesh(CHAR_GEO[id], MAT.vc); mesh.castShadow = true; scene.add(mesh);
-  const b = friendBushes(id)[0] || { x: 0, z: 0 };
-  friendObjs[id] = { id, mesh, x: b.x, z: b.z + 0.85, yaw: 0, state: 'idle', t: rnd(0, 0.6), target: null, acc: 0, ft: rnd(0, 1.5), hop: 0, appear: announce ? 0 : 1, moving: false };
-  if (announce) { const f = friendObjs[id]; confetti(f.x, f.z); Sound.fanfare(); toast(`${CONFIG.friends[id].name} joined! Working in ${AREA_DEF[CONFIG.friends[id].area].name}`); }
+  const field = taskField(friendTask(id)), ex = FIELD_EXIT[field];
+  friendObjs[id] = { id, mesh, x: ex[0], z: ex[1], yaw: Math.PI, carry: [], path: [], state: 'field', next: '', field, side: '', bush: null, t: 0, wait: 0, hop: 0, appear: announce ? 0 : 1, moving: false };
+  if (announce) { const f = friendObjs[id]; confetti(f.x, f.z); Sound.fanfare(); toast(`${CONFIG.friends[id].name} joined! Picking ${PLURAL[CROP_OF[field]]}`); }
+}
+function friendCarryPos(f, i, out) {
+  let cum = 0; for (let j = 0; j < i && j < f.carry.length; j++) cum += ITEM_H[f.carry[j].type] * 0.78;
+  return out.set(f.x - Math.sin(f.yaw) * 0.34, 0.78 + cum + f.mesh.position.y, f.z - Math.cos(f.yaw) * 0.34);
+}
+function renderFriendCarry() {
+  for (const id in friendObjs) {
+    const f = friendObjs[id]; if (f.appear < 0.5) continue;
+    f.carry.forEach((e, i) => { if (e.shown) { friendCarryPos(f, i, _p2); irPut(e.type, _p2.x, _p2.y, _p2.z, f.yaw + i * 0.7, 0.78); } });
+  }
+}
+const topCarry = (f, type) => { for (let i = f.carry.length - 1; i >= 0; i--) if (f.carry[i].shown && (!type || f.carry[i].type === type)) return i; return -1; };
+function takeCarry(f, i) { const p = friendCarryPos(f, i, new T.Vector3()); const e = f.carry.splice(i, 1)[0]; return [e.type, p]; }
+function friendGo(f, pts, next) { f.path = pts.map(p => [p[0], p[1]]); f.state = 'go'; f.next = next; f.t = 0; f.wait = 0; f.bush = null; }
+function startDelivery(f) {
+  if (friendTask(f.id) === 'kitchen' && f.field === 'home' && MACH.cake.unlocked && topCarry(f, 'berry') >= 0) friendGo(f, [FIELD_EXIT.home, ...KITCHEN_IN, STOP.cake], 'cake');
+  else friendGo(f, [FIELD_EXIT[f.field], ...TO_BOX[f.field]], 'unload');
+}
+function friendToWork(f) {   // from the market box back out to the task's field
+  const field = taskField(friendTask(f.id)), back = TO_BOX[field].slice(0, -1).reverse();
+  const around = f.side && f.side !== sideOf(field) ? [[3.7, f.side === 'S' ? -6.0 : -8.2]] : [];
+  f.field = field; friendGo(f, [...around, ...back, FIELD_EXIT[field]], 'field');
+}
+function nearestBush(f) {
+  let best = null, bd = 1e9;
+  for (const b of bushes) { if (b.area !== f.field || !b.active || b.berries <= 0 || b.pop < 0.8) continue; const d = (b.x - f.x) ** 2 + (b.z - f.z) ** 2; if (d < bd) { bd = d; best = b; } }
+  return best;
+}
+const nearCam = f => (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2 < 160;
+function updateFriend(f, dt) {
+  const F = CONFIG.friendWork, st = friendStats(S.friends[f.id]);
+  switch (f.state) {
+    case 'go': {
+      if (!f.path.length) { f.state = f.next; f.t = 0; f.wait = 0; break; }
+      const p = f.path[0]; if (moveChar(f, p[0], p[1], st.speed, dt)) f.path.shift();
+      break;
+    }
+    case 'field': {
+      if (taskField(friendTask(f.id)) !== f.field) { if (f.carry.length) startDelivery(f); else friendGo(f, [FIELD_EXIT[f.field], ...TO_BOX[f.field]], 'unload'); break; }
+      if (f.carry.length >= st.carry) { startDelivery(f); break; }
+      if (!f.bush || !f.bush.active || f.bush.berries <= 0) f.bush = nearestBush(f);
+      if (!f.bush) { f.moving = false; f.wait += dt; if (f.carry.length && f.wait > 1.5) startDelivery(f); break; }
+      f.wait = 0;
+      if (!moveChar(f, f.bush.x, f.bush.z + 0.85, st.speed, dt)) break;
+      f.yaw = angleDamp(f.yaw, Math.PI, 8, dt);
+      if ((f.t += dt) < st.pick) break; f.t = 0;
+      const b = f.bush; if (b.berries <= 0 || b.pop < 0.8) break;
+      b.berries--; b.squash = 1;
+      const e = { type: b.crop, shown: false }; f.carry.push(e);
+      fly(b.crop, cropSlot(b, b.berries), o => friendCarryPos(f, f.carry.indexOf(e), o), 0.32, 0.7, () => { e.shown = true; });
+      break;
+    }
+    case 'unload': {   // at the market box
+      f.side = f.z < SPOT.box[1] ? 'N' : 'S'; f.moving = false; f.yaw = angleDamp(f.yaw, f.side === 'N' ? 0 : Math.PI, 8, dt);
+      if ((f.t += dt) < F.dropInterval) break; f.t = 0;
+      if (!f.carry.length) { friendToWork(f); break; }
+      const i = topCarry(f); if (i < 0 || boxSpace() <= 0) break;   // box full: wait for buyers to make room
+      const [type, from] = takeCarry(f, i); sendToBox(type, from); if (nearCam(f)) Sound.drop();
+      break;
+    }
+    case 'cake': case 'sundae': {   // at a kitchen machine: drop ingredients, collect desserts
+      const M = MACH[f.state], cfg = M.cfg;
+      f.moving = false; f.yaw = angleDamp(f.yaw, -Math.PI / 2, 8, dt);
+      if ((f.t += dt) < F.dropInterval) break; f.t = 0;
+      const ii = topCarry(f, cfg.input);
+      if (ii >= 0 && M.in + M.pend < cfg.maxIn) {
+        const [type, from] = takeCarry(f, ii); M.pend++; f.wait = 0;
+        fly(type, from, o => o.set(M.inTray[0], 0.3, M.inTray[1]), 0.3, 0.8, () => { M.pend--; M.in++; });
+        break;
+      }
+      if (M.out > 0 && f.carry.length < st.carry) {
+        M.out--; f.wait = 0; const e = { type: M.id, shown: false }; f.carry.push(e);
+        fly(M.id, { x: M.outTray[0], y: 0.4, z: M.outTray[1] }, o => friendCarryPos(f, f.carry.indexOf(e), o), 0.3, 0.8, () => { e.shown = true; });
+        break;
+      }
+      // wait a little while the machine is still working on our ingredients
+      if ((ii >= 0 || ((M.busy || M.in >= cfg.need) && f.carry.length < st.carry)) && (f.wait += F.dropInterval) < 6) break;
+      f.wait = 0;
+      if (f.carry.some(e => !e.shown)) break;   // let the last dessert land first
+      if (f.state === 'cake' && MACH.sundae.unlocked && f.carry.some(e => e.type === 'cake')) friendGo(f, [STOP.sundae], 'sundae');
+      else if (f.carry.length) friendGo(f, KITCHEN_OUT, 'unload');
+      else { f.field = 'home'; friendGo(f, [KITCHEN_IN[0], FIELD_EXIT.home], 'field'); }
+      break;
+    }
+  }
 }
 function updateFriends(dt) {
   for (const id of FRIEND_IDS) {
     const f = friendObjs[id]; if (!f) continue;
-    const add = friendCoinsPerSec(id) * dt; addCoins(add); f.acc += add; f.ft += dt;
-    if (f.ft >= 1.6 && f.acc >= 1) { const n = Math.floor(f.acc); f.acc -= n; f.ft = 0; if ((f.x - cam.x) ** 2 + (f.z - cam.z) ** 2 < 600) floaty(f.x, 1.5, f.z, `+${fmt(n)}`, 'mint'); }
-    if (f.state === 'idle') { f.moving = false; f.t -= dt; if (f.t <= 0) { const list = friendBushes(id); if (list.length) { f.target = pick(list); f.state = 'walk'; } else f.t = 1; } }
-    else if (f.state === 'walk') { if (moveChar(f, f.target.x, f.target.z + 0.85, 1.9, dt)) { f.state = 'work'; f.t = 0; f.picked = false; } }
-    else {
-      f.moving = false; f.t += dt; f.yaw = angleDamp(f.yaw, Math.PI, 8, dt);
-      if (!f.picked && f.t > 0.45) { f.picked = true; f.target.squash = 1; const o = BERRY_SLOTS[rndi(0, 2)]; fly('berry', { x: f.target.x + o[0], y: o[1], z: f.target.z + o[2] }, v => v.set(f.x, 0.9, f.z), 0.35, 0.7, () => burst('puff', f.x, 0.9, f.z, 1, ['#ffc2d4'], { sp: [0.3, 0.6], up: [0.5, 1], life: 0.5 })); }
-      if (f.t > 1.15) { f.state = 'idle'; f.t = rnd(0.1, 0.5); }
-    }
+    updateFriend(f, dt);
     f.appear = Math.min(1, f.appear + dt * 2.5);
-    const hopY = f.moving ? Math.abs(Math.sin(f.hop)) * 0.12 : f.state === 'work' ? Math.abs(Math.sin(f.t * 9)) * 0.06 : Math.abs(Math.sin(clock.t * 2.5)) * 0.02;
+    const busy = (f.state === 'field' && f.bush && !f.moving) || f.state === 'unload' || f.state === 'cake' || f.state === 'sundae';
+    const hopY = f.moving ? Math.abs(Math.sin(f.hop)) * 0.12 : busy ? Math.abs(Math.sin(clock.t * 9)) * 0.05 : Math.abs(Math.sin(clock.t * 2.5)) * 0.02;
     f.mesh.position.set(f.x, hopY, f.z); f.mesh.rotation.y = f.yaw; f.mesh.scale.setScalar(easeOutBack(f.appear));
   }
 }
@@ -1535,6 +1726,11 @@ function recruit(id) {
 function upgradeFriend(id) {
   const lv = S.friends[id]; if (!lv || lv >= CONFIG.friendUpgrade.max || !spend(friendUpCost(id))) { Sound.deny(); return; }
   S.friends[id] = lv + 1; Sound.buy(); const f = friendObjs[id]; if (f) burst('heart', f.x, 1, f.z, 6, CONFETTI); save(); renderFriends(true);
+}
+function setTask(id, t) {
+  if (!S.friends[id] || !taskChoices().includes(t) || friendTask(id) === t) return;
+  S.tasks[id] = t; Sound.click(); save(); renderFriends(true);
+  toast(t === 'kitchen' ? `${CONFIG.friends[id].name} will bake in the kitchen` : `${CONFIG.friends[id].name} will pick ${PLURAL[CROP_OF[t]]}`);
 }
 
 /* ---------- Pink Meadow fluffballs ---------- */
@@ -1560,7 +1756,7 @@ function offerOffline(seconds) {
   if (seconds < CONFIG.offline.popupAfterSeconds) { addCoins(amt); return; }
   pendingOffline += amt;
   $('#wbAmt').textContent = fmt(pendingOffline);
-  $('#wbText').textContent = `Your friends kept picking berries for ${fmtDur(s)}${seconds > capS ? ` (the ${CONFIG.offline.capHours}-hour maximum)` : ''}.`;
+  $('#wbText').textContent = `Your friends kept picking and selling for ${fmtDur(s)}${seconds > capS ? ` (the ${CONFIG.offline.capHours}-hour maximum)` : ''}.`;
   openSheet('sh-welcome');
 }
 function collectOffline() {
@@ -1587,7 +1783,7 @@ function updateCamera(dt, snap) {
   sun.target.position.set(cam.x, 0, cam.z - 4); sun.position.set(cam.x + 9, 22, cam.z + 4);
 }
 /* ---------- HTML labels pinned to 3D points ---------- */
-const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3();
+const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3(), _crowd = [], _placed = [];
 let hudBottom = 100;
 function addLabel(el, pos, o = {}) { const L = { el, pos, obj: o.obj || null, dy: o.dy || 0, max: o.max || 40, show: true, vis: true, sx: -1, sy: -1 }; labels.push(L); return L; }
 function removeLabel(L) { const i = labels.indexOf(L); if (i >= 0) labels.splice(i, 1); L.el.remove(); }
@@ -1616,12 +1812,29 @@ function updateLabels() {
     if (sx !== L.sx || sy !== L.sy) { L.sx = sx; L.sy = sy; L.el.style.transform = `translate3d(${sx}px,${sy}px,0) translate(-50%,-100%)`; }
     const thru = !L.obj && Math.abs(mx - sx) < L.w * 0.5 + mw && my1 > sy - L.h && my0 < sy;
     if (thru !== L.thru) { L.thru = thru; L.el.classList.toggle('thru', thru); }
+    if (L.crowds) { const src = L.obj ? L.obj.position : L.pos; L.dm = (src.x - momo.x) ** 2 + (src.z - momo.z) ** 2; _crowd.push(L); }
   }
+  // when pad labels or buyer bubbles overlap, the one nearest Momo stays clear and the others fade back
+  _crowd.sort((a, b) => a.dm - b.dm); _placed.length = 0;
+  for (const L of _crowd) {
+    const x0 = L.sx - L.w * 0.5 + 4, x1 = L.sx + L.w * 0.5 - 4, y0 = L.sy - L.h + 4, y1 = L.sy - 4;
+    const hit = _placed.some(o => x0 < o.sx + o.w * 0.5 - 4 && x1 > o.sx - o.w * 0.5 + 4 && y0 < o.sy - 4 && y1 > o.sy - o.h + 4);
+    if (!hit) _placed.push(L);
+    if (hit !== !!L.crowd) { L.crowd = hit; L.el.classList.toggle('crowd', hit); }
+  }
+  _crowd.length = 0;
+}
+let boxLabel = null, boxKey = '';
+function updateBoxLabel() {
+  const n = box.items.length, cap = boxCap(), k = n + '/' + cap; if (k === boxKey || !boxLabel) return; boxKey = k;
+  boxLabel.el.innerHTML = `<div class="boxl${n >= cap ? ' full' : ''}">${ICON.berry}${n}/${cap}</div>`; boxLabel.w = 0;
 }
 function buildLabels() {
   const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z)); };
   sign('Sweet Market', '', SPOT.market[0], 4.3, SPOT.market[1] - 1.4);
-  sign('Friends House', 'lilac', SPOT.house[0], 4.4, SPOT.house[1]);
+  sign('Friends House', 'lilac', SPOT.house[0] - 0.9, 4.4, SPOT.house[1]);
+  const bl = document.createElement('div'); bl.className = 'wl'; labelsEl.appendChild(bl);
+  boxLabel = addLabel(bl, new T.Vector3(SPOT.box[0], 1.15, SPOT.box[1] - 1.25));
   for (const id in MACH) {
     const M = MACH[id], el = document.createElement('div'); el.className = 'wl';
     el.innerHTML = `<div class="mach"><div class="sign mint">${id === 'cake' ? 'Cake Oven' : 'Sundae Bar'}</div><div class="r">${M.cfg.need}${ICON[M.cfg.input]}→ 1${ICON[id]}</div></div>`;
@@ -1681,22 +1894,31 @@ $('#veil').addEventListener('click', closeSheet);
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', () => { Sound.click(); closeSheet(); }));
 $('#wbOk').addEventListener('click', closeSheet);
 let portraits = {}, friendsKey = '';
+const TASK_LABEL = { home: 'Home', meadow: 'Meadow', cloud: 'Clouds', ribbon: 'Ribbons', kitchen: 'Kitchen' };
 function renderFriends(force) {
-  const max = CONFIG.friendUpgrade.max;
+  const max = CONFIG.friendUpgrade.max, choices = taskChoices();
   const rows = FRIEND_IDS.map(id => {
     const f = CONFIG.friends[id], lv = S.friends[id] || 0, open = S.areas[f.area], where = AREA_DEF[f.area].name;
     const pic = portraits[id] ? `<img src="${portraits[id]}" alt="">` : ICON.heart;
-    let info, btn, cls = '';
+    let info, btn, cls = '', tasks = '';
     if (!open) { cls = ' lock'; info = `${f.kind}. Opens with ${where}`; btn = `<button class="btn" disabled>${ICON.lock}Locked</button>`; }
-    else if (!lv) { info = `${f.kind} · works in ${where}`; btn = `<button class="btn" data-act="recruit" data-id="${id}" ${S.coins < f.cost ? 'disabled' : ''}>Recruit ${ICON.coin}${fmt(f.cost)}</button>`; }
-    else { info = `Lv ${lv} · +${fmt(friendCoinsPerSec(id) * 60)} coins/min`; btn = lv >= max ? '<button class="btn mint" disabled>Max</button>' : `<button class="btn mint" data-act="up" data-id="${id}" ${S.coins < friendUpCost(id) ? 'disabled' : ''}>Lv up ${ICON.coin}${fmt(friendUpCost(id))}</button>`; }
-    return `<div class="card${cls}"><div class="pic">${pic}</div><div><h3>${f.name}</h3><p>${info}</p></div>${btn}</div>`;
+    else if (!lv) { info = `${f.kind} · picks ${PLURAL[CROP_OF[f.area]]}`; btn = `<button class="btn" data-act="recruit" data-id="${id}" ${S.coins < f.cost ? 'disabled' : ''}>Recruit ${ICON.coin}${fmt(f.cost)}</button>`; }
+    else {
+      const cur = friendTask(id), st = friendStats(lv);
+      info = `Lv ${lv} · carries ${st.carry} · ≈${fmt(friendCoinsPerSec(id) * 60)} coins/min`;
+      btn = lv >= max ? '<button class="btn mint" disabled>Max</button>' : `<button class="btn mint" data-act="up" data-id="${id}" ${S.coins < friendUpCost(id) ? 'disabled' : ''}>Lv up ${ICON.coin}${fmt(friendUpCost(id))}</button>`;
+      tasks = `<div class="tasks" role="radiogroup" aria-label="${f.name}'s task">${choices.map(t => `<button class="chip${t === cur ? ' on' : ''}" role="radio" aria-checked="${t === cur}" data-act="task" data-id="${id}" data-task="${t}">${ICON[t === 'kitchen' ? 'cake' : CROP_OF[t]]}${TASK_LABEL[t]}</button>`).join('')}</div>`;
+    }
+    return `<div class="card${cls}"><div class="pic">${pic}</div><div><h3>${f.name}</h3><p>${info}</p></div>${btn}${tasks}</div>`;
   }).join('');
-  const tot = `${ICON.coin}<span>Friends earn <b>${fmt(totalFriendRate() * 60)}</b> coins a minute, and half that while you're away (up to ${CONFIG.offline.capHours} hours).</span>`;
+  const tot = `${ICON.coin}<span>Friends earn about <b>${fmt(totalFriendRate() * 60)}</b> coins a minute, and half that while you're away (up to ${CONFIG.offline.capHours} hours).</span>`;
   const key = rows + tot; if (!force && key === friendsKey) return; friendsKey = key;
   $('#frList').innerHTML = rows; $('#frTot').innerHTML = tot;
 }
-$('#frList').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (!b) return; b.dataset.act === 'recruit' ? recruit(b.dataset.id) : upgradeFriend(b.dataset.id); });
+$('#frList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const act = b.dataset.act; if (act === 'recruit') recruit(b.dataset.id); else if (act === 'up') upgradeFriend(b.dataset.id); else setTask(b.dataset.id, b.dataset.task);
+});
 function openFriends() { renderFriends(true); openSheet('sh-friends'); Sound.click(); }
 function renderPlaces() {
   $('#plList').innerHTML = ['home', ...GATED].map(id => {
@@ -1726,7 +1948,7 @@ $('#bReset').addEventListener('click', () => {
 const hintEl = $('#hint');
 const TUT = [
   { text: 'Drag to walk to the berry bushes', at: () => { const b = bushes.find(b => b.area === 'home' && b.active && b.berries > 0) || bushes[0]; return [b.x, 1.6, b.z]; }, done: () => stack.length >= 3 },
-  { text: 'Step into the SERVE circle to sell', at: () => [SPOT.serve[0], 1.2, SPOT.serve[1]], done: () => S.total > 0 },
+  { text: 'Drop your harvest in the SELL circle', at: () => [SPOT.serve[0], 1.2, SPOT.serve[1]], done: () => S.total > 0 || box.items.length > 0 },
   { text: 'Stand on a pad to buy an upgrade', at: () => [PAD_POS.bag[0], 1.2, PAD_POS.bag[1]], when: () => S.coins >= costAt(UPG.bag.base, S.lv.bag), done: () => S.bought > 0 },
   { text: 'Visit the Friends House to recruit Coco', at: () => [PAD_POS.friends[0], 1.2, PAD_POS.friends[1]], when: () => S.coins >= CONFIG.friends.coco.cost, done: () => !!S.friends.coco },
 ];
@@ -1746,7 +1968,9 @@ function updateTutorial() {
 function snapshot() {
   return { v: 1, coins: S.coins, total: S.total, lv: S.lv, tier: S.tier, areas: S.areas, friends: S.friends,
     mach: { cake: { i: MACH.cake.in + MACH.cake.pend, o: MACH.cake.out }, sundae: { i: MACH.sundae.in + MACH.sundae.pend, o: MACH.sundae.out } },
-    stack: stack.map(e => e.type), pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, shd: S.shadows, tut: S.tut, bought: S.bought, t: Date.now() };
+    stack: stack.map(e => e.type), pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, shd: S.shadows, tut: S.tut, bought: S.bought, t: Date.now(),
+    // items still in the air and what friends are carrying go back in the box so nothing is lost
+    box: [...box.items, ...box.air, ...Object.values(friendObjs).flatMap(f => f.carry.map(e => e.type))].slice(0, boxCap()), tasks: S.tasks };
 }
 function save() { if (!resetting) Store.set(CONFIG.save.key, JSON.stringify(snapshot())); }
 function loadSave() {
@@ -1762,7 +1986,9 @@ function applySave(d) {
   for (const id of FRIEND_IDS) { const lv = Math.floor(num(d.friends && d.friends[id], 0, CONFIG.friendUpgrade.max)); if (lv > 0) S.friends[id] = lv; }
   S.sound = d.snd !== false; S.shadows = d.shd !== false; S.tut = Math.floor(num(d.tut, 0, 99)); S.bought = Math.floor(num(d.bought, 0, 1e9));
   for (const id in MACH) { const m = d.mach && d.mach[id]; if (m) { MACH[id].in = Math.floor(num(m.i, 0, MACH[id].cfg.maxIn)); MACH[id].out = Math.floor(num(m.o, 0, MACH[id].cfg.maxOut)); } }
-  if (Array.isArray(d.stack)) for (const t of d.stack.slice(0, bagCap())) if (ITEM_GEO[t]) stack.push({ type: t, shown: true, pop: 1 });
+  if (Array.isArray(d.stack)) for (const t of d.stack.slice(0, bagCap())) if (ITEM_TYPES.includes(t)) stack.push({ type: t, shown: true, pop: 1 });
+  if (Array.isArray(d.box)) for (const t of d.box.slice(0, boxCap())) boxAdd(t);
+  if (d.tasks && typeof d.tasks === 'object') for (const id of FRIEND_IDS) { const t = d.tasks[id]; if (t === 'kitchen' || ['home', ...GATED].includes(t)) S.tasks[id] = t; }
   if (Array.isArray(d.pos)) { momo.x = num(d.pos[0], -40, 40, 0); momo.z = num(d.pos[1], -40, 40, 2); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -1809,12 +2035,13 @@ function perfCheck(real) {
 function step(dt) {
   clock.t += dt;
   readInput(); updatePlayer(dt);
-  updateHarvest(dt); updateServe(dt); updateMachines(dt); updatePads(dt);
+  updateHarvest(dt); updateDrop(dt); updateMachines(dt); updatePads(dt);
   updateCustomers(dt); updateRush(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt);
   for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
-  irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); updateFlyers(dt); irEnd();
-  updateFx(dt); updateCamera(dt); updateLabels(); updateFloaties(dt); updateHUD(dt); updateTutorial();
+  irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); irEnd();
+  updateBoxLabel();
+  updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(); updateFloaties(dt); updateHUD(dt); updateTutorial();
   if (UI.modal === 'sh-friends') renderFriends(false);
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
 }
@@ -1850,7 +2077,7 @@ requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 $('#load').classList.add('gone'); setTimeout(() => $('#load').remove(), 600);
 if (saved) offerOffline((Date.now() - (+saved.t || Date.now())) / 1000);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit"), 2500);
-window.momoGame = { S, stack, step, momo, save, MACH, queue, counters, rush, pads, AREA };
+window.momoGame = { S, stack, step, momo, save, MACH, queue, counters, rush, pads, AREA, box, friendObjs, bushes, boxCap };
 } // end startGame
 
 /* ---------- boot: three.js from cdnjs (r160), with a jsDelivr fallback ---------- */
