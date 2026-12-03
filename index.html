@@ -188,7 +188,6 @@ svg{display:block;flex:none}
 .mid{display:flex;flex-direction:column;align-items:center;gap:6px}
 .coins{display:flex;align-items:center;justify-content:center;gap:6px;min-width:104px;max-width:100%;background:var(--cream);border-radius:999px;padding:4px 16px 4px 6px;box-shadow:0 3px 0 rgba(90,53,80,.18);font-size:23px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .coins svg{width:32px;height:32px}
-.coins.bump{animation:bump .3s}
 @keyframes bump{40%{transform:scale(1.12)}}
 .bag{position:relative;width:min(172px,100%);height:24px;border-radius:999px;background:rgba(255,255,255,.72);box-shadow:inset 0 0 0 2px #fff,0 2px 0 rgba(90,53,80,.12);overflow:hidden}
 .bag i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:999px;background:linear-gradient(#ffb0c8,#ff86ab);transition:width .2s}
@@ -361,7 +360,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 .abtn:active:not(.cool){transform:translateY(2px);box-shadow:0 1px 0 rgba(90,53,80,.2)}
 .abtn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:none){.abtn .k{display:none}}
-@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop,.coins.bump{animation:none}.rb.tutring::after{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}
   .fl{animation:flFade 1.1s forwards}#toast,#toast.on,#hint,#hint.on{transform:translate(-50%,0)}.sheet,.sheet.on{transition:none}.bag i,.goal .gb,.pbar i{transition:none}}
 @keyframes flFade{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
 </style>
@@ -608,7 +607,8 @@ const CONFIG = {
   toast:   { secs: [0, 1.6, 1.9, 2.6],   // how long a toast stays up, by priority: 1 low (need coins, bag full, place names) · 2 normal · 3 high (unlocks, milestones, goals)
              gap: 0.2, maxQueue: 4,        // pause between queued toasts · most toasts waiting at once
              maxWait: [0, 0, 6, 15] },     // a queued toast is dropped after waiting this long (low ones never wait)
-  a11y:    { saleSummary: 8, gap: 1.2 },   // screen readers: a sales summary at most every 8 s (game time); 1.2 s between announcements
+  a11y:    { saleSummary: 8, gap: 1.2 },
+  ui:      { sheetHz: 4 },                 // an open sheet refreshes its numbers 4 times a second (and at once after a tap)   // screen readers: a sales summary at most every 8 s (game time); 1.2 s between announcements
   hints:   { show: 6, edgeMargin: 34 },                               // edgeMargin = px between the off-screen tutorial pointer and the safe screen edge                                              // seconds a one-time tip stays up
   labels:  { near: 4.0, far: 4.6,       // a pad shows its full card closer than `near` (m) and folds back to a chip past `far`
              gateDist: 7, gateAfford: 0.6,  // a locked gate's label shows within gateDist m, or anywhere once you have 60% of its price
@@ -2166,6 +2166,7 @@ function padHTML(p, info, full) {
 // one-shot animations on an element (Web Animations API: no class juggling, no forced reflow); skipped under reduced motion
 const ANIM = {
   pop:   [[{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'scale(1)' }], 320],
+  bump:  [[{ transform: 'scale(1)' }, { transform: 'scale(1.12)', offset: 0.4 }, { transform: 'scale(1)' }], 300],
   shake: [[{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 400],
 };
 function animEl(el, kind) { if (RM || !el || !el.animate) return; const [k, ms] = ANIM[kind]; try { el.animate(k, { duration: ms, easing: 'ease-out' }); } catch (e) {} }
@@ -2182,15 +2183,19 @@ function makePad(id, x, z, kind, decal, info, buy) {
 function setPadShown(p, on) {
   p.enabled = on; p.mesh.visible = on; p.ring.visible = on; p.label.show = on; if (!on) { p.prog = 0; p.inside = false; p.paid = false; p.last = null; }
 }
+// what a pad label shows: when none of these fields (or near/far) changed, the card is left alone
+const PAD_FIELDS = ['title', 'lv', 'max', 'cost', 'sub', 'short', 'locked', 'crop'];
+const sameInfo = (a, b) => !!a && PAD_FIELDS.every(k => a[k] === b[k]);
 function refreshPadLabel(p) {
-  const info = p.last = p.info(), key = JSON.stringify(info) + p.near;
-  if (key !== p.key) { p.key = key; p.card.innerHTML = padHTML(p, info, p.near); p.label.w = 0; }
+  const info = p.info();
+  if (p.shownNear !== p.near || !sameInfo(p.last, info)) { p.shownNear = p.near; p.card.innerHTML = padHTML(p, info, p.near); relabel(p.label); }
+  p.last = info;
   const can = info.cost != null && S.coins >= info.cost, no = info.cost != null && !can;
   p.card.classList.toggle('can', can); p.card.classList.toggle('max', !!info.max);
-  if (no !== p.card.classList.contains('no')) { p.card.classList.toggle('no', no); p.label.w = 0; }   // the lock changes the width
+  if (no !== p.card.classList.contains('no')) { p.card.classList.toggle('no', no); relabel(p.label); }   // the lock changes the width
   return info;
 }
-function setPadPaid(p, on) { if (on !== p.paid) { p.paid = on; p.card.classList.toggle('paid', on); p.label.w = 0; } }
+function setPadPaid(p, on) { if (on !== p.paid) { p.paid = on; p.card.classList.toggle('paid', on); relabel(p.label); } }
 function updatePads(dt) {
   const r2 = CONFIG.player.padRadius ** 2;
   for (const p of pads) {
@@ -2436,7 +2441,7 @@ function bubbleHTML(c) {
   if (c.vip) return `<div class="bub vip"><div class="row1"><span class="cr">${ICON.crown}</span>${lines}</div><div class="tm"><i></i></div></div>`;
   return `<div class="bub${rushOn() ? ' rush' : ''}">${lines}</div>`;
 }
-function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); c.label.w = 0; c.tmEl = c.vip ? c.label.el.querySelector('.tm i') : null; }
+function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); relabel(c.label); c.tmEl = c.vip ? c.label.el.querySelector('.tm i') : null; }
 function spawnCustomer(k, vip) {
   const sp = pick(SPECIES); let mesh = custPool[sp].pop();
   if (!mesh) { mesh = new T.Mesh(CHAR_GEO[sp], MAT.vc); mesh.castShadow = true; scene.add(mesh); }
@@ -2551,7 +2556,7 @@ function startEvent(kind) {
     toast('Rush hour! More buyers are coming');
   } else if (kind === 'hot') {
     const t = orderTypes(); EV.hot = pick(t); EV.left = CONFIG.hot.duration;
-    hotLabel.el.innerHTML = `<div class="hotm">${ICON.flame}${ICON[EV.hot]}×${CONFIG.hot.mult}</div>`; hotLabel.w = 0; hotLabel.show = true;
+    hotLabel.el.innerHTML = `<div class="hotm">${ICON.flame}${ICON[EV.hot]}×${CONFIG.hot.mult}</div>`; relabel(hotLabel); hotLabel.show = true;
     toast(`Hot item! ${cap1(PLURAL[EV.hot])} sell ×${CONFIG.hot.mult}`);
   } else if (kind === 'rain') { EV.left = W.rain.duration; toast(`Rain! Crops grow ×${W.rain.growth} as fast`); }
   else { EV.left = W.rainbow.duration; toast(`A rainbow! Every sale pays ×${W.rainbow.mult}`); }
@@ -2902,11 +2907,24 @@ function updateCamera(dt, snap) {
   sun.target.position.set(cam.x, 0, cam.z - 4); sun.position.set(cam.x + 9, 22, cam.z + 4);
 }
 /* ---------- HTML labels pinned to 3D points ---------- */
-const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3(), _cand = [], _placed = [], _zones = [];
+const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3(), _cand = [], _placed = [], _zones = [], labelCam = { x: NaN, z: 0, w: 0, h: 0, d: 0 };
 let hudBottom = 100, zonesDirty = true;
 // prio: -1 = fixed (never moves or fades: box count, combo, hot item), 0 = buyer bubbles, 1 = pads, 2 = signs
-function addLabel(el, pos, o = {}) { const L = { el, pos, obj: o.obj || null, dy: o.dy || 0, max: o.max || 40, prio: o.prio ?? -1, show: true, vis: true, sx: -1, sy: -1, oy: 0, zx: false, crowd: false }; labels.push(L); return L; }
-function removeLabel(L) { const i = labels.indexOf(L); if (i >= 0) labels.splice(i, 1); L.el.remove(); }
+// label sizes come from a ResizeObserver, after layout, instead of offsetWidth reads that force a reflow mid-frame.
+// A label's size can be a frame late after its content changes; a label never measured waits one frame, hidden.
+const labelRO = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+  for (const e of entries) {
+    const L = e.target._L, b = e.borderBoxSize && e.borderBoxSize[0]; if (!L) continue;
+    const w = b ? b.inlineSize : e.contentRect.width, h = b ? b.blockSize : e.contentRect.height;
+    if (w > 0) { L.w = w; L.h = h; }   // 0 = display:none: keep the last size
+  }
+}) : null;
+function relabel(L) { if (!labelRO) L.w = 0; }   // content changed: without the observer, measure again
+function addLabel(el, pos, o = {}) {
+  const L = { el, pos, obj: o.obj || null, dy: o.dy || 0, max: o.max || 40, prio: o.prio ?? -1, show: true, vis: true, sx: -1, sy: -1, oy: 0, zx: false, crowd: false, w: 0, h: 0, qx: NaN, qy: 0, qz: 0, v: new T.Vector3() };
+  labels.push(L); el._L = L; if (labelRO) labelRO.observe(el); return L;
+}
+function removeLabel(L) { const i = labels.indexOf(L); if (i >= 0) labels.splice(i, 1); if (labelRO) labelRO.unobserve(L.el); L.el.remove(); }
 function project(x, y, z) { _lv.set(x, y, z).project(camera); return _lv; }
 // screen areas labels must stay out of, besides the HUD at the top: the hint bar and the ability buttons
 let hintTop = 0;
@@ -2925,20 +2943,27 @@ function updateLabels(dt = 0) {
   // Hello Kitty's on-screen box, so labels in front of Hello Kitty can fade out of the way
   const mh = project(momo.x, 1.55, momo.z), my0 = (1 - mh.y) * 0.5 * VIEW.h, mx = (mh.x + 1) * 0.5 * VIEW.w;
   const my1 = (1 - project(momo.x, 0, momo.z).y) * 0.5 * VIEW.h, mw = Math.max(14, (my1 - my0) * 0.45);
+  // the camera this frame: a label whose anchor and camera both held still keeps last frame's projection
+  const camMoved = labelCam.x !== cam.x || labelCam.z !== cam.z || labelCam.w !== VIEW.w || labelCam.h !== VIEW.h || labelCam.d !== cam.dist;
+  if (camMoved) { labelCam.x = cam.x; labelCam.z = cam.z; labelCam.w = VIEW.w; labelCam.h = VIEW.h; labelCam.d = cam.dist; }
   _cand.length = 0;
   for (const L of labels) {
     let show = L.show, v = null;
     if (show) {
-      const src = L.obj ? L.obj.position : L.pos, x = src.x, z = src.z;
+      const src = L.obj ? L.obj.position : L.pos, x = src.x, y = (L.obj ? 0 : src.y) + L.dy, z = src.z;
       if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > L.max * L.max) show = false;   // far off: not even projected
       else {
-        v = project(x, (L.obj ? 0 : src.y) + L.dy, z);
+        v = L.v;
+        if (camMoved || x !== L.qx || y !== L.qy || z !== L.qz) { L.qx = x; L.qy = y; L.qz = z; v.copy(project(x, y, z)); }
         if (v.z > 1 || v.x < -1.12 || v.x > 1.12 || v.y < -1.3 || v.y > 1.3) show = false;
       }
     }
     if (show !== L.vis) { L.vis = show; L.el.classList.toggle('off', !show); if (show) L.fresh = true; }
     if (!show) continue;
-    if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+    if (!L.w) {
+      if (!labelRO) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
+      else { if (!L.zx) { L.zx = true; L.el.classList.add('zx'); } L.fresh = true; continue; }   // not measured yet: wait a frame, hidden
+    }
     const half = Math.min(L.w * 0.5, VIEW.w * 0.5 - gut);
     L.bx = clamp((v.x + 1) * 0.5 * VIEW.w, gut + half, VIEW.w - gut - half); L.by = (1 - v.y) * 0.5 * VIEW.h;
     const src = L.obj ? L.obj.position : L.pos; L.dm = (src.x - momo.x) ** 2 + (src.z - momo.z) ** 2;
@@ -2973,7 +2998,7 @@ function updateLabels(dt = 0) {
 let boxLabel = null, boxKey = '', hotLabel = null, comboLabel = null;
 function updateBoxLabel() {
   const n = box.items.length, cap = boxCap(), k = n + '/' + cap; if (k === boxKey || !boxLabel) return; boxKey = k;
-  boxLabel.el.innerHTML = `<div class="boxl${n >= cap ? ' full' : ''}${boxLabel.blink ? ' blink' : ''}">${ICON.berry}${n}/${cap}</div>`; boxLabel.w = 0;
+  boxLabel.el.innerHTML = `<div class="boxl${n >= cap ? ' full' : ''}${boxLabel.blink ? ' blink' : ''}">${ICON.berry}${n}/${cap}</div>`; relabel(boxLabel);
 }
 // the "×12" over Hello Kitty while a Combo Picker streak is going
 let comboShown = 0;
@@ -2982,7 +3007,7 @@ function comboShow(on) {
   const n = on ? combo.n : 0, show = n >= 3; comboLabel.show = show;
   if (!show || n === comboShown) { comboShown = show ? n : 0; return; }
   comboShown = n; const big = comboMult() > 1;
-  comboLabel.el.innerHTML = `<div class="combo${big ? ' big' : ''}${RM ? '' : ' pop'}">×${n}</div>`; comboLabel.w = 0;
+  comboLabel.el.innerHTML = `<div class="combo${big ? ' big' : ''}${RM ? '' : ' pop'}">×${n}</div>`; relabel(comboLabel);
 }
 function buildLabels() {
   const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z), { prio: 2 }); };
@@ -3014,14 +3039,18 @@ function updateFloaties(dt) {
   }
 }
 const cfEl = $('#cf'), coinsEl = $('#coins');
-let flying = 0;
+let flying = 0, coinTgt = null;
+// where flying coins land: read once, and again only after the coin pill or the window changes size
+if (typeof ResizeObserver === 'function') new ResizeObserver(() => { coinTgt = null; }).observe(coinsEl);
+addEventListener('resize', () => { coinTgt = null; });
 function coinFlyFrom(x0, y0, n) {
   if (RM) return;
-  const r = $('#coinIcon').getBoundingClientRect(), x1 = r.left + r.width / 2, y1 = r.top + r.height / 2;
+  if (!coinTgt) { const r = $('#coinIcon').getBoundingClientRect(); coinTgt = [r.left + r.width / 2, r.top + r.height / 2]; }
+  const [x1, y1] = coinTgt;
   for (let i = 0; i < n && flying < 16; i++) {
     const el = document.createElement('div'); el.innerHTML = ICON.coin; el.style.position = 'absolute'; cfEl.appendChild(el); flying++;
     const jx = x0 + rnd(-24, 24), jy = y0 + rnd(-18, 18);
-    const done = () => { el.remove(); flying--; coinsEl.classList.remove('bump'); void coinsEl.offsetWidth; coinsEl.classList.add('bump'); };
+    const done = () => { el.remove(); flying--; animEl(coinsEl, 'bump'); };
     if (!el.animate) { done(); continue; }
     const a = el.animate([{ transform: `translate(${jx}px,${jy}px) scale(.4)`, opacity: 0 }, { transform: `translate(${jx}px,${jy - 30}px) scale(1.1)`, opacity: 1, offset: 0.25 }, { transform: `translate(${x1}px,${y1}px) scale(.7)`, opacity: 1 }], { duration: 650, delay: i * 55, easing: 'cubic-bezier(.45,0,.6,1)', fill: 'both' });
     a.onfinish = done;
@@ -3079,7 +3108,7 @@ function updateHUD(dt) {
   updateGoalChip(dt);
 }
 /* ---------- sheets ---------- */
-const UI = { modal: null, press: false, opener: null };
+const UI = { modal: null, press: false, opener: null, sheetT: 0 };
 /* dialogs: focus moves into the sheet when it opens, Tab stays inside it, Escape closes it,
    and focus goes back to the button that opened it. The HUD behind is inert while a sheet is up. */
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
@@ -3107,6 +3136,26 @@ function trapTab(e) {
   if (!f.length) { sh.focus({ preventScroll: true }); return; }
   const i = f.indexOf(document.activeElement), n = f.length;
   f[i < 0 ? (e.shiftKey ? n - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + n) % n].focus();
+}
+/* patch a container to new HTML in place: same nodes, only changed text and attributes are written
+   (a price, "Need N more", a disabled flag), so buttons, focus and scroll survive a refresh.
+   A node whose tag changed, or a list whose length changed, is replaced. */
+const _tpl = document.createElement('template');
+function patchHTML(el, html) {
+  if (el._html === html) return false; el._html = html;
+  _tpl.innerHTML = html; morphKids(el, _tpl.content); return true;
+}
+function morphKids(a, b) {
+  const bc = [...b.childNodes];
+  if (a.childNodes.length !== bc.length) { a.replaceChildren(...bc); return; }
+  for (let i = 0; i < bc.length; i++) morph(a.childNodes[i], bc[i]);
+}
+function morph(a, b) {
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName) { a.replaceWith(b); return; }
+  if (a.nodeType !== 1) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+  for (let i = a.attributes.length - 1; i >= 0; i--) { const n = a.attributes[i].name; if (!b.hasAttribute(n)) a.removeAttribute(n); }
+  for (const { name, value } of b.attributes) if (a.getAttribute(name) !== value) a.setAttribute(name, value);
+  morphKids(a, b);
 }
 // rebuild part of a sheet without dropping keyboard focus: put it back on the same control, or on the sheet
 function keepFocus(root, write) {
@@ -3161,7 +3210,7 @@ function renderFriends(force) {
     return `<div class="card"><div class="pic ic">${ICON[ic]}</div><div><h3>${U.name}<span class="lv">Lv ${lv}</span></h3><p>${now}${max ? '' : ` → <span class="nx">${val(lv + 1)}</span>`}</p></div>${coinBtn(max ? null : costAt(U.base, lv), `data-act="off" data-id="${id}"`)}</div>`;
   }).join('');
   const key = rows + tot + extra; if (!force && key === friendsKey) return; friendsKey = key;
-  keepFocus($('#sh-friends'), () => { $('#frList').innerHTML = rows; $('#frTot').innerHTML = tot; $('#frExtra').innerHTML = extra; });
+  keepFocus($('#sh-friends'), () => { patchHTML($('#frList'), rows); patchHTML($('#frTot'), tot); patchHTML($('#frExtra'), extra); });
 }
 for (const sel of ['#frList', '#frExtra']) $(sel).addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
@@ -3527,7 +3576,7 @@ function renderHero(force) {
   const th = tabs.map(t => { const on = t.id === HERO.tab; return `<button class="tab" role="tab" id="tab-${t.id}" aria-controls="hrBody" aria-selected="${on}" tabindex="${on ? 0 : -1}" data-tab="${t.id}">${ICON[t.icon]}${t.name}${tabDot(t.id) ? '<i class="dot"></i><span class="sr"> (something new)</span>' : ''}</button>`; }).join('');
   const body = renderHeroBody(), key = th + body;
   if (!force && key === HERO.key) return; HERO.key = key;
-  keepFocus($('#sh-hero'), () => { $('#hrTabs').innerHTML = th; $('#hrBody').innerHTML = body; $('#hrBody').setAttribute('aria-labelledby', 'tab-' + HERO.tab); });
+  keepFocus($('#sh-hero'), () => { patchHTML($('#hrTabs'), th); patchHTML($('#hrBody'), body); $('#hrBody').setAttribute('aria-labelledby', 'tab-' + HERO.tab); });
 }
 function selectTab(id, focus) {
   HERO.tab = id; festArm = false; Sound.click(); renderHero(true); $('#sh-hero').scrollTop = 0;
@@ -3775,8 +3824,7 @@ function step(dt) {
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); irEnd();
   updateBoxLabel();
   updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateToast(dt); updateAnnounce(dt); updateTutorial(dt);
-  if (UI.modal === 'sh-friends') renderFriends(false);
-  if (UI.modal === 'sh-hero') renderHero(false);
+  if (UI.modal && (UI.sheetT -= dt) <= 0) { UI.sheetT = 1 / CONFIG.ui.sheetHz; if (UI.modal === 'sh-friends') renderFriends(false); else if (UI.modal === 'sh-hero') renderHero(false); }
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
 }
 function frame(now) {
@@ -3810,7 +3858,7 @@ if (portraits.classic) {
   const img = document.createElement('img'); img.src = portraits.classic; img.alt = '';
   $('#heroIcon').replaceChildren(img);
 }
-if (document.fonts && document.fonts.load) document.fonts.load('700 52px Fredoka').then(() => { decalRedraws.forEach(f => f()); labels.forEach(L => { L.w = 0; }); }).catch(() => {});
+if (document.fonts && document.fonts.load) document.fonts.load('700 52px Fredoka').then(() => { decalRedraws.forEach(f => f()); labels.forEach(relabel); }).catch(() => {});
 try { renderer.compile(scene, camera); } catch (e) {}
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
 $('#load').classList.add('gone'); setTimeout(() => $('#load').remove(), 600);

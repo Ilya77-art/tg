@@ -114,8 +114,9 @@ const MINUTES = +opt('minutes', 3);
 
   // ---- 4. world labels stay out of the HUD and the hint bar, and don't pile up ----
   for (const [x, z] of [[0, 2], [3.4, -4.5], [7.5, -1.5], [-1.2, 8.5], [-7, 1]]) {
-    const lay = await page.evaluate(([x, z]) => {
+    const lay = await page.evaluate(async ([x, z]) => {
       const G = window.momoGame; G.__goto(x, z); G.__run(1.2);
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));   // label sizes arrive from a ResizeObserver after layout
       const rect = el => el.getBoundingClientRect();
       const vis = [...document.querySelectorAll('#labels .wl')].filter(el => !el.classList.contains('off') && !el.classList.contains('zx') && !el.classList.contains('crowd') && !el.querySelector('.fl') && getComputedStyle(el).opacity > 0.5).map(rect);
       const hint = document.querySelector('#hint.on'), hr = hint && rect(hint), hud = Math.max(document.querySelector('#bag').getBoundingClientRect().bottom, document.querySelector('#goal').getBoundingClientRect().bottom);
@@ -155,6 +156,25 @@ const MINUTES = +opt('minutes', 3);
     return new Promise(res => setTimeout(() => { mo.disconnect(); res({ said, coins: document.querySelector('#coins').getAttribute('role') || document.querySelector('#coins').getAttribute('aria-live'), rush: document.querySelector('#rush').getAttribute('aria-live') }); }, 0));
   });
   ok('live regions: coins and event timer are quiet; sales are summarised', !live.coins && !live.rush && live.said.some(t => t.startsWith('Sold ')), JSON.stringify(live.said.slice(0, 4)));
+
+  // ---- 5c. performance: no forced reflow from label sizes; sheets patch numbers in place ----
+  const perf = await page.evaluate(async () => {
+    const G = window.momoGame; let reads = 0;
+    for (const k of ['offsetWidth', 'offsetHeight']) {
+      const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, k);
+      Object.defineProperty(HTMLElement.prototype, k, { configurable: true, get() { reads++; return d.get.call(this); } });
+    }
+    G.__harvestAndSell(); G.__goto(0, 2); G.__run(6); G.startEvent('hot'); G.__run(3); G.endEvent();
+    const labelReads = reads;
+    G.S.coins = 3; G.openHero('upg'); G.__run(0.3);
+    const btn = document.querySelector('#hrBody .card button'), txt0 = btn.textContent;
+    G.S.coins = 10; G.__run(1);                  // "Need N more" changes: the same button node, new text
+    const same = btn.isConnected, txt1 = btn.textContent;
+    document.querySelector('[data-close]').click();
+    return { labelReads, same, changed: txt0 !== txt1 };
+  });
+  ok('perf: no offsetWidth/offsetHeight reads in the frame loop', perf.labelReads === 0, `${perf.labelReads} reads`);
+  ok('perf: open sheet updates numbers in place (same nodes)', perf.same && perf.changed, JSON.stringify(perf));
 
   // ---- 6. save round-trip ----
   const saved = await page.evaluate(() => { const G = window.momoGame; G.save(); return !!localStorage.getItem('momo-berry-garden-v1'); });
