@@ -211,6 +211,11 @@ body.rushing #rush{opacity:1;transform:translate(-50%,0);animation:pulse 1.2s in
 body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 #hint{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 8px);z-index:4;transform:translate(-50%,10px);width:max-content;max-width:calc(100vw - 32px);background:rgba(255,250,242,.94);border:3px solid #fff;padding:7px 16px;border-radius:20px;font-size:16px;line-height:1.3;font-weight:600;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;box-shadow:0 3px 0 rgba(90,53,80,.15);text-align:center;text-wrap:balance}
 #hint.on{opacity:1;transform:translate(-50%,0)}
+/* tutorial target off screen: a pill pinned to the screen edge, pointing at it, with the distance */
+#edge{position:fixed;left:0;top:0;z-index:4;display:none;align-items:center;gap:4px;padding:3px 10px 3px 3px;border-radius:999px;background:var(--cream);border:2px solid var(--pink);box-shadow:0 3px 0 rgba(90,53,80,.18);font-size:14px;font-weight:700;color:var(--ink);pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
+#edge.on{display:flex}
+#edge .ar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pinkd);color:#fff}
+#edge .ar svg{width:20px;height:20px}
 #joy{position:fixed;left:0;top:0;z-index:3;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(255,255,255,.85);pointer-events:none;display:none}
 #joy i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#fff;box-shadow:0 3px 0 rgba(90,53,80,.2)}
 #cf{position:fixed;left:0;top:0;z-index:7;pointer-events:none}
@@ -364,6 +369,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="rush" aria-live="polite"><span id="rushIcon"></span><span id="rushTxt">Rush hour!</span></div>
 <div id="hint"></div>
+<div id="edge" aria-hidden="true"><span class="ar"></span><span class="dm"></span></div>
 <div id="joy"><i></i></div>
 <div id="abil"></div>
 
@@ -581,7 +587,7 @@ const CONFIG = {
   music:   { volume: 0.06, bpm: 84 },
   haptics: { ms: 10, gap: 80 },
   stats:   { rateWindow: 60 },
-  hints:   { show: 6 },                                              // seconds a one-time tip stays up
+  hints:   { show: 6, edgeMargin: 34 },                               // edgeMargin = px between the off-screen tutorial pointer and the safe screen edge                                              // seconds a one-time tip stays up
   labels:  { near: 4.0, far: 4.6,       // a pad shows its full card closer than `near` (m) and folds back to a chip past `far`
              gateDist: 7, gateAfford: 0.6,  // a locked gate's label shows within gateDist m, or anywhere once you have 60% of its price
              nudgeStep: 8, nudgeMax: 48 },  // overlapping labels move up in 8 px steps (at most 48 px) before they fade back
@@ -694,6 +700,7 @@ const ICON = {
   crown: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4.5 11l6 5.5L16 6.5l5.5 10 6-5.5-2.4 14H6.9z" fill="#ffd25e" stroke="#e0952a" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 25.5h18" stroke="#e0952a" stroke-width="2.4" stroke-linecap="round"/><circle cx="16" cy="18.5" r="2" fill="#ff7fa6"/><circle cx="10.4" cy="20" r="1.4" fill="#9fe6c8"/><circle cx="21.6" cy="20" r="1.4" fill="#cdb9f7"/></svg>',
   drop: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3.5S7 14 7 19.8C7 24.9 11 29 16 29s9-4.1 9-9.2C25 14 16 3.5 16 3.5z" fill="#bfe3ff" stroke="#6fa8dc" stroke-width="1.6"/><path d="M11.6 19.6c0 2.4 1.6 4.3 3.8 4.8" stroke="#fff" stroke-width="2.2" fill="none" stroke-linecap="round"/></svg>',
   rainbow: '<svg viewBox="0 0 32 32" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M3 24a13 13 0 0 1 26 0" stroke="#ffb3c9" stroke-width="3"/><path d="M6.5 24a9.5 9.5 0 0 1 19 0" stroke="#fff1b0" stroke-width="3"/><path d="M10 24a6 6 0 0 1 12 0" stroke="#bfe3ff" stroke-width="3"/><path d="M13.4 24a2.6 2.6 0 0 1 5.2 0" stroke="#d9c8ff" stroke-width="3"/></svg>',
+  right: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6"/></svg>',
   up: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V6M6 11.5 12 5.5l6 6"/></svg>',
   spark: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2.5l1.9 5.6 5.6 1.9-5.6 1.9L10 17.5l-1.9-5.6L2.5 10l5.6-1.9z"/><path d="M18 13.5l1 2.9 2.9 1-2.9 1-1 2.9-1-2.9-2.9-1 2.9-1z"/></svg>',
   trophy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 4h9v5a4.5 4.5 0 0 1-9 0z"/><path d="M7.5 6H4.5a3 3 0 0 0 3 4M16.5 6h3a3 3 0 0 1-3 4M12 13.5V17M8.5 20h7M10 17h4"/></svg>',
@@ -2872,11 +2879,12 @@ function addLabel(el, pos, o = {}) { const L = { el, pos, obj: o.obj || null, dy
 function removeLabel(L) { const i = labels.indexOf(L); if (i >= 0) labels.splice(i, 1); L.el.remove(); }
 function project(x, y, z) { _lv.set(x, y, z).project(camera); return _lv; }
 // screen areas labels must stay out of, besides the HUD at the top: the hint bar and the ability buttons
+let hintTop = 0;
 function measureZones() {
-  zonesDirty = false; _zones.length = 0;
+  zonesDirty = false; _zones.length = 0; hintTop = 0;
   for (const el of [hintEl, abilEl]) {
     if (!el || (el === hintEl && !el.classList.contains('on')) || (el === abilEl && !el.children.length)) continue;
-    const r = el.getBoundingClientRect(); _zones.push({ x0: r.left - 6, y0: r.top - 6, x1: r.right + 6, y1: r.bottom + 6 });
+    const r = el.getBoundingClientRect(); _zones.push({ x0: r.left - 6, y0: r.top - 6, x1: r.right + 6, y1: r.bottom + 6 }); if (el === hintEl) hintTop = r.top;
   }
 }
 const inZone = (x0, y0, x1, y1) => y0 < hudBottom - 4 || _zones.some(z => x0 < z.x1 && x1 > z.x0 && y0 < z.y1 && y1 > z.y0);
@@ -3469,6 +3477,30 @@ function checkHints() {
   if (festivalReady()) hintOnce('festival');
 }
 let hintTxt = '', ringBtn = null;
+const edge = { el: $('#edge'), x: -1, y: -1, rot: 999, txt: '', on: false };
+edge.el.querySelector('.ar').innerHTML = ICON.right;
+// when the tutorial target is off screen, pin a pointer to the screen edge, aimed at it, with the distance
+function updateEdgePointer(on, tx, ty, tz) {
+  let show = false;
+  if (on) {
+    const m = CONFIG.hints.edgeMargin, L = m + 16, R = VIEW.w - m - 16, T = hudBottom + m, B = (hintTop || VIEW.h - 60) - m;
+    const v = project(tx, ty, tz), sx = (v.x + 1) * 0.5 * VIEW.w, sy = (1 - v.y) * 0.5 * VIEW.h;
+    show = R > L && B > T && (v.z > 1 || sx < L || sx > R || sy < T || sy > B);
+    if (show) {
+      // screen direction from Hello Kitty toward the target (two points beside her, so it works even behind the camera)
+      const dx = tx - momo.x, dz = tz - momo.z, d = Math.hypot(dx, dz) || 1;
+      let a = project(momo.x, 0.5, momo.z); const ox = clamp((a.x + 1) * 0.5 * VIEW.w, L, R), oy = clamp((1 - a.y) * 0.5 * VIEW.h, T, B), ax = (a.x + 1) * 0.5 * VIEW.w, ay = (1 - a.y) * 0.5 * VIEW.h;
+      a = project(momo.x + dx / d * 2, 0.5, momo.z + dz / d * 2);
+      let ux = (a.x + 1) * 0.5 * VIEW.w - ax, uy = (1 - a.y) * 0.5 * VIEW.h - ay; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;
+      const t = Math.min(ux > 1e-4 ? (R - ox) / ux : ux < -1e-4 ? (L - ox) / ux : 1e9, uy > 1e-4 ? (B - oy) / uy : uy < -1e-4 ? (T - oy) / uy : 1e9);
+      const px = Math.round(ox + ux * t), py = Math.round(oy + uy * t), rot = Math.round(Math.atan2(uy, ux) / DEG), txt = `${Math.max(1, Math.round(d))} m`;
+      if (px !== edge.x || py !== edge.y) { edge.x = px; edge.y = py; edge.el.style.transform = `translate(${px}px,${py}px) translate(-50%,-50%)`; }
+      if (rot !== edge.rot) { edge.rot = rot; edge.el.firstChild.style.transform = `rotate(${rot}deg)`; }
+      if (txt !== edge.txt) { edge.txt = txt; edge.el.lastChild.textContent = txt; }
+    }
+  }
+  if (show !== edge.on) { edge.on = show; edge.el.classList.toggle('on', show); }
+}
 function updateTutorial(dt) {
   while (S.tut < TUT.length && TUT[S.tut].done()) S.tut++;
   const st = TUT[S.tut], on = !!st && (!st.when || st.when()) && !UI.modal;
@@ -3476,7 +3508,9 @@ function updateTutorial(dt) {
   if (btn !== ringBtn) { if (ringBtn) ringBtn.classList.remove('tutring'); ringBtn = btn; if (btn) btn.classList.add('tutring'); }
   tutArrow.visible = on && !st.btn;
   const bob = RM ? 0.15 : Math.abs(Math.sin(clock.t * 4)) * 0.35;
-  if (tutArrow.visible) { const [x, y, z] = st.at(); tutArrow.position.set(x, y + 0.9 + bob, z); tutArrow.rotation.y = clock.t * 2; }
+  let tgt = null;
+  if (tutArrow.visible) { tgt = st.at(); const [x, y, z] = tgt; tutArrow.position.set(x, y + 0.9 + bob, z); tutArrow.rotation.y = RM ? 0 : clock.t * 2; }
+  updateEdgePointer(!!tgt, ...(tgt ? [tgt[0], tgt[1] + 0.9, tgt[2]] : [0, 0, 0]));
   // one-time tips when no tutorial step is showing
   let txt = on ? st.text : '';
   if (!on && !UI.modal) {
