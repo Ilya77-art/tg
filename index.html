@@ -115,6 +115,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:500 16px/1.35 Fredoka,Nunito,ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit}
 html,button,a{touch-action:manipulation}
+[hidden]{display:none!important}   /* the hidden attribute wins over any display rule (.goal, .abtn .t, .sc) */
 .sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 svg{display:block;flex:none}
 #game{position:fixed;inset:0;touch-action:none;overflow:hidden}
@@ -177,6 +178,7 @@ svg{display:block;flex:none}
 .boxl{display:flex;align-items:center;gap:3px;font-weight:700;font-size:13px;color:var(--ink);background:#fffaf0;border:2px solid #f2cfae;border-radius:999px;padding:1px 9px 1px 5px;box-shadow:0 3px 0 rgba(90,53,80,.14);font-variant-numeric:tabular-nums}
 .boxl svg{width:16px;height:16px}
 .boxl.full{border-color:#ff8fa3;color:#b8325a}
+.fl small{margin-left:5px;font-size:14px;color:#fff6c8;text-shadow:0 2px 0 #a8661a,0 0 6px rgba(168,102,26,.6)}
 .fl.mint{text-shadow:0 2px 0 var(--mintd),0 0 6px rgba(63,174,134,.5)}
 @keyframes flUp{0%{opacity:0;transform:translateY(8px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.12)}100%{opacity:0;transform:translateY(-40px) scale(1)}}
 /* HUD */
@@ -189,6 +191,12 @@ svg{display:block;flex:none}
 .coins{display:flex;align-items:center;justify-content:center;gap:6px;min-width:104px;max-width:100%;background:var(--cream);border-radius:999px;padding:4px 16px 4px 6px;box-shadow:0 3px 0 rgba(90,53,80,.18);font-size:23px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
 .coins svg{width:32px;height:32px}
 @keyframes bump{40%{transform:scale(1.12)}}
+/* sell combo: a badge in the coin pill while things you brought yourself keep selling.
+   The line along its bottom is the time left before it drains; while draining, the border turns dashed (not just a colour change). */
+.sc{position:relative;display:inline-flex;align-items:center;gap:2px;margin-left:2px;padding:2px 8px 4px 5px;border:2px solid #a8661a;border-radius:999px;background:#fff1c7;color:#6b3f08;font-size:15px;font-weight:700;line-height:1;overflow:hidden;font-variant-numeric:tabular-nums}
+.sc svg{width:16px;height:16px}
+.sc i{position:absolute;left:0;bottom:0;height:3px;width:var(--t,100%);background:#a8661a}
+.sc.drain{border-style:dashed}
 .bag{position:relative;width:min(172px,100%);height:24px;border-radius:999px;background:rgba(255,255,255,.72);box-shadow:inset 0 0 0 2px #fff,0 2px 0 rgba(90,53,80,.12);overflow:hidden}
 .bag i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:999px;background:linear-gradient(#ffb0c8,#ff86ab);transition:width .2s}
 .bag b{color:var(--on);position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:4px;font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
@@ -376,7 +384,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
     <button class="rb" id="bHero" aria-label="Hello Kitty: upgrades, abilities and goals"><span id="heroIcon"></span><i class="dot"></i></button>
   </div>
   <div class="mid">
-    <div class="coins" id="coins"><span id="coinIcon"></span><span class="sr">Coins: </span><span id="coinN">0</span></div>
+    <div class="coins" id="coins"><span id="coinIcon"></span><span class="sr">Coins: </span><span id="coinN">0</span><span class="sc" id="sellC" hidden><span id="sellIc"></span><span class="sr">, sell combo </span><b id="sellX"></b><i></i></span></div>
     <div class="bag" id="bag" aria-label="Bag capacity"><i id="bagFill"></i><b><span id="bagIcon"></span><span id="bagTxt">0/15</span></b></div>
     <button class="goal" id="goal" type="button" hidden><i class="gb"></i><span class="gi" id="goalIc"></span><span class="gt" id="goalTx"></span><span class="gp" id="goalPr"></span></button>
   </div>
@@ -504,6 +512,11 @@ const CONFIG = {
     bulkBonus: 0.08, patience: 30, walkSpeed: 4.4,
     newItem: { mult: 2.5, secs: 300 },   // a crop or dessert just unlocked is asked for 2.5× as often, fading back to normal over 5 min of play
   },
+  // Serving it yourself: what you drop in SELL is marked as yours in the market box, and buyers take yours first.
+  // Each one a buyer takes leaves a tip (tip × its price), and selling yours back to back builds a sell combo:
+  // +step to their price for every `every` sold in a row, up to maxMult. It holds for `grace` s after your last sale,
+  // then drains one step every `drain` s. What friends deliver never counts, so standing at the counter earns nothing extra.
+  serve:   { tip: 0.08, every: 10, step: 0.05, maxMult: 1.2, grace: 4, drain: 1.2 },
   payback: { maxMin: 600 },             // upgrade cards say "pays for itself in ~N min" (from the coins earned in the last minute) up to 10 h
   // Timed events never overlap: at most one of rush hour, hot item, rain or rainbow runs at a time
   events:  { gap: 8 },                                               // seconds of calm between two events
@@ -1820,7 +1833,7 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
   areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
-  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0 }, justFest: 0 };
+  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0 }, justFest: 0 };
 for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
 const hatGeo = id => HAT_GEO[id] || (HAT_GEO[id] = buildHatGeo(id));
@@ -2352,8 +2365,8 @@ function renderMachinePiles() {
 }
 
 /* ---------- the market box: Hello Kitty and friends fill it, buyers empty it a little at a time ---------- */
-const box = { items: [], pend: 0, air: [], count: {} };   // air: items flying into the box
-for (const t of ALL_TYPES) box.count[t] = 0;
+const box = { items: [], pend: 0, air: [], count: {}, mine: {} };   // air: items flying into the box · mine: how many of each type you dropped
+for (const t of ALL_TYPES) box.count[t] = box.mine[t] = 0;
 const boxCap = () => CONFIG.market.boxStart + S.lv.box * UPG.box.perLevel + (perkOn('puffy') ? CONFIG.friendPerks.puffy.box : 0);
 const boxSpace = () => boxCap() - box.items.length - box.pend;
 const BOX_SHOW = 45;   // items drawn on top of the box (3 layers of 15)
@@ -2361,18 +2374,22 @@ function boxSlotPos(i, out) {
   const j = Math.min(i, BOX_SHOW - 1), layer = Math.floor(j / 15), k = j % 15;
   return out.set(SPOT.box[0] + (k % 3 - 1) * 0.3, 0.56 + layer * 0.24, SPOT.box[1] + (Math.floor(k / 3) - 2) * 0.32);
 }
-function boxAdd(type) { if (!ALL_TYPES.includes(type)) return; box.items.push(type); box.count[type]++; }
+function boxAdd(type, mine) { if (!ALL_TYPES.includes(type)) return; box.items.push(type); box.count[type]++; if (mine) box.mine[type]++; }
 function boxTake(type) {
   const i = box.items.lastIndexOf(type); if (i < 0) return null;
   const p = boxSlotPos(i, new T.Vector3()); box.items.splice(i, 1); box.count[type]--; return p;
 }
 // how many of a kind are in the box, golden ones included
 const boxHas = base => box.count[base] + (box.count['g_' + base] || 0);
-// buyers take golden ones first (they pay ×10 for them)
-function boxTakeFor(base) { const g = 'g_' + base; if (box.count[g]) return { type: g, pos: boxTake(g) }; return box.count[base] ? { type: base, pos: boxTake(base) } : null; }
-function sendToBox(type, from) {
+// buyers take golden ones first (they pay ×10 for them), and the ones you brought before the friends' (mine: true)
+function boxTakeFor(base) {
+  const g = 'g_' + base, type = box.count[g] ? g : box.count[base] ? base : ''; if (!type) return null;
+  const mine = box.mine[type] > 0; if (mine) box.mine[type]--;
+  return { type, pos: boxTake(type), mine };
+}
+function sendToBox(type, from, mine = false) {
   const slot = box.items.length + box.pend; box.pend++; box.air.push(type);
-  fly(type, from, o => boxSlotPos(slot, o), 0.3, 1.0, () => { box.pend--; box.air.splice(box.air.indexOf(type), 1); boxAdd(type); });
+  fly(type, from, o => boxSlotPos(slot, o), 0.3, 1.0, () => { box.pend--; box.air.splice(box.air.indexOf(type), 1); boxAdd(type, mine); });
 }
 function renderBox() {
   const n = Math.min(box.items.length, BOX_SHOW);
@@ -2387,7 +2404,7 @@ function updateDrop(dt) {
   dropT += dt; if (dropT < CONFIG.market.dropInterval) return; dropT = 0;
   const i = stack.length - 1; if (i < 0 || !stack[i].shown) return;
   if (boxSpace() <= 0) { if (!boxFullWarned) { boxFullWarned = true; Sound.deny(); toast('The market box is full', TP.low); } return; }
-  sendToBox(stack[i].type, takeItem(i)); Sound.drop();
+  sendToBox(stack[i].type, takeItem(i), true); Sound.drop();
 }
 
 /* ---------- buyers at the Sweet Market counter ----------
@@ -2428,7 +2445,7 @@ function weightedPick(types) {
 }
 function lineOf(type, scale = 1) {
   const [lo, hi] = CONFIG.items[type].qty, mx = clamp(lo + 2 + areasOpen() + Math.floor(S.lv.bag / 3), lo, hi);
-  return { type, qty: Math.max(1, Math.round(rndi(1, mx) * scale)), got: 0, inc: 0, gold: 0 };
+  return { type, qty: Math.max(1, Math.round(rndi(1, mx) * scale)), got: 0, inc: 0, gold: 0, mine: 0, tip: 0, cmb: 0 };   // mine/tip/cmb: your items, their tips, their combo extra
 }
 function makeOrder(vip) {
   const all = orderTypes(), inBox = inBoxTypes(), M = CONFIG.market;
@@ -2447,6 +2464,37 @@ function linePay(L, n) {
   let pay = n * v * (1 + CONFIG.market.bulkBonus * (n - 1)) + Math.min(L.gold, n) * v * (CONFIG.golden.mult - 1);
   if (hotType() === L.type) pay *= CONFIG.hot.mult;
   return pay;
+}
+/* ---------- serving it yourself: tips and the sell combo ----------
+   Every item of yours a buyer takes adds one to the combo and banks a tip plus the combo's extra on the order line;
+   both are paid with the order. The combo holds for serve.grace s after your last sale, then drains a step every serve.drain s.
+   n = the combo meter (stops at the top step, so draining from the top always takes the same time) · run = sold in a row (Stats) */
+const SV = CONFIG.serve, SELL_STEPS = Math.round((SV.maxMult - 1) / SV.step), SELL_CAP = SELL_STEPS * SV.every;
+const sell = { n: 0, run: 0, idle: 0, tier: 0, shown: -1, bar: -1, drain: false };
+const sellTier = () => Math.min(SELL_STEPS, Math.floor(sell.n / SV.every));
+const sellMultNow = () => 1 + sellTier() * SV.step;
+function handSale(L, type) {
+  sell.n = Math.min(SELL_CAP, Math.floor(sell.n) + 1); sell.run++; sell.idle = 0; S.st.served++;
+  if (sell.run > S.st.bestServe) S.st.bestServe = sell.run;
+  const v = itemValue(type) * sellMult() * (hotType() === L.type ? CONFIG.hot.mult : 1);
+  L.mine++; L.tip += v * SV.tip; L.cmb += v * (sellMultNow() - 1);
+  const t = sellTier(); if (t > sell.tier) { sell.tier = t; Sound.happy(t); buzz(); sellBadge.up = true; }
+}
+const sellBadge = { el: $('#sellC'), x: $('#sellX'), up: false };
+$('#sellIc').innerHTML = ICON.combo;
+function updateSellCombo(dt) {
+  if ((sell.n > 0 || sell.run) && (sell.idle += dt) > SV.grace) { sell.run = 0; sell.n = Math.max(0, sell.n - SV.every * dt / SV.drain); }
+  sell.tier = sellTier();
+  // the badge: shown from the first step; changes only when the step, the drain state or the bar (in 5% steps) do
+  const tier = sell.tier, B = sellBadge;
+  if (tier !== sell.shown) {
+    sell.shown = tier; B.el.hidden = !tier;
+    if (tier) { B.x.textContent = `×${+sellMultNow().toFixed(2)}`; if (B.up) animEl(B.el, 'bump'); }
+  }
+  B.up = false; if (!tier) return;
+  const drain = sell.idle > SV.grace, bar = drain ? 0 : Math.round((1 - sell.idle / SV.grace) * 20);
+  if (drain !== sell.drain) { sell.drain = drain; B.el.classList.toggle('drain', drain); }
+  if (bar !== sell.bar) { sell.bar = bar; B.el.style.setProperty('--t', `${bar * 5}%`); }
 }
 function bubbleHTML(c) {
   if (c.mood === 'happy') return `<div class="bub done">${ICON.smile}</div>`;
@@ -2485,12 +2533,14 @@ function leaveMarket(c, mood) {
   leaving.push(c);
 }
 function completeOrder(c, partial) {
-  let pay = 0, n = 0;
-  for (const L of c.order.lines) { const k = partial ? L.got : L.qty; pay += linePay(L, k); n += k; }
+  let pay = 0, n = 0, tip = 0, cmb = 0;
+  for (const L of c.order.lines) { const k = partial ? L.got : L.qty; pay += linePay(L, k); n += k; tip += L.tip; cmb += L.cmb; }
   if (c.order.mixed && !partial) pay *= 1 + CONFIG.market.mixedBonus;
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
-  pay = Math.max(1, Math.round(pay * eventPayMult()));
-  addCoins(pay); srSale(n, pay); floaty(c.x, 1.6, c.z, `+${fmt(pay)}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
+  const em = eventPayMult(); tip = Math.round(tip * em);
+  pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
+  if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
+  addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
   Sound.coin(); Sound.happy(); buzz(); burst('heart', c.x, 1, c.z, c.vip && !partial ? 8 : 5, ['#ff8fb1', '#ffb3c9', '#cdb9f7']);
   leaveMarket(c, 'happy');
 }
@@ -2502,7 +2552,7 @@ function serveFromBox(c, dt) {
     c.idle = 0; c.sellT += dt; if (c.sellT < M.sellInterval) return; c.sellT = 0;
     const got = boxTakeFor(L.type); L.inc++;
     fly(got.type, got.pos, o => o.set(c.x, c.mesh.position.y + 0.55, c.z), 0.45, 2.3, () => {
-      L.inc--; L.got++; if (isGold(got.type)) L.gold++; c.recv = 1; c.wait = 0;
+      L.inc--; L.got++; if (isGold(got.type)) L.gold++; if (got.mine) handSale(L, got.type); c.recv = 1; c.wait = 0;
       S.st.sold[L.type] = (S.st.sold[L.type] || 0) + 1; Sound.pop(L.got);
       if (orderDone(c)) { if (queue.includes(c)) completeOrder(c, false); } else setBubble(c);
     });
@@ -3107,12 +3157,13 @@ function updateToast(dt) {
    One polite live region (#sr) instead of the coin counter (it changes every frame) or the event timer (every second).
    It speaks toasts (unlocks, purchases, events), tutorial hints, event ends and a sales summary at most every a11y.saleSummary s.
    Messages wait a11y.gap s between each other so one doesn't cut off the next. */
-const srEl = $('#sr'), srQ = [], SR = { n: 0, coins: 0, t: 0, gap: 0, last: '' };
+const srEl = $('#sr'), srQ = [], SR = { n: 0, coins: 0, tips: 0, t: 0, gap: 0, last: '' };
 function announce(msg) { if (msg && !srQ.includes(msg) && srQ.length < 6) srQ.push(msg); }
-function srSale(n, coins) { SR.n += n; SR.coins += coins; }
+function srSale(n, coins, tips = 0) { SR.n += n; SR.coins += coins; SR.tips += tips; }
 function updateAnnounce(dt) {
   if (SR.n && (SR.t += dt) >= CONFIG.a11y.saleSummary) {
-    announce(`Sold ${SR.n} ${SR.n === 1 ? 'item' : 'items'} for ${fmt(SR.coins)} coins. You have ${fmt(S.coins)}.`); SR.n = SR.coins = SR.t = 0;
+    const tips = SR.tips ? `, ${fmt(SR.tips)} of them tips` : '', combo = sell.tier ? ` Sell combo ×${+sellMultNow().toFixed(2)}.` : '';
+    announce(`Sold ${SR.n} ${SR.n === 1 ? 'item' : 'items'} for ${fmt(SR.coins)} coins${tips}.${combo} You have ${fmt(S.coins)}.`); SR.n = SR.coins = SR.tips = SR.t = 0;
   }
   if ((SR.gap -= dt) > 0 || !srQ.length) return;
   let m = srQ.shift(); if (m === SR.last) m += '\u00a0';   // the same words twice still get read
@@ -3609,7 +3660,8 @@ function renderHeroBody() {
     const st = S.st, cell = (v, label, ic) => `<div class="stat"><b>${ic ? ICON[ic] : ''}${v}</b><span>${label}</span></div>`;
     const sold = ITEM_TYPES.filter(x => st.sold[x]).map(x => `<span>${ICON[x]}${fmt(st.sold[x])}</span>`).join('') || '<span>Nothing yet</span>';
     return `<div class="statg">${cell(fmt(coinsPerMin()), 'coins a minute (last 60 s)', 'coin')}${cell(fmt(st.earned), 'coins earned in total', 'coin')}${cell('×' + st.bestCombo, 'best combo', 'combo')}${cell(fmt(st.gold), 'golden crops found', 'star')}
-      ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}</div>
+      ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}
+      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}</div>
       <div class="sec">Sold</div><div class="sold">${sold}</div>`;
   }
   // festival
@@ -3679,6 +3731,7 @@ const HINTS = {
   boxfull: 'The market box is full. Buyers make room, or get a Bigger Box',
   task: 'Friends can switch jobs: tap a task in the Friends House',
   vip: 'A VIP buyer! Fill the crown order before the timer runs out',
+  tips: 'Buyers tip for what you bring yourself. Keep it selling to grow your sell combo',
   festival: 'The Berry Festival is ready! Open the character menu',
 };
 const hintQ = []; let hintCur = '', hintLeft = 0;
@@ -3796,7 +3849,7 @@ function applySave(d) {
   for (const m of MILESTONES) if (obj(d.ms)[m.id]) S.ms[m.id] = 1;
   for (const k in HINTS) if (obj(d.hints)[k]) S.hints[k] = 1;
   const st = obj(d.st);
-  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time']) S.st[k] = num(st[k], 0, 1e15);
+  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe']) S.st[k] = num(st[k], 0, 1e15);   // tips/served/bestServe: added later
   if (d.v === 1) S.st.earned = S.total;
   for (const t of ITEM_TYPES) { const at = num(obj(d.fresh)[t], 0, 1e15, -1); if (at >= 0) S.fresh[t] = at; }   // added later: old saves have none
   for (const k of ['sold', 'baked']) for (const t of ITEM_TYPES) { const n = num(obj(st[k])[t], 0, 1e12); if (n) S.st[k][t] = n; }
@@ -3876,7 +3929,7 @@ let checkT = 0;
 function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
-  updateHarvest(dt); updateCombo(); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
+  updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
   updateCustomers(dt); updateEvents(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt);
   if ((checkT += dt) > 0.5) { checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
@@ -3932,7 +3985,7 @@ if (S.justFest) {
   setTimeout(() => { toast(`Berry Festival! +${n} ${n === 1 ? 'heart' : 'hearts'}: prices +${Math.round(S.heartsEarned * CONFIG.festival.heartBonus * 100)}% for good`, TP.high, 3.2); Sound.fanfare(); confetti(momo.x, momo.z); }, 700);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { Music, unlockArea, S, stack, step, momo, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool };
+window.momoGame = { Music, unlockArea, S, stack, step, momo, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */
