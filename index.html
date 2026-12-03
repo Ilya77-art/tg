@@ -587,6 +587,9 @@ const CONFIG = {
   music:   { volume: 0.06, bpm: 84 },
   haptics: { ms: 10, gap: 80 },
   stats:   { rateWindow: 60 },
+  toast:   { secs: [0, 1.6, 1.9, 2.6],   // how long a toast stays up, by priority: 1 low (need coins, bag full, place names) · 2 normal · 3 high (unlocks, milestones, goals)
+             gap: 0.2, maxQueue: 4,        // pause between queued toasts · most toasts waiting at once
+             maxWait: [0, 0, 6, 15] },     // a queued toast is dropped after waiting this long (low ones never wait)
   hints:   { show: 6, edgeMargin: 34 },                               // edgeMargin = px between the off-screen tutorial pointer and the safe screen edge                                              // seconds a one-time tip stays up
   labels:  { near: 4.0, far: 4.6,       // a pad shows its full card closer than `near` (m) and folds back to a chip past `far`
              gateDist: 7, gateAfford: 0.6,  // a locked gate's label shows within gateDist m, or anywhere once you have 60% of its price
@@ -1891,7 +1894,7 @@ function updatePlayer(dt) {
     momo.sugar -= dt; momo.trailT -= dt;
     if (momo.moving && momo.trailT < 0) { momo.trailT = CONFIG.abilities.sugar.trailEvery; burst('puff', momo.x - momo.vx * 0.04, 0.25, momo.z - momo.vz * 0.04, 1, ['#ff9fbd', '#ffc2d4', '#ffffff'], { sp: [0.1, 0.4], up: [0.4, 1], size: 1.1, life: 0.7 }); }
   } else if (momo.moving && (momo.dustT -= dt) < 0) { momo.dustT = 0.22; burst('puff', momo.x, 0.08, momo.z, 1, ['#ffffff', '#fff4e6'], { sp: [0.3, 0.6], up: [0.3, 0.7], size: 0.7, life: 0.6 }); }
-  const a = areaAt(momo.x, momo.z); if (a !== momo.area) { momo.area = a; toast(AREA_DEF[a].name); }
+  const a = areaAt(momo.x, momo.z); if (a !== momo.area) { momo.area = a; toast(AREA_DEF[a].name, TP.low); }
 }
 /* ---------- the berry tower on Hello Kitty's back ---------- */
 const stack = [];                       // {type, shown, pop, y, ty}
@@ -2035,7 +2038,7 @@ function updateHarvest(dt) {
   for (const b of bushes) { if (!b.active || b.berries <= 0 || b.pop < 0.8) continue; const d = (b.x - momo.x) ** 2 + (b.z - momo.z) ** 2; if (d < bd) { bd = d; best = b; } }
   if (stack.length >= bagCap()) {
     harvestT = Math.min(harvestT + dt, iv);
-    if (best && !fullWarned) { fullWarned = true; toast('Bag full! Sell at the Sweet Market'); }
+    if (best && !fullWarned) { fullWarned = true; toast('Bag full! Sell at the Sweet Market', TP.low); }
     return;
   }
   fullWarned = false;
@@ -2191,7 +2194,7 @@ function updatePads(dt) {
           }
         }
       } else if (!p.denied) {
-        p.denied = true; p.prog = 0; Sound.deny(); toast(`Need ${fmt(info.cost - S.coins)} more coins`);
+        p.denied = true; p.prog = 0; Sound.deny(); toast(`Need ${fmt(info.cost - S.coins)} more coins`, TP.low);
         animEl(p.card, 'shake');
       }
     }
@@ -2240,7 +2243,7 @@ function unlockArea(id, instant) {
   S.areas[id] = true; refreshOpen(); refreshAreaPads();
   if (instant) { R0.fence.visible = false; R0.mist.visible = false; return; }
   R0.anim = 0; Sound.fanfare(); buzz(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]);
-  toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`);
+  toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`, TP.high);
 }
 function updateUnlockAnims(dt) {
   for (const id of GATED) {
@@ -2257,7 +2260,7 @@ function applyTier(animate) {
   CONFIG.dessert.tiers.forEach((t, i) => {
     const M = MACH[t.item]; if (i >= S.tier || M.unlocked) return;
     M.unlocked = true; M.g.visible = true; M.disc.visible = true; M.col.off = false; M.appear = animate ? 0 : 1; M.label.show = true;
-    if (animate) { confetti(M.x, M.z); Sound.fanfare(); toast(`${t.name} built! ${recipeText(M)} → 1 ${CONFIG.items[t.item].name.toLowerCase()}`, 2600); }
+    if (animate) { confetti(M.x, M.z); Sound.fanfare(); toast(`${t.name} built! ${recipeText(M)} → 1 ${CONFIG.items[t.item].name.toLowerCase()}`, TP.high, 3); }
   });
 }
 const machReady = M => M.ins.every(t => M.in[t] >= M.cfg.inputs[t]);
@@ -2342,7 +2345,7 @@ function updateDrop(dt) {
   if (!inC) { dropT = 0; boxFullWarned = false; return; }
   dropT += dt; if (dropT < CONFIG.market.dropInterval) return; dropT = 0;
   const i = stack.length - 1; if (i < 0 || !stack[i].shown) return;
-  if (boxSpace() <= 0) { if (!boxFullWarned) { boxFullWarned = true; Sound.deny(); toast('The market box is full'); } return; }
+  if (boxSpace() <= 0) { if (!boxFullWarned) { boxFullWarned = true; Sound.deny(); toast('The market box is full', TP.low); } return; }
   sendToBox(stack[i].type, takeItem(i)); Sound.drop();
 }
 
@@ -2630,7 +2633,7 @@ function spawnFriend(id, announce) {
   const mesh = new T.Mesh(CHAR_GEO[id], MAT.vc); mesh.castShadow = true; scene.add(mesh);
   const kit = friendTask(id) === 'kitchen', field = friendField(id), ex = kit ? HUB : FIELD_EXIT[field];
   friendObjs[id] = { id, mesh, x: ex[0], z: ex[1], yaw: Math.PI, carry: [], path: [], state: kit ? 'idle' : 'field', at: kit ? 'hub' : 'field', next: '', field, side: '', bush: null, want: null, target: '', fed: false, t: 0, wait: 0, hop: 0, appear: announce ? 0 : 1, moving: false };
-  if (announce) { const f = friendObjs[id]; confetti(f.x, f.z); Sound.fanfare(); toast(`${CONFIG.friends[id].name} joined! Picking ${PLURAL[CROP_OF[field]]}`); }
+  if (announce) { const f = friendObjs[id]; confetti(f.x, f.z); Sound.fanfare(); toast(`${CONFIG.friends[id].name} joined! Picking ${PLURAL[CROP_OF[field]]}`, TP.high); }
 }
 function friendCarryPos(f, i, out) {
   let cum = 0; for (let j = 0; j < i && j < f.carry.length; j++) cum += ITEM_H[f.carry[j].type] * 0.78;
@@ -2777,7 +2780,7 @@ function updateBoxWarning(dt) {
   boxFullT = waiting ? boxFullT + dt : 0;
   const blink = boxFullT > O.boxFullAfter;
   if (boxLabel && blink !== !!boxLabel.blink) { boxLabel.blink = blink; boxKey = ''; }
-  if (blink && clock.t - boxFullAt > O.boxFullEvery) { boxFullAt = clock.t; toast('Box is full — friends are waiting'); hintOnce('boxfull'); }
+  if (blink && clock.t - boxFullAt > O.boxFullEvery) { boxFullAt = clock.t; toast('Box is full — friends are waiting', TP.low); hintOnce('boxfull'); }
 }
 function updateFriends(dt) {
   for (const id of FRIEND_IDS) {
@@ -2798,7 +2801,7 @@ function recruit(id) {
 function upgradeFriend(id) {
   const lv = S.friends[id]; if (!lv || lv >= CONFIG.friendUpgrade.max || !spend(friendUpCost(id))) { Sound.deny(); return; }
   S.friends[id] = lv + 1; Sound.buy(); buzz(); const f = friendObjs[id]; if (f) burst('heart', f.x, 1, f.z, 6, CONFETTI);
-  if (lv + 1 === CONFIG.friendPerks.level) toast(`${CONFIG.friends[id].name}'s perk is on: ${PERK_TEXT[id]}`, 2600);
+  if (lv + 1 === CONFIG.friendPerks.level) toast(`${CONFIG.friends[id].name}'s perk is on: ${PERK_TEXT[id]}`, TP.high, 3);
   save(); renderFriends(true);
 }
 function setTask(id, t) {
@@ -2998,8 +3001,31 @@ function coinFlyFrom(x0, y0, n) {
 }
 function coinFlyFromWorld(x, y, z, n) { const v = project(x, y, z); coinFlyFrom((v.x + 1) * 0.5 * VIEW.w, (1 - v.y) * 0.5 * VIEW.h, n); }
 /* ---------- toast + HUD ---------- */
-const toastEl = $('#toast'); let toastT = 0;
-function toast(msg, ms = 1900) { toastEl.textContent = msg; toastEl.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove('on'), ms); }
+/* toasts wait their turn by priority: an unlock or a milestone is never pushed off by "Need 12 more coins".
+   A higher one interrupts a lower one (which goes back in line, unless it was low); a low one only ever replaces another low one. */
+const TP = { low: 1, normal: 2, high: 3 };
+const toastEl = $('#toast'), toastQ = []; let toastCur = null, toastLeft = 0, toastGap = 0, toastSeq = 0;
+function toast(msg, prio = TP.normal, secs = 0) {
+  const C = CONFIG.toast, item = { msg, prio, secs: secs || C.secs[prio], age: 0, seq: ++toastSeq };
+  if (toastCur && toastCur.msg === msg) { toastLeft = Math.max(toastLeft, item.secs); return; }   // the same message again: keep it up
+  if (toastQ.some(t => t.msg === msg)) return;
+  if (!toastCur || prio > toastCur.prio || (prio === TP.low && toastCur.prio === TP.low)) {
+    if (toastCur && toastCur.prio > TP.low && prio > toastCur.prio) queueToast({ ...toastCur, secs: Math.max(1, toastLeft), age: 0 });
+    showToast(item); return;
+  }
+  if (prio > TP.low) queueToast(item);
+}
+function queueToast(item) {
+  toastQ.push(item); toastQ.sort((a, b) => b.prio - a.prio || a.seq - b.seq);
+  if (toastQ.length > CONFIG.toast.maxQueue) toastQ.pop();
+}
+function showToast(item) { toastCur = item; toastLeft = item.secs; toastEl.textContent = item.msg; toastEl.classList.add('on'); }
+function updateToast(dt) {
+  for (let i = toastQ.length - 1; i >= 0; i--) { const t = toastQ[i]; if ((t.age += dt) > CONFIG.toast.maxWait[t.prio]) toastQ.splice(i, 1); }
+  if (toastCur) { if ((toastLeft -= dt) > 0) return; toastCur = null; toastEl.classList.remove('on'); toastGap = CONFIG.toast.gap; }
+  if (toastGap > 0) { toastGap -= dt; return; }
+  if (toastQ.length) showToast(toastQ.shift());
+}
 const hud = { n: $('#coinN'), bag: $('#bag'), fill: $('#bagFill'), txt: $('#bagTxt') };
 let shownCoins = 0, lastCoinTxt = '', lastBag = '';
 function updateHUD(dt) {
@@ -3193,10 +3219,10 @@ function useAbility(id) {
     const list = bushes.filter(b => b.active && b.berries > 0 && b.pop >= 0.8 && (b.x - momo.x) ** 2 + (b.z - momo.z) ** 2 < r2)
       .sort((a, b) => ((a.x - momo.x) ** 2 + (a.z - momo.z) ** 2) - ((b.x - momo.x) ** 2 + (b.z - momo.z) ** 2));
     outer: for (const b of list) while (b.berries > 0) { if (stack.length >= bagCap()) break outer; momoPick(b, 0.22 + Math.min(n, 30) * 0.025); n++; }
-    if (!n) { Sound.deny(); toast(stack.length >= bagCap() ? 'Bag full! Sell at the Sweet Market' : 'Nothing ripe nearby'); return; }   // no cooldown spent
+    if (!n) { Sound.deny(); toast(stack.length >= bagCap() ? 'Bag full! Sell at the Sweet Market' : 'Nothing ripe nearby', TP.low); return; }   // no cooldown spent
     burstT = 0.6; Sound.fanfare(); floaty(momo.x, 2.6, momo.z, `+${n}`, 'mint', false);
   } else {
-    momo.sugar = sugarDur(); momo.trailT = 0; Sound.happy(4); toast(`Sugar Rush! ${sugarDur()}s`);
+    momo.sugar = sugarDur(); momo.trailT = 0; Sound.happy(4); toast(`Sugar Rush! ${sugarDur()}s`, TP.low);
   }
   cool[id] = abCooldown(id); buzz();
 }
@@ -3273,7 +3299,7 @@ function claimGoal(id) {
   const i = S.goals.findIndex(g => g.id === id), g = S.goals[i]; if (!g || !goalDone(g)) return;
   addCoins(g.reward); if (g.heart) { S.hearts++; S.heartsEarned++; }
   S.goals.splice(i, 1); fillGoals(); Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.6, 8);
-  toast(`Goal done! +${fmt(g.reward)} coins${g.heart ? ' and a Festival heart' : ''}`); save(); updateGoalChip(0, true);
+  toast(`Goal done! +${fmt(g.reward)} coins${g.heart ? ' and a Festival heart' : ''}`, TP.high); save(); updateGoalChip(0, true);
 }
 // the HUD goal chip: keeps showing one goal until it's claimed; a finished goal takes over so it can be claimed
 const goalChip = { el: $('#goal'), id: 0, txt: '', t: 0 };
@@ -3295,7 +3321,7 @@ function updateGoalChip(dt, now) {
 }
 goalChip.el.addEventListener('click', () => { Sound.init(); openHero('goals'); });
 function checkGoals() {
-  for (const g of S.goals) if (!g.told && goalDone(g)) { g.told = true; toast('Goal done! Claim it in the character menu'); Sound.happy(2); }
+  for (const g of S.goals) if (!g.told && goalDone(g)) { g.told = true; toast('Goal done! Claim it in the character menu', TP.high); Sound.happy(2); }
 }
 /* ---------- milestones: kept forever, even through a Festival ---------- */
 const MILESTONES = [
@@ -3315,7 +3341,7 @@ const MILESTONES = [
 function checkMilestones(silent) {
   for (const m of MILESTONES) if (!S.ms[m.id] && m.test()) {
     S.ms[m.id] = 1; if (silent) continue;
-    toast(`Milestone: ${m.name}!`, 2400); Sound.fanfare(); confetti(momo.x, momo.z);
+    toast(`Milestone: ${m.name}!`, TP.high, 2.6); Sound.fanfare(); confetti(momo.x, momo.z);
   }
 }
 /* ---------- the Berry Festival: start a fresh garden for hearts that raise every price for good ---------- */
@@ -3324,7 +3350,7 @@ const festHearts = () => Math.floor(Math.sqrt(S.total / CONFIG.festival.perHeart
 let festArm = false;
 function holdFestival() {
   if (!festivalReady()) return;
-  if (!Store.ok) { toast("Saving isn't available here, so the Festival can't keep your hearts"); return; }
+  if (!Store.ok) { toast("Saving isn't available here, so the Festival can't keep your hearts", TP.high); return; }
   if (!festArm) { festArm = true; renderHero(true); setTimeout(() => { festArm = false; if (UI.modal === 'sh-hero') renderHero(true); }, 3000); return; }
   const gain = festHearts(), F = CONFIG.festival;
   S.hearts += gain; S.heartsEarned += gain; S.festivals++;
@@ -3669,7 +3695,7 @@ function step(dt) {
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); irEnd();
   updateBoxLabel();
-  updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateTutorial(dt);
+  updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateToast(dt); updateTutorial(dt);
   if (UI.modal === 'sh-friends') renderFriends(false);
   if (UI.modal === 'sh-hero') renderHero(false);
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
@@ -3716,10 +3742,10 @@ if (saved) {
 }
 if (S.justFest) {
   const n = S.justFest; S.justFest = 0; save();
-  setTimeout(() => { toast(`Berry Festival! +${n} ${n === 1 ? 'heart' : 'hearts'}: prices +${Math.round(S.heartsEarned * CONFIG.festival.heartBonus * 100)}% for good`, 3200); Sound.fanfare(); confetti(momo.x, momo.z); }, 700);
-} else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, 3200), 1200);
-if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit"), 2500);
-window.momoGame = { S, stack, step, momo, save, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool };
+  setTimeout(() => { toast(`Berry Festival! +${n} ${n === 1 ? 'heart' : 'hearts'}: prices +${Math.round(S.heartsEarned * CONFIG.festival.heartBonus * 100)}% for good`, TP.high, 3.2); Sound.fanfare(); confetti(momo.x, momo.z); }, 700);
+} else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
+if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
+window.momoGame = { S, stack, step, momo, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool };
 } // end startGame
 
 /* ---------- boot ---------- */

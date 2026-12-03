@@ -77,6 +77,26 @@ const MINUTES = +opt('minutes', 3);
   ok('pad: one level per visit while standing still', pad.lv1 - pad.lv0 === 1, `Lv ${pad.lv0} -> ${pad.lv1} after 5 s`);
   ok('pad: stepping off and on buys again', pad.lv2 - pad.lv1 === 1, `Lv ${pad.lv1} -> ${pad.lv2}`);
 
+  // ---- 2b. toasts: an unlock is never pushed off by a low-priority toast ----
+  const tq = await page.evaluate(() => {
+    const G = window.momoGame, el = document.querySelector('#toast'), seen = [];
+    G.__run(5);
+    const mo = new MutationObserver(() => { if (seen[seen.length - 1] !== el.textContent) seen.push(el.textContent); }); mo.observe(el, { childList: true, characterData: true, subtree: true });
+    G.toast('TEST unlock', G.TP.high); G.toast('TEST need coins', G.TP.low); G.toast('TEST rain');
+    const first = el.textContent;
+    return new Promise(res => setTimeout(() => {   // let the observer see each change
+      G.__run(0.05); const during = el.textContent;
+      G.__run(3.2);
+      setTimeout(() => {
+        G.toast('TEST need 2', G.TP.low); G.toast('TEST milestone', G.TP.high); const last = el.textContent;
+        mo.disconnect(); res({ first, during, seen: seen.filter(t => t.startsWith('TEST')), last });
+      }, 0);
+    }, 0));
+  });
+  ok('toasts: low priority never replaces an unlock', tq.first === 'TEST unlock' && tq.during === 'TEST unlock' && !tq.seen.includes('TEST need coins'), JSON.stringify(tq.seen));
+  ok('toasts: queued normal toast shows after the unlock', tq.seen.indexOf('TEST rain') > tq.seen.indexOf('TEST unlock'), JSON.stringify(tq.seen));
+  ok('toasts: high priority interrupts low', tq.last === 'TEST milestone', tq.last);
+
   // ---- 3. fast-forward with friends and events ----
   const ff = await page.evaluate(min => {
     const G = window.momoGame;
