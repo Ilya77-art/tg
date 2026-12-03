@@ -141,7 +141,9 @@ svg{display:block;flex:none}
 .pl.gate.can{border-color:var(--mint)}
 .pl .c .cr{display:inline-flex;margin-left:6px;padding-left:6px;border-left:2px solid #efe6f5}
 .pl .c .cr svg{width:20px;height:20px}
-.pl.shake{animation:shake .4s}
+.pl .ag{display:none;font-size:13px;color:var(--ink2);line-height:1.15}
+.pl.paid .ag{display:block}
+.pl.paid .s{display:none}
 .sign{background:var(--pink);color:#fff;font-weight:700;font-size:15px;padding:4px 12px;border-radius:999px;box-shadow:0 3px 0 var(--pinkd)}
 .sign.mint{background:var(--mintd);box-shadow:0 3px 0 #2f8a69}
 .sign.lilac{background:#a990e6;box-shadow:0 3px 0 #8a70cc}
@@ -162,7 +164,6 @@ svg{display:block;flex:none}
 .boxl.full{border-color:#ff8fa3;color:#d9466c}
 .fl.mint{text-shadow:0 2px 0 var(--mintd),0 0 6px rgba(63,174,134,.5)}
 @keyframes flUp{0%{opacity:0;transform:translateY(8px) scale(.6)}15%{opacity:1;transform:translateY(0) scale(1.12)}100%{opacity:0;transform:translateY(-40px) scale(1)}}
-@keyframes shake{20%,60%{transform:translateX(-5px)}40%,80%{transform:translateX(5px)}}
 /* HUD */
 #hud{position:fixed;left:0;right:0;top:0;z-index:5;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:8px;align-items:start}
 .rb{pointer-events:auto;width:44px;height:44px;border-radius:50%;border:0;padding:0;background:var(--cream);color:var(--pinkd);box-shadow:0 3px 0 rgba(90,53,80,.2);display:grid;place-items:center;cursor:pointer}
@@ -319,7 +320,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
 .abtn:active:not(.cool){transform:translateY(2px);box-shadow:0 1px 0 rgba(90,53,80,.2)}
 .abtn:focus-visible{outline:3px solid var(--mintd);outline-offset:2px}
 @media (hover:none){.abtn .k{display:none}}
-@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop,.pl.shake{animation:none}.rb.tutring::after{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}}
 </style>
 </head>
 <body>
@@ -559,7 +560,7 @@ const CONFIG = {
   haptics: { ms: 10, gap: 80 },
   stats:   { rateWindow: 60 },
   hints:   { show: 6 },                                              // seconds a one-time tip stays up
-  padDwell: 0.7,
+  padDwell: 0.7,                                                     // seconds standing on a pad before it buys; it buys once per visit (step off to buy again)
   particles: { puffs: 26, hearts: 14 },                              // 40 total
   save: { key: 'momo-berry-garden-v1', everySeconds: 5 },
 };
@@ -2070,47 +2071,61 @@ function padHTML(p, info) {
   const cost = info.cost == null ? '' : `${ICON.coin}${fmt(info.cost)}`;
   if (p.kind === 'gate') return `<div class="t">${ICON.lock}${info.title}</div><div class="c">${cost}<span class="cr">${ICON[info.crop]}</span></div>`;
   if (p.kind === 'open' || info.locked) return `<div class="t">${info.locked ? ICON.lock : ''}${info.title}</div><div class="s">${info.sub}</div>`;
-  return `<div class="t">${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div>`;
+  return `<div class="t">${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div><div class="ag">${info.max ? '' : 'Step off to buy again'}</div>`;
 }
+// one-shot animations on an element (Web Animations API: no class juggling, no forced reflow); skipped under reduced motion
+const ANIM = {
+  pop:   [[{ transform: 'scale(1)' }, { transform: 'scale(1.14)', offset: 0.35 }, { transform: 'scale(1)' }], 320],
+  shake: [[{ transform: 'translateX(0)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(-5px)' }, { transform: 'translateX(5px)' }, { transform: 'translateX(0)' }], 400],
+};
+function animEl(el, kind) { if (RM || !el || !el.animate) return; const [k, ms] = ANIM[kind]; try { el.animate(k, { duration: ms, easing: 'ease-out' }); } catch (e) {} }
 function makePad(id, x, z, kind, decal, info, buy) {
-  const p = { id, x, z, kind, info, buy, prog: 0, inside: false, denied: false, cool: 0, key: '', enabled: true, pulse: 0, last: null };
+  const p = { id, x, z, kind, info, buy, prog: 0, inside: false, denied: false, paid: false, key: '', enabled: true, pulse: 0, last: null };
   p.mesh = makeDisc(x, z, CONFIG.player.padRadius, decal); p.ring = makeRing(x, z, CONFIG.player.padRadius);
-  const el = document.createElement('div'); el.className = 'wl pl' + (kind === 'gate' ? ' gate' : kind === 'open' ? '' : ' up'); labelsEl.appendChild(el);
+  // the wrapper is positioned by updateLabels (its transform); the card inside can animate freely
+  const el = document.createElement('div'); el.className = 'wl';
+  p.card = document.createElement('div'); p.card.className = 'pl' + (kind === 'gate' ? ' gate' : kind === 'open' ? '' : ' up');
+  el.appendChild(p.card); labelsEl.appendChild(el);
   p.label = addLabel(el, new T.Vector3(x, kind === 'gate' ? 2.5 : 2.0, z)); p.label.crowds = true;
   pads.push(p); return p;
 }
 function setPadShown(p, on) {
-  p.enabled = on; p.mesh.visible = on; p.ring.visible = on; p.label.show = on; if (!on) { p.prog = 0; p.inside = false; p.last = null; }
+  p.enabled = on; p.mesh.visible = on; p.ring.visible = on; p.label.show = on; if (!on) { p.prog = 0; p.inside = false; p.paid = false; p.last = null; }
 }
 function refreshPadLabel(p) {
   const info = p.last = p.info(), key = JSON.stringify(info);
-  if (key !== p.key) { p.key = key; p.label.el.innerHTML = padHTML(p, info); p.label.w = 0; }
+  if (key !== p.key) { p.key = key; p.card.innerHTML = padHTML(p, info); p.label.w = 0; }
   const can = info.cost != null && S.coins >= info.cost;
-  p.label.el.classList.toggle('can', can); p.label.el.classList.toggle('no', info.cost != null && !can); p.label.el.classList.toggle('max', !!info.max);
+  p.card.classList.toggle('can', can); p.card.classList.toggle('no', info.cost != null && !can); p.card.classList.toggle('max', !!info.max);
   return info;
 }
+function setPadPaid(p, on) { if (on !== p.paid) { p.paid = on; p.card.classList.toggle('paid', on); p.label.w = 0; } }
 function updatePads(dt) {
   const r2 = CONFIG.player.padRadius ** 2;
   for (const p of pads) {
     if (!p.enabled) continue;
     const d2 = (momo.x - p.x) ** 2 + (momo.z - p.z) ** 2, info = refreshPadLabel(p), inside = d2 < r2;
     const near = d2 < 10.5;   // full details (the "15 → 20" line) only when Hello Kitty is close, to keep the field tidy
-    if (near !== p.near) { p.near = near; p.label.el.classList.toggle('near', near); p.label.w = 0; }
+    if (near !== p.near) { p.near = near; p.card.classList.toggle('near', near); p.label.w = 0; }
     if (inside && !p.inside) { p.inside = true; p.prog = 0; p.denied = false; p.fired = false; }
-    if (!inside) { p.inside = false; p.prog = Math.max(0, p.prog - dt * 3); }
+    // a pad buys once per visit: after a purchase Hello Kitty has to step off before it charges again
+    if (!inside) { p.inside = false; setPadPaid(p, false); p.prog = Math.max(0, p.prog - dt * 3); }
     else if (p.kind === 'open') {
       if (!p.fired && !UI.modal) { p.prog += dt / 0.35; if (p.prog >= 1) { p.fired = true; p.prog = 0; p.buy(); } }
-    } else if (p.cool > 0) p.cool -= dt;
+    } else if (p.paid) p.prog = 0;
     else if (info.cost != null) {
       if (S.coins >= info.cost) {
         p.prog += dt / CONFIG.padDwell;
         if (p.prog >= 1) {
-          p.prog = 0; p.cool = 0.35; p.denied = false;
-          if (spend(info.cost)) { p.buy(); S.bought++; Sound.buy(); buzz(); confetti(p.x, p.z); p.pulse = 1; refreshPadLabel(p); save(); }
+          p.prog = 0; p.denied = false;
+          if (spend(info.cost)) {
+            p.buy(); S.bought++; Sound.buy(); buzz(); confetti(p.x, p.z); p.pulse = 1;
+            refreshPadLabel(p); if (p.enabled) setPadPaid(p, true); animEl(p.card, 'pop'); save();
+          }
         }
       } else if (!p.denied) {
         p.denied = true; p.prog = 0; Sound.deny(); toast(`Need ${fmt(info.cost - S.coins)} more coins`);
-        p.label.el.classList.remove('shake'); void p.label.el.offsetWidth; p.label.el.classList.add('shake');
+        animEl(p.card, 'shake');
       }
     }
     p.ring.geometry.setDrawRange(0, Math.floor(clamp(p.prog, 0, 1) * 48) * 6);

@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+/* Headless smoke test for index.html.
+   Loads the game in Chromium, plays the core loop with window.momoGame.step
+   (harvest -> carry -> SELL circle -> buyers -> coins), checks pad purchases,
+   fast-forwards a few minutes and fails on any console error.
+
+   Usage: node tools/smoke.js [--shots DIR] [--minutes N] [--file path/to/index.html]
+*/
+const path = require('path');
+const fs = require('fs');
+const { chromium } = require('playwright');
+
+const args = process.argv.slice(2);
+const opt = (name, def) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : def; };
+const FILE = path.resolve(opt('file', path.join(__dirname, '..', 'index.html')));
+const SHOTS = opt('shots', '');
+const MINUTES = +opt('minutes', 3);
+
+(async () => {
+  const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, hasTouch: true, isMobile: true });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+  page.on('pageerror', e => errors.push('pageerror: ' + (e.stack || e.message)));
+  await page.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+  await page.goto('file://' + FILE);
+  await page.waitForFunction(() => window.momoGame, null, { timeout: 30000 });
+  const results = [];
+  const ok = (name, pass, detail = '') => { results.push({ name, pass, detail }); console.log(`${pass ? 'PASS' : 'FAIL'}  ${name}${detail ? '  — ' + detail : ''}`); };
+  const shot = async name => { if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, name + '.png') }); } };
+
+  await page.waitForTimeout(800);
+  await shot('00-start');
+
+  // ---- helpers that run inside the page ----
+  await page.evaluate(() => {
+    const G = window.momoGame;
+    G.__run = (sec, dt = 0.05) => { for (let t = 0; t < sec; t += dt) G.step(dt); };
+    G.__goto = (x, z) => { G.momo.x = x; G.momo.z = z; G.momo.vx = G.momo.vz = 0; };
+    G.__harvestAndSell = () => {
+      // walk to the ripest home bush, fill the bag, then drop it in the SELL circle
+      const bushes = G.bushes.filter(b => b.active && b.area === 'home');
+      for (let i = 0; i < 200 && G.stack.length < 15; i++) {
+        const b = bushes.reduce((a, c) => (c.berries > a.berries ? c : a), bushes[0]);
+        G.__goto(b.x + 0.9, b.z); G.__run(0.5);
+      }
+      const carried = G.stack.length;
+      G.__goto(3.4, -7); G.__run(4);
+      return carried;
+    };
+  });
+
+  // ---- 1. core loop: harvest -> SELL -> buyers -> coins ----
+  const loop = await page.evaluate(() => {
+    const G = window.momoGame, c0 = G.S.coins;
+    const carried = G.__harvestAndSell();
+    const inBox = G.box.items.length;
+    G.__goto(0, 2); G.__run(25);
+    return { carried, inBox, coins: G.S.coins - c0, sold: Object.values(G.S.st.sold).reduce((a, b) => a + b, 0) };
+  });
+  ok('core loop: harvest fills the bag', loop.carried >= 10, `carried ${loop.carried}`);
+  ok('core loop: buyers pay coins', loop.coins > 0 && loop.sold > 0, `+${Math.round(loop.coins)} coins, ${loop.sold} sold`);
+  await shot('01-after-sale');
+
+  // ---- 2. pads: standing still buys exactly one level ----
+  const pad = await page.evaluate(() => {
+    const G = window.momoGame, p = G.pads.find(p => p.id === 'price');
+    G.S.coins = 100000;
+    const lv0 = G.S.lv.price;
+    G.__goto(p.x, p.z); G.__run(5);
+    const lv1 = G.S.lv.price;
+    G.__goto(p.x + 3, p.z); G.__run(0.5);  // step off
+    G.__goto(p.x, p.z); G.__run(1.5);      // and back on
+    return { lv0, lv1, lv2: G.S.lv.price, coins: G.S.coins };
+  });
+  ok('pad: one level per visit while standing still', pad.lv1 - pad.lv0 === 1, `Lv ${pad.lv0} -> ${pad.lv1} after 5 s`);
+  ok('pad: stepping off and on buys again', pad.lv2 - pad.lv1 === 1, `Lv ${pad.lv1} -> ${pad.lv2}`);
+
+  // ---- 3. fast-forward with friends and events ----
+  const ff = await page.evaluate(min => {
+    const G = window.momoGame;
+    G.S.coins += 5000;
+    const fp = G.pads.find(p => p.id === 'friends'); G.__goto(fp.x, fp.z); G.__run(1);
+    document.querySelector('#frList button[data-act="recruit"]')?.click();
+    document.querySelector('[data-close]')?.click();
+    for (const k of ['rush', 'hot', 'rain', 'rainbow']) { G.startEvent(k); G.__run(2); G.endEvent(); }
+    const t0 = G.S.st.earned;
+    for (let i = 0; i < min * 6; i++) { G.__harvestAndSell(); G.__goto(0, 2); G.__run(4); }
+    return { earned: G.S.st.earned - t0, friends: Object.keys(G.S.friends).length };
+  }, MINUTES);
+  ok('fast-forward: game keeps earning', ff.earned > 0, `+${Math.round(ff.earned)} coins, ${ff.friends} friend(s)`);
+  await shot('02-later');
+
+  // ---- 4. menus open and close ----
+  await page.evaluate(() => { window.momoGame.openHero('goals'); window.momoGame.__run(0.5); });
+  await shot('03-hero-goals');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.momoGame.__run(0.3));
+
+  // ---- 5. save round-trip ----
+  const saved = await page.evaluate(() => { const G = window.momoGame; G.save(); return !!localStorage.getItem('momo-berry-garden-v1'); });
+  ok('save: writes to localStorage', saved);
+
+  ok('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
+  await browser.close();
+  const failed = results.filter(r => !r.pass).length;
+  console.log(`\n${results.length - failed}/${results.length} checks passed`);
+  process.exit(failed ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(2); });
