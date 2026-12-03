@@ -38,6 +38,8 @@ const idle = +(opt('idle') || 0);   // a casual player: after this share of trip
     const steps = Math.round(minutes * 60 / dt), samples = [];
     // sell combo: the pauses between bursts of your own sales, and the combo each of your items sold at
     const gaps = [], tiers = {}; let lastServed = S.st.served || 0, lastT = -1, t = 0;
+    // how buyers leave: each one seen at the counter is tallied by mood once it's gone
+    const seen = new Set(), moods = {};
     for (let i = 0; i < steps; i++) {
       if (rest > 0) rest -= dt;
       else if (mode === 'harvest') {
@@ -49,6 +51,8 @@ const idle = +(opt('idle') || 0);   // a casual player: after this share of trip
         }
       } else if (walkTo(serve[0], serve[1]) && !stack.length) { mode = 'harvest'; trips++; if (rand() < idle) rest = 5 + rand() * 10; }
       G.step(dt); t += dt;
+      for (const c of G.queue) seen.add(c);
+      for (const c of seen) if (!G.queue.includes(c)) { seen.delete(c); const m = c.mood || 'none'; moods[m] = (moods[m] || 0) + 1; }
       if (G.sell && S.st.served > lastServed) {
         const k = S.st.served - lastServed; lastServed = S.st.served;
         if (lastT >= 0 && t - lastT > 1) gaps.push(+(t - lastT).toFixed(1)); lastT = t;
@@ -58,7 +62,7 @@ const idle = +(opt('idle') || 0);   // a casual player: after this share of trip
       if (i % Math.round(60 / dt) === 0) samples.push(Math.round(S.st.earned));
       if (i % 600 === 0) await new Promise(r => setTimeout(r, 0));   // let the page breathe
     }
-    const r = { minutes, trips, earned: Math.round(S.st.earned), coins: Math.round(S.coins), perMin: samples };
+    const r = { minutes, trips, earned: Math.round(S.st.earned), coins: Math.round(S.coins), perMin: samples, moods };
     if (G.sell) {
       gaps.sort((a, b) => a - b); const q = f => gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * f))] : 0;
       Object.assign(r, { tips: Math.round(S.st.tips), served: S.st.served, bestServe: S.st.bestServe, gapP50: q(0.5), gapP90: q(0.9), gapMax: q(1), tiers });
@@ -76,6 +80,7 @@ const idle = +(opt('idle') || 0);   // a casual player: after this share of trip
       console.log(`pause between your sales: median ${out.gapP50} s · 90% ${out.gapP90} s · max ${out.gapMax} s`);
       console.log('items sold at each combo: ' + Object.keys(out.tiers).sort().map(k => `×${k}: ${out.tiers[k]}`).join(' · '));
     }
+    console.log('buyers left: ' + Object.entries(out.moods).map(([k, v]) => `${k} ${v}`).join(' · '));
     console.log(errors.length ? `ERRORS (${errors.length}):\n` + errors.join('\n') : 'no console errors');
   }
   process.exit(errors.length ? 1 : 0);

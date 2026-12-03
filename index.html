@@ -171,7 +171,12 @@ svg{display:block;flex:none}
 .bub svg{width:24px;height:24px}
 .bub.done{background:var(--pink2)}
 .bub.done::after{border-top-color:var(--pink2)}
-.bub.sad{color:var(--ink2);font-size:14px;padding:3px 9px}
+.bub.sad{color:var(--ink2);font-size:14px;padding:3px 9px 3px 5px}
+.bub.sad svg{width:20px;height:20px;margin-right:3px}
+.bub.done.love{background:#fff1c7}
+.bub.done.love::after{border-top-color:#fff1c7}
+.bub.done.ok{background:#fff}
+.bub.done.ok::after{border-top-color:#fff}
 .bub.rush{box-shadow:0 0 0 2px #ffd25e,0 3px 0 rgba(90,53,80,.14)}
 .fl{display:flex;align-items:center;gap:2px;font-weight:700;font-size:18px;color:#fff;text-shadow:0 2px 0 var(--pinkd),0 0 6px rgba(217,87,127,.55);animation:flUp 1.1s ease-out forwards}
 .fl svg{width:18px;height:18px}
@@ -341,12 +346,19 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 .bub .ln.hot svg{filter:drop-shadow(0 0 3px #ffd25e)}
 .bub .ln .fm{width:16px;height:16px;margin-right:-1px}
 .hotm .fm{width:18px;height:18px}
-.bub.vip{flex-direction:column;align-items:stretch;gap:2px;padding:3px 8px 5px;box-shadow:0 0 0 2px #ffd25e,0 3px 0 rgba(90,53,80,.14)}
-.bub.vip .row1{display:flex;align-items:center;gap:2px}
+/* an order bubble: what the buyer wants over a patience bar (a VIP's bar is their timer).
+   Low patience swaps in an impatient face and a darker bar, so it never rests on colour alone. */
+.bub.ord{flex-direction:column;align-items:stretch;gap:2px;padding:3px 8px 5px 5px}
+.bub .row1{display:flex;align-items:center;gap:2px}
+.bub .mf{display:none}
+.bub.low .mf{display:inline-flex;margin-right:1px}
+.bub.vip{box-shadow:0 0 0 2px #ffd25e,0 3px 0 rgba(90,53,80,.14)}
 .bub.vip .cr{display:inline-flex;margin-right:2px}
 .bub.vip .cr svg{width:20px;height:20px}
 .bub .tm{height:5px;border-radius:999px;background:#f3e3ea;overflow:hidden}
-.bub .tm i{display:block;height:100%;width:100%;background:#ffc94d;border-radius:999px}
+.bub .tm i{display:block;height:100%;width:100%;background:#23694f;border-radius:999px;transform-origin:left;transition:transform .25s}
+.bub.vip .tm i{background:#a8661a}
+.bub.low .tm i{background:#c2416b}
 .hotm{display:flex;align-items:center;gap:2px;background:#fff;border:2px solid #ffd25e;border-radius:999px;padding:2px 9px 2px 4px;font-weight:700;font-size:14px;color:#8f4f0e;box-shadow:0 3px 0 rgba(90,53,80,.14);animation:pulse 1s infinite}
 .hotm svg{width:24px;height:24px}
 .boxl.blink{animation:blink .6s infinite}
@@ -369,7 +381,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 .abtn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:none){.abtn .k{display:none}}
 @media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}
-  .fl{animation:flFade 1.1s forwards}#toast,#toast.on,#hint,#hint.on{transform:translate(-50%,0)}.sheet,.sheet.on{transition:none}.bag i,.goal .gb,.pbar i{transition:none}}
+  .fl{animation:flFade 1.1s forwards}#toast,#toast.on,#hint,#hint.on{transform:translate(-50%,0)}.sheet,.sheet.on{transition:none}.bag i,.goal .gb,.pbar i,.bub .tm i{transition:none}}
 @keyframes flFade{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
 </style>
 </head>
@@ -517,6 +529,12 @@ const CONFIG = {
   // +step to their price for every `every` sold in a row, up to maxMult. It holds for `grace` s after your last sale,
   // then drains one step every `drain` s. What friends deliver never counts, so standing at the counter earns nothing extra.
   serve:   { tip: 0.08, every: 10, step: 0.05, maxMult: 1.2, grace: 4, drain: 1.2 },
+  // Buyer moods. A buyer's patience bar runs down while they wait for their next item and fills up with each one
+  // (patience = market.patience s, longer with Sweet Talk; a VIP's bar is their timer). Below `low` they look impatient.
+  // How they leave: score = the lowest their bar got + `gold` if they got a golden crop + `dessert` × the share of desserts.
+  // love (star eyes) from `love` · happy (smile) from `happy` · else ok (flat smile) · out of patience with nothing: sad.
+  // Tips scale with the mood (tip); the face shows for `show` s as they leave.
+  mood:    { low: 0.35, gold: 0.4, dessert: 0.3, love: 1.0, happy: 0.5, show: 1.6, tip: { love: 1.5, happy: 1, ok: 0.5 } },
   payback: { maxMin: 600 },             // upgrade cards say "pays for itself in ~N min" (from the coins earned in the last minute) up to 10 h
   // Timed events never overlap: at most one of rush hour, hot item, rain or rainbow runs at a time
   events:  { gap: 8 },                                               // seconds of calm between two events
@@ -711,6 +729,7 @@ const Sound = {
   bake() { if (!this.gate('bake', 150)) return; this.tone(880, 0.12, 'sine', 0.12, 1.25); this.tone(1175, 0.18, 'sine', 0.09, 1, 0.08); },
   happy(n = 1) { if (!this.gate('happy', 90)) return; const k = Math.pow(1.06, Math.min(n, 10) - 1); this.tone(784 * k, 0.1, 'sine', 0.13, 1.2); this.tone(1047 * k, 0.14, 'sine', 0.11, 1.1, 0.08); },
   click() { this.tone(720, 0.05, 'sine', 0.1, 1.3); },
+  aww() { if (!this.gate('aww', 600)) return; this.tone(392, 0.16, 'sine', 0.1, 0.85); this.tone(330, 0.26, 'sine', 0.09, 0.85, 0.12); },
 };
 
 /* ---------- inline SVG icons (HTML side) ---------- */
@@ -764,6 +783,11 @@ const ICON = {
   face: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M8.4 9.2C4.6 8.4 2.6 12.4 3.4 16.6c.5 2.6 2.5 3.6 4.2 2.6" fill="#ffb3c9" stroke="#c2416b" stroke-width="1.6" stroke-linejoin="round"/><path d="M23.6 9.2c3.8-.8 5.8 3.2 5 7.4-.5 2.6-2.5 3.6-4.2 2.6" fill="#ffb3c9" stroke="#c2416b" stroke-width="1.6" stroke-linejoin="round"/><circle cx="16" cy="17" r="10.4" fill="#fffaf2" stroke="#c2416b" stroke-width="1.8"/><circle cx="12" cy="16" r="1.6" fill="#4a2e3f"/><circle cx="20" cy="16" r="1.6" fill="#4a2e3f"/><ellipse cx="16" cy="19.4" rx="1.6" ry="1.1" fill="#4a2e3f"/><path d="M14 21.4c.6.8 1.3 1.1 2 1.1s1.4-.3 2-1.1" stroke="#4a2e3f" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="9.7" cy="19.8" r="1.7" fill="#ffb3c9"/><circle cx="22.3" cy="19.8" r="1.7" fill="#ffb3c9"/></svg>',
   // a happy buyer (the bubble over a buyer who got everything)
   smile: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.6" fill="#ffc2d4" stroke="#c2416b" stroke-width="1.8"/><path d="M10 14.4c.8-1.4 2.6-1.4 3.4 0M18.6 14.4c.8-1.4 2.6-1.4 3.4 0" stroke="#4a2e3f" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M10.8 18.2c1.2 2.7 3 3.9 5.2 3.9s4-1.2 5.2-3.9z" fill="#4a2e3f"/><circle cx="8.9" cy="18.8" r="1.6" fill="#ff8fb1"/><circle cx="23.1" cy="18.8" r="1.6" fill="#ff8fb1"/></svg>',
+  // buyer moods: delighted (star eyes), okay (flat smile), sad (a tear), impatient (frowning, a sweat drop)
+  starEyes: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.6" fill="#ffd8a8" stroke="#a8661a" stroke-width="1.8"/><path d="M11.7 10.3l1.1 2.2 2.3 1.1-2.3 1.1-1.1 2.2-1.1-2.2-2.3-1.1 2.3-1.1zM20.3 10.3l1.1 2.2 2.3 1.1-2.3 1.1-1.1 2.2-1.1-2.2-2.3-1.1 2.3-1.1z" fill="#ffd25e" stroke="#a8661a" stroke-width="1" stroke-linejoin="round"/><path d="M10.2 18.4c1.1 3.2 3.2 4.9 5.8 4.9s4.7-1.7 5.8-4.9z" fill="#4a2e3f"/><path d="M13.2 21.6c.8.7 1.7 1 2.8 1s2-.3 2.8-1c-.8-.6-1.7-.9-2.8-.9s-2 .3-2.8.9z" fill="#ff8fb1"/></svg>',
+  meh: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.6" fill="#fde8ef" stroke="#c2416b" stroke-width="1.8"/><circle cx="12" cy="14.4" r="1.5" fill="#4a2e3f"/><circle cx="20" cy="14.4" r="1.5" fill="#4a2e3f"/><path d="M11.6 20.2h8.8" stroke="#4a2e3f" stroke-width="1.9" stroke-linecap="round"/></svg>',
+  frown: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.6" fill="#e6e0f3" stroke="#6e5a8a" stroke-width="1.8"/><circle cx="12" cy="14.2" r="1.5" fill="#4a2e3f"/><circle cx="20" cy="14.2" r="1.5" fill="#4a2e3f"/><path d="M11.4 22c1.3-2.2 2.8-3.2 4.6-3.2s3.3 1 4.6 3.2" stroke="#4a2e3f" stroke-width="1.9" fill="none" stroke-linecap="round"/><path d="M21.8 16.4s-1.5 2-1.5 3a1.5 1.5 0 0 0 3 0c0-1-1.5-3-1.5-3z" fill="#bfe3ff" stroke="#4f86c0" stroke-width=".9"/></svg>',
+  huff: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.6" fill="#ffd9c4" stroke="#c2416b" stroke-width="1.8"/><path d="M9.8 11.4l3.4 1.4M22.2 11.4l-3.4 1.4" stroke="#4a2e3f" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="15.4" r="1.4" fill="#4a2e3f"/><circle cx="20" cy="15.4" r="1.4" fill="#4a2e3f"/><path d="M11.4 21.2c1-.9 1.9-.9 2.9 0s1.9.9 2.9 0 1.9-.9 2.9 0" stroke="#4a2e3f" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="M25.4 4.6s-1.8 2.4-1.8 3.5a1.8 1.8 0 0 0 3.6 0c0-1.1-1.8-3.5-1.8-3.5z" fill="#bfe3ff" stroke="#4f86c0" stroke-width=".9"/></svg>',
   // "upgrade": a white arrow in a mint badge
   upArrow: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13.5" fill="#2f8a69" stroke="#fff" stroke-width="2"/><path d="M16 7.2l7.6 8.2h-4.7v8.4h-5.8v-8.4H8.4z" fill="#fff" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg>',
   // "hot" item: a little flame next to it (never colour or glow alone)
@@ -1833,7 +1857,7 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
   areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
-  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0 }, justFest: 0 };
+  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0 }, justFest: 0 };
 for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
 const hatGeo = id => HAT_GEO[id] || (HAT_GEO[id] = buildHatGeo(id));
@@ -2496,19 +2520,37 @@ function updateSellCombo(dt) {
   if (drain !== sell.drain) { sell.drain = drain; B.el.classList.toggle('drain', drain); }
   if (bar !== sell.bar) { sell.bar = bar; B.el.style.setProperty('--t', `${bar * 5}%`); }
 }
-function bubbleHTML(c) {
-  if (c.mood === 'happy') return `<div class="bub done">${ICON.smile}</div>`;
-  if (c.mood === 'sad') return `<div class="bub sad">${c.vip ? 'Maybe next time!' : 'Maybe later!'}</div>`;
-  const ht = hotType(), lines = c.order.lines.filter(L => L.qty - L.got > 0).map(L => `<span class="ln${L.type === ht ? ' hot' : ''}">${L.type === ht ? ICON.flame : ''}${ICON[L.type]}×${L.qty - L.got}</span>`).join('');
-  if (c.vip) return `<div class="bub vip"><div class="row1"><span class="cr">${ICON.crown}</span>${lines}</div><div class="tm"><i></i></div></div>`;
-  return `<div class="bub${rushOn() ? ' rush' : ''}">${lines}</div>`;
+/* ---------- buyer moods ----------
+   The patience bar (c.tq = its length in 50ths) runs down while a buyer waits for their next item and fills with each one.
+   How they leave comes from moodOf: how close the bar got to empty, plus golden crops and desserts (they love those). */
+const MOOD_FACE = { love: 'starEyes', happy: 'smile', ok: 'meh' };
+function moodOf(c, partial) {
+  if (partial) return 'ok';
+  const Md = CONFIG.mood; let n = 0, gold = 0, sweet = 0;
+  for (const L of c.order.lines) { n += L.qty; gold += L.gold; if (DESSERTS.includes(L.type)) sweet += L.qty; }
+  const score = (c.vip ? c.vipLeft / CONFIG.vip.time : c.minLeft) + (gold ? Md.gold : 0) + Md.dessert * sweet / Math.max(1, n);
+  return score >= Md.love ? 'love' : score >= Md.happy ? 'happy' : 'ok';
 }
-function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); relabel(c.label); c.tmEl = c.vip ? c.label.el.querySelector('.tm i') : null; }
+function bubbleHTML(c) {
+  if (c.mood === 'sad') return `<div class="bub sad">${ICON.frown}${c.vip ? 'Maybe next time!' : 'Maybe later!'}</div>`;
+  if (c.mood) return `<div class="bub done ${c.mood}">${ICON[MOOD_FACE[c.mood]]}</div>`;
+  const ht = hotType(), lines = c.order.lines.filter(L => L.qty - L.got > 0).map(L => `<span class="ln${L.type === ht ? ' hot' : ''}">${L.type === ht ? ICON.flame : ''}${ICON[L.type]}×${L.qty - L.got}</span>`).join('');
+  const cls = `bub ord${c.vip ? ' vip' : rushOn() ? ' rush' : ''}${c.low ? ' low' : ''}`, bar = `<div class="tm"><i style="transform:scaleX(${c.tq / 50})"></i></div>`;
+  return `<div class="${cls}"><div class="row1">${c.vip ? `<span class="cr">${ICON.crown}</span>` : ''}<span class="mf">${ICON.huff}</span>${lines}</div>${bar}</div>`;
+}
+function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); relabel(c.label); c.bubEl = c.label.el.firstElementChild; c.tmEl = c.label.el.querySelector('.tm i'); }
+// the bar moves in 2% steps (a write only when it changes); low patience shows the impatient face
+function setPatience(c, left) {
+  const q = Math.round(clamp(left, 0, 1) * 50);
+  if (q !== c.tq) { c.tq = q; if (c.tmEl) c.tmEl.style.transform = `scaleX(${q / 50})`; }
+  const low = left < CONFIG.mood.low;
+  if (low !== c.low) { c.low = low; if (c.bubEl) { c.bubEl.classList.toggle('low', low); relabel(c.label); } if (low) hintOnce('patience'); }
+}
 function spawnCustomer(k, vip) {
   const sp = pick(SPECIES); let mesh = custPool[sp].pop();
   if (!mesh) { mesh = new T.Mesh(CHAR_GEO[sp], MAT.vc); mesh.castShadow = true; scene.add(mesh); }
   mesh.visible = true; mesh.scale.setScalar(0.01);
-  const c = { sp, mesh, vip: !!vip, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(vip), t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true, vipLeft: CONFIG.vip.time };
+  const c = { sp, mesh, vip: !!vip, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(vip), t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true, vipLeft: CONFIG.vip.time, minLeft: 1, tq: 50, low: false };
   if (vip) { mesh.add(crownMesh); crownMesh.position.set(0, CROWN_Y[sp], 0.02); crownMesh.visible = true; hintOnce('vip'); }
   const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el);
   c.label = addLabel(el, null, { obj: mesh, dy: Math.max(CHAR_GEO[sp].boundingBox.max.y, vip ? CROWN_Y[sp] + .24 : 0) + .17, prio: 0 }); setBubble(c);
@@ -2523,11 +2565,12 @@ function moveChar(c, tx, tz, speed, dt) {
 function poseCustomer(c, dt) {
   c.appear = Math.min(1, c.appear + dt * 3); c.recv = Math.max(0, c.recv - dt * 4);
   const s = easeOutBack(c.appear) * (1 - smooth(c.vanish));
-  const hopY = RM ? 0 : c.moving ? Math.abs(Math.sin(c.hop)) * 0.14 : (c.state === 'happy' ? Math.abs(Math.sin(c.t * 9)) * 0.22 : 0);
+  const hopY = RM ? 0 : c.moving ? Math.abs(Math.sin(c.hop)) * 0.14 : (c.state === 'happy' && c.mood !== 'sad' ? Math.abs(Math.sin(c.t * 9)) * (c.mood === 'love' ? 0.32 : 0.22) : 0);
   c.mesh.position.set(c.x, hopY, c.z); c.mesh.rotation.y = c.yaw; c.mesh.scale.set(s, s * (1 + c.recv * 0.15), s);
 }
 function leaveMarket(c, mood) {
   c.state = 'happy'; c.t = 0; c.mood = mood; setBubble(c);
+  if (mood === 'sad') { Sound.aww(); SR.lost++; }
   counters[c.spot] = null; counterCool[c.spot] = rnd(...CONFIG.market.respawn) * (rushOn() ? CONFIG.rush.respawnFactor : 1);
   const i = queue.indexOf(c); if (i >= 0) queue.splice(i, 1);
   leaving.push(c);
@@ -2537,12 +2580,14 @@ function completeOrder(c, partial) {
   for (const L of c.order.lines) { const k = partial ? L.got : L.qty; pay += linePay(L, k); n += k; tip += L.tip; cmb += L.cmb; }
   if (c.order.mixed && !partial) pay *= 1 + CONFIG.market.mixedBonus;
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
-  const em = eventPayMult(); tip = Math.round(tip * em);
+  const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood]);
+  if (mood === 'love') { S.st.loved++; SR.loved++; }
   pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
   addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
-  Sound.coin(); Sound.happy(); buzz(); burst('heart', c.x, 1, c.z, c.vip && !partial ? 8 : 5, ['#ff8fb1', '#ffb3c9', '#cdb9f7']);
-  leaveMarket(c, 'happy');
+  Sound.coin(); Sound.happy(mood === 'love' ? 4 : 1); buzz();
+  burst('heart', c.x, 1, c.z, mood === 'love' ? 9 : c.vip && !partial ? 8 : mood === 'ok' ? 2 : 5, mood === 'love' ? ['#ffd25e', '#fff3b0', '#ff8fb1'] : ['#ff8fb1', '#ffb3c9', '#cdb9f7']);
+  leaveMarket(c, mood);
 }
 // a buyer at the counter takes one matching item from the box every sellInterval
 function serveFromBox(c, dt) {
@@ -2580,15 +2625,19 @@ function updateCustomers(dt) {
     if (c.state === 'wait') {
       serveFromBox(c, dt);
       const inc = c.order.lines.some(L => L.inc > 0);
-      if (c.vip) { c.vipLeft -= dt; if (c.tmEl) c.tmEl.style.width = `${Math.max(0, c.vipLeft / CONFIG.vip.time * 100)}%`; if (c.vipLeft <= 0 && !inc) _gone.push(c); }
-      else if (!inc) { c.wait += dt; if (c.wait > patience) _gone.push(c); }
+      if (c.vip) { c.vipLeft -= dt; setPatience(c, c.vipLeft / CONFIG.vip.time); if (c.vipLeft <= 0 && !inc) _gone.push(c); }
+      else {
+        if (!inc) { c.wait += dt; if (c.wait > patience) _gone.push(c); }
+        const left = 1 - c.wait / patience; if (left < c.minLeft) c.minLeft = left; setPatience(c, left);
+      }
     }
     poseCustomer(c, dt);
   }
   for (const c of _gone) if (queue.includes(c)) { if (gotAny(c)) completeOrder(c, true); else leaveMarket(c, 'sad'); }
   for (let i = leaving.length - 1; i >= 0; i--) {
     const c = leaving[i]; c.t += dt;
-    if (c.state === 'happy') { c.moving = false; if (c.t > 0.55) { c.state = 'leave'; c.label.show = false; } }
+    if (c.label.show && c.t > CONFIG.mood.show) c.label.show = false;
+    if (c.state === 'happy') { c.moving = false; if (c.t > 0.55) c.state = 'leave'; }
     else if (moveChar(c, SPOT.custExit[0], SPOT.custExit[1], M.walkSpeed * 1.2, dt)) {
       c.vanish = Math.min(1, c.vanish + dt * 4);
       if (c.vanish >= 1) {
@@ -3157,13 +3206,17 @@ function updateToast(dt) {
    One polite live region (#sr) instead of the coin counter (it changes every frame) or the event timer (every second).
    It speaks toasts (unlocks, purchases, events), tutorial hints, event ends and a sales summary at most every a11y.saleSummary s.
    Messages wait a11y.gap s between each other so one doesn't cut off the next. */
-const srEl = $('#sr'), srQ = [], SR = { n: 0, coins: 0, tips: 0, t: 0, gap: 0, last: '' };
+const srEl = $('#sr'), srQ = [], SR = { n: 0, coins: 0, tips: 0, loved: 0, lost: 0, t: 0, gap: 0, last: '' };
 function announce(msg) { if (msg && !srQ.includes(msg) && srQ.length < 6) srQ.push(msg); }
 function srSale(n, coins, tips = 0) { SR.n += n; SR.coins += coins; SR.tips += tips; }
 function updateAnnounce(dt) {
-  if (SR.n && (SR.t += dt) >= CONFIG.a11y.saleSummary) {
-    const tips = SR.tips ? `, ${fmt(SR.tips)} of them tips` : '', combo = sell.tier ? ` Sell combo ×${+sellMultNow().toFixed(2)}.` : '';
-    announce(`Sold ${SR.n} ${SR.n === 1 ? 'item' : 'items'} for ${fmt(SR.coins)} coins${tips}.${combo} You have ${fmt(S.coins)}.`); SR.n = SR.coins = SR.tips = SR.t = 0;
+  if ((SR.n || SR.lost) && (SR.t += dt) >= CONFIG.a11y.saleSummary) {
+    const say = [], buyers = k => `${k} ${k === 1 ? 'buyer' : 'buyers'}`;
+    if (SR.n) say.push(`Sold ${SR.n} ${SR.n === 1 ? 'item' : 'items'} for ${fmt(SR.coins)} coins${SR.tips ? `, ${fmt(SR.tips)} of them tips` : ''}.`);
+    if (SR.loved) say.push(`${buyers(SR.loved)} delighted.`);
+    if (SR.lost) say.push(`${buyers(SR.lost)} left with nothing.`);
+    if (sell.tier) say.push(`Sell combo ×${+sellMultNow().toFixed(2)}.`);
+    say.push(`You have ${fmt(S.coins)}.`); announce(say.join(' ')); SR.n = SR.coins = SR.tips = SR.loved = SR.lost = SR.t = 0;
   }
   if ((SR.gap -= dt) > 0 || !srQ.length) return;
   let m = srQ.shift(); if (m === SR.last) m += '\u00a0';   // the same words twice still get read
@@ -3661,7 +3714,7 @@ function renderHeroBody() {
     const sold = ITEM_TYPES.filter(x => st.sold[x]).map(x => `<span>${ICON[x]}${fmt(st.sold[x])}</span>`).join('') || '<span>Nothing yet</span>';
     return `<div class="statg">${cell(fmt(coinsPerMin()), 'coins a minute (last 60 s)', 'coin')}${cell(fmt(st.earned), 'coins earned in total', 'coin')}${cell('×' + st.bestCombo, 'best combo', 'combo')}${cell(fmt(st.gold), 'golden crops found', 'star')}
       ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}
-      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}</div>
+      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}</div>
       <div class="sec">Sold</div><div class="sold">${sold}</div>`;
   }
   // festival
@@ -3732,6 +3785,7 @@ const HINTS = {
   task: 'Friends can switch jobs: tap a task in the Friends House',
   vip: 'A VIP buyer! Fill the crown order before the timer runs out',
   tips: 'Buyers tip for what you bring yourself. Keep it selling to grow your sell combo',
+  patience: "A buyer's bar runs down while they wait. Bring what they ask for before it empties",
   festival: 'The Berry Festival is ready! Open the character menu',
 };
 const hintQ = []; let hintCur = '', hintLeft = 0;
@@ -3849,7 +3903,7 @@ function applySave(d) {
   for (const m of MILESTONES) if (obj(d.ms)[m.id]) S.ms[m.id] = 1;
   for (const k in HINTS) if (obj(d.hints)[k]) S.hints[k] = 1;
   const st = obj(d.st);
-  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe']) S.st[k] = num(st[k], 0, 1e15);   // tips/served/bestServe: added later
+  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe', 'loved']) S.st[k] = num(st[k], 0, 1e15);   // tips/served/bestServe/loved: added later
   if (d.v === 1) S.st.earned = S.total;
   for (const t of ITEM_TYPES) { const at = num(obj(d.fresh)[t], 0, 1e15, -1); if (at >= 0) S.fresh[t] = at; }   // added later: old saves have none
   for (const k of ['sold', 'baked']) for (const t of ITEM_TYPES) { const n = num(obj(st[k])[t], 0, 1e12); if (n) S.st[k][t] = n; }
