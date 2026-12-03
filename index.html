@@ -190,12 +190,25 @@ svg{display:block;flex:none}
 .bag.full i{background:linear-gradient(#ff8fa3,#f0607a)}
 .bag.full{animation:pulse 1s infinite}
 @keyframes pulse{50%{transform:scale(1.06)}}
-#toast{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 92px);z-index:6;transform:translate(-50%,-8px);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:#fff;padding:7px 16px;border-radius:18px;font-size:15px;line-height:1.3;text-align:center;text-wrap:balance;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
+/* goal tracker under the bag: the current goal and how far along it is; tap for the Goals tab */
+.goal{pointer-events:auto;position:relative;display:flex;align-items:center;gap:5px;max-width:100%;min-height:30px;border:2px solid #fff;border-radius:999px;padding:2px 10px 2px 5px;background:rgba(255,250,242,.94);color:var(--ink);font:inherit;font-size:14px;font-weight:600;line-height:1.1;box-shadow:0 2px 0 rgba(90,53,80,.14);cursor:pointer;overflow:hidden;font-variant-numeric:tabular-nums}
+.goal::before{content:"";position:absolute;inset:-8px -2px}
+.goal .gb{position:absolute;left:0;top:0;bottom:0;width:var(--p,0%);background:#ffe1eb;transition:width .3s;z-index:0}
+.goal>span{position:relative;z-index:1;display:inline-flex;align-items:center;min-width:0}
+.goal .gi svg,.goal .gi img{width:20px;height:20px;border-radius:50%}
+.goal .gt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.goal .gp{flex:none;color:var(--ink2)}
+.goal.done{border-color:var(--mintd);background:#e9fbf3}
+.goal.done .gb{background:#c9f3e1}
+.goal.done .gp{color:#23694f}
+.goal:active{transform:translateY(1px)}
+.goal:focus-visible{outline:3px solid var(--mintd);outline-offset:2px}
+#toast{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 128px);z-index:6;transform:translate(-50%,-8px);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:#fff;padding:7px 16px;border-radius:18px;font-size:15px;line-height:1.3;text-align:center;text-wrap:balance;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s}
 #toast.on{opacity:1;transform:translate(-50%,0)}
-#rush{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 90px);z-index:6;transform:translate(-50%,-8px);display:flex;align-items:center;gap:5px;background:var(--cream);color:#c4721c;border:2px solid #ffd25e;padding:3px 12px 3px 6px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 3px 0 rgba(90,53,80,.14);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;font-variant-numeric:tabular-nums}
+#rush{position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 126px);z-index:6;transform:translate(-50%,-8px);display:flex;align-items:center;gap:5px;background:var(--cream);color:#c4721c;border:2px solid #ffd25e;padding:3px 12px 3px 6px;border-radius:999px;font-size:14px;font-weight:700;white-space:nowrap;box-shadow:0 3px 0 rgba(90,53,80,.14);opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;font-variant-numeric:tabular-nums}
 #rush svg{width:18px;height:18px}
 body.rushing #rush{opacity:1;transform:translate(-50%,0);animation:pulse 1.2s infinite}
-body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
+body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 #hint{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 8px);z-index:4;transform:translate(-50%,10px);width:max-content;max-width:calc(100vw - 32px);background:rgba(255,250,242,.94);border:3px solid #fff;padding:7px 16px;border-radius:20px;font-size:16px;line-height:1.3;font-weight:600;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;box-shadow:0 3px 0 rgba(90,53,80,.15);text-align:center;text-wrap:balance}
 #hint.on{opacity:1;transform:translate(-50%,0)}
 #joy{position:fixed;left:0;top:0;z-index:3;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(255,255,255,.85);pointer-events:none;display:none}
@@ -344,6 +357,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 126px)}
   <div class="mid">
     <div class="coins" id="coins" role="status" aria-label="Coins"><span id="coinIcon"></span><span id="coinN">0</span></div>
     <div class="bag" id="bag" aria-label="Bag capacity"><i id="bagFill"></i><b><span id="bagIcon"></span><span id="bagTxt">0/15</span></b></div>
+    <button class="goal" id="goal" type="button" hidden><i class="gb"></i><span class="gi" id="goalIc"></span><span class="gt" id="goalTx"></span><span class="gp" id="goalPr"></span></button>
   </div>
   <button class="rb" id="bGear" aria-label="Settings"></button>
 </header>
@@ -2985,6 +2999,7 @@ function updateHUD(dt) {
   const t = fmt(shownCoins); if (t !== lastCoinTxt) { hud.n.textContent = t; lastCoinTxt = t; }
   const n = stack.length, cap = bagCap(), b = `${n}/${cap}`;
   if (b !== lastBag) { lastBag = b; hud.txt.textContent = b; hud.fill.style.width = `${Math.min(100, n / cap * 100)}%`; hud.bag.classList.toggle('full', n >= cap); hud.bag.setAttribute('aria-label', `Bag ${n} of ${cap}`); }
+  updateGoalChip(dt);
 }
 /* ---------- sheets ---------- */
 const UI = { modal: null, press: false };
@@ -3250,8 +3265,27 @@ function claimGoal(id) {
   const i = S.goals.findIndex(g => g.id === id), g = S.goals[i]; if (!g || !goalDone(g)) return;
   addCoins(g.reward); if (g.heart) { S.hearts++; S.heartsEarned++; }
   S.goals.splice(i, 1); fillGoals(); Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.6, 8);
-  toast(`Goal done! +${fmt(g.reward)} coins${g.heart ? ' and a Festival heart' : ''}`); save();
+  toast(`Goal done! +${fmt(g.reward)} coins${g.heart ? ' and a Festival heart' : ''}`); save(); updateGoalChip(0, true);
 }
+// the HUD goal chip: keeps showing one goal until it's claimed; a finished goal takes over so it can be claimed
+const goalChip = { el: $('#goal'), id: 0, txt: '', t: 0 };
+function updateGoalChip(dt, now) {
+  if (!now && (goalChip.t -= dt) > 0) return; goalChip.t = 0.25;
+  if (!S.goals.length) { goalChip.el.hidden = true; return; }
+  let g = S.goals.find(g => g.id === goalChip.id);
+  const ready = S.goals.find(goalDone); if (ready) g = ready;
+  // otherwise the one furthest along (the easiest, smallest reward, when they're even)
+  if (!g) g = S.goals.reduce((a, b) => { const ra = goalProg(a) / a.target, rb = goalProg(b) / b.target; return rb > ra || (rb === ra && b.reward < a.reward) ? b : a; });
+  const p = Math.min(goalProg(g), g.target), done = p >= g.target, txt = done ? 'Goal done! Tap to claim' : goalText(g), pr = `${fmt(p)}/${fmt(g.target)}`;
+  const key = g.id + txt + pr;
+  if (key === goalChip.txt) return; goalChip.txt = key;
+  if (g.id !== goalChip.id) { goalChip.id = g.id; $('#goalIc').innerHTML = goalIcon(g); }
+  $('#goalTx').textContent = txt; $('#goalPr').textContent = done ? '' : pr;
+  goalChip.el.style.setProperty('--p', `${Math.round(p / g.target * 100)}%`);
+  goalChip.el.classList.toggle('done', done); goalChip.el.hidden = false;
+  goalChip.el.setAttribute('aria-label', `Goal: ${goalText(g)}, ${fmt(p)} of ${fmt(g.target)}${done ? ', done. Open Goals to claim the reward' : '. Open Goals'}`);
+}
+goalChip.el.addEventListener('click', () => { Sound.init(); openHero('goals'); });
 function checkGoals() {
   for (const g of S.goals) if (!g.told && goalDone(g)) { g.told = true; toast('Goal done! Claim it in the character menu'); Sound.happy(2); }
 }
@@ -3613,7 +3647,7 @@ function frame(now) {
   step(dt); renderer.render(scene, camera);
 }
 function onResize() {
-  VIEW.w = innerWidth; VIEW.h = innerHeight; hudBottom = $('#bag').getBoundingClientRect().bottom + 6; zonesDirty = true;
+  VIEW.w = innerWidth; VIEW.h = innerHeight; hudBottom = Math.max($('#bag').getBoundingClientRect().bottom, $('#goal').getBoundingClientRect().bottom) + 6; zonesDirty = true;
   renderer.setSize(VIEW.w, VIEW.h); camera.aspect = VIEW.w / VIEW.h; camera.updateProjectionMatrix(); cam.dist = camDist();
   scene.fog.near = cam.dist + CONFIG.render.fogNear; scene.fog.far = cam.dist + CONFIG.render.fogFar; camera.far = cam.dist + CONFIG.render.fogFar + 20; camera.updateProjectionMatrix();
 }
@@ -3627,7 +3661,7 @@ for (const id of GATED) if (S.areas[id]) unlockArea(id, true);
 refreshOpen(); refreshAreaPads();
 if (!walkable(momo.x, momo.z)) { momo.x = CONFIG.player.start[0]; momo.z = CONFIG.player.start[1]; }
 applyPlot(false); applyTier(false); applySettings(); setHat(S.hat); renderAbilityButtons();
-fillGoals(); checkMilestones(true);
+fillGoals(); checkMilestones(true); updateGoalChip(0, true);
 for (const id of FRIEND_IDS) if (S.friends[id]) spawnFriend(id, false);
 layoutStack(0); onResize(); updateCamera(0, true);
 shownCoins = S.coins;

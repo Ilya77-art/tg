@@ -98,7 +98,7 @@ const MINUTES = +opt('minutes', 3);
       const G = window.momoGame; G.__goto(x, z); G.__run(1.2);
       const rect = el => el.getBoundingClientRect();
       const vis = [...document.querySelectorAll('#labels .wl')].filter(el => !el.classList.contains('off') && !el.classList.contains('zx') && !el.classList.contains('crowd') && !el.querySelector('.fl') && getComputedStyle(el).opacity > 0.5).map(rect);
-      const hint = document.querySelector('#hint.on'), hr = hint && rect(hint), hud = document.querySelector('#bag').getBoundingClientRect().bottom;
+      const hint = document.querySelector('#hint.on'), hr = hint && rect(hint), hud = Math.max(document.querySelector('#bag').getBoundingClientRect().bottom, document.querySelector('#goal').getBoundingClientRect().bottom);
       const meet = (a, b, m = 6) => a.left + m < b.right && a.right - m > b.left && a.top + m < b.bottom && a.bottom - m > b.top;
       let hintHits = 0, hudHits = 0, overlaps = 0;
       for (const r of vis) { if (hr && meet(r, hr, 0)) hintHits++; if (r.top < hud - 6) hudHits++; }
