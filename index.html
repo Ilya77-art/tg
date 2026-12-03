@@ -122,6 +122,7 @@ svg{display:block;flex:none}
 #heroIcon{display:block;position:relative;overflow:hidden;width:38px;height:38px;border-radius:50%}
 #heroIcon img{position:absolute;left:50%;top:-2px;display:block;width:52px;height:52px;max-width:none;transform:translateX(-50%)}
 #game canvas{display:block;width:100%;height:100%;touch-action:none}
+#game::after{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 125% 95% at 50% 48%,rgba(255,255,255,0) 60%,rgba(150,70,110,.15) 100%)}
 #labels{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:2}
 .wl{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform}
 .wl.off{display:none}
@@ -653,7 +654,18 @@ const CONFIG = {
              gateDist: 7, gateAfford: 0.6,  // a locked gate's label shows within gateDist m, or anywhere once you have 60% of its price
              nudgeStep: 8, nudgeMax: 48 },  // overlapping labels move up in 8 px steps (at most 48 px) before they fade back
   padDwell: 0.7,                                                     // seconds standing on a pad before it buys; it buys once per visit (step off to buy again)
-  particles: { puffs: 26, hearts: 14 },                              // 40 total
+  particles: { puffs: 26, hearts: 14, sparks: 24 },                  // 64 total
+  // small visual effects; everything that moves is still or off with reduced motion
+  fx: {
+    heroScale: 1.12,                                       // Hello Kitty is drawn 12% larger (her stack moves up with her)
+    heroRing: { size: 1.5, opacity: 0.7 },                 // soft ring on the ground under her
+    xray: { color: '#8a5cc9', opacity: 0.5 },              // her silhouette shows through trees, houses and bushes (lilac reads on pink roofs and green)
+    wind: { amp: 0.32, speed: 1.5, wave: 0.3 },            // grass and flowers lean in a breeze (bend per unit of height)
+    lockClouds: { along: 6.0, across: 4.0, inset: 2.4, scale: [2.2, 2.9], y: [0.4, 1.0], flat: 0.62, tint: 0.3, glow: '#4a3f52', bob: 0.06, part: 0.9, stagger: 0.045 },
+    butterflies: { n: 7, range: 8, speed: 1.3, colors: ['#ff9fbd', '#cdb9f7', '#fff1b0', '#ffffff', '#9fe6c8', '#ffc2d4', '#bfe9f7'] },
+    pondGlints: 5,
+    boxPuffGap: 0.2,                                       // seconds between the little puffs as crops land in the market box
+  },
   save: { key: 'momo-berry-garden-v1', everySeconds: 5 },
 };
 
@@ -832,6 +844,36 @@ const MAT = {
   barBg: new T.MeshBasicMaterial({ color: 0xffffff }),
   barFill: new T.MeshBasicMaterial({ color: 0xff7fa6 }),
 };
+// Hello Kitty and every crop/dessert mark the stencil where they are visible, so her x-ray silhouette
+// is drawn only where something else hides her (not over her own hat, eyes or her berry tower)
+const STENCIL_MARK = { stencilWrite: true, stencilRef: 1, stencilFunc: T.AlwaysStencilFunc, stencilZPass: T.ReplaceStencilOp };
+MAT.hero = Object.assign(MAT.vc.clone(), STENCIL_MARK);
+MAT.item = Object.assign(MAT.vc.clone(), STENCIL_MARK);
+MAT.xray = new T.MeshBasicMaterial({ color: CONFIG.fx.xray.color, transparent: true, opacity: CONFIG.fx.xray.opacity, depthWrite: false, depthFunc: T.GreaterDepth,
+  stencilWrite: true, stencilRef: 1, stencilFunc: T.NotEqualStencilFunc, stencilZPass: T.ReplaceStencilOp });
+// one shared clock for the shader effects: x = time, y = 1 (0 with reduced motion, so nothing sways)
+const WIND = { value: new T.Vector2(0, 1) };
+function windMat(key, glsl) {
+  const m = MAT.vc.clone();
+  m.onBeforeCompile = sh => {
+    sh.uniforms.uWind = WIND;
+    sh.vertexShader = 'uniform vec2 uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_INSTANCING\n' + glsl + '\n#endif');
+  };
+  m.customProgramCacheKey = () => key; return m;
+}
+{
+  const W = CONFIG.fx.wind, L = CONFIG.fx.lockClouds, f = v => v.toFixed(3);
+  // grass and flowers: the higher a vertex, the further it leans; the gusts roll across the garden
+  MAT.sway = windMat('sway', `{ vec3 ip = instanceMatrix[3].xyz; float h = max(position.y, 0.0);
+    float w = sin(uWind.x * ${f(W.speed)} - (ip.x + ip.z * 0.6) * ${f(W.wave)}) * 0.7 + sin(uWind.x * 3.7 + ip.x * 1.9 + ip.z) * 0.3;
+    vec3 d = normalize(transpose(mat3(instanceMatrix)) * vec3(1.0, 0.0, 0.35));
+    transformed += d * (w * 0.65 + 0.35) * ${f(W.amp)} * uWind.y * h; }`);
+  // clouds over locked places bob slowly
+  MAT.lockCloud = windMat('lockCloud', `{ vec3 ip = instanceMatrix[3].xyz;
+    transformed.y += sin(uWind.x * 0.7 + ip.x * 0.45 + ip.z * 0.3) * ${f(L.bob)} * uWind.y;
+    transformed.x += sin(uWind.x * 0.35 + ip.z * 0.5) * ${f(L.bob * 1.6)} * uWind.y; }`);
+  MAT.lockCloud.emissive.set(L.glow);   // lifts the shaded undersides so they stay soft lilac, not grey
+}
 
 /* ---------- geometry kit: merge primitives into one vertex-coloured mesh ---------- */
 function mergeParts(items) {
@@ -1604,14 +1646,14 @@ function buildFoliage(id, grassN, grassCols, patches, flowerCols, scatterN) {
   const A = AREA_DEF[id], m = 0.5, gpos = [];
   for (let t = 0; gpos.length < grassN && t < grassN * 8; t++) { const x = sr(A.x0 + m, A.x1 - m), z = sr(A.z0 + m, A.z1 - m); if (!inExcl(id, x, z)) gpos.push([x, z]); }
   const mat = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), v = new T.Vector3(), s = new T.Vector3(), col = new T.Color();
-  const grass = new T.InstancedMesh(TUFT_GEO, MAT.vc, Math.max(1, gpos.length));
+  const grass = new T.InstancedMesh(TUFT_GEO, MAT.sway, Math.max(1, gpos.length));
   gpos.forEach(([x, z], i) => { const k = sr(0.8, 1.35); mat.compose(v.set(x, 0, z), q.setFromEuler(e.set(0, sr(0, 6.28), 0)), s.set(k, k * sr(0.8, 1.2), k)); grass.setMatrixAt(i, mat); grass.setColorAt(i, col.set(grassCols[Math.floor(R() * grassCols.length)])); });
   grass.count = gpos.length; grass.receiveShadow = true; grass.computeBoundingSphere(); scene.add(grass);
   const fl = [];
   for (const [cx, cz, n, sp] of patches) scatterFlowersPatch(fl, id, cx, cz, n, sp);
   for (let t = 0, c = 0; c < scatterN && t < scatterN * 6; t++) { const x = sr(A.x0 + m, A.x1 - m), z = sr(A.z0 + m, A.z1 - m); if (!inExcl(id, x, z)) { fl.push([x, z]); c++; } }
   if (!fl.length) return;
-  const petals = new T.InstancedMesh(PETAL_GEO, MAT.vc, fl.length), cores = new T.InstancedMesh(CORE_GEO, MAT.vc, fl.length);
+  const petals = new T.InstancedMesh(PETAL_GEO, MAT.sway, fl.length), cores = new T.InstancedMesh(CORE_GEO, MAT.sway, fl.length);
   fl.forEach(([x, z], i) => { const k = sr(0.9, 1.5); mat.compose(v.set(x, 0, z), q.setFromEuler(e.set(sr(-0.15, 0.15), sr(0, 6.28), sr(-0.15, 0.15))), s.set(k, k, k)); petals.setMatrixAt(i, mat); cores.setMatrixAt(i, mat); petals.setColorAt(i, col.set(flowerCols[Math.floor(R() * flowerCols.length)])); });
   for (const im of [petals, cores]) { im.computeBoundingSphere(); scene.add(im); }
 }
@@ -1629,7 +1671,58 @@ function buildFence(id) {
   for (const s of [-1, 1]) { P.add(GEO.cyl8, '#ff9fbd', pt(g + s * gap, 0.8), [0.17, 1.6, 0.17]); P.add(HEART, C.pinkD, pt(g + s * gap, 1.85), 0.24); }
   P.add(GEO.box, C.pinkL, pt(g, 1.15), alongZ ? [0.05, 0.14, gap * 2] : [gap * 2, 0.14, 0.05]);
   const b = pt(g, 1.2); addBow(P, b[0], b[1], b[2], C.pinkD, alongZ ? Math.PI / 2 : 0, 1.2);
+  // a golden padlock hangs under the bow, facing the side you come from
+  const out = Math.sign(alongZ ? gx - (A.x0 + A.x1) / 2 : gz - (A.z0 + A.z1) / 2), lk = pt(g, 0.8);
+  P.push([lk[0] + (alongZ ? out * 0.1 : 0), lk[1], lk[2] + (alongZ ? 0 : out * 0.1)], alongZ ? out * Math.PI / 2 : (out > 0 ? 0 : Math.PI));
+  P.add(GEO.torus, '#e2b448', [0, 0.17, 0], 0.15);
+  P.add(GEO.box, C.gold, [0, 0, 0], [0.46, 0.38, 0.16]); P.add(GEO.box, '#ffe48a', [0, 0.01, 0.07], [0.38, 0.3, 0.04]);
+  P.add(HEART, '#a8661a', [0, -0.01, 0.1], 0.075);
+  P.pop();
   return finishMesh(P, true);
+}
+
+/* ---------- clouds over places you haven't opened yet; they part when you unlock one ---------- */
+const LOCK_CLOUD_GEO = (() => {
+  const P = new Parts(), b = new T.SphereGeometry(1, 12, 8);   // ~1.2k triangles a cloud
+  [[0, 0, 0, 1], [0.9, -0.12, 0.15, 0.78], [-0.95, -0.14, -0.05, 0.76], [0.35, 0.38, -0.1, 0.72], [-0.45, 0.3, 0.12, 0.66], [1.55, -0.28, 0, 0.5]]
+    .forEach(([x, y, z, k], i) => P.add(b, i % 3 ? '#ffffff' : '#f4efff', [x, y, z], [k, k * 0.8, k * 0.9]));
+  return P.build();
+})();
+const RC = seeded(51137);   // its own random numbers, so the rest of the world is laid out as before
+function buildLockClouds(id) {
+  const A = AREA_DEF[id], L = CONFIG.fx.lockClouds, alongZ = A.edge === 'x', [gx, gz] = A.gate;
+  const g = alongZ ? gx : gz, ctr = alongZ ? (A.x0 + A.x1) / 2 : (A.z0 + A.z1) / 2, inward = Math.sign(ctr - g);
+  const lo = (alongZ ? A.z0 : A.x0) + 1.2, hi = (alongZ ? A.z1 : A.x1) - 1.2, depth = Math.abs(alongZ ? A.x1 - A.x0 : A.z1 - A.z0) - 1.2;
+  const r = (a, b) => a + RC() * (b - a), tint = new T.Color('#ffffff').lerp(new T.Color(A.ground), L.tint), list = [];
+  for (let v = L.inset, row = 0; v <= depth; v += L.across, row++)
+    for (let u = lo + (row % 2 ? L.along / 2 : 0); u <= hi; u += L.along) {
+      const uu = u + r(-0.7, 0.7), vv = v + r(-0.3, 0.5), k = r(L.scale[0], L.scale[1]);
+      list.push({ x: alongZ ? g + inward * vv : uu, z: alongZ ? uu : g + inward * vv, y: r(L.y[0], L.y[1]), k, yaw: (alongZ ? Math.PI / 2 : 0) + r(-0.2, 0.2), v: vv, side: Math.sign(uu - (alongZ ? gz : gx)) || 1 });
+    }
+  // two meshes: the half next to the gate and the far half, each culled on its own when off screen
+  const halves = [list.filter(c => c.v < depth / 2), list.filter(c => c.v >= depth / 2)].filter(h => h.length).map(h => {
+    const m = new T.InstancedMesh(LOCK_CLOUD_GEO, MAT.lockCloud, h.length);
+    h.forEach((c, i) => { m.setMatrixAt(i, _cm.compose(_cp.set(c.x, c.y, c.z), _cq.setFromEuler(_ce.set(0, c.yaw, 0)), _cs.set(c.k, c.k * L.flat, c.k))); m.setColorAt(i, tint); });
+    m.computeBoundingSphere(); m.boundingSphere.radius += 0.5; scene.add(m);
+    return { m, list: h };
+  });
+  return { halves, alongZ, inward, shown: true };
+}
+function hideClouds(cl) { cl.shown = false; for (const h of cl.halves) h.m.visible = false; }
+const _cm = new T.Matrix4(), _cp = new T.Vector3(), _cq = new T.Quaternion(), _ce = new T.Euler(), _cs = new T.Vector3();
+// clouds near the gate go first; each drifts away from the gate, rises and shrinks. Returns true when they're all gone.
+function partClouds(cl, time) {
+  if (!cl.shown) return true;
+  const L = CONFIG.fx.lockClouds; let left = 0;
+  for (const h of cl.halves) { h.m.frustumCulled = false; h.list.forEach((c, i) => {
+    const t = clamp((time - c.v * L.stagger) / L.part, 0, 1), e = t * t, k = c.k * (1 - smooth(t));
+    if (t < 1) left++;
+    const push = e * 5, side = e * 3 * c.side;
+    _cp.set(c.x + (cl.alongZ ? cl.inward * push : side), c.y + e * 2.2, c.z + (cl.alongZ ? side : cl.inward * push));
+    h.m.setMatrixAt(i, _cm.compose(_cp, _cq.setFromEuler(_ce.set(0, c.yaw + e * 0.6, 0)), _cs.set(k, k * L.flat, k)));
+  }); h.m.instanceMatrix.needsUpdate = true; }
+  if (!left) hideClouds(cl);
+  return !left;
 }
 function buildArea(id) {
   const A = AREA_DEF[id], G = new Parts(), P = new Parts(), pl = PLOTS[id], pr = plotRect(pl);
@@ -1704,10 +1797,7 @@ function buildArea(id) {
   finishMesh(G, false); finishMesh(P, true);
   if (id !== 'home') {
     AREA[id].fence = buildFence(id);
-    const w = A.x1 - A.x0 + (id === 'cloud' ? 3 : 0), d = A.z1 - A.z0 + (id === 'cloud' ? 1.5 : 0);
-    const mist = new T.Mesh(GEO.box, new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.45, depthWrite: false }));
-    mist.scale.set(w, 4.4, d); mist.position.set((A.x0 + A.x1) / 2, 1.6, (A.z0 + A.z1) / 2 - (id === 'cloud' ? 0.75 : 0)); mist.renderOrder = 5; scene.add(mist);
-    AREA[id].mist = mist;
+    AREA[id].clouds = buildLockClouds(id);
   }
 }
 for (const id of PLACES) buildArea(id);
@@ -1862,14 +1952,27 @@ for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
 const hatGeo = id => HAT_GEO[id] || (HAT_GEO[id] = buildHatGeo(id));
 const momo = { x: CONFIG.player.start[0], z: CONFIG.player.start[1], vx: 0, vz: 0, yaw: 0, walkT: 0, bob: 0, blink: 2.5, moving: false, dustT: 0, area: 'home', sugar: 0, trailT: 0 };
-momo.root = new T.Group(); momo.pivot = new T.Group(); momo.root.add(momo.pivot);
+momo.root = new T.Group(); momo.pivot = new T.Group(); momo.big = new T.Group(); momo.root.add(momo.big); momo.big.add(momo.pivot);
+momo.big.scale.setScalar(CONFIG.fx.heroScale);
 {
-  const body = new T.Mesh(KITTY_GEO, MAT.vc); body.castShadow = true; momo.pivot.add(body);
-  momo.eyes = new T.Mesh(EYES_GEO, MAT.vc); momo.eyes.position.set(...KITTY_EYES); momo.pivot.add(momo.eyes);
-  momo.hat = new T.Mesh(hatGeo('classic'), MAT.vc); momo.hat.castShadow = true; momo.pivot.add(momo.hat);
-  momo.feet = [-1, 1].map(k => { const f = new T.Mesh(FOOT_GEO, MAT.vc); f.castShadow = true; f.position.set(k * 0.17, 0.07, 0.05); momo.root.add(f); return f; });
+  const body = new T.Mesh(KITTY_GEO, MAT.hero); body.castShadow = true; momo.pivot.add(body);
+  momo.eyes = new T.Mesh(EYES_GEO, MAT.hero); momo.eyes.position.set(...KITTY_EYES); momo.pivot.add(momo.eyes);
+  momo.hat = new T.Mesh(hatGeo('classic'), MAT.hero); momo.hat.castShadow = true; momo.pivot.add(momo.hat);
+  momo.feet = [-1, 1].map(k => { const f = new T.Mesh(FOOT_GEO, MAT.hero); f.castShadow = true; f.position.set(k * 0.17, 0.07, 0.05); momo.big.add(f); return f; });
+  // drawn after everything else, only where she is hidden: a soft pink silhouette of her body and hat
+  momo.xray = [KITTY_GEO, momo.hat.geometry].map(g => { const m = new T.Mesh(g, MAT.xray); m.renderOrder = 6; momo.pivot.add(m); return m; });
   scene.add(momo.root);
 }
+// a soft ring on the ground around her feet, so she's easy to find among the crops
+const heroRing = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0.5, 'rgba(255,255,255,0)'); grd.addColorStop(0.68, 'rgba(255,255,255,0.95)'); grd.addColorStop(0.84, 'rgba(255,143,177,0.85)'); grd.addColorStop(1, 'rgba(255,143,177,0)');
+  g.fillStyle = grd; g.fillRect(0, 0, 64, 64);
+  const tex = new T.CanvasTexture(c); tex.colorSpace = T.SRGBColorSpace;
+  const m = new T.Mesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: CONFIG.fx.heroRing.opacity }));
+  m.renderOrder = 2; m.scale.setScalar(CONFIG.fx.heroRing.size); scene.add(m); return m;
+})();
 const input = { id: null, ox: 0, oy: 0, px: 0, pz: 0, x: 0, z: 0, keys: new Set() };
 const joy = $('#joy'), knob = joy.firstElementChild, JR = 46;
 const cvs = renderer.domElement;
@@ -1955,6 +2058,7 @@ function updatePlayer(dt) {
   momo.feet.forEach((f, k) => { const ph = momo.walkT + k * Math.PI; f.position.z = 0.05 + (momo.moving ? Math.sin(ph) * 0.14 : 0); f.position.y = 0.07 + (momo.moving ? Math.max(0, Math.cos(ph)) * 0.07 : 0); });
   momo.blink -= dt; momo.eyes.scale.y = momo.blink < 0.12 ? 0.15 : 1; if (momo.blink < 0) momo.blink = rnd(2, 4.5);
   momo.root.position.set(momo.x, 0, momo.z); momo.root.rotation.y = momo.yaw; momo.root.updateMatrixWorld();
+  heroRing.position.set(momo.x, 0.11, momo.z);
   // springy sway for the tower
   sway.vx += ((-momo.vx * 0.07 - sway.x) * 40 - sway.vx * 7) * dt; sway.vz += ((-momo.vz * 0.07 - sway.z) * 40 - sway.vz * 7) * dt;
   sway.x += sway.vx * dt; sway.z += sway.vz * dt;
@@ -1968,7 +2072,7 @@ function updatePlayer(dt) {
 const stack = [];                       // {type, shown, pop, y, ty}
 const sway = { x: 0, z: 0, vx: 0, vz: 0 };
 let stackF = 1;
-const STACK_BASE = 0.76, STACK_Z = -0.42, _sv = new T.Vector3();
+const STACK_BASE = 0.76 * CONFIG.fx.heroScale, STACK_Z = -0.42 * CONFIG.fx.heroScale, _sv = new T.Vector3();
 function layoutStack(dt) {
   let cum = 0; for (const e of stack) { e.ty = cum; cum += ITEM_H[e.type]; }
   stackF = cum > CONFIG.player.maxStackHeight ? CONFIG.player.maxStackHeight / cum : 1;
@@ -1988,9 +2092,9 @@ function takeItem(idx) { const e = stack[idx]; stackWorld(e, _sv); stack.splice(
 
 /* ---------- instanced item renderer: every crop and dessert, one draw call per type ---------- */
 const IR = { mesh: {}, n: {}, cap: { berry: 420, peach: 280, puff: 280, melon: 280, apple: 240, star: 240, cake: 220, sundae: 220, pie: 200, candy: 200, smoothie: 200 } };
-const GOLD_MAT = new T.MeshLambertMaterial({ color: 0xffd25e, emissive: 0x6b4a00 });
+const GOLD_MAT = new T.MeshLambertMaterial({ color: 0xffd25e, emissive: 0x6b4a00, ...STENCIL_MARK });
 for (const t of ALL_TYPES) {
-  const gold = isGold(t), m = new T.InstancedMesh(ITEM_GEO[baseOf(t)], gold ? GOLD_MAT : MAT.vc, gold ? 80 : IR.cap[t]); m.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  const gold = isGold(t), m = new T.InstancedMesh(ITEM_GEO[baseOf(t)], gold ? GOLD_MAT : MAT.item, gold ? 80 : IR.cap[t]); m.instanceMatrix.setUsage(T.DynamicDrawUsage);
   m.frustumCulled = false; m.castShadow = true; m.count = 0; m.visible = false; scene.add(m); IR.mesh[t] = m; if (gold) IR.cap[t] = 80;
 }
 // little sparkles that circle every golden crop
@@ -2073,7 +2177,7 @@ const cropSlot = (b, k) => { const o = PLANT[b.crop].slots[k]; return { x: b.x +
 // take the top crop off a plant; returns its type ('g_…' when golden)
 function pickCrop(b) {
   const k = --b.berries, g = b.gold[k]; b.gold[k] = false; b.squash = 1;
-  if (g) { S.st.gold++; burst('heart', b.x, 0.9, b.z, 3, ['#ffd25e', '#fff3b0'], { sp: [0.6, 1.2], up: [2, 3], size: 0.8 }); }
+  if (g) { S.st.gold++; burst('heart', b.x, 0.9, b.z, 3, ['#ffd25e', '#fff3b0'], { sp: [0.6, 1.2], up: [2, 3], size: 0.8 }); sparkle(b.x, 0.9, b.z, 6); }
   return g ? 'g_' + b.crop : b.crop;
 }
 /* ---------- Combo Picker: keep picking without a pause and Hello Kitty picks faster ---------- */
@@ -2090,7 +2194,7 @@ function comboPick() {
   for (const g of S.goals) if (g.kind === 'combo' && combo.n > (g.best || 0)) g.best = combo.n;
   for (const [n, coins] of A.bonus) if (combo.n === n) {
     const c = Math.round(coins * sellMult()); addCoins(c, true); floaty(momo.x, 2.6, momo.z, `×${n}! +${fmt(c)}`);
-    burst('heart', momo.x, 1.6, momo.z, 6, CONFETTI); Sound.happy(3); buzz();
+    burst('heart', momo.x, 1.6, momo.z, 6, CONFETTI); sparkle(momo.x, 1.8, momo.z, 5); Sound.happy(3); buzz();
   }
   comboShow(true);
 }
@@ -2159,18 +2263,18 @@ function buzz() {
 }
 const RM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
 
-/* ---------- particles: puffs + hearts, capped at 40 ---------- */
-const FX = {};
-for (const [kind, geo, cap] of [['puff', new T.SphereGeometry(1, 8, 6), CONFIG.particles.puffs], ['heart', HEART, CONFIG.particles.hearts]]) {
-  const mesh = new T.InstancedMesh(geo, new T.MeshLambertMaterial({ color: 0xffffff }), cap);
+/* ---------- particles: puffs, hearts and sparkles (unlit, so they glint), capped at 64 ---------- */
+const FX = {}, FX_GRAVITY = { puff: 7, heart: 2.5, spark: 1.2 };
+for (const [kind, geo, cap] of [['puff', new T.SphereGeometry(1, 8, 6), CONFIG.particles.puffs], ['heart', HEART, CONFIG.particles.hearts], ['spark', STAR, CONFIG.particles.sparks]]) {
+  const mesh = new T.InstancedMesh(geo, kind === 'spark' ? new T.MeshBasicMaterial({ color: 0xffffff }) : new T.MeshLambertMaterial({ color: 0xffffff }), cap);
   mesh.frustumCulled = false; mesh.count = 0; mesh.setColorAt(0, new T.Color(1, 1, 1)); scene.add(mesh); FX[kind] = { mesh, cap, list: [] };
 }
 function burst(kind, x, y, z, n, colors, o = {}) {
-  if (RM && !o.rain) { if (kind === 'heart') return; n = Math.min(n, 2); }
+  if (RM && !o.rain) { if (kind !== 'puff') return; n = Math.min(n, 2); }
   const P = FX[kind], sp = o.sp || [1, 2.6], up = o.up || [2, 4];
   for (let i = 0; i < n && P.list.length < P.cap; i++) {
     const a = Math.random() * Math.PI * 2, v = rnd(sp[0], sp[1]);
-    P.list.push({ x, y, z, vx: Math.cos(a) * v, vy: rnd(up[0], up[1]), vz: Math.sin(a) * v, t: 0, life: rnd(0.55, 0.9) * (o.life || 1), s: rnd(0.08, 0.14) * (o.size || 1), g: kind === 'heart' ? 2.5 : 7, c: new T.Color(pick(colors)), r: rnd(-3, 3), rain: !!o.rain });
+    P.list.push({ x, y, z, vx: Math.cos(a) * v, vy: rnd(up[0], up[1]), vz: Math.sin(a) * v, t: 0, life: rnd(0.55, 0.9) * (o.life || 1), s: rnd(0.08, 0.14) * (o.size || 1), g: FX_GRAVITY[kind], c: new T.Color(pick(colors)), r: rnd(-3, 3), rain: !!o.rain });
   }
 }
 function updateFx(dt) {
@@ -2180,12 +2284,15 @@ function updateFx(dt) {
       const p = P.list[i]; p.t += dt; if (p.t >= p.life) { P.list.splice(i, 1); continue; }
       p.vy -= p.g * dt; p.x += p.vx * dt; p.y = Math.max(0.05, p.y + p.vy * dt); p.z += p.vz * dt; p.vx *= 0.97; p.vz *= 0.97;
     }
-    P.list.forEach((p, i) => { const k = p.t / p.life, s = p.s * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8 * 0.9); _m.compose(_p.set(p.x, p.y, p.z), _q.setFromEuler(_e.set(0, p.r * p.t, 0)), _s.set(s, s, s)); P.mesh.setMatrixAt(i, _m); P.mesh.setColorAt(i, p.c); });
+    const tw = kind === 'spark';   // sparkles twinkle and spin faster
+    P.list.forEach((p, i) => { const k = p.t / p.life, s = p.s * (k < 0.2 ? k / 0.2 : 1 - (k - 0.2) / 0.8 * 0.9) * (tw ? 0.75 + 0.35 * Math.sin(p.t * 22 + p.r * 5) : 1); _m.compose(_p.set(p.x, p.y, p.z), _q.setFromEuler(_e.set(0, p.r * p.t * (tw ? 2.5 : 1), 0)), _s.set(s, s, s)); P.mesh.setMatrixAt(i, _m); P.mesh.setColorAt(i, p.c); });
     P.mesh.count = P.list.length; P.mesh.instanceMatrix.needsUpdate = true; if (P.mesh.instanceColor) P.mesh.instanceColor.needsUpdate = true;
   }
 }
 const CONFETTI = ['#ff8fb1', '#ffd25e', '#9fe6c8', '#cdb9f7', '#ffffff'];
-function confetti(x, z) { if (RM) return; burst('heart', x, 1, z, 10, CONFETTI, { sp: [1.5, 3], up: [3, 5], size: 1.3, life: 1.4 }); burst('puff', x, 0.6, z, 14, CONFETTI, { sp: [2, 4], up: [3, 6], life: 1 }); }
+const SPARKS = ['#fff3b0', '#ffffff', '#ffd25e'];
+function sparkle(x, y, z, n, colors = SPARKS) { burst('spark', x, y, z, n, colors, { sp: [0.5, 1.6], up: [1.2, 2.6], life: 1.1 }); }
+function confetti(x, z) { if (RM) return; sparkle(x, 1.2, z, 8); burst('heart', x, 1, z, 10, CONFETTI, { sp: [1.5, 3], up: [3, 5], size: 1.3, life: 1.4 }); burst('puff', x, 0.6, z, 14, CONFETTI, { sp: [2, 4], up: [3, 6], life: 1 }); }
 
 /* ---------- a ring that shows Hello Kitty's picking reach for a moment after Long Reach ---------- */
 const reachRing = new T.Mesh(new T.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }));
@@ -2318,17 +2425,19 @@ function refreshAreaPads() {
 function unlockArea(id, instant) {
   const A = AREA_DEF[id], R0 = AREA[id];
   S.areas[id] = true; refreshOpen(); refreshAreaPads();
-  if (instant) { R0.fence.visible = false; R0.mist.visible = false; return; }
+  if (instant || RM) hideClouds(R0.clouds);   // with reduced motion the clouds just go, without drifting
+  if (instant) { R0.fence.visible = false; return; }
   R0.anim = 0; Sound.fanfare(); buzz(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]);
+  if (!RM) for (let k = 0; k < 3; k++) burst('puff', A.gate[0] + rnd(-2, 2), 1.4, A.gate[1] + rnd(-2, 2), 4, ['#ffffff', '#f4efff'], { sp: [1.5, 3], up: [1, 2.5], size: 2.4, life: 1.1 });
   S.fresh[CROP_OF[id]] = S.st.time;   // buyers ask for the new crop more for a while
   toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`, TP.high);
 }
 function updateUnlockAnims(dt) {
   for (const id of GATED) {
     const R0 = AREA[id]; if (R0.anim == null) continue;
-    R0.anim += dt / 0.9; const t = Math.min(1, R0.anim);
-    R0.fence.position.y = -1.6 * smooth(t); R0.fence.scale.y = 1 - t * 0.6; R0.mist.material.opacity = 0.45 * (1 - t);
-    if (t >= 1) { R0.fence.visible = false; R0.mist.visible = false; R0.anim = null; }
+    R0.anim += dt; const t = Math.min(1, R0.anim / 0.9);
+    R0.fence.position.y = -1.6 * smooth(t); R0.fence.scale.y = 1 - t * 0.6; if (t >= 1) R0.fence.visible = false;
+    if (partClouds(R0.clouds, R0.anim) && t >= 1) R0.anim = null;
   }
 }
 
@@ -2359,7 +2468,7 @@ function updateMachines(dt) {
       M.p += dt / (cfg.seconds * bakeFactor());
       if (M.p >= 1) {
         M.busy = false; M.p = 0; M.out++; S.st.baked[id] = (S.st.baked[id] || 0) + 1;
-        burst('puff', M.outTray[0], 0.6, M.outTray[1], 3, ['#ffffff', '#ffd3e0']); if ((momo.x - M.x) ** 2 + (momo.z - M.z) ** 2 < 100) Sound.bake();
+        burst('puff', M.outTray[0], 0.6, M.outTray[1], 3, ['#ffffff', '#ffd3e0']); sparkle(M.outTray[0], 0.8, M.outTray[1], 3); if ((momo.x - M.x) ** 2 + (momo.z - M.z) ** 2 < 100) Sound.bake();
       }
     }
     M.glowMat.color.lerpColors(M.c0, M.c1, M.busy ? (RM ? 0.6 : 0.5 + Math.sin(clock.t * 8) * 0.5) : 0);
@@ -2413,8 +2522,12 @@ function boxTakeFor(base) {
 }
 function sendToBox(type, from, mine = false) {
   const slot = box.items.length + box.pend; box.pend++; box.air.push(type);
-  fly(type, from, o => boxSlotPos(slot, o), 0.3, 1.0, () => { box.pend--; box.air.splice(box.air.indexOf(type), 1); boxAdd(type, mine); });
+  fly(type, from, o => boxSlotPos(slot, o), 0.3, 1.0, () => {
+    box.pend--; box.air.splice(box.air.indexOf(type), 1); boxAdd(type, mine);
+    if (clock.t - boxPuffT > CONFIG.fx.boxPuffGap) { boxPuffT = clock.t; boxSlotPos(slot, _p3); burst('puff', _p3.x, _p3.y + 0.1, _p3.z, 1, ['#ffffff', '#fff1c7'], { sp: [0.3, 0.8], up: [1, 1.8], size: 0.75, life: 0.5 }); }
+  });
 }
+let boxPuffT = -9; const _p3 = new T.Vector3();
 function renderBox() {
   const n = Math.min(box.items.length, BOX_SHOW);
   for (let i = 0; i < n; i++) { boxSlotPos(i, _p2); irPut(box.items[i], _p2.x, _p2.y, _p2.z, i * 0.9, 0.82); }
@@ -2502,7 +2615,7 @@ function handSale(L, type) {
   if (sell.run > S.st.bestServe) S.st.bestServe = sell.run;
   const v = itemValue(type) * sellMult() * (hotType() === L.type ? CONFIG.hot.mult : 1);
   L.mine++; L.tip += v * SV.tip; L.cmb += v * (sellMultNow() - 1);
-  const t = sellTier(); if (t > sell.tier) { sell.tier = t; Sound.happy(t); buzz(); sellBadge.up = true; }
+  const t = sellTier(); if (t > sell.tier) { sell.tier = t; Sound.happy(t); buzz(); sellBadge.up = true; sparkle(SPOT.box[0], 1, SPOT.box[1], 6); }
 }
 const sellBadge = { el: $('#sellC'), x: $('#sellX'), up: false };
 $('#sellIc').innerHTML = ICON.combo;
@@ -2586,6 +2699,7 @@ function completeOrder(c, partial) {
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
   addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
   Sound.coin(); Sound.happy(mood === 'love' ? 4 : 1); buzz();
+  if (mood === 'love') sparkle(c.x, 1.6, c.z, 7);
   burst('heart', c.x, 1, c.z, mood === 'love' ? 9 : c.vip && !partial ? 8 : mood === 'ok' ? 2 : 5, mood === 'love' ? ['#ffd25e', '#fff3b0', '#ff8fb1'] : ['#ff8fb1', '#ffb3c9', '#cdb9f7']);
   leaveMarket(c, mood);
 }
@@ -2980,6 +3094,48 @@ function updateCritters(dt) {
     if (c.t > 0) { c.t -= dt; c.moving = false; if (c.t <= 0) { c.tx = clamp(c.x + sr(-4, 4), -35.5, -15); c.tz = clamp(c.z + sr(-4, 4), -10.5, 10.5); if (c.tx > -30 && c.tx < -19.5 && c.tz > -6.5 && c.tz < -0.5) c.tz = 2; } }
     else if (moveChar(c, c.tx, c.tz, 1.6, dt)) c.t = rnd(0.8, 3);
     c.mesh.position.set(c.x, c.moving && !RM ? Math.abs(Math.sin(c.hop * 0.8)) * 0.25 : 0, c.z); c.mesh.rotation.y = c.yaw;
+  }
+}
+
+/* ---------- butterflies over the open fields, near the camera (none with reduced motion) ---------- */
+const BUTTERFLY_GEO = (() => {
+  const P = new Parts();
+  for (const k of [-1, 1]) { P.add(GEO.tiny, '#ffffff', [k * 0.14, 0, -0.04], [0.14, 0.02, 0.12]); P.add(GEO.tiny, '#f2f2f2', [k * 0.1, 0, 0.1], [0.09, 0.02, 0.08]); }
+  P.add(GEO.cyl8, '#7a5a6a', [0, 0.012, 0.02], [0.024, 0.22, 0.024], [Math.PI / 2, 0, 0]);
+  return P.build();
+})();
+const BF = CONFIG.fx.butterflies, flies = [];
+const flyMesh = new T.InstancedMesh(BUTTERFLY_GEO, MAT.vc, BF.n);
+flyMesh.instanceMatrix.setUsage(T.DynamicDrawUsage); flyMesh.frustumCulled = false; flyMesh.visible = !RM; scene.add(flyMesh);
+for (let i = 0; i < BF.n; i++) { flies.push({ x: 0, z: 0, y: 1, vx: 0, vz: 0, tx: 0, tz: 0, ph: i * 1.7, sp: BF.speed * (0.8 + (i % 3) * 0.15), placed: false }); flyMesh.setColorAt(i, new T.Color(BF.colors[i % BF.colors.length])); }
+function flyTarget(f) {   // somewhere over an open place near the camera
+  for (let k = 0; k < 6; k++) { const x = cam.x + rnd(-BF.range, BF.range), z = cam.z + rnd(-BF.range, BF.range); if (S.areas[areaAt(x, z)]) { f.tx = x; f.tz = z; return; } }
+  f.tx = momo.x + rnd(-3, 3); f.tz = momo.z + rnd(-3, 3);
+}
+function updateButterflies(dt) {
+  if (RM) return;
+  flies.forEach((f, i) => {
+    const far = (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2 > (BF.range + 7) ** 2;
+    if (!f.placed || far) { flyTarget(f); f.x = f.tx; f.z = f.tz; flyTarget(f); f.placed = true; f.y = rnd(0.7, 1.5); }
+    const dx = f.tx - f.x, dz = f.tz - f.z, d = Math.hypot(dx, dz) || 1;
+    if (d < 0.5) flyTarget(f);
+    const wob = Math.sin(clock.t * 1.7 + f.ph) * 0.9;   // a lazy, wavy path
+    f.vx = damp(f.vx, (dx / d + dz / d * wob) * f.sp, 2.5, dt); f.vz = damp(f.vz, (dz / d - dx / d * wob) * f.sp, 2.5, dt);
+    f.x += f.vx * dt; f.z += f.vz * dt;
+    const flap = Math.abs(Math.sin(clock.t * 14 + f.ph * 3)), y = f.y + Math.sin(clock.t * 2.3 + f.ph) * 0.22 + flap * 0.05;
+    _m.compose(_p.set(f.x, y, f.z), _q.setFromEuler(_e.set(0, Math.atan2(f.vx, f.vz), 0)), _s.set((0.2 + 0.8 * flap) * 1.3, 1.3, 1.3));
+    flyMesh.setMatrixAt(i, _m);
+  });
+  flyMesh.instanceMatrix.needsUpdate = true;
+}
+// a few glints that come and go on the pond (still, with reduced motion)
+const POND_GLINTS = Array.from({ length: CONFIG.fx.pondGlints }, (_, i) => [SPOT.pond[0] + Math.cos(i * 2.4) * 1.5 * ((i % 3) / 3 + 0.35), SPOT.pond[1] + Math.sin(i * 2.4) * 0.95 * ((i % 3) / 3 + 0.35), i * 1.9]);
+function pondGlints() {
+  if ((SPOT.pond[0] - cam.x) ** 2 + (SPOT.pond[1] - cam.z) ** 2 > 400) return;
+  for (const [x, z, ph] of POND_GLINTS) {
+    if (glintN >= 160) return;
+    const k = RM ? 0.08 : 0.14 * Math.max(0, Math.sin(clock.t * 1.6 + ph)) ** 2; if (k < 0.005) continue;
+    _m.compose(_p.set(x, 0.16, z), _q.setFromEuler(_e.set(-0.5, RM ? ph : clock.t * 2 + ph, 0)), _s.set(k, k, k)); GLINT.setMatrixAt(glintN++, _m);
   }
 }
 
@@ -3644,9 +3800,9 @@ function buyHeartShop(id) {
   save();
 }
 /* ---------- wardrobe ---------- */
-function setHat(id) { S.hat = id; momo.hat.geometry = hatGeo(id); }
+function setHat(id) { S.hat = id; momo.hat.geometry = momo.xray[1].geometry = hatGeo(id); }
 function hatAct(id) {
-  if (S.hats[id]) { if (S.hat !== id) { setHat(id); Sound.happy(); burst('heart', momo.x, 2, momo.z, 4, CONFETTI); save(); } return; }
+  if (S.hats[id]) { if (S.hat !== id) { setHat(id); Sound.happy(); burst('heart', momo.x, 2, momo.z, 4, CONFETTI); sparkle(momo.x, 2.2, momo.z, 5); save(); } return; }
   if (!spend(CONFIG.hats[id].cost)) { Sound.deny(); return; }
   S.hats[id] = true; setHat(id); purchaseFx(); toast(`${CONFIG.hats[id].name}! Looking sweet`); save();
 }
@@ -3984,11 +4140,12 @@ function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
   updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
-  updateCustomers(dt); updateEvents(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt);
+  updateCustomers(dt); updateEvents(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt);
+  WIND.value.set(clock.t, RM ? 0 : 1);
   if ((checkT += dt) > 0.5) { checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
-  irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); irEnd();
+  irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); pondGlints(); irEnd();
   updateBoxLabel();
   updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateToast(dt); updateAnnounce(dt); updateTutorial(dt); Music.update(dt);
   if (UI.modal && (UI.sheetT -= dt) <= 0) { UI.sheetT = 1 / CONFIG.ui.sheetHz; if (UI.modal === 'sh-friends') renderFriends(false); else if (UI.modal === 'sh-hero') renderHero(false); }
@@ -4039,7 +4196,7 @@ if (S.justFest) {
   setTimeout(() => { toast(`Berry Festival! +${n} ${n === 1 ? 'heart' : 'hearts'}: prices +${Math.round(S.heartsEarned * CONFIG.festival.heartBonus * 100)}% for good`, TP.high, 3.2); Sound.fanfare(); confetti(momo.x, momo.z); }, 700);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { Music, unlockArea, S, stack, step, momo, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
+window.momoGame = { Music, unlockArea, S, stack, step, momo, renderer, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */
