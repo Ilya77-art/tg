@@ -502,19 +502,24 @@ const CONFIG = {
     mixedChance: 0.2,       // share of buyers who want two kinds of item at once
     mixedBonus: 0.15,       // ...and pay this much extra for it
     bulkBonus: 0.08, patience: 30, walkSpeed: 4.4,
+    newItem: { mult: 2.5, secs: 300 },   // a crop or dessert just unlocked is asked for 2.5× as often, fading back to normal over 5 min of play
   },
+  payback: { maxMin: 600 },             // upgrade cards say "pays for itself in ~N min" (from the coins earned in the last minute) up to 10 h
   // Timed events never overlap: at most one of rush hour, hot item, rain or rainbow runs at a time
   events:  { gap: 8 },                                               // seconds of calm between two events
   rush:    { firstAfter: 35, every: [55, 85], duration: 18, extraCounters: 1, respawnFactor: 0.3, payBonus: 0.25 },  // "Rush hour" waves
-  hot:     { firstAfter: 90, every: [150, 240], duration: 60, mult: 2, weight: 3 },     // "Hot item": one item sells ×2 and is asked for 3× as often
+  hot:     { firstAfter: 90, every: [150, 240], duration: 60, mult: 2, weight: 3, top: 2 },     // "Hot item": one item sells ×2 and is asked for 3× as often; picked from the player's `top` best sellers
   vip:     { firstAfter: 60, every: [90, 150], time: 45, mult: 3, lines: [2, 3], qtyScale: 1.3 },  // VIP buyer with a crown and a timer
   weather: { firstAfter: 120, every: [110, 180],
     rain:    { duration: 30, growth: 2, drops: 10, dropEvery: 0.05 },  // crops regrow twice as fast; drops share the puff particle budget
     rainbow: { duration: 20, mult: 1.5 } },                            // every sale pays ×1.5
-  costGrowth: 1.6,                                                   // cost = base * 1.6^level
+  costGrowth: 1.6,                                                   // cost = base * 1.6^level (an upgrade can set its own `growth`)
   upgrades: {
     // Hello Kitty's own upgrades (bought in the character menu)
-    bag:     { name: 'Bigger Bag',    base: 20,  max: 25 },
+    // Bigger Bag grows by 1.5, not 1.6: maxing it costs ≈1.0M instead of ≈4.2M. Friends alone earn ≈2.7K/min mid-game
+    // (3 places, Lv 5, Sweet Prices Lv 8) and ≈320K per 4-hour away session, so the "Bottomless bag" milestone is a
+    // week-scale goal next to the other sinks, not a months-long one. Check with the Phase 2 balance bot.
+    bag:     { name: 'Bigger Bag',    base: 20,  max: 25, growth: 1.5 },
     speed:   { name: 'Quick Paws',    base: 30,  max: 10 },                   // level 10 reaches the fastest pick (minInterval)
     reach:   { name: 'Long Reach',    base: 40,  max: 10, perLevel: 0.2 },    // harvest radius +20% per level
     walk:    { name: 'Swift Feet',    base: 35,  max: 10, perLevel: 0.07 },   // walking speed +7% per level
@@ -645,7 +650,8 @@ function fmt(n) {
   return (x < 100 ? Math.floor(x * 10) / 10 : Math.floor(x)) + u[i];
 }
 function fmtDur(s) { const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60); return h ? `${h}h ${m}m` : m ? `${m} min` : `${Math.floor(s)} s`; }
-const costAt = (base, lv) => Math.round(base * Math.pow(CONFIG.costGrowth, lv));
+const costAt = (base, lv, growth = CONFIG.costGrowth) => Math.round(base * Math.pow(growth, lv));
+const upgCost = (id, lv) => costAt(CONFIG.upgrades[id].base, lv, CONFIG.upgrades[id].growth);
 
 /* ---------- storage (works even when localStorage is blocked) ---------- */
 const Store = (() => {
@@ -1810,7 +1816,7 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
 // S = everything that is saved. total = coins earned this garden (since the last Festival); st.earned = all time
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
   areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, tut: 0, bought: 0,
-  ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic',
+  ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
   st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0 }, justFest: 0 };
 for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
@@ -2161,7 +2167,7 @@ function padHTML(p, info, full) {
   }
   if (p.kind === 'gate') return `<div class="t">${ICON.lock}${info.title}</div><div class="c">${cost}<span class="cr">${ICON[info.crop]}</span></div>`;
   if (p.kind === 'open' || info.locked) return `<div class="t">${ICON[info.locked ? 'lock' : p.icon]}${info.title}</div><div class="s">${info.sub}</div>`;
-  return `<div class="t">${ICON[p.icon]}${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div><div class="ag">${info.max ? '' : 'Step off to buy again'}</div>`;
+  return `<div class="t">${ICON[p.icon]}${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div>${info.pb ? `<div class="s pb">${info.pb}</div>` : ''}<div class="ag">${info.max ? '' : 'Step off to buy again'}</div>`;
 }
 // one-shot animations on an element (Web Animations API: no class juggling, no forced reflow); skipped under reduced motion
 const ANIM = {
@@ -2184,7 +2190,7 @@ function setPadShown(p, on) {
   p.enabled = on; p.mesh.visible = on; p.ring.visible = on; p.label.show = on; if (!on) { p.prog = 0; p.inside = false; p.paid = false; p.last = null; }
 }
 // what a pad label shows: when none of these fields (or near/far) changed, the card is left alone
-const PAD_FIELDS = ['title', 'lv', 'max', 'cost', 'sub', 'short', 'locked', 'crop'];
+const PAD_FIELDS = ['title', 'lv', 'max', 'cost', 'sub', 'short', 'locked', 'crop', 'pb'];
 const sameInfo = (a, b) => !!a && PAD_FIELDS.every(k => a[k] === b[k]);
 function refreshPadLabel(p) {
   const info = p.info();
@@ -2235,10 +2241,10 @@ function updatePads(dt) {
 }
 function buildPads() {
   const P = PAD_POS;
-  makePad('box', P.box[0], P.box[1], 'upg', 'upg:crate', () => { const lv = S.lv.box, max = lv >= UPG.box.max; return { title: UPG.box.name, lv, max, cost: max ? null : costAt(UPG.box.base, lv), sub: max ? `${boxCap()} in the box` : `${boxCap()} → ${boxCap() + UPG.box.perLevel} in the box` }; }, () => { S.lv.box++; toast(`The market box holds ${boxCap()} now`); });
-  makePad('counter', P.counter[0], P.counter[1], 'upg', 'upg:stall', () => { const lv = S.lv.counter, max = lv >= UPG.counter.max, n = CONFIG.market.counters + lv; return { title: UPG.counter.name, lv, max, cost: max ? null : costAt(UPG.counter.base, lv), sub: max ? `${n} buyers at once` : `${n} → ${n + 1} buyers at once` }; }, () => { S.lv.counter++; toast('One more buyer can shop at once'); });
-  makePad('price', P.price[0], P.price[1], 'upg', 'upg:tag', () => { const lv = S.lv.price, max = lv >= UPG.price.max; return { title: UPG.price.name, lv, max, cost: max ? null : costAt(UPG.price.base, lv), sub: `Prices ×${sellMult().toFixed(2)}` }; }, () => { S.lv.price++; });
-  makePad('plot', P.plot[0], P.plot[1], 'upg', 'upg:sprout', () => { const lv = S.lv.plot, max = lv >= UPG.plot.max; return { title: UPG.plot.name, lv, max, cost: max ? null : costAt(UPG.plot.base, lv), sub: `${homeBushTarget()}/${UPG.plot.startBushes + UPG.plot.max} bushes` }; }, () => { S.lv.plot++; applyPlot(true, 'home'); });
+  makePad('box', P.box[0], P.box[1], 'upg', 'upg:crate', () => { const lv = S.lv.box, max = lv >= UPG.box.max; return { title: UPG.box.name, lv, max, cost: max ? null : upgCost('box', lv), sub: max ? `${boxCap()} in the box` : `${boxCap()} → ${boxCap() + UPG.box.perLevel} in the box` }; }, () => { S.lv.box++; toast(`The market box holds ${boxCap()} now`); });
+  makePad('counter', P.counter[0], P.counter[1], 'upg', 'upg:stall', () => { const lv = S.lv.counter, max = lv >= UPG.counter.max, n = CONFIG.market.counters + lv; return { title: UPG.counter.name, lv, max, cost: max ? null : upgCost('counter', lv), sub: max ? `${n} buyers at once` : `${n} → ${n + 1} buyers at once` }; }, () => { S.lv.counter++; toast('One more buyer can shop at once'); });
+  makePad('price', P.price[0], P.price[1], 'upg', 'upg:tag', () => { const lv = S.lv.price, max = lv >= UPG.price.max; return { title: UPG.price.name, lv, max, cost: max ? null : upgCost('price', lv), sub: `Prices ×${sellMult().toFixed(2)}`, pb: max ? '' : paybackText(upgCost('price', lv), coinsPerMin() * UPG.price.perLevel / sellMult()) }; }, () => { S.lv.price++; });
+  makePad('plot', P.plot[0], P.plot[1], 'upg', 'upg:sprout', () => { const lv = S.lv.plot, max = lv >= UPG.plot.max; return { title: UPG.plot.name, lv, max, cost: max ? null : upgCost('plot', lv), sub: `${homeBushTarget()}/${UPG.plot.startBushes + UPG.plot.max} bushes` }; }, () => { S.lv.plot++; applyPlot(true, 'home'); });
   for (const a of GATED) {   // a Garden Plot pad at the front of every other field
     const [x, z] = PLOT_PAD[a], PL = CONFIG.plots;
     AREA[a].plotPad = makePad('plot-' + a, x, z, 'upg', 'upg:sprout', () => { const lv = S.plots[a] || 0, max = lv >= PL.max; return { title: UPG.plot.name, lv, max, cost: max ? null : costAt(PL.base[a], lv), sub: `${plotTarget(a)}/${PL.start + PL.max} ${PLURAL[CROP_OF[a]]}` }; },
@@ -2252,7 +2258,7 @@ function buildPads() {
       return { title: `Build ${t.name}`, cost: t.cost, sub: `New: ${CONFIG.items[t.item].name}` };
     }
     const max = S.lv.bake >= b.max; return { title: b.name, lv: S.lv.bake, max, cost: max ? null : costAt(b.base, S.lv.bake), sub: 'Desserts bake faster' };
-  }, () => { if (S.tier < CONFIG.dessert.tiers.length) { S.tier++; applyTier(true); } else S.lv.bake++; });
+  }, () => { if (S.tier < CONFIG.dessert.tiers.length) { S.fresh[CONFIG.dessert.tiers[S.tier].item] = S.st.time; S.tier++; applyTier(true); } else S.lv.bake++; });
   makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length; return { title: 'Friends', sub: `${n}/${FRIEND_IDS.length} helping`, short: `${n}/${FRIEND_IDS.length}` }; }, () => openFriends());
   for (const id of GATED) {
     const A = AREA_DEF[id];
@@ -2274,6 +2280,7 @@ function unlockArea(id, instant) {
   S.areas[id] = true; refreshOpen(); refreshAreaPads();
   if (instant) { R0.fence.visible = false; R0.mist.visible = false; return; }
   R0.anim = 0; Sound.fanfare(); buzz(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]);
+  S.fresh[CROP_OF[id]] = S.st.time;   // buyers ask for the new crop more for a while
   toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`, TP.high);
 }
 function updateUnlockAnims(dt) {
@@ -2406,7 +2413,11 @@ const eventPayMult = () => rushOn() ? 1 + CONFIG.rush.payBonus : weatherIs('rain
 const activeCounters = () => Math.min(MAX_COUNTERS, CONFIG.market.counters + S.lv.counter + (rushOn() ? CONFIG.rush.extraCounters : 0));
 const orderTypes = () => { const t = []; for (const a of PLACES) if (S.areas[a]) t.push(CROP_OF[a]); CONFIG.dessert.tiers.forEach((x, i) => { if (i < S.tier) t.push(x.item); }); return t; };
 const inBoxTypes = () => orderTypes().filter(t => boxHas(t) > 0);
-const typeWeight = t => CONFIG.items[t].weight * (hotType() === t ? CONFIG.hot.weight : 1);
+function freshBoost(t) {
+  const N = CONFIG.market.newItem, at = S.fresh[t]; if (at == null) return 1;
+  const k = 1 - (S.st.time - at) / N.secs; return k > 0 ? 1 + (N.mult - 1) * k : 1;
+}
+const typeWeight = t => CONFIG.items[t].weight * (hotType() === t ? CONFIG.hot.weight : 1) * freshBoost(t);
 // newer crops have a lower weight, so fewer buyers ask for them (but they pay more)
 function weightedPick(types) {
   let r = Math.random() * types.reduce((a, t) => a + typeWeight(t), 0);
@@ -2547,6 +2558,12 @@ function eventText() {
   if (EV.cur === 'rain') return `Rain · crops grow ×${W.rain.growth} · ${n}s`;
   return `Rainbow · sales ×${W.rainbow.mult} · ${n}s`;
 }
+// the hot item is one of the player's best sellers that buyers can ask for now, so the ×2 lands on something they grow
+function pickHot() {
+  const sold = S.st.sold, t = orderTypes().sort((a, b) => (sold[b] || 0) - (sold[a] || 0));
+  const top = t.filter((x, i) => i < CONFIG.hot.top || (sold[x] || 0) === (sold[t[CONFIG.hot.top - 1]] || 0));   // ties share the last place
+  return pick(top);
+}
 function startEvent(kind) {
   const W = CONFIG.weather;
   EV.cur = kind; rushShown = -1;
@@ -2555,7 +2572,7 @@ function startEvent(kind) {
     for (let k = 0; k < MAX_COUNTERS; k++) counterCool[k] = Math.min(counterCool[k], 0.2 * k);
     toast('Rush hour! More buyers are coming');
   } else if (kind === 'hot') {
-    const t = orderTypes(); EV.hot = pick(t); EV.left = CONFIG.hot.duration;
+    EV.hot = pickHot(); EV.left = CONFIG.hot.duration;
     hotLabel.el.innerHTML = `<div class="hotm">${ICON.flame}${ICON[EV.hot]}×${CONFIG.hot.mult}</div>`; relabel(hotLabel); hotLabel.show = true;
     toast(`Hot item! ${cap1(PLURAL[EV.hot])} sell ×${CONFIG.hot.mult}`);
   } else if (kind === 'rain') { EV.left = W.rain.duration; toast(`Rain! Crops grow ×${W.rain.growth} as fast`); }
@@ -3194,10 +3211,11 @@ function renderFriends(force) {
     let info, btn, cls = '', tasks = '';
     const perk = `<br><span class="${lv >= PL ? 'nx' : ''}">${lv >= PL ? 'Perk' : `Perk at Lv ${PL}`}: ${PERK_TEXT[id]}</span>`;
     if (!open) { cls = ' lock'; info = `${f.kind}. Opens with ${where}`; btn = `<button class="btn" disabled>${ICON.lock}Locked</button>`; }
-    else if (!lv) { info = `${f.kind} · picks ${PLURAL[CROP_OF[f.area]]}${perk}`; btn = coinBtn(f.cost, `data-act="recruit" data-id="${id}"`, { label: 'Recruit' }); }
+    else if (!lv) { const pb = paybackText(f.cost, friendCoinsPerSec(id, 1) * 60); info = `${f.kind} · picks ${PLURAL[CROP_OF[f.area]]}${pb ? `<br>${pb}` : ''}${perk}`; btn = coinBtn(f.cost, `data-act="recruit" data-id="${id}"`, { label: 'Recruit' }); }
     else {
       const cur = friendTask(id), st = friendStats(lv, id);
-      info = `Lv ${lv} · carries ${st.carry} · ≈${fmt(friendCoinsPerSec(id) * 60)} coins/min${perk}`;
+      const pb = lv >= max ? '' : paybackText(friendUpCost(id), (friendCoinsPerSec(id, lv + 1) - friendCoinsPerSec(id, lv)) * 60);
+      info = `Lv ${lv} · carries ${st.carry} · ≈${fmt(friendCoinsPerSec(id) * 60)} coins/min${pb ? `<br>${pb}` : ''}${perk}`;
       btn = lv >= max ? '<button class="btn mint" disabled>Max</button>' : coinBtn(friendUpCost(id), `data-act="up" data-id="${id}"`, { cls: 'mint', label: 'Lv up' });
       tasks = `<div class="tasks" role="radiogroup" aria-label="${f.name}'s task">${choices.map(t => `<button class="chip${t === cur ? ' on' : ''}" role="radio" aria-checked="${t === cur}" data-act="task" data-id="${id}" data-task="${t}">${ICON[t === 'kitchen' ? 'cake' : CROP_OF[t]]}${TASK_LABEL[t]}</button>`).join('')}</div>`;
     }
@@ -3293,7 +3311,7 @@ const HERO_DEF = {
 };
 function heroUpg(id) {
   const lv = S.lv[id], d = HERO_DEF[id], max = d.maxed ? d.maxed(lv) : lv >= UPG[id].max;
-  return { lv, max, cost: max ? null : costAt(UPG[id].base, lv), now: d.val(lv), next: max ? '' : d.val(lv + 1) };
+  return { lv, max, cost: max ? null : upgCost(id, lv), now: d.val(lv), next: max ? '' : d.val(lv + 1) };
 }
 function buyHero(id) {
   const u = heroUpg(id); if (u.cost == null || !spend(u.cost)) { Sound.deny(); return; }
@@ -3478,7 +3496,7 @@ function holdFestival() {
   for (const k in S.lv) S.lv[k] = 0; S.lv.bag = Math.min(UPG.bag.max, (S.hshop.bag || 0) * F.shop.bag.per);
   S.tier = 0; for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
   S.friends = {}; S.tasks = {}; for (const id in S.ab) if (S.ab[id]) S.ab[id] = 1;
-  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length);
+  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length); S.fresh = {};
   const d = snapshot(); d.stack = []; d.box = []; d.mach = {}; d.pos = CONFIG.player.start.slice();
   resetting = true; Store.set(CONFIG.save.key, JSON.stringify(d)); location.reload();
 }
@@ -3501,6 +3519,15 @@ function coinsPerMin() {
   const W = CONFIG.stats.rateWindow; while (earnLog.length && earnLog[0][0] < clock.t - W) earnLog.shift();
   let sum = 0; for (const e of earnLog) sum += e[1];
   return sum / Math.max(10, Math.min(W, clock.t)) * 60;
+}
+// "pays for itself in ~N min": the cost over the extra coins a minute it brings, from what was earned in the last minute.
+// Shown only for upgrades with a direct, measurable effect on income (Sweet Prices, friends); none while nothing sells yet.
+function paybackText(cost, gainPerMin) {
+  if (cost == null || !(gainPerMin > 0)) return '';
+  const m = cost / gainPerMin; if (m > CONFIG.payback.maxMin) return '';
+  if (m < 1) return 'Pays for itself in under a minute';
+  if (m < 90) return `Pays for itself in ~${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} min`;
+  return `Pays for itself in ~${Math.round(m / 60)} h`;
 }
 /* ---------- the menu sheet ---------- */
 const TABS = [
@@ -3610,7 +3637,7 @@ const hintEl = $('#hint');
 const TUT = [
   { text: 'Drag to walk to the berry bushes', at: () => { const b = bushes.find(b => b.area === 'home' && b.active && b.berries > 0) || bushes[0]; return [b.x, 1.6, b.z]; }, done: () => stack.length >= 3 },
   { text: 'Drop your harvest in the SELL circle', at: () => [SPOT.serve[0], 1.2, SPOT.serve[1]], done: () => S.total > 0 || box.items.length > 0 },
-  { text: 'Tap Hello Kitty’s portrait to see her upgrades', btn: '#bHero', when: () => S.coins >= costAt(UPG.bag.base, S.lv.bag), done: () => S.bought > 0 },
+  { text: 'Tap Hello Kitty’s portrait to see her upgrades', btn: '#bHero', when: () => S.coins >= upgCost('bag', S.lv.bag), done: () => S.bought > 0 },
   { text: 'Visit the Friends House to recruit Pochacco', at: () => [PAD_POS.friends[0], 1.2, PAD_POS.friends[1]], when: () => S.coins >= CONFIG.friends.coco.cost, done: () => !!S.friends.coco },
 ];
 // one-time tips, each shown once when it first matters
@@ -3698,7 +3725,7 @@ function snapshot() {
   return { v: 2, coins, total: S.total, lv: S.lv, tier: S.tier, areas: S.areas, plots: S.plots, friends: S.friends, tasks: S.tasks, mach,
     stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, tut: S.tut, bought: S.bought, t: Date.now(),
     ab: S.ab, equip: S.equip, goals: S.goals, goalSeq: S.goalSeq, ms: S.ms, hints: S.hints, hearts: S.hearts, heartsEarned: S.heartsEarned, hshop: S.hshop,
-    festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest };
+    festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh };
 }
 function save() { if (!resetting) Store.set(CONFIG.save.key, JSON.stringify(snapshot())); }
 function loadSave() {
@@ -3713,7 +3740,7 @@ function applySave(d) {
   const lvMax = k => k === 'bake' ? CONFIG.dessert.bake.max : k === 'nap' || k === 'notes' ? CONFIG.offline[k].max : UPG[k].max;
   for (const k in S.lv) {
     const raw = Math.floor(num(obj(d.lv)[k], 0, 1000)), max = lvMax(k); S.lv[k] = Math.min(raw, max);
-    if (raw > max && UPG[k]) for (let l = max; l < raw; l++) refundNote += costAt(UPG[k].base, l);
+    if (raw > max && UPG[k]) for (let l = max; l < raw; l++) refundNote += upgCost(k, l);
   }
   S.coins += refundNote;
   S.tier = Math.floor(num(d.tier, 0, CONFIG.dessert.tiers.length));
@@ -3739,6 +3766,7 @@ function applySave(d) {
   const st = obj(d.st);
   for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time']) S.st[k] = num(st[k], 0, 1e15);
   if (d.v === 1) S.st.earned = S.total;
+  for (const t of ITEM_TYPES) { const at = num(obj(d.fresh)[t], 0, 1e15, -1); if (at >= 0) S.fresh[t] = at; }   // added later: old saves have none
   for (const k of ['sold', 'baked']) for (const t of ITEM_TYPES) { const n = num(obj(st[k])[t], 0, 1e12); if (n) S.st[k][t] = n; }
   if (Array.isArray(d.goals)) for (const g of d.goals.slice(0, CONFIG.goals.active)) {
     if (!g || !['sell', 'bake', 'earn', 'vip', 'combo', 'gold', 'recruit'].includes(g.kind)) continue;
