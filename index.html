@@ -356,6 +356,23 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
 .btn small{font-size:14px;font-weight:500}
 .pbar{grid-column:1/-1;height:10px;border-radius:999px;background:#f6e6ee;overflow:hidden}
 .pbar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#ffb0c8,#ff86ab);transition:width .3s}
+.say{position:relative;transform:translateY(-4px);background:#fff;border-radius:14px;padding:5px 10px;font-size:14px;font-weight:600;line-height:1.25;color:var(--ink);white-space:normal;width:max-content;max-width:190px;text-align:center;box-shadow:0 3px 0 rgba(90,53,80,.14)}
+.say::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+.say.mark{min-width:30px;padding:3px 8px;font-size:18px;font-weight:800;color:#fff;background:var(--pinkd);display:grid;place-items:center}
+.say.mark::after{border-top-color:var(--pinkd)}
+.say.mark svg{filter:brightness(4) saturate(0)}
+.bond{display:inline-flex;gap:1px;margin-left:6px;vertical-align:-1px}
+.bond .off{opacity:.28;filter:grayscale(1);display:inline-flex}
+.req{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;background:#fff7fa;border-radius:14px;padding:8px 10px;font-size:14px;line-height:1.3;color:var(--ink2)}
+.req q{display:block;color:var(--ink);font-style:italic;margin-bottom:2px}
+.req.ready{background:#eefbf5}
+.track{background:#fff;border-radius:16px;padding:2px 10px;margin-top:8px}
+.tier{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:46px;border-bottom:1px solid #f6e6ee;font-size:14px}
+.tier:last-child{border-bottom:0}
+.tier .tn{font-weight:700;display:inline-flex;align-items:center;gap:3px}
+.tier.got{color:var(--ink2)}
+.tier.can{background:#eefbf5;margin:0 -10px;padding:0 10px}
+.fl.snowf{color:#3f78b8}
 .dyTop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:6px}
 .dyTop .sub{margin:0;text-align:right}
 .streak{display:flex;align-items:center;gap:6px;background:#fff;border-radius:16px;padding:6px 12px 6px 8px;color:var(--pinkd)}
@@ -499,6 +516,7 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
   <div class="row"><span>Sound<small>Soft pops and chimes</small></span><button class="sw" id="swSound" role="switch" aria-checked="true" aria-label="Sound"></button></div>
   <div class="row"><span>Music<small>A tune for each place</small></span><button class="sw" id="swMusic" role="switch" aria-checked="true" aria-label="Music"></button></div>
   <div class="row"><span>Ambience<small>Birds, wind and rain</small></span><button class="sw" id="swAmb" role="switch" aria-checked="true" aria-label="Ambience"></button></div>
+  <div class="row"><span>Day and night<small>The sky turns to dusk, then night</small></span><button class="sw" id="swDn" role="switch" aria-checked="true" aria-label="Day and night"></button></div>
   <div class="row"><span>Haptics<small>A tiny buzz on sales and buys</small></span><button class="sw" id="swHaptics" role="switch" aria-checked="true" aria-label="Haptics"></button></div>
   <div class="row"><span>Soft shadows<small>Turn off for extra speed</small></span><button class="sw" id="swShadow" role="switch" aria-checked="true" aria-label="Soft shadows"></button></div>
   <div class="row"><span>Progress<small id="saveNote">Saved on this device</small></span><button class="btn warn" id="bReset">Reset</button></div>
@@ -716,6 +734,18 @@ const CONFIG = {
   // if it were all that item · bake × (6 + 4 per kitchen machine) · the rest in counts · play = `playMin` minutes in the garden
   daily: { tasks: 3, reward: 3, basket: 6, streak: 0.15, maxStreak: 7, grace: 1, stamps: 5, big: { hearts: 2, coins: 15 }, minRate: 120, playMin: 10,
            size: { pick: [3, 5], serve: [12, 20], earn: [4, 7], sell: [1, 2], bake: [1, 1.5], orders: [1, 2], challenges: [2, 3], gold: [2, 4], vip: [2, 3] } },
+  // Friendship: a friend's bond grows by `trip` for every delivery they make and by `perRequest` for each request of theirs you fill.
+  // Levels at `levels` bond points (five hearts); each level makes them walk and pick `perLevel` faster.
+  // Requests (FRIEND_STORY): one at a time, the next `gap` s after the last (the first after `first` s), each needing the friend at Lv `lv`.
+  // A filled request pays `reward` minutes of your usual income; the last of a friend's chain makes you best friends: `bestHearts` hearts.
+  // Chatter: walk within `near` m of a friend for a line (`every` s apart for each friend, `gapAll` s between any two; shown `show` s, `dy` m up)
+  bond: { trip: 1, levels: [10, 30, 70, 140, 250], perLevel: 0.03, perRequest: 25, gap: 90, first: 30, reward: 4, bestHearts: 2,
+          near: 1.9, every: 35, gapAll: 9, show: 3.4, dy: 1.75 },
+  // Seasonal event by the calendar (month * 100 + day, `from` to `to`, across New Year). Snowflakes turn up as you pick (`pick`: chance a crop),
+  // serve (`serve`: chance a buyer), fill special orders (`order` each), finish event challenges (`challenge`), daily tasks (`daily`), baskets (`basket`).
+  // track = [snowflakes, reward, amount]: coins in minutes of your usual income, Festival hearts, or a hat. snow = flakes falling (none with reduced motion)
+  season: { id: 'snow', name: 'Snow Fair', from: 1201, to: 115, pick: 0.03, serve: 0.05, order: 5, challenge: 2, daily: 3, basket: 5, snow: 150,
+            track: [[10, 'coins', 5], [25, 'hearts', 1], [45, 'coins', 10], [70, 'hat', 'snow'], [100, 'hearts', 2], [140, 'coins', 20], [190, 'hearts', 3], [250, 'hearts', 5]] },
   goals: { active: 3, scaleBase: 100, scaleGrowth: 1.45, rewardFactor: 0.6, heartChance: 0.12, heartMinAreas: 3 },
   // The Festival tree: what hearts buy, for good. A branch opens once you've held `rank` festivals, so each of the first festivals
   // opens something new. A node costs `cost` hearts a level; per = what one level does (FEST_TEXT says it in words).
@@ -757,6 +787,7 @@ const CONFIG = {
     leaf:   { name: 'Melon Leaf',     cost: 6000 },
     star:   { name: 'Star Clip',      cost: 15000 },
     basket: { name: 'Basket Hat',     cost: 50000 },
+    snow:   { name: 'Snow Cap',       cost: 0, season: 'snow' },   // a Snow Fair prize: not for sale
   },
   // background music: a track for each place, cross-faded over `fade` s once Hello Kitty has been in a new place for `settle` s.
   // Track ids are the <script type="audio/mpeg" id="mus-…"> blocks at the end of the file (tools/embed-music.py).
@@ -782,6 +813,11 @@ const CONFIG = {
   padDwell: 0.7,                                                     // seconds standing on a pad before it buys; it buys once per visit (step off to buy again)
   particles: { puffs: 26, hearts: 14, sparks: 24 },                  // 64 total
   // small visual effects; everything that moves is still or off with reduced motion
+  // Day and night (switch in Settings): a day lasts `length` s of play; eve and dawn are [start, end] shares of it.
+  // At night the sky turns nightSky, the lights dim by hemi / sun and turn moon / hemiNight / groundNight;
+  // dusk and dawn tint the sky duskSky and the sunlight duskSun by `warm`. fireflies = glowing dots around you at night (still with reduced motion)
+  daynight: { length: 720, eve: [0.58, 0.68], dawn: [0.9, 1], nightSky: '#6f6c9e', duskSky: '#ffb79c', duskSun: '#ffa66e', moon: '#9fb0ff',
+              hemiNight: '#b4b4ff', groundNight: '#8d88cc', hemi: 0.36, sun: 0.6, warm: 0.75, fireflies: 18, fireSize: 0.075 },
   fx: {
     heroScale: 1.12,                                       // Hello Kitty is drawn 12% larger (her stack moves up with her)
     heroRing: { size: 1.5, opacity: 0.7 },                 // soft ring on the ground under her
@@ -793,6 +829,45 @@ const CONFIG = {
     boxPuffGap: 0.2,                                       // seconds between the little puffs as crops land in the market box
   },
   save: { key: 'momo-berry-garden-v1', everySeconds: 5 },
+};
+// What friends say: chat = lines when you walk by; asks = their requests in order (lv = friend level needed, n = how many)
+const FRIEND_STORY = {
+  coco: { chat: ["Race you to the berry bushes!", "Stretch first, then pick!", "I can carry two baskets. Maybe three!", "Strawberries are the best sports snack.", "Did you see that jump? Me neither."],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'berry', n: 40, ask: "Coach says I need new sneakers. Can we sell 40 strawberries?", thanks: "New sneakers! Now I'm even faster." },
+      { lv: 3, kind: 'bake', item: 'cake', n: 8, ask: "Cake after practice is a team rule. Make 8 cakes?", thanks: "Best practice ever. Same time tomorrow?" },
+      { lv: 5, kind: 'serve', n: 30, ask: "Big game today! Serve 30 buyers so the whole team gets snacks.", thanks: "We won! Well, we had fun. That counts." },
+      { lv: 8, kind: 'pick', n: 400, ask: "Let's train together: pick 400 crops and I'll keep count!", thanks: "400! You're my best training partner. Best friends?" } ] },
+  lulu: { chat: ["Peaches smell like sunshine.", "Let's share. It tastes better that way.", "My hood is a perfect peach basket!", "Thank you for always being so kind.", "Shall we have tea later?"],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'peach', n: 30, ask: "I promised the neighbours some peaches. Could we sell 30?", thanks: "Everyone was so happy. Thank you!" },
+      { lv: 3, kind: 'bake', item: 'pie', n: 6, ask: "Let's bake together! Six peach pies?", thanks: "They came out perfect. You're a natural." },
+      { lv: 5, kind: 'loved', n: 5, ask: "Some buyers look a little sad. Could we truly delight 5 of them?", thanks: "Did you see their smiles? Lovely." },
+      { lv: 8, kind: 'orders', n: 3, ask: "A picnic for everyone! Let's fill 3 special orders.", thanks: "This is the nicest day. Let's always be friends." } ] },
+  puffy: { chat: ["Wheee! The wind is just right today.", "Cloud puffs are softer than pillows.", "I could fly the coins over... or walk. Walking's nice.", "A café on a cloud would be cozy, right?", "My ears are getting a workout!"],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'puff', n: 25, ask: "Let's sell 25 cloud puffs, then rest at the café?", thanks: "Café time! You earned it too." },
+      { lv: 3, kind: 'bake', item: 'candy', n: 6, ask: "Cotton candy looks like tiny clouds. Make 6 with me?", thanks: "So fluffy! I almost floated away." },
+      { lv: 5, kind: 'challenges', n: 3, ask: "Every event has a challenge. Let's finish 3 together!", thanks: "Teamwork makes the clouds float." },
+      { lv: 8, kind: 'vip', n: 2, ask: "Let's run a sky café for royals: serve 2 VIP buyers!", thanks: "Royal approval! You're my best co-pilot." } ] },
+  pip: { chat: ["Ribbit! Melons are like little ponds inside.", "I sang to the melons. They grew. Probably.", "Want to hop to the pond later?", "Stripes are my lucky shirt.", "A splash a day keeps the grumpies away!"],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'melon', n: 20, ask: "Melon slices for the pond party! Sell 20 mint melons?", thanks: "The party was a splash. Thanks!" },
+      { lv: 3, kind: 'bake', item: 'smoothie', n: 5, ask: "Smoothies after swimming! Can we make 5?", thanks: "Cool and minty. Ribbit!" },
+      { lv: 5, kind: 'gold', n: 3, ask: "My lucky shirt says today is golden. Find 3 golden crops?", thanks: "Told you! Lucky stripes never lie." },
+      { lv: 8, kind: 'serve', n: 60, ask: "The pond concert needs a crowd. Serve 60 buyers?", thanks: "What a show! Best friend, best fan." } ] },
+  taffy: { chat: ["Mm... nap first, pick later?", "Candy apples are pudding's cousins.", "My beret keeps the sun off my naps.", "Slowly is still moving.", "Is it snack time? It feels like snack time."],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'apple', n: 15, ask: "I'd love a pudding... but apples will do. Sell 15 candy apples?", thanks: "Sweet! Now, about that pudding..." },
+      { lv: 3, kind: 'serve', n: 40, ask: "Let's make the market extra cozy. Serve 40 buyers?", thanks: "So many happy faces. Time for a nap." },
+      { lv: 5, kind: 'bake', n: 20, ask: "I dreamed of a sweet feast. Make 20 desserts?", thanks: "Just like my dream, only tastier." },
+      { lv: 8, kind: 'orders', n: 3, ask: "One more nap, then a big job: fill 3 special orders?", thanks: "We did it! Best friends... zzz." } ] },
+  luma: { chat: ["Hmph. I'm only picking because I want to.", "Don't tell anyone, but I like this garden.", "Star fruit glow, just like my plans.", "I'm writing about you in my diary. Don't peek!", "Mischief? Me? Never. Mostly."],
+    asks: [
+      { lv: 1, kind: 'sell', item: 'star', n: 10, ask: "Sell 10 star fruit. Now. ...Please.", thanks: "Fine, that was fun. A little." },
+      { lv: 3, kind: 'gold', n: 4, ask: "Only shiny things for me. Find 4 golden crops.", thanks: "Ooh, shiny. You're not bad." },
+      { lv: 5, kind: 'vip', n: 3, ask: "Bring me fancy buyers. Serve 3 VIPs.", thanks: "They bowed to us! Well, nearly." },
+      { lv: 8, kind: 'challenges', n: 5, ask: "Finish 5 event challenges with me. It's not a favour. It's a dare.", thanks: "Okay, okay. Best friends. Don't make it weird." } ] },
 };
 
 function startGame() {
@@ -931,6 +1006,7 @@ const ICON = {
   fest: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 20.5S3.5 15.5 3.5 9.4C3.5 6.6 5.5 4.6 8 4.6c1.7 0 3 .9 4 2.3 1-1.4 2.3-2.3 4-2.3 2.5 0 4.5 2 4.5 4.8 0 6.1-8.5 11.1-8.5 11.1z"/><path d="M20 1.8l.6 1.7 1.7.6-1.7.6-.6 1.7-.6-1.7-1.7-.6 1.7-.6z"/></svg>',
   check: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#9fe6c8"/><path d="M7.5 12.3l3 3 6-6.3" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   dot: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#a77f96" stroke-width="2.4" stroke-dasharray="3 3"/></svg>',
+  snow: '<svg viewBox="0 0 32 32" aria-hidden="true"><g stroke="#6aa7e0" stroke-width="2.4" stroke-linecap="round" fill="none"><path d="M16 3.5v25M5.2 9.8l21.6 12.4M5.2 22.2l21.6-12.4"/><path d="M12.6 5.6 16 8.6l3.4-3M12.6 26.4 16 23.4l3.4 3M4.9 13.8l4.3-1.4-1-4.4M27.1 18.2l-4.3 1.4 1 4.4M4.9 18.2l4.3 1.4-1 4.4M27.1 13.8l-4.3-1.4 1-4.4"/></g></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M9 15.2l2 1.9 4-4"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   // ground pads: one picture per pad (decal and label)
@@ -1313,6 +1389,13 @@ function buildHatGeo(id) {
     case 'star':
       P.add(STAR, '#ffcd45', [-.34,1.422,.24], .139, [-.23,0,.18]);
       P.add(STAR, '#ffde8a', [-.17,1.398,.275], .065);
+      break;
+    case 'snow':
+      // A pale-blue knit cap with a fluffy white brim, little snowflakes and a pompom
+      oval(P, '#8ec3f2', -.09, 1.53, -.05, .25, .19, .23, .1);
+      P.add(GEO.cyl, '#ffffff', [-.09, 1.49, -.05], [.28, .075, .26]);
+      for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .3; oval(P, '#ffffff', -.09 + .19 * Math.sin(a), 1.61, -.05 + .175 * Math.cos(a), .028, .028, .028); }
+      oval(P, '#ffffff', -.09, 1.735, -.05, .085, .08, .085);
       break;
     case 'basket':
       P.add(GEO.cyl, '#dc9e64', [-.075,1.535,-.04], [.342,.05,.30]);
@@ -2095,12 +2178,14 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
    ===================================================================== */
 // S = everything that is saved. total = coins earned this garden (since the last Festival); st.earned = all time
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
-  areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, amb: true, tut: 0, bought: 0,
+  areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, amb: true, dn: true, tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
   st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0, buyers: 0, picked: 0, orders: 0, ordersLate: 0, challenges: 0 }, justFest: 0,
   order: null,   // the special order you accepted (null: none)
   daily: { day: -1, tasks: [], basket: 0, streak: 0, last: -99, stamps: 0, rate: 0 },   // today's daily tasks, the streak and the stamp card
-  bless: '' };   // this garden's Festival blessing ('' before the first festival)
+  bless: '',   // this garden's Festival blessing ('' before the first festival)
+  bond: {},    // friendship with each friend: { xp, step (requests done), start (-1: no request open), told }
+  season: { key: '', flakes: 0, got: 0 } };   // the seasonal event: which one (e.g. snow-2026), snowflakes, prizes claimed
 // Festival tree levels, and this garden's blessing (1 for anything it doesn't touch)
 const hs = id => S.hshop[id] || 0, hsv = id => hs(id) * (CONFIG.festival.shop[id].per || 0);
 const bl = k => { const B = CONFIG.festival.blessings[S.bless]; return B && B[k] != null ? B[k] : 1; };
@@ -2360,7 +2445,7 @@ function comboPick() {
 }
 function updateCombo() { if (combo.n && clock.t - combo.last > CONFIG.abilities.combo.gap) { combo.n = 0; comboShow(false); } }
 function momoPick(b, d) {
-  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick(); S.st.picked++;
+  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick(); S.st.picked++; seasonDrop('pick');
   if (isGold(t)) { floaty(b.x, 1.8, b.z, 'Golden! ×' + CONFIG.golden.mult, 'gold', 'star'); Sound.happy(2); }
   burst('puff', b.x, 0.6, b.z + 0.3, 2, ['#9be3a6', '#ffc2d4', '#ffffff'], { sp: [0.8, 1.6], up: [1.5, 2.5], size: 0.8, life: 0.6 });
 }
@@ -2566,7 +2651,7 @@ function buildPads() {
     }
     const max = S.lv.bake >= b.max; return { title: b.name, lv: S.lv.bake, max, cost: max ? null : costAt(b.base, S.lv.bake), sub: 'Desserts bake faster' };
   }, () => { if (S.tier < CONFIG.dessert.tiers.length) { S.fresh[CONFIG.dessert.tiers[S.tier].item] = S.st.time; S.tier++; applyTier(true); } else S.lv.bake++; });
-  makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length; return { title: 'Friends', sub: `${n}/${FRIEND_IDS.length} helping`, short: `${n}/${FRIEND_IDS.length}` }; }, () => openFriends());
+  makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length, r = FRIEND_IDS.filter(storyReady).length; return { title: 'Friends', sub: r ? `${r} request${r > 1 ? 's' : ''} done: say thanks!` : `${n}/${FRIEND_IDS.length} helping`, short: r ? `${n}/${FRIEND_IDS.length} ♥` : `${n}/${FRIEND_IDS.length}` }; }, () => openFriends());
   for (const id of GATED) {
     const A = AREA_DEF[id];
     AREA[id].pad = makePad('gate-' + id, A.pad[0], A.pad[1], 'gate', 'gate', () => ({ title: A.name, cost: gateCost(id), crop: CROP_OF[id] }), () => unlockArea(id, false));
@@ -2764,7 +2849,7 @@ function orderGot(L) {
   L.inc--; L.got++; OR.pop = 1; OR.chipKey = '';
   if (!S.order || !S.order.lines.includes(L) || S.order.lines.some(x => x.got < x.qty)) return;
   const o = S.order, G = giftBox.position; S.order = null; OR.next = rnd(...CONFIG.orders.every);
-  addCoins(o.reward); if (o.heart) { S.hearts++; S.heartsEarned++; } S.st.orders++;
+  addCoins(o.reward); if (o.heart) { S.hearts++; S.heartsEarned++; } S.st.orders++; seasonDrop('order');
   floaty(G.x, G.y + 0.6, G.z, `+${fmt(o.reward)}`); coinFlyFromWorld(G.x, G.y, G.z, 8); confetti(G.x, G.z); sparkle(G.x, G.y + 0.3, G.z, 8);
   Sound.fanfare(); buzz(); toast(`${o.name} order done! +${fmt(o.reward)} coins${o.heart ? ' and a Festival heart' : ''}`, TP.high); save();
 }
@@ -2960,7 +3045,7 @@ function completeOrder(c, partial) {
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
   const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood]);
   if (mood === 'love') { S.st.loved++; SR.loved++; }
-  S.st.buyers++;
+  S.st.buyers++; seasonDrop('serve');
   pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
   addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
@@ -3069,7 +3154,7 @@ function egText(g) {
 const EG_SAY = { rush: n => `serve ${n} buyers`, hot: n => `sell ${n} ${PLURAL[EV.hot]}`, rain: n => `pick ${n} crops`, rainbow: n => `earn ${fmt(n)} coins` };
 function checkEventGoal() {
   const g = EV.goal; if (!g || g.done || egProg(g) < g.target) return;
-  g.done = true; S.st.challenges++; addCoins(g.reward); floaty(momo.x, 2.6, momo.z, `+${fmt(g.reward)}`, 'gold', 'star'); sparkle(momo.x, 2, momo.z, 6);
+  g.done = true; S.st.challenges++; seasonDrop('challenge'); addCoins(g.reward); floaty(momo.x, 2.6, momo.z, `+${fmt(g.reward)}`, 'gold', 'star'); sparkle(momo.x, 2, momo.z, 6);
   Sound.happy(4); buzz(); toast(`Challenge done! +${fmt(g.reward)} coins`, TP.high); rushShown = -1;
 }
 function startEvent(kind) {
@@ -3129,15 +3214,62 @@ const rainbowArch = (() => {
   const m = new T.Mesh(P.build(), MAT.vc); m.position.set(SPOT.market[0] + 0.4, 0, SPOT.market[1] - 3.2); m.scale.setScalar(0.001); m.visible = false; scene.add(m); return m;
 })();
 let rainbowK = 0, rainK = 0, rainT = 0;
-const _sky = new T.Color(), RAIN_SKY = new T.Color(CONFIG.render.rainSky);
+const _sky = new T.Color(), RAIN_SKY = new T.Color(CONFIG.render.rainSky), _rsky = new T.Color(), _fm = new T.Matrix4();
+// day and night: the sky, the fog and the lights follow the time of day (CONFIG.daynight)
+const DN = { dusk: new T.Color(CONFIG.daynight.duskSky), duskSun: new T.Color(CONFIG.daynight.duskSun), night: new T.Color(CONFIG.daynight.nightSky), moon: new T.Color(CONFIG.daynight.moon),
+  hemiNight: new T.Color(CONFIG.daynight.hemiNight), groundNight: new T.Color(CONFIG.daynight.groundNight), sunDay: sun.color.clone(), hemiDay: hemi.color.clone(), groundDay: hemi.groundColor.clone() };
+const NIGHT = { k: 0 }; let dnOverride = null;   // debug: momoGame.dnSet(phase 0..1)
+const dnPhase = () => dnOverride != null ? dnOverride : (clock.t / CONFIG.daynight.length) % 1;
+function nightK() {   // 0 by day, 1 at night
+  if (!S.dn) return 0;
+  const D = CONFIG.daynight, p = dnPhase();
+  if (p < D.eve[0]) return 0;
+  if (p < D.eve[1]) return smooth((p - D.eve[0]) / (D.eve[1] - D.eve[0]));
+  if (p < D.dawn[0]) return 1;
+  return 1 - smooth(Math.min(1, (p - D.dawn[0]) / (D.dawn[1] - D.dawn[0])));
+}
+// fireflies at night: small glowing dots around you (still with reduced motion)
+const fireMesh = new T.InstancedMesh(new T.SphereGeometry(CONFIG.daynight.fireSize, 8, 6), new T.MeshBasicMaterial({ color: 0xfff1a0, transparent: true, opacity: 0, depthWrite: false, fog: false }), CONFIG.daynight.fireflies);
+fireMesh.frustumCulled = false; fireMesh.visible = false; scene.add(fireMesh);
+const fires = Array.from({ length: CONFIG.daynight.fireflies }, () => ({ x: rnd(-9, 9), z: rnd(-8, 6), y: rnd(0.4, 1.8), ph: Math.random() * 6.3 }));
+// snow while the Snow Fair is on: a box of flakes that follows the camera (none with reduced motion)
+const SNOW_N = CONFIG.season.snow, snowPos = new Float32Array(SNOW_N * 3);
+for (let i = 0; i < SNOW_N; i++) { snowPos[i * 3] = rnd(-13, 13); snowPos[i * 3 + 1] = rnd(0, 10); snowPos[i * 3 + 2] = rnd(-11, 9); }
+const snowGeo = new T.BufferGeometry(); snowGeo.setAttribute('position', new T.BufferAttribute(snowPos, 3));
+const snowFx = new T.Points(snowGeo, new T.PointsMaterial({ color: 0xffffff, size: 0.16, transparent: true, opacity: 0.9, depthWrite: false }));
+snowFx.frustumCulled = false; snowFx.visible = false; scene.add(snowFx);
+function updateNight(dt) {
+  const k = NIGHT.k; fireMesh.visible = k > 0.05;
+  if (fireMesh.visible) {
+    fireMesh.material.opacity = Math.min(1, k * 1.2);
+    const t = RM ? 0 : clock.t;
+    for (let i = 0; i < fires.length; i++) {
+      const f = fires[i], sc = RM ? 1 : 0.7 + 0.3 * Math.sin(t * 3 + f.ph);
+      _fm.makeScale(sc, sc, sc).setPosition(cam.x + f.x + Math.sin(t * 0.5 + f.ph) * 0.8, f.y + Math.sin(t * 0.9 + f.ph * 2) * 0.25, cam.z + f.z + Math.cos(t * 0.4 + f.ph) * 0.8);
+      fireMesh.setMatrixAt(i, _fm);
+    }
+    fireMesh.instanceMatrix.needsUpdate = true;
+  }
+  snowFx.visible = !!seasonCur && !RM;
+  if (snowFx.visible) {
+    for (let i = 0; i < SNOW_N; i++) {
+      let y = snowPos[i * 3 + 1] - dt * (0.7 + (i % 5) * 0.08); if (y < 0) y += 10; snowPos[i * 3 + 1] = y;
+      let x = snowPos[i * 3] + Math.sin(clock.t * 0.8 + i) * dt * 0.25; if (x > 13) x -= 26; else if (x < -13) x += 26; snowPos[i * 3] = x;
+    }
+    snowGeo.attributes.position.needsUpdate = true; snowFx.position.set(cam.x, 0, cam.z);
+  }
+}
 function updateWeatherFx(dt) {
   rainbowK = damp(rainbowK, weatherIs('rainbow') ? 1 : 0, 3, dt);
   rainbowArch.visible = rainbowK > 0.01; if (rainbowArch.visible) rainbowArch.scale.set(rainbowK, rainbowK, rainbowK);
-  const rk = damp(rainK, weatherIs('rain') ? 1 : 0, 1.5, dt);
-  if (Math.abs(rk - rainK) > 1e-4 || rk > 0) {
-    rainK = rk; _sky.copy(SKY).lerp(RAIN_SKY, rainK); scene.background = _sky; scene.fog.color.copy(_sky);
-    hemi.intensity = CONFIG.render.hemi * (1 - 0.15 * rainK); sun.intensity = CONFIG.render.sun * (1 - 0.3 * rainK);
-  }
+  rainK = damp(rainK, weatherIs('rain') ? 1 : 0, 1.5, dt);
+  // the warm light comes first and the dark follows (nk * nk), so dusk and dawn have a golden hour
+  const D = CONFIG.daynight, k0 = NIGHT.k = nightK(), wk = Math.sin(Math.PI * k0) * D.warm, nk = k0 * k0;
+  _sky.copy(SKY).lerp(DN.dusk, wk).lerp(DN.night, nk); _rsky.copy(RAIN_SKY).lerp(DN.night, nk * 0.85); _sky.lerp(_rsky, rainK);
+  scene.background = _sky; scene.fog.color.copy(_sky);
+  hemi.intensity = CONFIG.render.hemi * (1 - 0.15 * rainK) * (1 - D.hemi * nk); sun.intensity = CONFIG.render.sun * (1 - 0.3 * rainK) * (1 - D.sun * nk);
+  hemi.color.copy(DN.hemiDay).lerp(DN.duskSun, wk * 0.35).lerp(DN.hemiNight, nk); hemi.groundColor.copy(DN.groundDay).lerp(DN.groundNight, nk);
+  sun.color.copy(DN.sunDay).lerp(DN.duskSun, wk).lerp(DN.moon, nk);
   if (!weatherIs('rain')) return;
   const W = CONFIG.weather.rain;
   if ((rainT -= dt) > 0) return; rainT = W.dropEvery;
@@ -3195,7 +3327,7 @@ function autoField(id, cur) {
 function friendStats(lv, id) {
   const F = CONFIG.friendWork, FP = CONFIG.friendPerks; lv = Math.max(1, lv);
   return { carry: Math.min(F.carryMax, F.carry + (lv - 1) * F.carryPerLevel) + (id === 'lulu' && perkOn('lulu') ? FP.lulu.carry : 0),
-    speed: F.speed * (1 + (lv - 1) * F.speedPerLevel) * (perkOn('luma') ? 1 + FP.luma.speed : 1) * (1 + hsv('tireless')) * bl('speed'), pick: Math.max(F.pickMin, F.pick * Math.pow(F.pickFactor, lv - 1)) };
+    speed: F.speed * (1 + (lv - 1) * F.speedPerLevel) * (perkOn('luma') ? 1 + FP.luma.speed : 1) * (1 + hsv('tireless')) * bl('speed') * bondMult(id), pick: Math.max(F.pickMin, F.pick * Math.pow(F.pickFactor, lv - 1)) / bondMult(id) };
 }
 const pathLen = pts => { let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); return L; };
 // rough coins per second for a friend's task (shown in the Friends House and used for offline earnings)
@@ -3252,7 +3384,7 @@ function goField(f, field) {
   const pts = f.at === 'field' && f.field === field ? [] : [...pathToHub(f), ...TO_HUB[field].slice().reverse(), FIELD_EXIT[field]];
   f.field = field; friendGo(f, pts, 'field');
 }
-function startDelivery(f) { if (friendTask(f.id) === 'kitchen') kitchenPlan(f); else goBox(f); }
+function startDelivery(f) { bondAdd(f.id, CONFIG.bond.trip); if (friendTask(f.id) === 'kitchen') kitchenPlan(f); else goBox(f); }
 function friendToWork(f) {   // from the market box back out to the task's field
   if (taskMode(f.id) === 'auto') { const was = autoAt[f.id]; autoAt[f.id] = autoField(f.id, was); if (was && was !== autoAt[f.id] && UI.modal === 'sh-friends') renderFriends(true); }
   const field = friendField(f.id), back = TO_BOX[field].slice(0, -1).reverse();
@@ -3786,6 +3918,95 @@ function purchaseFx(what) { Sound.buy(); buzz(); confetti(momo.x, momo.z); if (w
 /* ---------- Friends House ---------- */
 let portraits = {}, friendsKey = '';
 const TASK_LABEL = { home: 'Home', meadow: 'Meadow', cloud: 'Clouds', ribbon: 'Ribbons', candy: 'Candy', moon: 'Moon', kitchen: 'Kitchen', auto: 'Auto' };
+/* ---------- friendship: bonds, requests and chatter ---------- */
+const bondOf = id => S.bond[id] || (S.bond[id] = { xp: 0, step: 0, start: -1, told: 0 });
+const bondLv = id => { const b = S.bond[id]; return b ? CONFIG.bond.levels.filter(x => b.xp >= x).length : 0; };
+const bondMult = id => 1 + CONFIG.bond.perLevel * bondLv(id);
+const storyStat = R => R.kind === 'loved' ? S.st.loved : R.kind === 'bake' && R.item ? (S.st.baked[R.item] || 0) : DAILY_STAT[R.kind](R);
+const storyCur = id => { const b = S.bond[id]; return b && b.start >= 0 ? FRIEND_STORY[id].asks[b.step] || null : null; };   // the open request
+const storyProg = id => { const R = storyCur(id); return R ? Math.max(0, storyStat(R) - S.bond[id].start) : 0; };
+const storyReady = id => { const R = storyCur(id); return !!R && storyProg(id) >= R.n && !!S.friends[id]; };
+const storyWait = {}, TALK = {}; let talkGap = 0;
+function storyText(R) {
+  if (R.kind === 'bake' && R.item) return `Make ${R.n} ${R.n === 1 ? CONFIG.items[R.item].name.toLowerCase() : PLURAL[R.item]}`;
+  if (R.kind === 'loved') return `Delight ${R.n} buyers`;
+  return dailyText({ kind: R.kind, item: R.item || '', target: R.n });
+}
+function bondAdd(id, n) {
+  const b = bondOf(id), was = bondLv(id); b.xp += n; const now = bondLv(id);
+  if (now > was) {
+    const f = friendObjs[id], name = CONFIG.friends[id].name;
+    toast(`${name} likes you even more! Friendship ${now}/${CONFIG.bond.levels.length}`, TP.normal); announce(`Friendship with ${name}: ${now} of ${CONFIG.bond.levels.length}. ${name} works a little faster.`);
+    if (f) { burst('heart', f.x, 1.2, f.z, 6, CONFETTI); sparkle(f.x, 1.6, f.z, 4); }
+  }
+}
+function bondHearts(id) {
+  const n = bondLv(id), N = CONFIG.bond.levels.length;
+  return `<span class="bond" role="img" aria-label="Friendship ${n} of ${N}">${Array.from({ length: N }, (_, k) => k < n ? mini(ICON.heart, 14) : `<i class="off">${mini(ICON.heart, 14)}</i>`).join('')}</span>`;
+}
+function storyHTML(id) {
+  const b = bondOf(id), A = FRIEND_STORY[id].asks, R = A[b.step], lv = S.friends[id] || 0;
+  if (!R) return `<div class="req ready"><span>Best friends! Every request done.</span></div>`;
+  if (b.start < 0) return `<div class="req"><span>${lv < R.lv ? `Next request at Lv ${R.lv}` : 'A new request is on its way'} · ${b.step}/${A.length} done</span></div>`;
+  const p = Math.min(storyProg(id), R.n), done = p >= R.n;
+  return `<div class="req${done ? ' ready' : ''}"><span><q>${R.ask}</q>${done ? 'Done! Say thank you' : `${storyText(R)} · ${fmt(p)}/${fmt(R.n)}`}</span>${done ? `<button class="btn mint" data-act="story" data-id="${id}">Thank</button>` : ''}</div>`;
+}
+// a friend says something over their head for a moment
+function say(id, text) { const T_ = TALK[id] || (TALK[id] = { t: 0, cd: 0, text: '', shown: null }); T_.t = CONFIG.bond.show; T_.cd = CONFIG.bond.every; T_.text = text; talkGap = CONFIG.bond.gapAll; }
+function chatLine(id) {
+  const R = storyCur(id); if (R && storyProg(id) < R.n && Math.random() < 0.5) return R.ask;
+  if (R) return 'All done! Come see me at the Friends House.';
+  const L = FRIEND_STORY[id].chat; return L[Math.floor(Math.random() * L.length)];
+}
+function updateStory(dt) {
+  if (!dailyOn()) return;
+  for (const id of FRIEND_IDS) {
+    const lv = S.friends[id]; if (!lv) continue;
+    const b = bondOf(id), R = FRIEND_STORY[id].asks[b.step], name = CONFIG.friends[id].name; if (!R) continue;
+    if (b.start < 0) {
+      if (lv < R.lv) continue;
+      if (storyWait[id] == null) storyWait[id] = CONFIG.bond.first;
+      if ((storyWait[id] -= dt) > 0) continue;
+      b.start = storyStat(R); b.told = 0; say(id, R.ask); Sound.happy(1); hintOnce('story');
+      toast(`${name} has a request: ${storyText(R).toLowerCase()}`, TP.normal); announce(`${name} asks: ${R.ask}`); save();
+    } else if (!b.told && storyReady(id)) { b.told = 1; toast(`${name}'s request is done! Say thanks in the Friends House`, TP.high); Sound.happy(2); }
+  }
+}
+function claimStory(id) {
+  const b = bondOf(id), R = storyCur(id), B = CONFIG.bond, name = CONFIG.friends[id].name; if (!R || !storyReady(id)) return;
+  const coins = Math.max(50, Math.round(dailyRate() * B.reward / 5) * 5);
+  b.step++; b.start = -1; b.told = 0; storyWait[id] = B.gap; addCoins(coins); bondAdd(id, B.perRequest); say(id, R.thanks);
+  Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.5, 8);
+  toast(`${name}: "${R.thanks}" +${fmt(coins)} coins`, TP.high, 3); announce(`${name} says: ${R.thanks} You got ${fmt(coins)} coins.`);
+  if (b.step >= FRIEND_STORY[id].asks.length) {
+    S.hearts += B.bestHearts; S.heartsEarned += B.bestHearts; confetti(momo.x, momo.z);
+    setTimeout(() => toast(`You and ${name} are best friends! +${B.bestHearts} Festival hearts`, TP.high, 3), 600);
+  }
+  save(); renderFriends(true);
+}
+// speech bubbles over friends: a line when you walk by, "!" while a request is open, a heart when it's done
+function updateTalk(dt) {
+  talkGap -= dt; const B = CONFIG.bond;
+  for (const id in friendObjs) {
+    const f = friendObjs[id], T_ = TALK[id] || (TALK[id] = { t: 0, cd: 4 + Math.random() * 12, text: '', shown: null });
+    if (!f.say) {
+      const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = '<div class="say"></div>'; labelsEl.appendChild(el);
+      f.say = addLabel(el, new T.Vector3(), { obj: f.mesh, dy: B.dy, prio: 2 }); f.sayEl = el.firstChild; f.say.show = false;
+    }
+    T_.cd -= dt;
+    if (T_.t > 0) T_.t -= dt;
+    else if (T_.cd <= 0 && talkGap <= 0 && f.appear > 0.9 && (f.x - momo.x) ** 2 + (f.z - momo.z) ** 2 < B.near * B.near) say(id, chatLine(id));
+    const R = storyCur(id), mark = R ? (storyReady(id) ? 'heart' : 'ex') : '';
+    const key = T_.t > 0 ? 't:' + T_.text : mark;
+    if (key !== T_.shown) {
+      T_.shown = key;
+      if (T_.t > 0) { f.sayEl.textContent = T_.text; f.sayEl.className = 'say'; }
+      else { f.sayEl.innerHTML = mark === 'heart' ? mini(ICON.heart, 18) : mark ? '!' : ''; f.sayEl.className = 'say mark'; }
+      relabel(f.say);
+    }
+    const show = !!key; if (f.say.show !== show) f.say.show = show;
+  }
+}
 function renderFriends(force) {
   if (UI.press && !force) return;
   const max = CONFIG.friendUpgrade.max, choices = [...taskChoices(), ...(autoOK() ? ['auto'] : [])], PL = CONFIG.friendPerks.level;
@@ -3803,7 +4024,7 @@ function renderFriends(force) {
       btn = lv >= max ? '<button class="btn mint" disabled>Max</button>' : coinBtn(friendUpCost(id), `data-act="up" data-id="${id}"`, { cls: 'mint', label: 'Lv up' });
       tasks = `<div class="tasks" role="radiogroup" aria-label="${f.name}'s task">${choices.map(t => `<button class="chip${t === cur ? ' on' : ''}" role="radio" aria-checked="${t === cur}" data-act="task" data-id="${id}" data-task="${t}">${ICON[t === 'kitchen' ? 'cake' : t === 'auto' ? 'auto' : CROP_OF[t]]}${TASK_LABEL[t]}</button>`).join('')}</div>`;
     }
-    return `<div class="card${cls}"><div class="pic">${pic}</div><div><h3>${f.name}</h3><p>${info}</p></div>${btn}${tasks}</div>`;
+    return `<div class="card${cls}"><div class="pic">${pic}</div><div><h3>${f.name}${lv ? bondHearts(id) : ''}</h3><p>${info}</p></div>${btn}${tasks}${lv ? storyHTML(id) : ''}</div>`;
   }).join('');
   const O = CONFIG.offline, pct = v => Math.round(v * 100) + '%';
   const tot = `${ICON.coin}<span>Friends earn about <b>${fmt(totalFriendRate() * 60)}</b> coins a minute, and ${pct(offlineEff())} of that while you're away (up to ${offlineHours()} hours).</span>`;
@@ -3817,7 +4038,7 @@ function renderFriends(force) {
 for (const sel of ['#frList', '#frExtra']) $(sel).addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
   const act = b.dataset.act, id = b.dataset.id;
-  if (act === 'recruit') recruit(id); else if (act === 'up') upgradeFriend(id); else if (act === 'off') buyOffline(id); else setTask(id, b.dataset.task);
+  if (act === 'recruit') recruit(id); else if (act === 'up') upgradeFriend(id); else if (act === 'off') buyOffline(id); else if (act === 'story') claimStory(id); else setTask(id, b.dataset.task);
 });
 function openFriends() { renderFriends(true); openSheet('sh-friends'); Sound.click(); }
 
@@ -3837,7 +4058,7 @@ $('#bHome').addEventListener('click', () => { Sound.init(); Sound.click(); rende
 $('#bGear').addEventListener('click', () => { Sound.init(); Sound.click(); syncSettings(); openSheet('sh-settings'); });
 function syncSettings() {
   $('#swSound').setAttribute('aria-checked', S.sound); $('#swShadow').setAttribute('aria-checked', S.shadows);
-  $('#swMusic').setAttribute('aria-checked', S.music); $('#swHaptics').setAttribute('aria-checked', S.haptics); $('#swAmb').setAttribute('aria-checked', S.amb);
+  $('#swMusic').setAttribute('aria-checked', S.music); $('#swHaptics').setAttribute('aria-checked', S.haptics); $('#swAmb').setAttribute('aria-checked', S.amb); $('#swDn').setAttribute('aria-checked', S.dn);
   $('#saveNote').textContent = Store.ok ? 'Saved on this device' : "Can't save in this browser. Progress lasts until you close the page.";
   resetArm = false; $('#bReset').textContent = 'Reset';
 }
@@ -3845,6 +4066,7 @@ function applySettings() { Sound.on = S.sound; sun.castShadow = S.shadows; if (S
 $('#swSound').addEventListener('click', () => { S.sound = !S.sound; applySettings(); syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swMusic').addEventListener('click', () => { S.music = !S.music; Sound.init(); applySettings(); syncSettings(); Sound.click(); save(); });
 $('#swHaptics').addEventListener('click', () => { S.haptics = !S.haptics; syncSettings(); Sound.click(); buzz(); save(); });
+$('#swDn').addEventListener('click', () => { S.dn = !S.dn; syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swAmb').addEventListener('click', () => { S.amb = !S.amb; syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swShadow').addEventListener('click', () => { S.shadows = !S.shadows; applySettings(); syncSettings(); Sound.click(); save(); });
 let resetArm = false, resetting = false;
@@ -3953,8 +4175,9 @@ const Amb = {
     this.wind.g.gain.setTargetAtTime((A.wind[area] || 0.16) * gust, now, 1.2);
     this.wind.f.frequency.setTargetAtTime(380 + 260 * (0.5 + 0.5 * Math.sin(clock.t * 0.23)), now, 1.5);
     this.rain.g.gain.setTargetAtTime(weatherIs('rain') ? A.rain : 0, now, 1.5);
-    if (A.birds.includes(area) && !weatherIs('rain') && (this.chirpT -= step) <= 0) { this.chirpT = rnd(...A.chirp); this.chirp(); }
-    if (A.crickets.includes(area) && (this.cricketT -= step) <= 0) { this.cricketT = rnd(...A.cricket); this.cricket(); }
+    const night = NIGHT.k > 0.5;
+    if (!night && A.birds.includes(area) && !weatherIs('rain') && (this.chirpT -= step) <= 0) { this.chirpT = rnd(...A.chirp); this.chirp(); }
+    if ((night || A.crickets.includes(area)) && (this.cricketT -= step) <= 0) { this.cricketT = rnd(...A.cricket); this.cricket(); }
   },
 };
 function onAudioReady() { if (S.music) Music.start(); }
@@ -4135,8 +4358,9 @@ const MILESTONES = [
   { id: 'orders',  name: 'Special delivery',      sub: 'Fill 25 special orders',            test: () => S.st.orders >= 25 },
   { id: 'rich',    name: 'Sweet fortune',         sub: 'Earn 1M coins in total',            test: () => S.st.earned >= 1e6 },
   { id: 'fest',    name: 'Party time',            sub: 'Hold a Berry Festival',             test: () => S.festivals > 0 },
-  { id: 'hats',    name: 'Fashion paws',          sub: 'Collect every hat',                 test: () => HAT_IDS.every(h => S.hats[h]) },
+  { id: 'hats',    name: 'Fashion paws',          sub: 'Collect every hat',                 test: () => HAT_IDS.every(h => S.hats[h] || CONFIG.hats[h].season) },
   { id: 'bag',     name: 'Bottomless bag',        sub: 'Max out Bigger Bag',                test: () => S.lv.bag >= UPG.bag.max },
+  { id: 'bestf',   name: 'Best friends forever',  sub: 'Fill every request of one friend', test: () => FRIEND_IDS.some(id => (S.bond[id] || {}).step >= FRIEND_STORY[id].asks.length) },
   { id: 'streak',  name: 'Creature of habit',     sub: 'Open the daily basket 7 days in a row', test: () => S.daily.streak >= 7 },
   { id: 'tree',    name: 'Deep roots',            sub: 'Buy 10 levels in the Festival tree', test: () => Object.values(S.hshop).reduce((a, b) => a + b, 0) >= 10 },
 ];
@@ -4210,17 +4434,17 @@ const nextStreak = () => S.daily.basket ? S.daily.streak : streakAlive() ? S.dai
 const streakBonus = st => CONFIG.daily.streak * (Math.min(st, CONFIG.daily.maxStreak) - 1);
 const basketCoins = st => Math.max(50, Math.round(dailyRate() * CONFIG.daily.basket * (1 + streakBonus(st)) / 5) * 5);
 const bigCoins = () => Math.round(dailyRate() * CONFIG.daily.big.coins / 5) * 5;
-const dailyClaimable = () => S.daily.tasks.some(t => !t.claimed && dailyDone(t)) || basketReady() || S.daily.stamps >= CONFIG.daily.stamps;
+const dailyClaimable = () => S.daily.tasks.some(t => !t.claimed && dailyDone(t)) || basketReady() || S.daily.stamps >= CONFIG.daily.stamps || tierReady();
 function claimDaily(i, silent) {
   const t = S.daily.tasks[i]; if (!t || t.claimed || !dailyDone(t)) return;
-  t.claimed = 1; addCoins(t.reward);
+  t.claimed = 1; addCoins(t.reward); seasonDrop('daily');
   if (!silent) { Sound.happy(3); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.5, 6); toast(`Daily task done! +${fmt(t.reward)} coins`, TP.high); announce(`${dailyText(t)}: done. ${fmt(t.reward)} coins.`); }
   save(); renderDaily(true);
 }
 function claimBasket(silent) {
   const DS = S.daily; if (!basketReady()) return;
   const st = nextStreak(), coins = basketCoins(st);
-  DS.streak = st; DS.last = DS.day; DS.basket = 1; DS.stamps = Math.min(CONFIG.daily.stamps, DS.stamps + 1); addCoins(coins);
+  DS.streak = st; DS.last = DS.day; DS.basket = 1; DS.stamps = Math.min(CONFIG.daily.stamps, DS.stamps + 1); addCoins(coins); seasonDrop('basket');
   if (!silent) {
     Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2, momo.z, 8); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.5, 10);
     toast(`Daily basket! +${fmt(coins)} coins · ${st}-day streak`, TP.high, 2.6); announce(`Daily basket opened: ${fmt(coins)} coins. ${st} days in a row.`);
@@ -4233,6 +4457,53 @@ function claimBig() {
   Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2.2, momo.z, 10); burst('heart', momo.x, 1.6, momo.z, 8, CONFETTI);
   toast(`Big basket! +${C.big.hearts} Festival hearts and ${fmt(coins)} coins`, TP.high, 3); announce(`Big basket: ${C.big.hearts} Festival hearts and ${fmt(coins)} coins.`);
   save(); renderDaily(true);
+}
+/* ---------- the seasonal event (the Snow Fair): snowflakes from play, a prize track in the calendar ---------- */
+let seasonCur = '', seasonForce = false, seasonTold = false;   // debug: momoGame.seasonForce(true)
+function seasonKey() {
+  const C = CONFIG.season, d = new Date(Date.now() + dayShift * 864e5), md = (d.getMonth() + 1) * 100 + d.getDate();
+  const on = C.from <= C.to ? md >= C.from && md <= C.to : md >= C.from || md <= C.to;
+  if (!on && !seasonForce) return '';
+  return `${C.id}-${md >= C.from ? d.getFullYear() : d.getFullYear() - 1}`;
+}
+function updateSeason() {
+  seasonCur = dailyOn() ? seasonKey() : '';
+  if (seasonCur && S.season.key !== seasonCur) {
+    S.season = { key: seasonCur, flakes: 0, got: 0 }; seasonTold = false;
+    toast(`The ${CONFIG.season.name} is here! Find snowflakes for prizes`, TP.high, 3); hintOnce('season'); save();
+  }
+}
+const tierNext = () => CONFIG.season.track[S.season.got] || null;
+const tierReady = () => !!seasonCur && !!tierNext() && S.season.flakes >= tierNext()[0];
+const seasonCoins = min => Math.max(50, Math.round(dailyRate() * min / 5) * 5);
+function seasonDrop(kind) {
+  if (!seasonCur) return;
+  const C = CONFIG.season, n = kind === 'pick' ? +(Math.random() < C.pick) : kind === 'serve' ? +(Math.random() < C.serve) : C[kind] || 0;
+  if (!n) return;
+  S.season.flakes += n;
+  const at = kind === 'serve' ? [SPOT.box[0], 1.8, SPOT.box[1]] : [momo.x, 2.5, momo.z];
+  floaty(at[0], at[1], at[2], `+${n}`, 'snowf', 'snow'); Sound.bell(2637 * Sound.vary(), 0.35, 0.05);
+  if (tierReady() && !seasonTold) { seasonTold = true; toast(`A ${CONFIG.season.name} prize is ready! Tap the calendar`, TP.high); }
+}
+function claimTier() {
+  if (!tierReady()) return;
+  const [, kind, amt] = tierNext(); S.season.got++; seasonTold = false;
+  if (kind === 'coins') { const c = seasonCoins(amt); addCoins(c); toast(`${CONFIG.season.name} prize: ${fmt(c)} coins`, TP.high); }
+  else if (kind === 'hearts') { S.hearts += amt; S.heartsEarned += amt; toast(`${CONFIG.season.name} prize: ${amt} Festival heart${amt > 1 ? 's' : ''}`, TP.high); }
+  else if (kind === 'hat') { S.hats[amt] = true; setHat(amt); toast(`${CONFIG.season.name} prize: the ${CONFIG.hats[amt].name}! You're wearing it`, TP.high, 3); }
+  Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2.2, momo.z, 8);
+  if (tierReady()) seasonTold = true;
+  save(); renderDaily(true);
+}
+function seasonHTML() {
+  if (!seasonCur) return '';
+  const C = CONFIG.season, SS = S.season, end = new Date(2000, Math.floor(C.to / 100) - 1, C.to % 100).toLocaleDateString('en', { month: 'long', day: 'numeric' });
+  const rows = C.track.map(([need, kind, amt], i) => {
+    const got = i < SS.got, can = i === SS.got && SS.flakes >= need;
+    const what = kind === 'coins' ? `${mini(ICON.coin)} ${fmt(seasonCoins(amt))} coins` : kind === 'hearts' ? `${mini(ICON.heart)} ${amt} Festival heart${amt > 1 ? 's' : ''}` : `${mini(ICON.hat)} ${CONFIG.hats[amt].name}`;
+    return `<div class="tier${got ? ' got' : ''}${can ? ' can' : ''}"><span class="tn">${mini(ICON.snow, 16)}${need}</span><span>${what}</span>${got ? `${mini(ICON.check, 22)}<span class="sr">Claimed</span>` : can ? '<button class="btn mint" data-act="tier">Claim</button>' : '<span></span>'}</div>`;
+  }).join('');
+  return `<div class="sec">${C.name} <span>${mini(ICON.snow, 16)} ${fmt(SS.flakes)}</span></div><p class="note" style="margin-top:2px">Snowflakes turn up as you pick, serve buyers, fill special orders and finish tasks. Until ${end}.</p><div class="track">${rows}</div>`;
 }
 // a new day: what was finished yesterday (and its basket) is paid on the way out, then three new tasks
 function rollDaily() {
@@ -4266,14 +4537,14 @@ function renderDaily(force) {
   const big = `<div class="sec">Stamp card <span>${DS.stamps}/${C.stamps}</span></div><div class="stamps" role="img" aria-label="${DS.stamps} of ${C.stamps} stamps">${stamps}</div>
     <div class="card"><div class="pic ic">${ICON.heart}</div><div><h3>Big basket</h3><p>${C.big.hearts} Festival hearts + ${coin}${fmt(bigCoins())}. Every daily basket adds a stamp</p></div>${DS.stamps >= C.stamps ? '<button class="btn mint" data-act="big">Open</button>' : '<span></span>'}</div>`;
   const note = `<p class="note">Each day in a row adds +${pct(C.streak)} to the basket, up to +${pct(streakBonus(C.maxStreak))}. ${C.grace === 1 ? 'Missing one day keeps your streak; missing two starts it over.' : `Up to ${C.grace} missed days keep your streak.`}</p>`;
-  const html = head + tasks + basket + big + note;
+  const html = head + seasonHTML() + tasks + basket + big + note;
   keepFocus($('#sh-daily'), () => patchHTML($('#dyBody'), html));
 }
 function openDaily() { renderDaily(true); openSheet('sh-daily'); renderDaily(true); Sound.click(); }
 $('#bDaily').addEventListener('click', () => { Sound.init(); openDaily(); });
 $('#dyBody').addEventListener('click', e => {
   const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return;
-  const a = b.dataset.act; if (a === 'dclaim') claimDaily(+b.dataset.id); else if (a === 'basket') claimBasket(); else if (a === 'big') claimBig();
+  const a = b.dataset.act; if (a === 'dclaim') claimDaily(+b.dataset.id); else if (a === 'basket') claimBasket(); else if (a === 'big') claimBig(); else if (a === 'tier') claimTier();
   renderDaily(true);
 });
 /* ---------- the Berry Festival: start a fresh garden for hearts that raise every price for good ---------- */
@@ -4331,7 +4602,7 @@ function buyHeartShop(id) {
 function setHat(id) { S.hat = id; momo.hat.geometry = momo.xray[1].geometry = hatGeo(id); }
 function hatAct(id) {
   if (S.hats[id]) { if (S.hat !== id) { setHat(id); Sound.happy(); burst('heart', momo.x, 2, momo.z, 4, CONFETTI); sparkle(momo.x, 2.2, momo.z, 5); save(); } return; }
-  if (!spend(CONFIG.hats[id].cost)) { Sound.deny(); return; }
+  if (CONFIG.hats[id].season || !spend(CONFIG.hats[id].cost)) { Sound.deny(); return; }
   S.hats[id] = true; setHat(id); purchaseFx(); toast(`${CONFIG.hats[id].name}! Looking sweet`); save();
 }
 /* ---------- stats ---------- */
@@ -4389,8 +4660,8 @@ function renderHeroBody() {
     if (!hatPics) hatPics = makeHatPortraits();
     return HAT_IDS.map(id => {
       const H = CONFIG.hats[id], own = S.hats[id], on = S.hat === id;
-      const btn = on ? '<button class="btn ghost" disabled>Wearing</button>' : own ? `<button class="btn mint" data-act="hat" data-id="${id}">Wear</button>` : coinBtn(H.cost, `data-act="hat" data-id="${id}"`);
-      return `<div class="card"><div class="pic">${hatPics[id] ? `<img src="${hatPics[id]}" alt="">` : ICON.hat}</div><div><h3>${H.name}</h3><p>${own ? 'In the wardrobe' : 'Just for looks'}</p></div>${btn}</div>`;
+      const btn = on ? '<button class="btn ghost" disabled>Wearing</button>' : own ? `<button class="btn mint" data-act="hat" data-id="${id}">Wear</button>` : H.season ? `<button class="btn" disabled>${ICON.lock}Prize</button>` : coinBtn(H.cost, `data-act="hat" data-id="${id}"`);
+      return `<div class="card"><div class="pic">${hatPics[id] ? `<img src="${hatPics[id]}" alt="">` : ICON.hat}</div><div><h3>${H.name}</h3><p>${own ? 'In the wardrobe' : H.season ? `A ${CONFIG.season.name} prize` : 'Just for looks'}</p></div>${btn}</div>`;
     }).join('');
   }
   if (t === 'stats') {
@@ -4485,6 +4756,8 @@ const HINTS = {
   festival: 'The Berry Festival is ready! Open the character menu',
   daily: 'Three new tasks every day: tap the calendar. Finish all three for the daily basket',
   tree: 'You have hearts to spend in the Festival tree: open the character menu',
+  story: 'Friends ask for things now and then. Fill a request, then say thanks in the Friends House',
+  season: 'Snowflakes turn up as you play. Trade them for prizes with the calendar button',
 };
 const hintQ = []; let hintCur = '', hintLeft = 0;
 function hintOnce(id) { if (S.hints[id] || hintCur === id || hintQ.includes(id)) return; hintQ.push(id); }
@@ -4560,10 +4833,10 @@ function snapshot() {
   }
   const mach = {}; for (const id of MACH_IDS) { const M = MACH[id]; mach[id] = { in: Object.fromEntries(M.ins.map(t => [t, M.in[t] + M.pend[t]])), o: M.out }; }
   return { v: 2, coins, total: S.total, lv: S.lv, tier: S.tier, areas: S.areas, plots: S.plots, friends: S.friends, tasks: S.tasks, mach,
-    stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, amb: S.amb, tut: S.tut, bought: S.bought, t: Date.now(),
+    stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, amb: S.amb, dn: S.dn, tut: S.tut, bought: S.bought, t: Date.now(),
     ab: S.ab, equip: S.equip, goals: S.goals, goalSeq: S.goalSeq, ms: S.ms, hints: S.hints, hearts: S.hearts, heartsEarned: S.heartsEarned, hshop: S.hshop,
     festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh,
-    daily: S.daily, bless: S.bless,
+    daily: S.daily, bless: S.bless, bond: S.bond, season: S.season,
     order: S.order && { ...S.order, lines: S.order.lines.map(L => ({ type: L.type, qty: L.qty, got: Math.min(L.qty, L.got + L.inc) })) } };
 }
 function save() { if (!resetting) Store.set(CONFIG.save.key, JSON.stringify(snapshot())); }
@@ -4585,7 +4858,7 @@ function applySave(d) {
   S.tier = Math.floor(num(d.tier, 0, CONFIG.dessert.tiers.length));
   for (const id of GATED) { S.areas[id] = !!obj(d.areas)[id]; S.plots[id] = Math.floor(num(obj(d.plots)[id], 0, CONFIG.plots.max)); }
   for (const id of FRIEND_IDS) { const lv = Math.floor(num(obj(d.friends)[id], 0, CONFIG.friendUpgrade.max)); if (lv > 0) S.friends[id] = lv; }
-  S.sound = d.snd !== false; S.music = d.mus !== false; S.haptics = d.hap !== false; S.shadows = d.shd !== false; S.amb = d.amb !== false;
+  S.sound = d.snd !== false; S.music = d.mus !== false; S.haptics = d.hap !== false; S.shadows = d.shd !== false; S.amb = d.amb !== false; S.dn = d.dn !== false;
   S.tut = Math.floor(num(d.tut, 0, 99)); S.bought = Math.floor(num(d.bought, 0, 1e9));
   // kitchen trays: v1 kept one number per machine, v2 one per input
   for (const id of MACH_IDS) {
@@ -4633,6 +4906,13 @@ function applySave(d) {
       reward: Math.floor(num(t.reward, 0, 1e15)), claimed: t.claimed ? 1 : 0, told: t.told ? 1 : 0 });
   }
   if (CONFIG.festival.blessings[d.bless]) S.bless = d.bless;
+  // friendship and the seasonal event (added later: old saves have neither)
+  for (const id of FRIEND_IDS) {
+    const bd = obj(obj(d.bond)[id]); if (!Object.keys(bd).length) continue;
+    S.bond[id] = { xp: num(bd.xp, 0, 1e9), step: Math.floor(num(bd.step, 0, FRIEND_STORY[id].asks.length)), start: num(bd.start, -1, 1e15, -1), told: bd.told ? 1 : 0 };
+  }
+  const sd = obj(d.season);
+  if (typeof sd.key === 'string' && /^[a-z]+-\d{4}$/.test(sd.key)) S.season = { key: sd.key, flakes: Math.floor(num(sd.flakes, 0, 1e9)), got: Math.floor(num(sd.got, 0, CONFIG.season.track.length)) };
   if (Array.isArray(d.pos)) { momo.x = num(d.pos[0], -40, 40, 0); momo.z = num(d.pos[1], -64, 40, 2); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -4700,9 +4980,9 @@ function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
   updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
-  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt);
+  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt); updateTalk(dt); updateNight(dt);
   WIND.value.set(clock.t, RM ? 0 : 1);
-  if ((checkT += dt) > 0.5) { checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateDaily(0.5); updateBadge(); }
+  if ((checkT += dt) >= 0.5) { const ct = checkT; checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateDaily(ct); updateStory(ct); updateSeason(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); pondGlints(); irEnd();
@@ -4757,7 +5037,7 @@ if (S.justFest) {
   const B = CONFIG.festival.blessings[S.bless]; if (B) setTimeout(() => toast(`This garden's blessing, ${B.name}: ${B.text.toLowerCase()}`, TP.high, 3.2), 1200);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
+window.momoGame = { claimStory, bondAdd, bondLv, storyCur, say, storyReady, claimTier, seasonDrop, recruit, openFriends, friendStats, snowFx, fireMesh, seasonForce: v => { seasonForce = v; }, dnSet: v => { dnOverride = v; }, NIGHT, TALK, Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */
