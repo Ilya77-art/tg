@@ -232,6 +232,38 @@ body.rushing #rush{opacity:1;transform:translate(-50%,0);animation:pulse 1.2s in
 body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 #hint{position:fixed;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + 8px);z-index:4;transform:translate(-50%,10px);width:max-content;max-width:calc(100vw - 32px);background:rgba(255,250,242,.94);border:3px solid #fff;padding:7px 16px;border-radius:20px;font-size:16px;line-height:1.3;font-weight:600;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;box-shadow:0 3px 0 rgba(90,53,80,.15);text-align:center;text-wrap:balance}
 #hint.on{opacity:1;transform:translate(-50%,0)}
+/* special orders: the offer card (bottom left, clear of the ability buttons) and the order chip under the goal.
+   The chip's fill is the time left; under 20 s its border and time turn berry red and the time gets a clock. */
+#offer{position:fixed;left:max(16px,env(safe-area-inset-left));right:calc(max(16px,env(safe-area-inset-right)) + 72px);bottom:calc(max(16px,env(safe-area-inset-bottom)) + 64px);z-index:6;max-width:340px;background:var(--cream);border:3px solid #ff9fbd;border-radius:20px;padding:8px 10px 12px;box-shadow:0 4px 0 rgba(90,53,80,.18);overflow:hidden;color:var(--ink);animation:ofIn .25s ease-out}
+@keyframes ofIn{from{opacity:0;transform:translateY(14px)}}
+#offer .oh{display:flex;align-items:center;gap:6px;font-size:16px;line-height:1.2}
+#offer .oh svg{width:26px;height:26px}
+#offer .tm{margin-left:auto;display:inline-flex;align-items:center;gap:3px;color:#8f4f0e;font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
+#offer .tm svg{width:16px;height:16px}
+#offer .ol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:7px 0 9px;font-weight:700;font-size:16px;font-variant-numeric:tabular-nums}
+#offer .ol>span{display:inline-flex;align-items:center;gap:2px}
+#offer .ol svg{width:24px;height:24px}
+#offer .ol .rw{margin-left:auto;color:#6b3f08}
+#offer .obt{display:flex;gap:8px}
+#offer button{flex:1;min-height:44px;border:0;border-radius:999px;font:inherit;font-weight:700;font-size:16px;cursor:pointer}
+#offer .yes{background:#b8325a;color:#fff;box-shadow:0 3px 0 #7f1f3d}
+#offer .no{background:#fff;color:var(--ink);box-shadow:inset 0 0 0 2px #d8b4c6}
+#offer button:active{transform:translateY(2px)}
+#offer button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+#offer .dl{position:absolute;left:0;right:0;bottom:0;height:5px;background:#ff9fbd;transform-origin:left;transform:scaleX(var(--t,1))}
+.och{position:relative;display:flex;align-items:center;gap:6px;max-width:100%;min-height:30px;border:2px solid #fff;border-radius:999px;padding:2px 10px 2px 5px;background:rgba(255,250,242,.94);color:var(--ink);font-size:14px;font-weight:600;line-height:1.1;box-shadow:0 2px 0 rgba(90,53,80,.14);overflow:hidden;font-variant-numeric:tabular-nums}
+.och .ob{position:absolute;left:0;top:0;bottom:0;width:100%;transform-origin:left;transform:scaleX(var(--t,1));background:#ffe9c2;z-index:0}
+.och>span{position:relative;z-index:1;display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
+.och svg{width:20px;height:20px}
+.och .ol b{margin-right:5px}
+.och .ol b.ok{color:#23694f}
+.och .ot{color:#8f4f0e}
+.och .ot svg{width:14px;height:14px;margin-right:1px}
+.och.low{border-color:#c2416b}
+.och.low .ot{color:#b8325a}
+body.ordering #rush{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
+body.ordering #toast{top:calc(max(12px,env(safe-area-inset-top)) + 164px)}
+body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px)}
 /* tutorial target off screen: a pill pinned to the screen edge, pointing at it, with the distance */
 #edge{position:fixed;left:0;top:0;z-index:4;display:none;align-items:center;gap:4px;padding:3px 10px 3px 3px;border-radius:999px;background:var(--cream);border:2px solid var(--pink);box-shadow:0 3px 0 rgba(90,53,80,.18);font-size:14px;font-weight:700;color:var(--ink);pointer-events:none;white-space:nowrap;font-variant-numeric:tabular-nums}
 #edge.on{display:flex}
@@ -381,7 +413,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 .abtn:active:not(.cool){transform:translateY(2px);box-shadow:0 1px 0 rgba(90,53,80,.2)}
 .abtn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:none){.abtn .k{display:none}}
-@media (prefers-reduced-motion:reduce){#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}
+@media (prefers-reduced-motion:reduce){#offer,#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}
   .fl{animation:flFade 1.1s forwards}#toast,#toast.on,#hint,#hint.on{transform:translate(-50%,0)}.sheet,.sheet.on{transition:none}.bag i,.goal .gb,.pbar i,.bub .tm i{transition:none}}
 @keyframes flFade{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
 </style>
@@ -400,6 +432,7 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
     <div class="coins" id="coins"><span id="coinIcon"></span><span class="sr">Coins: </span><span id="coinN">0</span><span class="sc" id="sellC" hidden><span id="sellIc"></span><span class="sr">, sell combo </span><b id="sellX"></b><i></i></span></div>
     <div class="bag" id="bag" aria-label="Bag capacity"><i id="bagFill"></i><b><span id="bagIcon"></span><span id="bagTxt">0/15</span></b></div>
     <button class="goal" id="goal" type="button" hidden><i class="gb"></i><span class="gi" id="goalIc"></span><span class="gt" id="goalTx"></span><span class="gp" id="goalPr"></span></button>
+    <div class="och" id="ordC" hidden><i class="ob"></i><span class="oi" id="ordIc"></span><span class="ol" id="ordL"></span><span class="ot" id="ordT"></span></div>
   </div>
   <button class="rb" id="bGear" aria-label="Settings"></button>
 </header>
@@ -407,6 +440,12 @@ body.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 162px)}
 <div id="sr" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="rush"><span id="rushIcon"></span><span id="rushTxt">Rush hour!</span></div>
 <div id="hint"></div>
+<div id="offer" role="group" aria-labelledby="ofT" hidden>
+  <div class="oh"><span id="ofIc"></span><b id="ofT">Special order</b><span class="tm" id="ofTm"></span></div>
+  <div class="ol" id="ofL"></div>
+  <div class="obt"><button type="button" class="no" id="ofNo">Not now</button><button type="button" class="yes" id="ofYes">Accept</button></div>
+  <i class="dl"></i>
+</div>
 <div id="edge" aria-hidden="true"><span class="ar"></span><span class="dm"></span></div>
 <div id="joy"><i></i></div>
 <div id="abil"></div>
@@ -622,6 +661,25 @@ const CONFIG = {
     nap:   { name: 'Cozy Nap',     base: 300, max: 8, perLevel: 1 },      // +1 hour of offline earnings per level (4 → 12 h)
     notes: { name: 'Better Notes', base: 400, max: 6, perLevel: 0.05 },   // +5% offline efficiency per level (50% → 80%)
     boxFullAfter: 5, boxFullEvery: 30 },                                  // warn when friends wait at a full box
+  // Special orders: now and then a courier offers one ("Tea party: 3 cakes + 12 strawberries in 2:00 for 260").
+  // Accept it and bring the items to SELL yourself: they go in the gift box over the circle before the market box.
+  // Fill it in time for `pay` × their price. If time runs out, what you brought sells for `failPay` × its price, so a yes
+  // is a small bet on making it; saying no costs nothing. Golden crops and what friends deliver don't count.
+  // Size: crop lines ask for `crop` × your bag, dessert lines `dessert` × your bag.
+  // Time: base + crop s per crop + dessert s per dessert and kitchen step (a sundae is two) + `kitchen` once for desserts
+  // + `far` for every place away from home a crop (or a dessert's ingredient) grows in; rounded up to 5 s.
+  orders: { firstAfter: 150, every: [90, 160], offerSecs: 15, pay: 2.2, failPay: 0.5, crop: [0.4, 0.9], dessert: [0.12, 0.22], twoLines: 0.55,
+            secs: { base: 20, crop: 1.0, dessert: 4, kitchen: 15, far: 15 }, heartChance: 0.1, heartMinAreas: 3, warnAt: 20,
+            names: ['Tea party', 'Picnic basket', 'Birthday box', 'Bake sale', 'Garden party', 'Sleepover snacks', 'Lunch box', 'Moonlight treats'] },
+  // Every event comes with a small challenge, paid the moment it's done: `reward` minutes of your current income
+  // (coins a minute over the last minute; at least `min`), so it stays a small bonus at every stage of the game.
+  // rush: serve (counters open × rush) buyers · hot: sell (hot × your bag) of the hot item ·
+  // rain: pick (rain × what Quick Paws allows while it rains, at most 1.3 bags) · rainbow: earn (rainbow × your usual pace; sales pay ×1.5 then)
+  eventGoals: { reward: 0.12, min: 10, rush: 1.5, hot: 0.8, rain: 0.3, rainbow: 1.3 },
+  // A friend on the "Auto" task picks wherever it pays most when they set out: their coins a minute in each field,
+  // plus what buyers at the counter still want and the box lacks (needWeight × its price; the hot item counts `hotNeed` more),
+  // minus `crowd` of that for every other friend already there. They stay unless another field beats theirs by `stay`.
+  autoTask: { needWeight: 1, hotNeed: 6, crowd: 0.2, stay: 0.15 },
   goals: { active: 3, scaleBase: 100, scaleGrowth: 1.45, rewardFactor: 0.6, heartChance: 0.12, heartMinAreas: 3 },
   festival: { minEarned: 50000, perHeart: 5000, heartBonus: 0.05,          // hearts = floor(sqrt(earned / perHeart)); each heart +5% prices forever
     shop: {
@@ -786,6 +844,8 @@ const ICON = {
   dot: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="#a77f96" stroke-width="2.4" stroke-dasharray="3 3"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   // ground pads: one picture per pad (decal and label)
+  gift: '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="5" y="13" width="22" height="14" rx="2.5" fill="#ff9fbd" stroke="#c2416b" stroke-width="1.6"/><rect x="3.5" y="9" width="25" height="5.5" rx="2" fill="#ffd3e0" stroke="#c2416b" stroke-width="1.6"/><path d="M16 9v18" stroke="#fff" stroke-width="3.2"/><path d="M16 9c-2.5-5-8-5.5-8-2.2C8 9 12.5 9 16 9zm0 0c2.5-5 8-5.5 8-2.2C24 9 19.5 9 16 9z" fill="#ff7fa6" stroke="#c2416b" stroke-width="1.4" stroke-linejoin="round"/></svg>',
+  auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12a7.5 7.5 0 0 1 12.8-5.3L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-12.8 5.3L4.5 15M4.5 19.5V15H9"/></svg>',
   crate: '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="11.2" cy="10.4" r="3.4" fill="#ff5f86" stroke="#c2416b" stroke-width="1.2"/><circle cx="16.6" cy="9.2" r="3.4" fill="#ffb48c" stroke="#d9805a" stroke-width="1.2"/><circle cx="21.4" cy="10.8" r="3.1" fill="#a8e6bf" stroke="#3f9e62" stroke-width="1.2"/><path d="M4.5 12.5h23v13.2c0 1.3-1 2.3-2.3 2.3H6.8c-1.3 0-2.3-1-2.3-2.3z" fill="#f2c79c" stroke="#a8661a" stroke-width="1.8" stroke-linejoin="round"/><path d="M4.5 17.8h23M4.5 22.9h23" stroke="#a8661a" stroke-width="1.4"/><path d="M9.6 12.5v15.5M22.4 12.5v15.5" stroke="#d9a274" stroke-width="2.2"/></svg>',
   stall: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 10 6.6 4.2h18.8L28 10z" fill="#ff8fb1" stroke="#c2416b" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 10c0 1.6 1.3 2.8 3 2.8s3-1.2 3-2.8c0 1.6 1.3 2.8 3 2.8s3-1.2 3-2.8c0 1.6 1.3 2.8 3 2.8s3-1.2 3-2.8c0 1.6 1.3 2.8 3 2.8s3-1.2 3-2.8z" fill="#fff" stroke="#c2416b" stroke-width="1.4" stroke-linejoin="round"/><path d="M7 12.8v5.6M25 12.8v5.6" stroke="#c2416b" stroke-width="1.7"/><rect x="4.5" y="18.4" width="23" height="9.4" rx="2" fill="#fff1dc" stroke="#a8661a" stroke-width="1.7"/><path d="M4.5 21.8h23" stroke="#a8661a" stroke-width="1.4"/><circle cx="12" cy="16.4" r="1.9" fill="#ff5f86"/><circle cx="16" cy="16.6" r="1.9" fill="#ffb48c"/><circle cx="20" cy="16.4" r="1.9" fill="#a8e6bf"/></svg>',
   tag: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M17.6 3.6h9.2c.9 0 1.6.7 1.6 1.6v9.2c0 .5-.2 1-.6 1.4L16.3 27.3c-.8.8-2 .8-2.8 0l-8.8-8.8c-.8-.8-.8-2 0-2.8L16.2 4.2c.4-.4.9-.6 1.4-.6z" fill="#ffe08a" stroke="#a8661a" stroke-width="1.8" stroke-linejoin="round"/><circle cx="23" cy="9" r="2.1" fill="#fffaf2" stroke="#a8661a" stroke-width="1.5"/><path d="M23 9c2.4-2.6 4.6-4.4 6.4-5" stroke="#c2416b" stroke-width="1.5" fill="none" stroke-linecap="round"/><circle cx="14.6" cy="17.4" r="5" fill="#ffd25e" stroke="#a8661a" stroke-width="1.5"/><path d="M14.6 20.2c-1.6-.7-2.5-2-2.5-3.2 0-.9.8-1.3 2.5-1.3s2.5.4 2.5 1.3c0 1.2-.9 2.5-2.5 3.2z" fill="#df8b26"/></svg>',
@@ -1947,7 +2007,8 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
   areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
-  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0 }, justFest: 0 };
+  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0, buyers: 0, picked: 0, orders: 0, ordersLate: 0 }, justFest: 0,
+  order: null };   // the special order you accepted (null: none)
 for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
 const hatGeo = id => HAT_GEO[id] || (HAT_GEO[id] = buildHatGeo(id));
@@ -2200,7 +2261,7 @@ function comboPick() {
 }
 function updateCombo() { if (combo.n && clock.t - combo.last > CONFIG.abilities.combo.gap) { combo.n = 0; comboShow(false); } }
 function momoPick(b, d) {
-  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick();
+  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick(); S.st.picked++;
   if (isGold(t)) { floaty(b.x, 1.8, b.z, 'Golden! ×' + CONFIG.golden.mult, 'gold', 'star'); Sound.happy(2); }
   burst('puff', b.x, 0.6, b.z + 0.3, 2, ['#9be3a6', '#ffc2d4', '#ffffff'], { sp: [0.8, 1.6], up: [1.5, 2.5], size: 0.8, life: 0.6 });
 }
@@ -2540,9 +2601,114 @@ function updateDrop(dt) {
   if (!inC) { dropT = 0; boxFullWarned = false; return; }
   dropT += dt; if (dropT < CONFIG.market.dropInterval) return; dropT = 0;
   const i = stack.length - 1; if (i < 0 || !stack[i].shown) return;
+  const L = orderLineFor(stack[i].type);   // a special order takes what it still needs first
+  if (L) { const type = stack[i].type; L.inc++; fly(type, takeItem(i), giftPos, 0.3, 1.3, () => orderGot(L)); Sound.drop(); return; }
   if (boxSpace() <= 0) { if (!boxFullWarned) { boxFullWarned = true; Sound.deny(); toast('The market box is full', TP.low); } return; }
   sendToBox(stack[i].type, takeItem(i), true); Sound.drop();
 }
+
+/* ---------- special orders: a courier offers one now and then; accept it and fill the gift box over SELL ---------- */
+const OR = { next: CONFIG.orders.firstAfter, offer: null, offerT: 0, warned: false, chipKey: '', giftK: 0, pop: 0 };
+const giftBox = (() => {
+  const P = new Parts();
+  P.add(GEO.box, '#ff9fbd', [0, 0, 0], [0.62, 0.5, 0.62]); P.add(GEO.box, '#ffd3e0', [0, 0.28, 0], [0.7, 0.12, 0.7]);
+  for (const r of [0, Math.PI / 2]) P.add(GEO.box, '#ffffff', [0, 0.04, 0], [0.12, 0.6, 0.72], [0, r, 0]);
+  addBow(P, 0, 0.36, 0, '#ff7fa6', 0, 1.1);
+  const g = new T.Group(), m = new T.Mesh(P.build(), MAT.vc); m.castShadow = true; g.add(m);
+  g.position.set(SPOT.serve[0] + 1.1, 1.5, SPOT.serve[1] + 1.2); g.visible = false; scene.add(g); return g;
+})();
+const giftPos = o => o.set(giftBox.position.x, giftBox.position.y + 0.25, giftBox.position.z);
+const orderLeft = L => L.qty - L.got - L.inc;
+function orderLineFor(type) { return S.order ? S.order.lines.find(L => L.type === type && orderLeft(L) > 0) || null : null; }
+const orderPay = lines => lines.reduce((a, L) => a + L.qty * CONFIG.items[L.type].value, 0);
+const mmss = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const linesText = lines => lines.map(L => `${L.qty} ${L.qty === 1 ? CONFIG.items[L.type].name.toLowerCase() : PLURAL[L.type]}`).join(' and ');
+function makeOffer() {
+  const O = CONFIG.orders, types = orderTypes(), bag = bagCap(), first = S.st.orders < 1;
+  const pool = first ? ['home'].map(a => CROP_OF[a]) : types.slice(), n = !first && pool.length > 1 && Math.random() < O.twoLines ? 2 : 1, lines = [];
+  for (let k = 0; k < n; k++) {
+    const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], d = DESSERTS.includes(t), r = d ? O.dessert : O.crop;
+    lines.push({ type: t, qty: Math.max(d ? 1 : 3, Math.round(bag * rnd(r[0], r[1]))), got: 0, inc: 0 });
+  }
+  // time: base + per item + per place away from home the order (or a dessert's ingredients) comes from
+  const far = new Set(), crops = t => DESSERTS.includes(t) ? MACH[t].ins.flatMap(crops) : [t], steps = t => DESSERTS.includes(t) ? 1 + Math.max(...MACH[t].ins.map(steps)) : 0;
+  let secs = O.secs.base + (lines.some(L => DESSERTS.includes(L.type)) ? O.secs.kitchen : 0);
+  for (const L of lines) {
+    const d = DESSERTS.includes(L.type); secs += L.qty * (d ? O.secs.dessert * steps(L.type) : O.secs.crop);
+    for (const c of crops(L.type)) if (AREA_OF_CROP[c] !== 'home') far.add(AREA_OF_CROP[c]);
+  }
+  secs = Math.ceil((secs + far.size * O.secs.far) / 5) * 5;
+  const reward = Math.max(10, Math.round(orderPay(lines) * sellMult() * O.pay / 5) * 5);
+  return { name: pick(O.names), lines, secs, left: secs, reward, heart: areasOpen() >= O.heartMinAreas && Math.random() < O.heartChance ? 1 : 0 };
+}
+const offerEl = $('#offer');
+$('#ofIc').innerHTML = ICON.gift; $('#ordIc').innerHTML = ICON.gift;
+function showOffer(o) {
+  OR.offer = o; OR.offerT = CONFIG.orders.offerSecs;
+  $('#ofT').textContent = o.name; $('#ofTm').innerHTML = `${ICON.clock}${mmss(o.secs)}`;
+  $('#ofL').innerHTML = o.lines.map(L => `<span>${ICON[L.type]}×${L.qty}</span>`).join('') + `<span class="rw">${ICON.coin}${fmt(o.reward)}${o.heart ? ICON.heart : ''}</span>`;
+  offerEl.setAttribute('aria-label', `Special order, ${o.name}: ${linesText(o.lines)} in ${fmtDur(o.secs)}, for ${fmt(o.reward)} coins${o.heart ? ' and a Festival heart' : ''}`);
+  offerEl.hidden = false; zonesDirty = true; Sound.happy(2);
+  announce(`Special order! ${o.name}: ${linesText(o.lines)} in ${fmtDur(o.secs)} for ${fmt(o.reward)} coins${o.heart ? ' and a Festival heart' : ''}. Accept, or Not now.`);
+}
+function closeOffer(accept, timedOut) {
+  const o = OR.offer; if (!o) return;
+  OR.offer = null; offerEl.hidden = true; zonesDirty = true;
+  if (offerEl.contains(document.activeElement)) document.activeElement.blur();
+  if (!accept) { OR.next = rnd(...CONFIG.orders.every); if (!timedOut) Sound.click(); announce(timedOut ? 'The courier went on their way.' : 'Order turned down.'); return; }
+  S.order = o; OR.warned = false; OR.chipKey = ''; Sound.happy(3); buzz(); hintOnce('order');
+  announce(`Order accepted: bring ${linesText(o.lines)} to the SELL circle within ${fmtDur(o.secs)}.`); save();
+}
+$('#ofYes').addEventListener('click', () => { Sound.init(); closeOffer(true); });
+$('#ofNo').addEventListener('click', () => { Sound.init(); closeOffer(false); });
+function orderGot(L) {
+  L.inc--; L.got++; OR.pop = 1; OR.chipKey = '';
+  if (!S.order || !S.order.lines.includes(L) || S.order.lines.some(x => x.got < x.qty)) return;
+  const o = S.order, G = giftBox.position; S.order = null; OR.next = rnd(...CONFIG.orders.every);
+  addCoins(o.reward); if (o.heart) { S.hearts++; S.heartsEarned++; } S.st.orders++;
+  floaty(G.x, G.y + 0.6, G.z, `+${fmt(o.reward)}`); coinFlyFromWorld(G.x, G.y, G.z, 8); confetti(G.x, G.z); sparkle(G.x, G.y + 0.3, G.z, 8);
+  Sound.fanfare(); buzz(); toast(`${o.name} order done! +${fmt(o.reward)} coins${o.heart ? ' and a Festival heart' : ''}`, TP.high); save();
+}
+function failOrder() {
+  const o = S.order; S.order = null; OR.next = rnd(...CONFIG.orders.every);
+  const n = o.lines.reduce((a, L) => a + L.got + L.inc, 0), pay = Math.round(o.lines.reduce((a, L) => a + (L.got + L.inc) * CONFIG.items[L.type].value, 0) * sellMult() * CONFIG.orders.failPay);
+  if (pay > 0) { addCoins(pay); const G = giftBox.position; coinFlyFromWorld(G.x, G.y, G.z, 4); }
+  S.st.ordersLate++; Sound.aww();
+  toast(n ? `Out of time for the ${o.name.toLowerCase()}. What you brought sold for half: ${fmt(pay)}` : `Out of time for the ${o.name.toLowerCase()}`, TP.high); save();
+}
+const ordC = $('#ordC');
+function renderOrderChip() {
+  const o = S.order, on = !!o;
+  if (ordC.hidden === on) { ordC.hidden = !on; document.body.classList.toggle('ordering', on); measureHud(); }
+  if (!on) return;
+  const low = o.left < CONFIG.orders.warnAt, key = o.lines.map(L => L.got).join() + '|' + Math.ceil(o.left);
+  if (key === OR.chipKey) return; OR.chipKey = key;
+  $('#ordL').innerHTML = o.lines.map(L => `${ICON[L.type]}<b class="${L.got >= L.qty ? 'ok' : ''}">${L.got}/${L.qty}</b>`).join('');
+  $('#ordT').innerHTML = (low ? ICON.clock : '') + mmss(o.left);
+  ordC.style.setProperty('--t', (Math.round(o.left / o.secs * 50) / 50).toFixed(2)); ordC.classList.toggle('low', low);
+  ordC.setAttribute('aria-label', `${o.name} order: ${o.lines.map(L => `${L.got} of ${L.qty} ${PLURAL[L.type]}`).join(', ')}, ${mmss(o.left)} left`);
+}
+function updateOrders(dt) {
+  const O = CONFIG.orders;
+  if (S.order && !UI.modal) {
+    S.order.left -= dt;
+    if (!OR.warned && S.order.left < O.warnAt) { OR.warned = true; announce(`${Math.ceil(S.order.left)} seconds left on the ${S.order.name.toLowerCase()} order.`); }
+    if (S.order.left <= 0) failOrder();
+  }
+  renderOrderChip();
+  // the gift box floats over SELL while an order is on; it bobs and squashes as things land (still with reduced motion)
+  OR.giftK = damp(OR.giftK, S.order ? 1 : 0, 6, dt); OR.pop = Math.max(0, OR.pop - dt * 4);
+  giftBox.visible = OR.giftK > 0.02;
+  if (giftBox.visible) {
+    const k = OR.giftK * (RM ? 1 : 1 + Math.sin(OR.pop * Math.PI) * 0.15);
+    giftBox.scale.set(k, OR.giftK * (RM ? 1 : 1 - Math.sin(OR.pop * Math.PI) * 0.1), k);
+    giftBox.position.y = 1.5 + (RM ? 0 : Math.sin(clock.t * 2) * 0.06); giftBox.rotation.y = RM ? 0.4 : clock.t * 0.5;
+  }
+  if (OR.offer) { if (!UI.modal && (OR.offerT -= dt) <= 0) closeOffer(false, true); else offerEl.style.setProperty('--t', (Math.round(OR.offerT / O.offerSecs * 60) / 60).toFixed(3)); return; }
+  if (S.order || UI.modal || S.tut < TUT.length) return;
+  if ((OR.next -= dt) <= 0) showOffer(makeOffer());
+}
+function measureHud() { hudBottom = Math.max($('#bag').getBoundingClientRect().bottom, $('#goal').getBoundingClientRect().bottom, ordC.getBoundingClientRect().bottom) + 6; zonesDirty = true; }
 
 /* ---------- buyers at the Sweet Market counter ----------
    No queue: each counter spot gets a new buyer shortly after the last one leaves.
@@ -2562,7 +2728,7 @@ const crownMesh = (() => {
   const m = new T.Mesh(P.build(), MAT.vc); m.castShadow = true; return m;
 })();
 /* timed events: rush hour, hot item, rain, rainbow — one at a time */
-const EV = { cur: '', left: 0, gap: 0, hot: '', next: { rush: CONFIG.rush.firstAfter, hot: CONFIG.hot.firstAfter, weather: CONFIG.weather.firstAfter }, vip: CONFIG.vip.firstAfter, vipPending: false };
+const EV = { cur: '', left: 0, gap: 0, hot: '', goal: null, next: { rush: CONFIG.rush.firstAfter, hot: CONFIG.hot.firstAfter, weather: CONFIG.weather.firstAfter }, vip: CONFIG.vip.firstAfter, vipPending: false };
 const rushOn = () => EV.cur === 'rush';
 const hotType = () => EV.cur === 'hot' ? EV.hot : '';
 function weatherIs(w) { return EV.cur === w; }
@@ -2695,6 +2861,7 @@ function completeOrder(c, partial) {
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
   const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood]);
   if (mood === 'love') { S.st.loved++; SR.loved++; }
+  S.st.buyers++;
   pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
   addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
@@ -2780,6 +2947,32 @@ function pickHot() {
   const top = t.filter((x, i) => i < CONFIG.hot.top || (sold[x] || 0) === (sold[t[CONFIG.hot.top - 1]] || 0));   // ties share the last place
   return pick(top);
 }
+/* ---------- event challenges: one small goal per event, paid the moment it's done ---------- */
+const EG_STAT = { rush: () => S.st.buyers, hot: () => S.st.sold[EV.hot] || 0, rain: () => S.st.picked, rainbow: () => S.st.earned };
+const EG_VERB = { rush: 'serve', hot: 'sell', rain: 'pick', rainbow: 'earn' };
+function makeEventGoal(kind) {
+  const E = CONFIG.eventGoals, W = CONFIG.weather, nice = v => v >= 100 ? Math.round(v / 10) * 10 : Math.round(v);
+  const target = {
+    rush: () => Math.max(3, Math.round(activeCounters() * E.rush)),
+    hot: () => clamp(Math.round(bagCap() * E.hot), 6, 80),
+    rain: () => clamp(Math.round(W.rain.duration / pickInterval() * E.rain), 8, Math.round(bagCap() * 1.3)),
+    rainbow: () => Math.max(30, nice(coinsPerMin() / 60 * W.rainbow.duration * E.rainbow)),
+  }[kind]();
+  return { kind, start: EG_STAT[kind](), target, reward: Math.max(E.min, Math.round(coinsPerMin() * E.reward / 5) * 5), done: false };
+}
+const egProg = g => Math.max(0, EG_STAT[g.kind]() - g.start);
+function egText(g) {
+  if (!g) return '';
+  if (g.done) return ' · challenge done!';
+  const p = Math.min(egProg(g), g.target);
+  return g.kind === 'rainbow' ? ` · earn ${fmt(p)}/${fmt(g.target)}` : ` · ${EG_VERB[g.kind]} ${p}/${g.target}`;
+}
+const EG_SAY = { rush: n => `serve ${n} buyers`, hot: n => `sell ${n} ${PLURAL[EV.hot]}`, rain: n => `pick ${n} crops`, rainbow: n => `earn ${fmt(n)} coins` };
+function checkEventGoal() {
+  const g = EV.goal; if (!g || g.done || egProg(g) < g.target) return;
+  g.done = true; addCoins(g.reward); floaty(momo.x, 2.6, momo.z, `+${fmt(g.reward)}`, 'gold', 'star'); sparkle(momo.x, 2, momo.z, 6);
+  Sound.happy(4); buzz(); toast(`Challenge done! +${fmt(g.reward)} coins`, TP.high); rushShown = -1;
+}
 function startEvent(kind) {
   const W = CONFIG.weather;
   EV.cur = kind; rushShown = -1;
@@ -2796,11 +2989,13 @@ function startEvent(kind) {
   rushIcon.innerHTML = { rush: ICON.coin, hot: ICON.flame + (ICON[EV.hot] || ''), rain: ICON.drop, rainbow: ICON.rainbow }[kind];
   rushEl.className = kind === 'rush' ? '' : kind; document.body.classList.add('rushing');
   for (const c of queue) setBubble(c);
+  EV.goal = makeEventGoal(kind); hintOnce('challenge');
+  announce(`Challenge: ${EG_SAY[kind](EV.goal.target)} before it ends, for ${fmt(EV.goal.reward)} coins.`);
   Sound.fanfare();
 }
 function endEvent() {
   const k = EV.cur, R = CONFIG.rush;
-  EV.cur = ''; EV.gap = CONFIG.events.gap; rushShown = -1; document.body.classList.remove('rushing');
+  EV.cur = ''; EV.gap = CONFIG.events.gap; rushShown = -1; document.body.classList.remove('rushing'); EV.goal = null;
   if (k) announce({ rush: 'Rush hour is over.', hot: 'The hot item is over.', rain: 'The rain has stopped.', rainbow: 'The rainbow has faded.' }[k]);
   if (k === 'rush') EV.next.rush = rnd(...R.every);
   else if (k === 'hot') { EV.next.hot = rnd(...CONFIG.hot.every); hotLabel.show = false; EV.hot = ''; }
@@ -2813,9 +3008,9 @@ function updateEvents(dt) {
     if ((EV.vip -= dt) <= 0) { EV.vipPending = true; EV.vip = rnd(...CONFIG.vip.every); }
   }
   if (EV.cur) {
-    EV.left -= dt;
+    EV.left -= dt; checkEventGoal();
     if (EV.left <= 0) endEvent();
-    else { const n = Math.ceil(EV.left); if (n !== rushShown) { rushShown = n; rushTxt.textContent = eventText(); } }
+    else { const g = EV.goal, n = Math.ceil(EV.left) * 1e6 + (g ? (g.done ? 999999 : Math.min(egProg(g), g.target)) : 0); if (n !== rushShown) { rushShown = n; rushTxt.textContent = eventText() + egText(g); } }
     return;
   }
   if (S.bought < 1 || UI.modal) return;
@@ -2871,7 +3066,33 @@ const taskField = t => t === 'kitchen' ? 'home' : t;
 function friendField(id) { return taskField(friendTask(id)); }
 const sideOf = field => TO_BOX[field][TO_BOX[field].length - 1] === SPOT.boxN ? 'N' : 'S';
 function taskChoices() { const t = PLACES.filter(a => S.areas[a]); if (S.tier >= 1) t.push('kitchen'); return t; }
-function friendTask(id) { const t = S.tasks[id]; return t && taskChoices().includes(t) ? t : CONFIG.friends[id].area; }
+// "auto": the friend picks the field that pays most each time they set out from the market box (see CONFIG.autoTask)
+const autoOK = () => PLACES.filter(a => S.areas[a]).length >= 2, autoAt = {};
+const taskMode = id => S.tasks[id] === 'auto' && autoOK() ? 'auto' : friendTask(id);
+function friendTask(id) {
+  const t = S.tasks[id];
+  if (t === 'auto' && autoOK()) return autoAt[id] && S.areas[autoAt[id]] ? autoAt[id] : (autoAt[id] = autoField(id));
+  return t && taskChoices().includes(t) ? t : CONFIG.friends[id].area;
+}
+function fieldRate(id, field) {   // coins a second this friend makes picking in a field
+  const st = friendStats(S.friends[id] || 1, id), F = CONFIG.friendWork;
+  const trip = st.carry * (st.pick + F.dropInterval) + (pathLen([FIELD_EXIT[field], ...TO_BOX[field]]) * 2 + 6) / st.speed;
+  return st.carry / trip * CONFIG.items[CROP_OF[field]].value * sellMult();
+}
+function autoField(id, cur) {
+  const A = CONFIG.autoTask; let best = null, bs = -Infinity;
+  for (const a of PLACES) {
+    if (!S.areas[a]) continue;
+    const t = CROP_OF[a], hot = hotType() === t, v = CONFIG.items[t].value * sellMult() * (hot ? CONFIG.hot.mult : 1), rate = fieldRate(id, a) * 60 * (hot ? CONFIG.hot.mult : 1);
+    let want = 0; for (const c of queue) for (const L of c.order.lines) if (L.type === t) want += lineLeft(L);
+    const need = Math.max(0, want - boxHas(t)) + (hot ? A.hotNeed : 0);
+    const others = FRIEND_IDS.filter(o => o !== id && friendObjs[o] && S.tasks[o] !== 'kitchen' && friendObjs[o].field === a).length;
+    let sc = rate * (1 - A.crowd * others) + need * v * A.needWeight;
+    if (a === cur) sc *= 1 + A.stay;
+    if (sc > bs) { bs = sc; best = a; }
+  }
+  return best || CONFIG.friends[id].area;
+}
 function friendStats(lv, id) {
   const F = CONFIG.friendWork, FP = CONFIG.friendPerks; lv = Math.max(1, lv);
   return { carry: Math.min(F.carryMax, F.carry + (lv - 1) * F.carryPerLevel) + (id === 'lulu' && perkOn('lulu') ? FP.lulu.carry : 0),
@@ -2934,6 +3155,7 @@ function goField(f, field) {
 }
 function startDelivery(f) { if (friendTask(f.id) === 'kitchen') kitchenPlan(f); else goBox(f); }
 function friendToWork(f) {   // from the market box back out to the task's field
+  if (taskMode(f.id) === 'auto') { const was = autoAt[f.id]; autoAt[f.id] = autoField(f.id, was); if (was && was !== autoAt[f.id] && UI.modal === 'sh-friends') renderFriends(true); }
   const field = friendField(f.id), back = TO_BOX[field].slice(0, -1).reverse();
   const around = f.side && f.side !== sideOf(field) ? [[3.7, f.side === 'S' ? -6.0 : -8.2]] : [];
   f.field = field; friendGo(f, [...around, ...back, FIELD_EXIT[field]], 'field');
@@ -3070,9 +3292,9 @@ function upgradeFriend(id) {
   save(); renderFriends(true);
 }
 function setTask(id, t) {
-  if (!S.friends[id] || !taskChoices().includes(t) || friendTask(id) === t) return;
-  S.tasks[id] = t; Sound.click(); save(); renderFriends(true);
-  toast(t === 'kitchen' ? `${CONFIG.friends[id].name} will help in the kitchen` : `${CONFIG.friends[id].name} will pick ${PLURAL[CROP_OF[t]]}`);
+  if (!S.friends[id] || !(taskChoices().includes(t) || (t === 'auto' && autoOK())) || taskMode(id) === t) return;
+  S.tasks[id] = t; if (t === 'auto') autoAt[id] = autoField(id); Sound.click(); save(); renderFriends(true);
+  toast(t === 'auto' ? `${CONFIG.friends[id].name} will pick wherever it pays most` : t === 'kitchen' ? `${CONFIG.friends[id].name} will help in the kitchen` : `${CONFIG.friends[id].name} will pick ${PLURAL[CROP_OF[t]]}`);
 }
 const PERK_TEXT = {
   coco: `crops grow ${Math.round(CONFIG.friendPerks.coco.growth * 100)}% faster where Pochacco works`,
@@ -3205,8 +3427,8 @@ function project(x, y, z) { _lv.set(x, y, z).project(camera); return _lv; }
 let hintTop = 0;
 function measureZones() {
   zonesDirty = false; _zones.length = 0; hintTop = 0;
-  for (const el of [hintEl, abilEl]) {
-    if (!el || (el === hintEl && !el.classList.contains('on')) || (el === abilEl && !el.children.length)) continue;
+  for (const el of [hintEl, abilEl, offerEl]) {
+    if (!el || el.hidden || (el === hintEl && !el.classList.contains('on')) || (el === abilEl && !el.children.length)) continue;
     const r = el.getBoundingClientRect(); _zones.push({ x0: r.left - 6, y0: r.top - 6, x1: r.right + 6, y1: r.bottom + 6 }); if (el === hintEl) hintTop = r.top;
   }
 }
@@ -3393,7 +3615,7 @@ const UI = { modal: null, press: false, opener: null, sheetT: 0 };
    and focus goes back to the button that opened it. The HUD behind is inert while a sheet is up. */
 const FOCUSABLE = 'button:not([disabled]),[href],input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 const focusables = root => [...root.querySelectorAll(FOCUSABLE)].filter(el => !el.hidden && el.getClientRects().length);
-function setBackdropInert(on) { for (const el of [$('#hud'), $('#abil')]) el.inert = on; }
+function setBackdropInert(on) { for (const el of [$('#hud'), $('#abil'), $('#offer')]) el.inert = on; }
 function openSheet(id) {
   if (UI.modal) $('#' + UI.modal).classList.remove('on');
   else { const a = document.activeElement; UI.opener = a && a !== document.body && !a.closest('.sheet') ? a : null; }
@@ -3464,10 +3686,10 @@ function purchaseFx(what) { Sound.buy(); buzz(); confetti(momo.x, momo.z); if (w
 
 /* ---------- Friends House ---------- */
 let portraits = {}, friendsKey = '';
-const TASK_LABEL = { home: 'Home', meadow: 'Meadow', cloud: 'Clouds', ribbon: 'Ribbons', candy: 'Candy', moon: 'Moon', kitchen: 'Kitchen' };
+const TASK_LABEL = { home: 'Home', meadow: 'Meadow', cloud: 'Clouds', ribbon: 'Ribbons', candy: 'Candy', moon: 'Moon', kitchen: 'Kitchen', auto: 'Auto' };
 function renderFriends(force) {
   if (UI.press && !force) return;
-  const max = CONFIG.friendUpgrade.max, choices = taskChoices(), PL = CONFIG.friendPerks.level;
+  const max = CONFIG.friendUpgrade.max, choices = [...taskChoices(), ...(autoOK() ? ['auto'] : [])], PL = CONFIG.friendPerks.level;
   const rows = FRIEND_IDS.map(id => {
     const f = CONFIG.friends[id], lv = S.friends[id] || 0, open = S.areas[f.area], where = AREA_DEF[f.area].name;
     const pic = portraits[id] ? `<img src="${portraits[id]}" alt="">` : ICON.face;
@@ -3476,11 +3698,11 @@ function renderFriends(force) {
     if (!open) { cls = ' lock'; info = `${f.kind}. Opens with ${where}`; btn = `<button class="btn" disabled>${ICON.lock}Locked</button>`; }
     else if (!lv) { const pb = paybackText(f.cost, friendCoinsPerSec(id, 1) * 60); info = `${f.kind} · picks ${PLURAL[CROP_OF[f.area]]}${pb ? `<br>${pb}` : ''}${perk}`; btn = coinBtn(f.cost, `data-act="recruit" data-id="${id}"`, { label: 'Recruit' }); }
     else {
-      const cur = friendTask(id), st = friendStats(lv, id);
+      const cur = taskMode(id), st = friendStats(lv, id);
       const pb = lv >= max ? '' : paybackText(friendUpCost(id), (friendCoinsPerSec(id, lv + 1) - friendCoinsPerSec(id, lv)) * 60);
-      info = `Lv ${lv} · carries ${st.carry} · ≈${fmt(friendCoinsPerSec(id) * 60)} coins/min${pb ? `<br>${pb}` : ''}${perk}`;
+      info = `Lv ${lv} · carries ${st.carry} · ≈${fmt(friendCoinsPerSec(id) * 60)} coins/min${cur === 'auto' ? `<br>Auto: picking ${PLURAL[CROP_OF[friendTask(id)]]} now` : ''}${pb ? `<br>${pb}` : ''}${perk}`;
       btn = lv >= max ? '<button class="btn mint" disabled>Max</button>' : coinBtn(friendUpCost(id), `data-act="up" data-id="${id}"`, { cls: 'mint', label: 'Lv up' });
-      tasks = `<div class="tasks" role="radiogroup" aria-label="${f.name}'s task">${choices.map(t => `<button class="chip${t === cur ? ' on' : ''}" role="radio" aria-checked="${t === cur}" data-act="task" data-id="${id}" data-task="${t}">${ICON[t === 'kitchen' ? 'cake' : CROP_OF[t]]}${TASK_LABEL[t]}</button>`).join('')}</div>`;
+      tasks = `<div class="tasks" role="radiogroup" aria-label="${f.name}'s task">${choices.map(t => `<button class="chip${t === cur ? ' on' : ''}" role="radio" aria-checked="${t === cur}" data-act="task" data-id="${id}" data-task="${t}">${ICON[t === 'kitchen' ? 'cake' : t === 'auto' ? 'auto' : CROP_OF[t]]}${TASK_LABEL[t]}</button>`).join('')}</div>`;
     }
     return `<div class="card${cls}"><div class="pic">${pic}</div><div><h3>${f.name}</h3><p>${info}</p></div>${btn}${tasks}</div>`;
   }).join('');
@@ -3684,7 +3906,7 @@ const goalScale = () => CONFIG.goals.scaleBase * Math.pow(CONFIG.goals.scaleGrow
 function statOf(g) {
   switch (g.kind) {
     case 'sell': return S.st.sold[g.item] || 0; case 'bake': return S.st.baked[g.item] || 0; case 'earn': return S.st.earned;
-    case 'vip': return S.st.vip; case 'gold': return S.st.gold; case 'combo': return g.best || 0; case 'recruit': return S.friends[g.item] ? 1 : 0;
+    case 'vip': return S.st.vip; case 'order': return S.st.orders; case 'gold': return S.st.gold; case 'combo': return g.best || 0; case 'recruit': return S.friends[g.item] ? 1 : 0;
   }
   return 0;
 }
@@ -3696,6 +3918,7 @@ function newGoal() {
   for (const x of CONFIG.dessert.tiers.slice(0, S.tier)) opts.push(['bake', x.item]);
   opts.push(['earn', '']);
   if (orderTypes().length > 1) opts.push(['vip', '']);
+  if (S.st.orders + S.st.ordersLate > 0) opts.push(['order', '']);
   if (abLv('combo')) opts.push(['combo', '']);
   if (abLv('lucky')) opts.push(['gold', '']);
   for (const id of FRIEND_IDS) if (!S.friends[id] && S.areas[CONFIG.friends[id].area]) opts.push(['recruit', id]);
@@ -3703,9 +3926,9 @@ function newGoal() {
   const v = item && CONFIG.items[item] ? CONFIG.items[item].value * sellMult() : 1, pl = progressLevel();
   const target = {
     sell: () => clamp(Math.round(sc / v), 6, 400), bake: () => clamp(Math.round(sc / v * 0.6), 3, 120), earn: () => Math.max(50, Math.round(sc * 2.5 / 10) * 10),
-    vip: () => clamp(1 + Math.floor(pl / 5), 1, 5), combo: () => clamp(25 + 15 * Math.floor(pl / 3), 25, 100), gold: () => clamp(2 + Math.floor(pl / 4), 2, 12), recruit: () => 1,
+    vip: () => clamp(1 + Math.floor(pl / 5), 1, 5), order: () => clamp(1 + Math.floor(pl / 6), 1, 4), combo: () => clamp(25 + 15 * Math.floor(pl / 3), 25, 100), gold: () => clamp(2 + Math.floor(pl / 4), 2, 12), recruit: () => 1,
   }[kind]();
-  const G = CONFIG.goals, reward = Math.max(20, Math.round(sc * G.rewardFactor * (kind === 'recruit' ? 1.5 : kind === 'vip' ? 1.3 : 1)));
+  const G = CONFIG.goals, reward = Math.max(20, Math.round(sc * G.rewardFactor * (kind === 'recruit' ? 1.5 : kind === 'vip' || kind === 'order' ? 1.3 : 1)));
   const g = { id: ++S.goalSeq, kind, item, target, reward, heart: areasOpen() >= G.heartMinAreas && Math.random() < G.heartChance ? 1 : 0, start: 0, best: 0, told: false };
   g.start = kind === 'combo' || kind === 'recruit' ? 0 : statOf(g);
   return g;
@@ -3718,13 +3941,14 @@ function goalText(g) {
     case 'bake': return `Make ${fmt(g.target)} ${g.target === 1 ? I.name.toLowerCase() : PLURAL[g.item]}`;
     case 'earn': return `Earn ${fmt(g.target)} coins`;
     case 'vip': return `Serve ${g.target} VIP buyer${g.target > 1 ? 's' : ''}`;
+    case 'order': return `Fill ${g.target} special order${g.target > 1 ? 's' : ''}`;
     case 'combo': return `Reach a ×${g.target} combo`;
     case 'gold': return `Pick ${g.target} golden crops`;
     case 'recruit': return `Recruit ${CONFIG.friends[g.item].name}`;
   }
   return '';
 }
-const goalIcon = g => g.kind === 'sell' || g.kind === 'bake' ? ICON[g.item] : { earn: ICON.coin, vip: ICON.crown, combo: ICON.combo, gold: ICON.star, recruit: portraits[g.item] ? `<img src="${portraits[g.item]}" alt="">` : ICON.face }[g.kind];
+const goalIcon = g => g.kind === 'sell' || g.kind === 'bake' ? ICON[g.item] : { earn: ICON.coin, vip: ICON.crown, order: ICON.gift, combo: ICON.combo, gold: ICON.star, recruit: portraits[g.item] ? `<img src="${portraits[g.item]}" alt="">` : ICON.face }[g.kind];
 function claimGoal(id) {
   const i = S.goals.findIndex(g => g.id === id), g = S.goals[i]; if (!g || !goalDone(g)) return;
   addCoins(g.reward); if (g.heart) { S.hearts++; S.heartsEarned++; }
@@ -3763,6 +3987,7 @@ const MILESTONES = [
   { id: 'gold',    name: 'Golden touch',          sub: 'Find 25 golden crops',              test: () => S.st.gold >= 25 },
   { id: 'combo',   name: 'Unstoppable',           sub: 'Reach a ×100 combo',                test: () => S.st.bestCombo >= 100 },
   { id: 'vip',     name: 'Royal favourite',       sub: 'Serve 25 VIP buyers',               test: () => S.st.vip >= 25 },
+  { id: 'orders',  name: 'Special delivery',      sub: 'Fill 25 special orders',            test: () => S.st.orders >= 25 },
   { id: 'rich',    name: 'Sweet fortune',         sub: 'Earn 1M coins in total',            test: () => S.st.earned >= 1e6 },
   { id: 'fest',    name: 'Party time',            sub: 'Hold a Berry Festival',             test: () => S.festivals > 0 },
   { id: 'hats',    name: 'Fashion paws',          sub: 'Collect every hat',                 test: () => HAT_IDS.every(h => S.hats[h]) },
@@ -3788,7 +4013,7 @@ function holdFestival() {
   for (const k in S.lv) S.lv[k] = 0; S.lv.bag = Math.min(UPG.bag.max, (S.hshop.bag || 0) * F.shop.bag.per);
   S.tier = 0; for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
   S.friends = {}; S.tasks = {}; for (const id in S.ab) if (S.ab[id]) S.ab[id] = 1;
-  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length); S.fresh = {};
+  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length); S.fresh = {}; S.order = null;
   const d = snapshot(); d.stack = []; d.box = []; d.mach = {}; d.pos = CONFIG.player.start.slice();
   resetting = true; Store.set(CONFIG.save.key, JSON.stringify(d)); location.reload();
 }
@@ -3870,7 +4095,7 @@ function renderHeroBody() {
     const sold = ITEM_TYPES.filter(x => st.sold[x]).map(x => `<span>${ICON[x]}${fmt(st.sold[x])}</span>`).join('') || '<span>Nothing yet</span>';
     return `<div class="statg">${cell(fmt(coinsPerMin()), 'coins a minute (last 60 s)', 'coin')}${cell(fmt(st.earned), 'coins earned in total', 'coin')}${cell('×' + st.bestCombo, 'best combo', 'combo')}${cell(fmt(st.gold), 'golden crops found', 'star')}
       ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}
-      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}</div>
+      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}${cell(fmt(st.orders), 'special orders filled', 'gift')}</div>
       <div class="sec">Sold</div><div class="sold">${sold}</div>`;
   }
   // festival
@@ -3942,6 +4167,8 @@ const HINTS = {
   vip: 'A VIP buyer! Fill the crown order before the timer runs out',
   tips: 'Buyers tip for what you bring yourself. Keep it selling to grow your sell combo',
   patience: "A buyer's bar runs down while they wait. Bring what they ask for before it empties",
+  order: 'Carry the order to the SELL circle yourself: it fills the gift box first. Out of time, it sells for half',
+  challenge: 'Every event has a challenge. Finish it before the event ends for bonus coins',
   festival: 'The Berry Festival is ready! Open the character menu',
 };
 const hintQ = []; let hintCur = '', hintLeft = 0;
@@ -4020,7 +4247,8 @@ function snapshot() {
   return { v: 2, coins, total: S.total, lv: S.lv, tier: S.tier, areas: S.areas, plots: S.plots, friends: S.friends, tasks: S.tasks, mach,
     stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, tut: S.tut, bought: S.bought, t: Date.now(),
     ab: S.ab, equip: S.equip, goals: S.goals, goalSeq: S.goalSeq, ms: S.ms, hints: S.hints, hearts: S.hearts, heartsEarned: S.heartsEarned, hshop: S.hshop,
-    festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh };
+    festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh,
+    order: S.order && { ...S.order, lines: S.order.lines.map(L => ({ type: L.type, qty: L.qty, got: Math.min(L.qty, L.got + L.inc) })) } };
 }
 function save() { if (!resetting) Store.set(CONFIG.save.key, JSON.stringify(snapshot())); }
 function loadSave() {
@@ -4059,12 +4287,12 @@ function applySave(d) {
   for (const m of MILESTONES) if (obj(d.ms)[m.id]) S.ms[m.id] = 1;
   for (const k in HINTS) if (obj(d.hints)[k]) S.hints[k] = 1;
   const st = obj(d.st);
-  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe', 'loved']) S.st[k] = num(st[k], 0, 1e15);   // tips/served/bestServe/loved: added later
+  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe', 'loved', 'buyers', 'picked', 'orders', 'ordersLate']) S.st[k] = num(st[k], 0, 1e15);   // everything from tips on: added later (old saves start at 0)
   if (d.v === 1) S.st.earned = S.total;
   for (const t of ITEM_TYPES) { const at = num(obj(d.fresh)[t], 0, 1e15, -1); if (at >= 0) S.fresh[t] = at; }   // added later: old saves have none
   for (const k of ['sold', 'baked']) for (const t of ITEM_TYPES) { const n = num(obj(st[k])[t], 0, 1e12); if (n) S.st[k][t] = n; }
   if (Array.isArray(d.goals)) for (const g of d.goals.slice(0, CONFIG.goals.active)) {
-    if (!g || !['sell', 'bake', 'earn', 'vip', 'combo', 'gold', 'recruit'].includes(g.kind)) continue;
+    if (!g || !['sell', 'bake', 'earn', 'vip', 'order', 'combo', 'gold', 'recruit'].includes(g.kind)) continue;
     if ((g.kind === 'sell' || g.kind === 'bake') && !CONFIG.items[g.item]) continue;
     if (g.kind === 'recruit' && !CONFIG.friends[g.item]) continue;
     S.goals.push({ id: Math.floor(num(g.id, 0, 1e9)), kind: g.kind, item: g.item || '', target: Math.max(1, Math.floor(num(g.target, 1, 1e12))), reward: Math.floor(num(g.reward, 0, 1e15)),
@@ -4072,7 +4300,13 @@ function applySave(d) {
   }
   if (Array.isArray(d.stack)) for (const t of d.stack.slice(0, bagCap())) if (ALL_TYPES.includes(t)) stack.push({ type: t, shown: true, pop: 1 });
   if (Array.isArray(d.box)) for (const t of d.box) { if (!ALL_TYPES.includes(t)) continue; if (box.items.length < boxCap()) boxAdd(t); else S.coins += itemValue(t); }
-  for (const id of FRIEND_IDS) { const t = obj(d.tasks)[id]; if (t === 'kitchen' || PLACES.includes(t)) S.tasks[id] = t; }
+  for (const id of FRIEND_IDS) { const t = obj(d.tasks)[id]; if (t === 'kitchen' || t === 'auto' || PLACES.includes(t)) S.tasks[id] = t; }
+  // a special order in progress (added later: old saves have none)
+  const od = obj(d.order), O = CONFIG.orders;
+  if (Array.isArray(od.lines)) {
+    const lines = od.lines.filter(L => L && ITEM_TYPES.includes(L.type)).slice(0, 3).map(L => { const qty = Math.floor(num(L.qty, 1, 999, 1)); return { type: L.type, qty, got: Math.floor(num(L.got, 0, qty)), inc: 0 }; });
+    if (lines.length) S.order = { name: O.names.includes(od.name) ? od.name : O.names[0], lines, secs: num(od.secs, 10, 3600, 120), left: num(od.left, 1, 3600, 60), reward: Math.floor(num(od.reward, 0, 1e15)), heart: od.heart ? 1 : 0 };
+  }
   if (Array.isArray(d.pos)) { momo.x = num(d.pos[0], -40, 40, 0); momo.z = num(d.pos[1], -64, 40, 2); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -4140,7 +4374,7 @@ function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
   updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
-  updateCustomers(dt); updateEvents(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt);
+  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt);
   WIND.value.set(clock.t, RM ? 0 : 1);
   if ((checkT += dt) > 0.5) { checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
@@ -4158,7 +4392,7 @@ function frame(now) {
   step(dt); renderer.render(scene, camera);
 }
 function onResize() {
-  VIEW.w = innerWidth; VIEW.h = innerHeight; hudBottom = Math.max($('#bag').getBoundingClientRect().bottom, $('#goal').getBoundingClientRect().bottom) + 6; zonesDirty = true;
+  VIEW.w = innerWidth; VIEW.h = innerHeight; measureHud();
   renderer.setSize(VIEW.w, VIEW.h); camera.aspect = VIEW.w / VIEW.h; camera.updateProjectionMatrix(); cam.dist = camDist();
   scene.fog.near = cam.dist + CONFIG.render.fogNear; scene.fog.far = cam.dist + CONFIG.render.fogFar; camera.far = cam.dist + CONFIG.render.fogFar + 20; camera.updateProjectionMatrix();
 }
@@ -4196,7 +4430,7 @@ if (S.justFest) {
   setTimeout(() => { toast(`Berry Festival! +${n} ${n === 1 ? 'heart' : 'hearts'}: prices +${Math.round(S.heartsEarned * CONFIG.festival.heartBonus * 100)}% for good`, TP.high, 3.2); Sound.fanfare(); confetti(momo.x, momo.z); }, 700);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { Music, unlockArea, S, stack, step, momo, renderer, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
+window.momoGame = { Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */
