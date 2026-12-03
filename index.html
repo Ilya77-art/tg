@@ -123,6 +123,7 @@ svg{display:block;flex:none}
 .wl.off{display:none}
 .wl.thru{opacity:.28}
 .wl.crowd{opacity:.12}
+.wl.zx{visibility:hidden}
 .wl{transition:opacity .15s}
 /* world labels */
 .pl{background:var(--cream);border:3px solid #fff;border-radius:16px;padding:4px 10px 5px;text-align:center;box-shadow:0 3px 0 rgba(90,53,80,.16),0 6px 14px rgba(90,53,80,.12);transition:border-color .2s}
@@ -132,7 +133,13 @@ svg{display:block;flex:none}
 .pl .s{font-size:13px;color:var(--ink2);line-height:1.15}
 .pl .c{display:flex;align-items:center;justify-content:center;gap:3px;font-size:16px;font-weight:700;line-height:1.15;margin-top:1px}
 .pl .c svg{width:17px;height:17px}
-.pl.up:not(.near) .s{display:none}
+/* far away, a pad label is a compact chip: its picture and its price */
+.pl.chip{display:flex;align-items:center;gap:3px;padding:2px 9px 2px 5px;border-width:2px;border-radius:999px}
+.pl.chip>svg{width:20px;height:20px}
+.pl.chip .c{margin:0;font-size:15px;gap:1px}
+.pl.chip .c svg{width:15px;height:15px}
+.pl.gate.chip{padding:2px 9px 2px 6px;border-radius:999px}
+.pl.gate.chip>svg{width:16px;height:16px;color:#a990e6}
 .pl.can{border-color:var(--mint)}
 .pl.no .c{color:#c07b98}
 .pl.max .c{color:var(--mintd)}
@@ -561,6 +568,9 @@ const CONFIG = {
   haptics: { ms: 10, gap: 80 },
   stats:   { rateWindow: 60 },
   hints:   { show: 6 },                                              // seconds a one-time tip stays up
+  labels:  { near: 4.0, far: 4.6,       // a pad shows its full card closer than `near` (m) and folds back to a chip past `far`
+             gateDist: 7, gateAfford: 0.6,  // a locked gate's label shows within gateDist m, or anywhere once you have 60% of its price
+             nudgeStep: 8, nudgeMax: 48 },  // overlapping labels move up in 8 px steps (at most 48 px) before they fade back
   padDwell: 0.7,                                                     // seconds standing on a pad before it buys; it buys once per visit (step off to buy again)
   particles: { puffs: 26, hearts: 14 },                              // 40 total
   save: { key: 'momo-berry-garden-v1', everySeconds: 5 },
@@ -2094,8 +2104,13 @@ function updateReachRing(dt) {
 }
 /* ---------- upgrade pads: stand still to buy ---------- */
 const pads = [];
-function padHTML(p, info) {
+function padHTML(p, info, full) {
   const cost = info.cost == null ? '' : `${ICON.coin}${fmt(info.cost)}`;
+  if (!full) {   // far away: a small chip with the pad's picture and its price
+    const pic = info.locked ? ICON[p.icon] + ICON.lock : ICON[p.icon];
+    const val = p.kind === 'open' ? info.short : info.locked ? '' : info.max ? 'MAX' : cost;
+    return `${pic}${val ? `<span class="c">${val}</span>` : ''}`;
+  }
   if (p.kind === 'gate') return `<div class="t">${ICON.lock}${info.title}</div><div class="c">${cost}<span class="cr">${ICON[info.crop]}</span></div>`;
   if (p.kind === 'open' || info.locked) return `<div class="t">${ICON[info.locked ? 'lock' : p.icon]}${info.title}</div><div class="s">${info.sub}</div>`;
   return `<div class="t">${ICON[p.icon]}${info.title}${info.lv != null ? `<small>Lv ${info.lv}</small>` : ''}</div><div class="c">${info.max ? 'MAX' : cost}</div><div class="s">${info.sub}</div><div class="ag">${info.max ? '' : 'Step off to buy again'}</div>`;
@@ -2113,15 +2128,15 @@ function makePad(id, x, z, kind, decal, info, buy) {
   const el = document.createElement('div'); el.className = 'wl';
   p.card = document.createElement('div'); p.card.className = 'pl' + (kind === 'gate' ? ' gate' : kind === 'open' ? '' : ' up');
   el.appendChild(p.card); labelsEl.appendChild(el);
-  p.label = addLabel(el, new T.Vector3(x, kind === 'gate' ? 2.5 : 2.0, z)); p.label.crowds = true;
+  p.label = addLabel(el, new T.Vector3(x, kind === 'gate' ? 2.5 : 2.0, z), { prio: 1 }); p.near = false; p.card.classList.add('chip');
   pads.push(p); return p;
 }
 function setPadShown(p, on) {
   p.enabled = on; p.mesh.visible = on; p.ring.visible = on; p.label.show = on; if (!on) { p.prog = 0; p.inside = false; p.paid = false; p.last = null; }
 }
 function refreshPadLabel(p) {
-  const info = p.last = p.info(), key = JSON.stringify(info);
-  if (key !== p.key) { p.key = key; p.card.innerHTML = padHTML(p, info); p.label.w = 0; }
+  const info = p.last = p.info(), key = JSON.stringify(info) + p.near;
+  if (key !== p.key) { p.key = key; p.card.innerHTML = padHTML(p, info, p.near); p.label.w = 0; }
   const can = info.cost != null && S.coins >= info.cost;
   p.card.classList.toggle('can', can); p.card.classList.toggle('no', info.cost != null && !can); p.card.classList.toggle('max', !!info.max);
   return info;
@@ -2131,9 +2146,13 @@ function updatePads(dt) {
   const r2 = CONFIG.player.padRadius ** 2;
   for (const p of pads) {
     if (!p.enabled) continue;
-    const d2 = (momo.x - p.x) ** 2 + (momo.z - p.z) ** 2, info = refreshPadLabel(p), inside = d2 < r2;
-    const near = d2 < 10.5;   // full details (the "15 → 20" line) only when Hello Kitty is close, to keep the field tidy
-    if (near !== p.near) { p.near = near; p.card.classList.toggle('near', near); p.label.w = 0; }
+    const d2 = (momo.x - p.x) ** 2 + (momo.z - p.z) ** 2, d = Math.sqrt(d2), inside = d2 < r2, LB = CONFIG.labels;
+    // the full card only when Hello Kitty is close (with a little hysteresis); a compact chip otherwise
+    const near = p.near ? d < LB.far : d < LB.near;
+    if (near !== p.near) { p.near = near; p.card.classList.toggle('chip', !near); p.card.classList.toggle('near', near); }
+    const info = refreshPadLabel(p);
+    // locked gates far away stay quiet until Hello Kitty walks up or can nearly afford them
+    if (p.kind === 'gate') p.label.show = d < LB.gateDist || (info.cost != null && S.coins >= info.cost * LB.gateAfford);
     if (inside && !p.inside) { p.inside = true; p.prog = 0; p.denied = false; p.fired = false; }
     // a pad buys once per visit: after a purchase Hello Kitty has to step off before it charges again
     if (!inside) { p.inside = false; setPadPaid(p, false); p.prog = Math.max(0, p.prog - dt * 3); }
@@ -2179,7 +2198,7 @@ function buildPads() {
     }
     const max = S.lv.bake >= b.max; return { title: b.name, lv: S.lv.bake, max, cost: max ? null : costAt(b.base, S.lv.bake), sub: 'Desserts bake faster' };
   }, () => { if (S.tier < CONFIG.dessert.tiers.length) { S.tier++; applyTier(true); } else S.lv.bake++; });
-  makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length; return { title: 'Friends', sub: `${n}/${FRIEND_IDS.length} helping` }; }, () => openFriends());
+  makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length; return { title: 'Friends', sub: `${n}/${FRIEND_IDS.length} helping`, short: `${n}/${FRIEND_IDS.length}` }; }, () => openFriends());
   for (const id of GATED) {
     const A = AREA_DEF[id];
     AREA[id].pad = makePad('gate-' + id, A.pad[0], A.pad[1], 'gate', 'gate', () => ({ title: A.name, cost: CONFIG.areas[id].cost, crop: CROP_OF[id] }), () => unlockArea(id, false));
@@ -2375,7 +2394,7 @@ function spawnCustomer(k, vip) {
   const c = { sp, mesh, vip: !!vip, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(vip), t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true, vipLeft: CONFIG.vip.time };
   if (vip) { mesh.add(crownMesh); crownMesh.position.set(0, CROWN_Y[sp], 0.02); crownMesh.visible = true; hintOnce('vip'); }
   const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el);
-  c.label = addLabel(el, null, { obj: mesh, dy: Math.max(CHAR_GEO[sp].boundingBox.max.y, vip ? CROWN_Y[sp] + .24 : 0) + .17 }); c.label.crowds = true; setBubble(c);
+  c.label = addLabel(el, null, { obj: mesh, dy: Math.max(CHAR_GEO[sp].boundingBox.max.y, vip ? CROWN_Y[sp] + .24 : 0) + .17, prio: 0 }); setBubble(c);
   counters[k] = c; queue.push(c);
 }
 function moveChar(c, tx, tz, speed, dt) {
@@ -2832,46 +2851,72 @@ function updateCamera(dt, snap) {
   sun.target.position.set(cam.x, 0, cam.z - 4); sun.position.set(cam.x + 9, 22, cam.z + 4);
 }
 /* ---------- HTML labels pinned to 3D points ---------- */
-const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3(), _crowd = [], _placed = [];
-let hudBottom = 100;
-function addLabel(el, pos, o = {}) { const L = { el, pos, obj: o.obj || null, dy: o.dy || 0, max: o.max || 40, show: true, vis: true, sx: -1, sy: -1 }; labels.push(L); return L; }
+const labelsEl = $('#labels'), labels = [], _lv = new T.Vector3(), _cand = [], _placed = [], _zones = [];
+let hudBottom = 100, zonesDirty = true;
+// prio: -1 = fixed (never moves or fades: box count, combo, hot item), 0 = buyer bubbles, 1 = pads, 2 = signs
+function addLabel(el, pos, o = {}) { const L = { el, pos, obj: o.obj || null, dy: o.dy || 0, max: o.max || 40, prio: o.prio ?? -1, show: true, vis: true, sx: -1, sy: -1, oy: 0, zx: false, crowd: false }; labels.push(L); return L; }
 function removeLabel(L) { const i = labels.indexOf(L); if (i >= 0) labels.splice(i, 1); L.el.remove(); }
 function project(x, y, z) { _lv.set(x, y, z).project(camera); return _lv; }
-function updateLabels() {
-  const gut = 16;
+// screen areas labels must stay out of, besides the HUD at the top: the hint bar and the ability buttons
+function measureZones() {
+  zonesDirty = false; _zones.length = 0;
+  for (const el of [hintEl, abilEl]) {
+    if (!el || (el === hintEl && !el.classList.contains('on')) || (el === abilEl && !el.children.length)) continue;
+    const r = el.getBoundingClientRect(); _zones.push({ x0: r.left - 6, y0: r.top - 6, x1: r.right + 6, y1: r.bottom + 6 });
+  }
+}
+const inZone = (x0, y0, x1, y1) => y0 < hudBottom - 4 || _zones.some(z => x0 < z.x1 && x1 > z.x0 && y0 < z.y1 && y1 > z.y0);
+const hitsPlaced = (x0, y0, x1, y1) => _placed.some(o => x0 < o.x1 && x1 > o.x0 && y0 < o.y1 && y1 > o.y0);
+function updateLabels(dt = 0) {
+  const gut = 16, LB = CONFIG.labels;
+  if (zonesDirty) measureZones();
   // Hello Kitty's on-screen box, so labels in front of Hello Kitty can fade out of the way
   const mh = project(momo.x, 1.55, momo.z), my0 = (1 - mh.y) * 0.5 * VIEW.h, mx = (mh.x + 1) * 0.5 * VIEW.w;
   const my1 = (1 - project(momo.x, 0, momo.z).y) * 0.5 * VIEW.h, mw = Math.max(14, (my1 - my0) * 0.45);
+  _cand.length = 0;
   for (const L of labels) {
     let show = L.show, v = null;
     if (show) {
       const src = L.obj ? L.obj.position : L.pos, x = src.x, z = src.z;
-      if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > L.max * L.max) show = false;
+      if ((x - cam.x) ** 2 + (z - cam.z) ** 2 > L.max * L.max) show = false;   // far off: not even projected
       else {
         v = project(x, (L.obj ? 0 : src.y) + L.dy, z);
-        if (v.z > 1 || v.x < -1.12 || v.x > 1.12 || v.y < -1.3 || (1 - v.y) * 0.5 * VIEW.h < hudBottom + 30) show = false;
+        if (v.z > 1 || v.x < -1.12 || v.x > 1.12 || v.y < -1.3 || v.y > 1.3) show = false;
       }
     }
-    if (show !== L.vis) { L.vis = show; L.el.classList.toggle('off', !show); }
+    if (show !== L.vis) { L.vis = show; L.el.classList.toggle('off', !show); if (show) L.fresh = true; }
     if (!show) continue;
-    // keep labels inside the 16px side gutters (pinned to the edge when their anchor is near it)
     if (!L.w) { L.w = L.el.offsetWidth; L.h = L.el.offsetHeight; }
     const half = Math.min(L.w * 0.5, VIEW.w * 0.5 - gut);
-    const sx = Math.round(clamp((v.x + 1) * 0.5 * VIEW.w, gut + half, VIEW.w - gut - half)), sy = Math.round((1 - v.y) * 0.5 * VIEW.h);
+    L.bx = clamp((v.x + 1) * 0.5 * VIEW.w, gut + half, VIEW.w - gut - half); L.by = (1 - v.y) * 0.5 * VIEW.h;
+    const src = L.obj ? L.obj.position : L.pos; L.dm = (src.x - momo.x) ** 2 + (src.z - momo.z) ** 2;
+    _cand.push(L);
+  }
+  // place labels: fixed ones first, then buyers, pads and signs, nearest to Hello Kitty first.
+  // A label that would overlap one already placed moves up a little; if nothing fits it fades back.
+  _cand.sort((a, b) => a.prio - b.prio || a.dm - b.dm); _placed.length = 0;
+  for (const L of _cand) {
+    const w2 = L.w * 0.5, x0 = L.bx - w2 + 2, x1 = L.bx + w2 - 2;   // card edges may touch by 2 px (white borders)
+    let oy = 0, crowd = false;
+    const zx = inZone(L.bx - w2, L.by - L.h, L.bx + w2, L.by);
+    if (!zx && L.prio >= 0) {
+      oy = null;
+      for (let o = 0; o >= -LB.nudgeMax; o -= LB.nudgeStep) {
+        const y0 = L.by + o - L.h + 2, y1 = L.by + o - 2;
+        if (!hitsPlaced(x0, y0, x1, y1) && !inZone(L.bx - w2, L.by + o - L.h, L.bx + w2, L.by + o)) { oy = o; break; }
+      }
+      if (oy === null) { oy = 0; crowd = true; }
+    }
+    if (!zx && !crowd) _placed.push({ x0, x1, y0: L.by + oy - L.h + 2, y1: L.by + oy - 2 });
+    if (zx !== L.zx) { L.zx = zx; L.el.classList.toggle('zx', zx); }
+    if (crowd !== L.crowd) { L.crowd = crowd; L.el.classList.toggle('crowd', crowd); }
+    L.oy = L.fresh || RM || !dt ? oy : damp(L.oy, oy, 24, dt); L.fresh = false;
+    // move the element only when it has moved at least half a pixel
+    const sx = Math.round(L.bx), sy = Math.round(L.by + L.oy);
     if (sx !== L.sx || sy !== L.sy) { L.sx = sx; L.sy = sy; L.el.style.transform = `translate3d(${sx}px,${sy}px,0) translate(-50%,-100%)`; }
     const thru = !L.obj && Math.abs(mx - sx) < L.w * 0.5 + mw && my1 > sy - L.h && my0 < sy;
     if (thru !== L.thru) { L.thru = thru; L.el.classList.toggle('thru', thru); }
-    if (L.crowds) { const src = L.obj ? L.obj.position : L.pos; L.dm = (src.x - momo.x) ** 2 + (src.z - momo.z) ** 2; _crowd.push(L); }
   }
-  // when pad labels or buyer bubbles overlap, the one nearest Hello Kitty stays clear and the others fade back
-  _crowd.sort((a, b) => a.dm - b.dm); _placed.length = 0;
-  for (const L of _crowd) {
-    const x0 = L.sx - L.w * 0.5 + 4, x1 = L.sx + L.w * 0.5 - 4, y0 = L.sy - L.h + 4, y1 = L.sy - 4;
-    const hit = _placed.some(o => x0 < o.sx + o.w * 0.5 - 4 && x1 > o.sx - o.w * 0.5 + 4 && y0 < o.sy - 4 && y1 > o.sy - o.h + 4);
-    if (!hit) _placed.push(L);
-    if (hit !== !!L.crowd) { L.crowd = hit; L.el.classList.toggle('crowd', hit); }
-  }
-  _crowd.length = 0;
 }
 let boxLabel = null, boxKey = '', hotLabel = null, comboLabel = null;
 function updateBoxLabel() {
@@ -2888,7 +2933,7 @@ function comboShow(on) {
   comboLabel.el.innerHTML = `<div class="combo${big ? ' big' : ''}${RM ? '' : ' pop'}">×${n}</div>`; comboLabel.w = 0;
 }
 function buildLabels() {
-  const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z)); };
+  const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z), { prio: 2 }); };
   sign('Sweet Market', '', SPOT.market[0], 4.3, SPOT.market[1] - 1.4);
   sign('Friends House', 'lilac', SPOT.house[0] - 0.9, 4.4, SPOT.house[1]);
   const bl = document.createElement('div'); bl.className = 'wl'; labelsEl.appendChild(bl);
@@ -2896,7 +2941,7 @@ function buildLabels() {
   for (const id of MACH_IDS) {
     const M = MACH[id], el = document.createElement('div'), name = CONFIG.dessert.tiers.find(t => t.item === id).name; el.className = 'wl';
     el.innerHTML = `<div class="mach"><div class="sign mint">${name}</div><div class="r">${M.ins.map(t => `${M.cfg.inputs[t]}${ICON[t]}`).join('+')}→ 1${ICON[id]}</div></div>`;
-    labelsEl.appendChild(el); M.label = addLabel(el, new T.Vector3(M.x - 0.2, 2.9, M.z - 1.4)); M.label.show = false;
+    labelsEl.appendChild(el); M.label = addLabel(el, new T.Vector3(M.x - 0.2, 2.9, M.z - 1.4), { prio: 2 }); M.label.show = false;
   }
   const hl = document.createElement('div'); hl.className = 'wl'; labelsEl.appendChild(hl);
   hotLabel = addLabel(hl, new T.Vector3(SPOT.market[0] + 0.2, 3.5, SPOT.market[1] + 1.9)); hotLabel.show = false;
@@ -3138,7 +3183,7 @@ burstRing.renderOrder = 3; burstRing.visible = false; scene.add(burstRing);
 let burstT = 0;
 const abilEl = $('#abil'); let abilKey = '';
 function renderAbilityButtons() {
-  const eq = equipped(), key = eq.join(','); if (key === abilKey) return; abilKey = key;
+  const eq = equipped(), key = eq.join(','); if (key === abilKey) return; abilKey = key; zonesDirty = true;
   abilEl.innerHTML = eq.map((id, i) => `<button class="abtn" data-ab="${id}" aria-label="${AB[id].name}"><svg class="cd" viewBox="0 0 56 56" aria-hidden="true"><circle class="bg" cx="28" cy="28" r="25"/><circle class="fg" cx="28" cy="28" r="25" stroke-dasharray="157.1" stroke-dashoffset="0"/></svg><span class="ic">${ICON[id]}</span><span class="t" hidden></span><span class="k">${eq.length > 1 && i ? 'E' : 'Space'}</span></button>`).join('');
 }
 abilEl.addEventListener('click', e => { const b = e.target.closest('[data-ab]'); if (b) { Sound.init(); useAbility(b.dataset.ab); } });
@@ -3405,7 +3450,7 @@ function updateTutorial(dt) {
     if (!hintCur && hintQ.length) { hintCur = hintQ.shift(); hintLeft = CONFIG.hints.show; S.hints[hintCur] = 1; }
     if (hintCur) txt = HINTS[hintCur];
   }
-  if (txt !== hintTxt) { hintTxt = txt; if (txt) hintEl.textContent = txt; hintEl.classList.toggle('on', !!txt); }
+  if (txt !== hintTxt) { hintTxt = txt; if (txt) hintEl.textContent = txt; hintEl.classList.toggle('on', !!txt); zonesDirty = true; }
   // the best thing on the ground Hello Kitty can afford right now: the nearest one, preferring pads on screen
   let best = null, bd = 1e9;
   if (!on && !UI.modal) for (const p of pads) {
@@ -3556,7 +3601,7 @@ function step(dt) {
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); irEnd();
   updateBoxLabel();
-  updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(); updateFloaties(dt); updateHUD(dt); updateTutorial(dt);
+  updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateTutorial(dt);
   if (UI.modal === 'sh-friends') renderFriends(false);
   if (UI.modal === 'sh-hero') renderHero(false);
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
@@ -3568,7 +3613,7 @@ function frame(now) {
   step(dt); renderer.render(scene, camera);
 }
 function onResize() {
-  VIEW.w = innerWidth; VIEW.h = innerHeight; hudBottom = $('#bag').getBoundingClientRect().bottom + 6;
+  VIEW.w = innerWidth; VIEW.h = innerHeight; hudBottom = $('#bag').getBoundingClientRect().bottom + 6; zonesDirty = true;
   renderer.setSize(VIEW.w, VIEW.h); camera.aspect = VIEW.w / VIEW.h; camera.updateProjectionMatrix(); cam.dist = camDist();
   scene.fog.near = cam.dist + CONFIG.render.fogNear; scene.fog.far = cam.dist + CONFIG.render.fogFar; camera.far = cam.dist + CONFIG.render.fogFar + 20; camera.updateProjectionMatrix();
 }

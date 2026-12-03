@@ -92,13 +92,31 @@ const MINUTES = +opt('minutes', 3);
   ok('fast-forward: game keeps earning', ff.earned > 0, `+${Math.round(ff.earned)} coins, ${ff.friends} friend(s)`);
   await shot('02-later');
 
-  // ---- 4. menus open and close ----
+  // ---- 4. world labels stay out of the HUD and the hint bar, and don't pile up ----
+  for (const [x, z] of [[0, 2], [3.4, -4.5], [7.5, -1.5], [-1.2, 8.5], [-7, 1]]) {
+    const lay = await page.evaluate(([x, z]) => {
+      const G = window.momoGame; G.__goto(x, z); G.__run(1.2);
+      const rect = el => el.getBoundingClientRect();
+      const vis = [...document.querySelectorAll('#labels .wl')].filter(el => !el.classList.contains('off') && !el.classList.contains('zx') && !el.classList.contains('crowd') && !el.querySelector('.fl') && getComputedStyle(el).opacity > 0.5).map(rect);
+      const hint = document.querySelector('#hint.on'), hr = hint && rect(hint), hud = document.querySelector('#bag').getBoundingClientRect().bottom;
+      const meet = (a, b, m = 6) => a.left + m < b.right && a.right - m > b.left && a.top + m < b.bottom && a.bottom - m > b.top;
+      let hintHits = 0, hudHits = 0, overlaps = 0;
+      for (const r of vis) { if (hr && meet(r, hr, 0)) hintHits++; if (r.top < hud - 6) hudHits++; }
+      for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) if (meet(vis[i], vis[j])) overlaps++;
+      const which = []; for (let i = 0; i < vis.length; i++) for (let j = i + 1; j < vis.length; j++) if (meet(vis[i], vis[j])) which.push([i, j]);
+      return { n: vis.length, hintHits, hudHits, overlaps, which: which.length ? which.map(([i, j]) => [vis[i], vis[j]].map(r => [r.left, r.top, r.right, r.bottom].map(Math.round))) : undefined };
+    }, [x, z]);
+    ok(`labels at (${x}, ${z}): clear of HUD/hint, no pile-ups`, !lay.hintHits && !lay.hudHits && !lay.overlaps, JSON.stringify(lay));
+    await shot(`labels_${x}_${z}`);
+  }
+
+  // ---- 5. menus open and close ----
   await page.evaluate(() => { window.momoGame.openHero('goals'); window.momoGame.__run(0.5); });
   await shot('03-hero-goals');
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.momoGame.__run(0.3));
 
-  // ---- 5. save round-trip ----
+  // ---- 6. save round-trip ----
   const saved = await page.evaluate(() => { const G = window.momoGame; G.save(); return !!localStorage.getItem('momo-berry-garden-v1'); });
   ok('save: writes to localStorage', saved);
 
