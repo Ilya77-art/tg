@@ -176,6 +176,21 @@ const MINUTES = +opt('minutes', 3);
   ok('perf: no offsetWidth/offsetHeight reads in the frame loop', perf.labelReads === 0, `${perf.labelReads} reads`);
   ok('perf: open sheet updates numbers in place (same nodes)', perf.same && perf.changed, JSON.stringify(perf));
 
+  // ---- 5d. music: a track for each place, started by the first tap, cross-faded between places ----
+  await page.mouse.click(195, 600);   // a tap: audio may start
+  await page.waitForTimeout(600);
+  const m1 = await page.evaluate(() => { const M = window.momoGame.Music, t = M.T[M.cur]; return { on: M.on, cur: M.cur, playing: !!t && !t.el.paused, tracks: [...document.querySelectorAll('script[type="audio/mpeg"]')].map(e => e.id) }; });
+  ok('music: the home track plays after the first tap', m1.on && m1.cur === 'berries' && m1.playing, JSON.stringify(m1));
+  const m2 = await page.evaluate(async () => {
+    const G = window.momoGame; G.unlockArea('cloud', true);
+    G.__goto(4.2, -18); G.__run(1.2);   // into Cloud Land (it spans z -12 … -36)
+    await new Promise(r => setTimeout(r, 3000));   // the fade runs on the audio clock
+    const M = G.Music; return { area: G.momo.area, cur: M.cur, cloudPlaying: !M.T.clouds.el.paused, homePaused: M.T.berries.el.paused, t: +M.T.clouds.el.currentTime.toFixed(1) };
+  });
+  ok('music: walking into Cloud Land cross-fades to its track', m2.cur === 'clouds' && m2.cloudPlaying && m2.homePaused && m2.t > 0, JSON.stringify(m2));
+  const m3 = await page.evaluate(() => { const G = window.momoGame; G.S.music = false; G.Music.stop(); G.S.music = true; G.Music.start(); G.__goto(0, 2); G.__run(1.2); return G.Music.cur; });
+  ok('music: back home, the home track again', m3 === 'berries', m3);
+
   // ---- 6. save round-trip ----
   const saved = await page.evaluate(() => { const G = window.momoGame; G.save(); return !!localStorage.getItem('momo-berry-garden-v1'); });
   ok('save: writes to localStorage', saved);
