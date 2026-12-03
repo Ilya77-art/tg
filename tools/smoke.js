@@ -136,9 +136,46 @@ const MINUTES = +opt('minutes', 3);
   await page.keyboard.press('Escape');
   await page.evaluate(() => window.momoGame.__run(0.3));
 
+  // ---- 5b. accessibility: dialog focus, tabs, live regions ----
+  await page.focus('#bHero'); await page.keyboard.press('Enter'); await page.evaluate(() => window.momoGame.__run(0.3));
+  const inSheet = () => page.evaluate(() => !!document.activeElement.closest('#sh-hero'));
+  const focusIn = await inSheet();
+  let trapped = true; for (let k = 0; k < 14; k++) { await page.keyboard.press(k % 3 ? 'Tab' : 'Shift+Tab'); if (!(await inSheet())) trapped = false; }
+  ok('dialog: focus moves into the sheet and Tab stays inside', focusIn && trapped);
+  await page.focus('#tab-upg'); await page.keyboard.press('ArrowRight');
+  const tab = await page.evaluate(() => ({ focus: document.activeElement.id, sel: document.querySelector('[role=tab][aria-selected=true]').id, panel: document.querySelector('#hrBody').getAttribute('aria-labelledby'), ctl: document.activeElement.getAttribute('aria-controls'), stops: [...document.querySelectorAll('[role=tab]')].filter(t => t.tabIndex === 0).length }));
+  ok('tabs: arrow key selects and focuses the next tab', tab.focus === 'tab-ab' && tab.sel === 'tab-ab' && tab.panel === 'tab-ab' && tab.ctl === 'hrBody' && tab.stops === 1, JSON.stringify(tab));
+  await page.keyboard.press('Escape');
+  const back = await page.evaluate(() => ({ modal: document.querySelector('.sheet.on') ? 1 : 0, focus: document.activeElement.id }));
+  ok('dialog: Escape closes it and focus goes back to the opener', !back.modal && back.focus === 'bHero', JSON.stringify(back));
+  const live = await page.evaluate(() => {
+    const G = window.momoGame, sr = document.querySelector('#sr'), said = [];
+    const mo = new MutationObserver(() => said.push(sr.textContent)); mo.observe(sr, { childList: true, characterData: true, subtree: true });
+    G.__harvestAndSell(); G.__goto(0, 2); G.__run(20);
+    return new Promise(res => setTimeout(() => { mo.disconnect(); res({ said, coins: document.querySelector('#coins').getAttribute('role') || document.querySelector('#coins').getAttribute('aria-live'), rush: document.querySelector('#rush').getAttribute('aria-live') }); }, 0));
+  });
+  ok('live regions: coins and event timer are quiet; sales are summarised', !live.coins && !live.rush && live.said.some(t => t.startsWith('Sold ')), JSON.stringify(live.said.slice(0, 4)));
+
   // ---- 6. save round-trip ----
   const saved = await page.evaluate(() => { const G = window.momoGame; G.save(); return !!localStorage.getItem('momo-berry-garden-v1'); });
   ok('save: writes to localStorage', saved);
+
+  // ---- 7. reduced motion: no bobbing, no confetti, still no errors ----
+  const rmCtx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  const rp = await rmCtx.newPage();
+  rp.on('console', m => { if (m.type() === 'error') errors.push('rm console: ' + m.text()); });
+  rp.on('pageerror', e => errors.push('rm pageerror: ' + (e.stack || e.message)));
+  await rp.addInitScript(() => { try { localStorage.clear(); } catch (e) {} });
+  await rp.goto('file://' + FILE); await rp.waitForFunction(() => window.momoGame, null, { timeout: 30000 });
+  const rm = await rp.evaluate(() => {
+    const G = window.momoGame; let maxBob = 0, hearts = 0;
+    for (let t = 0; t < 4; t += 0.05) { G.step(0.05); maxBob = Math.max(maxBob, Math.abs(G.momo.pivot.position.y)); }
+    G.S.coins = 1e5; const p = G.pads.find(p => p.id === 'price'); G.momo.x = p.x; G.momo.z = p.z;
+    for (let t = 0; t < 2; t += 0.05) G.step(0.05);
+    return { maxBob, lv: G.S.lv.price };
+  });
+  ok('reduced motion: no idle bob, purchases still work', rm.maxBob === 0 && rm.lv === 1, JSON.stringify(rm));
+  await rmCtx.close();
 
   ok('no console errors', errors.length === 0, errors.slice(0, 5).join(' | '));
   await browser.close();
