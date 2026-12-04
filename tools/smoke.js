@@ -37,7 +37,7 @@ const idle = +(opt('idle') || 0), orders = args.includes('--orders');   // a cas
       const sp = CONFIG.player.speed * (1 + S.lv.walk * CONFIG.upgrades.walk.perLevel) * dt, dx = x - momo.x, dz = z - momo.z, d = Math.hypot(dx, dz);
       if (d < 0.05) return true; const s = Math.min(d, sp); momo.x += dx / d * s; momo.z += dz / d * s; return false;
     };
-    const steps = Math.round(minutes * 60 / dt), samples = [];
+    const steps = Math.round(minutes * 60 / dt), samples = [], repAt = [];
     // sell combo: the pauses between bursts of your own sales, and the combo each of your items sold at
     const gaps = [], tiers = {}; let lastServed = S.st.served || 0, lastT = -1, t = 0;
     // how buyers leave: each one seen at the counter is tallied by mood once it's gone
@@ -76,11 +76,12 @@ const idle = +(opt('idle') || 0), orders = args.includes('--orders');   // a cas
         tiers[m] = (tiers[m] || 0) + k;
       }
       if (i % Math.round(60 / dt) === 0) samples.push(Math.round(S.st.earned));
+      if (S.rep && G.repStars && G.repStars() > repAt.length) repAt.push(Math.round(t / 6) / 10);   // minute each reputation star came
       if (i % 600 === 0) await new Promise(r => setTimeout(r, 0));   // let the page breathe
     }
     for (const g of goals) if (!g.done) eg.kinds[g.kind + ' missed'] = (eg.kinds[g.kind + ' missed'] || 0) + 1;
     ord.used.sort((a, b) => a - b);
-    const r = { minutes, trips, earned: Math.round(S.st.earned), coins: Math.round(S.coins), perMin: samples, moods, eg, ord: orders ? ord : null };
+    const r = { minutes, trips, earned: Math.round(S.st.earned), coins: Math.round(S.coins), perMin: samples, moods, eg, ord: orders ? ord : null, rep: S.rep ? { pts: Math.round(S.rep.pts), at: repAt } : null };
     if (G.sell) {
       gaps.sort((a, b) => a - b); const q = f => gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * f))] : 0;
       Object.assign(r, { tips: Math.round(S.st.tips), served: S.st.served, bestServe: S.st.bestServe, gapP50: q(0.5), gapP90: q(0.9), gapMax: q(1), tiers });
@@ -101,6 +102,7 @@ const idle = +(opt('idle') || 0), orders = args.includes('--orders');   // a cas
     console.log('buyers left: ' + Object.entries(out.moods).map(([k, v]) => `${k} ${v}`).join(' · '));
     const pc = v => `${Math.round(v / Math.max(1, out.earned) * 100)}%`, E = out.eg;
     console.log(`event challenges: ${E.done}/${E.n} done · ${E.coins} coins (${pc(E.coins)} of income) · ` + Object.entries(E.kinds).map(([k, v]) => `${k} ${v}`).join(' · '));
+    if (out.rep) console.log(`reputation: ${out.rep.pts} points · stars at minute ${out.rep.at.join(', ') || '-'}`);
     if (out.ord) { const O = out.ord, q = f => O.used.length ? Math.round(O.used[Math.min(O.used.length - 1, Math.floor(O.used.length * f))] * 100) + '%' : '-';
       console.log(`special orders: offered ${O.offered} · accepted ${O.accepted} · filled ${O.done} · late ${O.late} · time used median ${q(0.5)}, max ${q(1)} · ${O.coins} coins (${pc(O.coins)} of income)`); }
     console.log(errors.length ? `ERRORS (${errors.length}):\n` + errors.join('\n') : 'no console errors');

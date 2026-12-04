@@ -165,6 +165,44 @@ svg{display:block;flex:none}
 .sign.mint{background:var(--mint);box-shadow:0 3px 0 var(--mintd)}
 .sign.lilac{background:var(--lilac);box-shadow:0 3px 0 #a990e6}
 .mach{display:flex;flex-direction:column;align-items:center;gap:3px}
+.cozy{display:flex;align-items:center;gap:8px;margin:10px 2px 0;font-size:15px;color:var(--ink2)}
+.cozy svg{width:34px;height:34px;flex:none}
+.cozy b{font-size:22px;color:var(--ink)}
+.card.here{box-shadow:0 0 0 3px var(--mint)}
+.albTop{margin:12px 2px 0;font-size:15px;color:var(--ink2)}
+.albTop b{font-size:20px;color:var(--ink)}
+.stks{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;margin-top:8px}
+.stk{position:relative;background:#fff;border-radius:16px;padding:9px 5px 8px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px}
+.stk .sp{width:60px;height:60px;border-radius:50%;background:#fde8ef;display:grid;place-items:center;border:3px solid #fff;box-shadow:0 0 0 2px #ffc2d4,0 3px 0 2px rgba(90,53,80,.1);overflow:hidden;transform:rotate(-5deg)}
+.stk:nth-child(even) .sp{transform:rotate(4deg)}
+.stk.pl .sp{background:#efe8ff;box-shadow:0 0 0 2px #cdb9f7,0 3px 0 2px rgba(90,53,80,.1)}
+.stk .sp svg{width:40px;height:40px}
+.stk .sp img{width:60px;height:60px}
+.stk b{font-size:13px;line-height:1.15}
+.stk small{font-size:12px;color:var(--ink2);line-height:1.2}
+.stk.off .sp{background:#f4eff2;box-shadow:0 0 0 2px #ece2e8;transform:none}
+.stk.off .sp>*{filter:grayscale(1) brightness(1.5);opacity:.35}
+.stk.off b{color:var(--ink2)}
+.stk.new::after{content:"NEW";position:absolute;top:6px;right:6px;background:#c2416b;color:#fff;font-size:10px;font-weight:700;letter-spacing:.04em;padding:1px 6px;border-radius:999px}
+.card.pg{margin-top:8px}
+.msign{display:flex;flex-direction:column;align-items:center;gap:4px}
+.rst{position:relative;display:flex;align-items:center;gap:1px;background:#fff;border-radius:999px;padding:2px 7px 3px;box-shadow:0 2px 0 rgba(90,53,80,.12)}
+.rst i{display:inline-flex}
+.rst i svg{width:16px;height:16px}
+.rst i:not(.on) svg{filter:grayscale(1);opacity:.32}
+.rst .rbar{position:absolute;left:12px;right:12px;bottom:-2px;height:4px;border-radius:2px;background:#f3e3ea;overflow:hidden}
+.rst .rbar i{display:block;height:100%;background:#ffb12e;border-radius:2px}
+.repTop{display:flex;flex-direction:column;align-items:center;gap:6px;margin:6px 0 4px}
+.repTop .pbar{width:72%}
+.repTop .sub{margin:0}
+.rst.big{padding:5px 12px;box-shadow:none;background:#fff6e8}
+.rst.big i svg{width:32px;height:32px}
+.card .bl{display:flex;flex-wrap:wrap;gap:6px;font-weight:700;color:var(--ink)}
+.card .bl span{display:inline-flex;align-items:center;gap:1px}
+.card .bl svg{width:22px;height:22px}
+.bub.gen{box-shadow:0 0 0 2px #ff9fbd,0 3px 0 rgba(90,53,80,.14)}
+.bub.gen .cr{display:inline-flex;margin-right:2px}
+.bub.gen .cr svg{width:18px;height:18px}
 .mach .r{display:flex;align-items:center;gap:2px;background:#fff;border-radius:999px;padding:2px 8px;font-size:14px;font-weight:700;box-shadow:0 2px 0 rgba(90,53,80,.12)}
 .mach .r svg{width:20px;height:20px}
 .bub{position:relative;display:flex;align-items:center;gap:2px;background:#fff;border-radius:14px;padding:3px 8px 3px 5px;font-weight:700;font-size:16px;box-shadow:0 3px 0 rgba(90,53,80,.14)}
@@ -553,6 +591,16 @@ body.cine #hud,body.cine #abil,body.cine #labels,body.cine #joy,body.cine #hint,
   <h2 id="dyH">Daily tasks</h2>
   <div id="dyBody"></div>
 </section>
+<section class="sheet" id="sh-decor" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="dcH">
+  <button class="rb x" data-close aria-label="Close"></button>
+  <h2 id="dcH">Decorate</h2>
+  <div id="dcBody"></div>
+</section>
+<section class="sheet" id="sh-board" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="bdH">
+  <button class="rb x" data-close aria-label="Close"></button>
+  <h2 id="bdH">Order board</h2>
+  <div id="bdBody"></div>
+</section>
 <section class="sheet" id="sh-welcome" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="wbH">
   <h2 id="wbH">Welcome back!</h2>
   <p class="sub" id="wbText"></p>
@@ -748,6 +796,65 @@ const CONFIG = {
   orders: { firstAfter: 150, every: [90, 160], offerSecs: 15, pay: 2.2, failPay: 0.5, crop: [0.4, 0.9], dessert: [0.12, 0.22], twoLines: 0.55,
             secs: { base: 20, crop: 1.0, dessert: 4, kitchen: 15, far: 15 }, heartChance: 0.1, heartMinAreas: 3, warnAt: 20,
             names: ['Tea party', 'Picnic basket', 'Birthday box', 'Bake sale', 'Garden party', 'Sleepover snacks', 'Lunch box', 'Moonlight treats'] },
+  // Garden decorations: each piece is bought once and can stand on any decoration spot (a flower circle) in a place you've opened;
+  // stand on a spot to choose what stands there. Every piece out in an open place adds its `cozy`, and each point of coziness adds
+  // `perCozy` to all prices (like Sweet Prices). Decorations stay through the Berry Festival.
+  // spots: [x, z, place] of the circle; the piece stands `back` m behind it (north), `scale` times its model size, so Hello Kitty can stand on the circle in front.
+  decor: { perCozy: 0.01, back: 1.7, scale: 1.3, block: 0.8,   // block: the radius Hello Kitty can't walk through
+    items: {
+      topiary:   { name: 'Heart Topiary',   cost: 400,   cozy: 2 },
+      bench:     { name: 'Garden Bench',    cost: 900,   cozy: 3 },
+      lantern:   { name: 'Lantern Post',    cost: 1600,  cozy: 3 },   // its lanterns glow at night
+      birdhouse: { name: 'Birdhouse',       cost: 2500,  cozy: 3 },
+      picnic:    { name: 'Picnic Blanket',  cost: 4000,  cozy: 4 },
+      arch:      { name: 'Flower Arch',     cost: 7000,  cozy: 5 },
+      bunny:     { name: 'Bunny Statue',    cost: 12000, cozy: 5 },
+      swing:     { name: 'Garden Swing',    cost: 20000, cozy: 6 },
+      pinwheel:  { name: 'Giant Pinwheel',  cost: 32000, cozy: 6 },   // turns in the breeze (still with reduced motion)
+      fountain:  { name: 'Heart Fountain',  cost: 50000, cozy: 8 },
+    },
+    spots: [[10.4, -6.4, 'home'], [-7.2, -9.6, 'home'], [4.0, 8.2, 'home'], [-8.4, 8.4, 'home'], [-31.5, 5.0, 'meadow'], [-21.5, -9.0, 'meadow'], [8.2, -21.8, 'cloud'], [-8.4, -14.6, 'cloud'],
+            [32.2, -5.0, 'ribbon'], [16.8, -4.0, 'ribbon'], [7.2, 27.0, 'candy'], [-7.6, 25.0, 'candy'], [-7.6, -47.6, 'moon']] },
+  // The sticker album (a tab in Hello Kitty's menu): a sticker for each crop sold, dessert made, friend met, buyer served, butterfly
+  // caught, place opened and a few moments. A full page pays its `reward`: [coins, minutes of your usual income], [hearts, n], [hat, id].
+  // Stickers marked extra (the Snow Fair) don't count towards their page. catch: run into a butterfly (within `radius` m) to catch it;
+  // it pays `pay` seconds of your usual income (rare ones their own), and another comes `back` s later. Butterflies drift away from
+  // Hello Kitty within `shy` m (up to `flee` m/s faster). With reduced motion they rest on the grass instead of flying.
+  album: { pages: { garden: { name: 'Garden', reward: [['coins', 10]] }, sweets: { name: 'Sweets', reward: [['hearts', 1]] }, friends: { name: 'Friends', reward: [['hearts', 1]] },
+                    buyers: { name: 'Market', reward: [['coins', 15]] }, flies: { name: 'Butterflies', reward: [['hat', 'flutter'], ['hearts', 2]] }, places: { name: 'Places and moments', reward: [['hearts', 1]] } },
+           catch: { radius: 0.8, pay: 3, back: [3, 7], shy: 2.4, flee: 1.6 } },
+  // Butterflies: w = how often each turns up; area = only over that place; night = only after dusk (day ones get rarer then);
+  // weather = only during it; glow = shines at night; pay = seconds of income when caught (instead of album.catch.pay)
+  flies: {
+    pink:    { name: 'Pink Puff',       color: '#ff9fbd', w: 10 },
+    lilac:   { name: 'Lilac Flutter',   color: '#cdb9f7', w: 10 },
+    lemon:   { name: 'Lemon Drop',      color: '#fff1b0', w: 10 },
+    snow:    { name: 'Snowdrop',        color: '#ffffff', w: 7 },
+    mint:    { name: 'Mint Leaf',       color: '#9fe6c8', w: 7 },
+    sky:     { name: 'Sky Ribbon',      color: '#9fd8f5', w: 5 },
+    peach:   { name: 'Peach Blossom',   color: '#ffb08a', w: 7, area: 'meadow' },
+    cloud:   { name: 'Cloud Dancer',    color: '#e4dcff', w: 7, area: 'cloud' },
+    ribbon:  { name: 'Ribbon Tail',     color: '#5fcf98', w: 7, area: 'ribbon' },
+    caramel: { name: 'Caramel Swirl',   color: '#f0a868', w: 7, area: 'candy' },
+    star:    { name: 'Star Glider',     color: '#ffd25e', w: 7, area: 'moon' },
+    moth:    { name: 'Moon Moth',       color: '#aebcff', w: 9, night: true, glow: true },
+    rainbow: { name: 'Rainbow Wing',    color: 'rainbow', w: 14, weather: 'rainbow', pay: 30 },
+    gold:    { name: 'Golden Monarch',  color: '#ffc93c', w: 0.5, pay: 60, glow: true },
+  },
+  // Market reputation: buyers' moods and special orders add `gain` points (sad buyers and late orders take some away). A star comes at
+  // each of `stars` points and stays: points never drop below the last star. Each star adds the perk in `perks` (they add up):
+  // board = the order board replaces the courier; patience = buyers wait longer; generous = the chance a buyer is generous
+  // (pays `generous.pay` times as much and tips `generous.tip` times as much); tip = more tips; vip = VIPs come more often; orders = board orders pay more.
+  // Old saves start from their delighted buyers and filled orders, up to `seedMax` points.
+  rep: { gain: { love: 3, happy: 1, ok: 0, sad: -2, order: 6, late: -6 }, stars: [150, 500, 1200, 2500, 5000], seedMax: 500,
+         perks: [{ board: 1 }, { patience: 0.15 }, { generous: 0.08 }, { tip: 0.3 }, { vip: 0.3, orders: 0.2 }],
+         generous: { pay: 1.5, tip: 2 },
+         // The order board: one order of each kind to choose from (slot order = `order`); a taken one is replaced after `refill` s.
+         // size: crop lines × your bag; time and pay: × what a courier order of the same lines gives; rep: points when filled; heart: chance of a Festival heart
+         board: { refill: 75, order: ['quick', 'big', 'fancy'],
+                  kinds: { quick: { name: 'Quick', icon: 'clock', lines: 1, size: [0.25, 0.45], time: 0.85, pay: 1.9, rep: 4, heart: 0 },
+                           big:   { name: 'Big', icon: 'bag', lines: 2, size: [0.6, 1.0], time: 1.15, pay: 2.4, rep: 8, heart: 0.05 },
+                           fancy: { name: 'Fancy', icon: 'gift', lines: 2, size: [0.35, 0.6], time: 1.1, pay: 2.9, rep: 10, heart: 0.3, sweet: true } } } },
   // Every event comes with a small challenge, paid the moment it's done: `reward` minutes of your current income
   // (coins a minute over the last minute; at least `min`), so it stays a small bonus at every stage of the game.
   // rush: serve (counters open × rush) buyers · hot: sell (hot × your bag) of the hot item ·
@@ -765,7 +872,7 @@ const CONFIG = {
   // size = [low, high]: pick in bags · serve in buyers (for 3 counters) · earn in minutes of income · sell in minutes of income
   // if it were all that item · bake × (6 + 4 per kitchen machine) · the rest in counts · play = `playMin` minutes in the garden
   daily: { tasks: 3, reward: 3, basket: 6, streak: 0.15, maxStreak: 7, grace: 1, stamps: 5, big: { hearts: 2, coins: 15 }, minRate: 120, playMin: 10,
-           size: { pick: [3, 5], serve: [12, 20], earn: [4, 7], sell: [1, 2], bake: [1, 1.5], orders: [1, 2], challenges: [2, 3], gold: [2, 4], vip: [2, 3] } },
+           size: { flies: [3, 6], pick: [3, 5], serve: [12, 20], earn: [4, 7], sell: [1, 2], bake: [1, 1.5], orders: [1, 2], challenges: [2, 3], gold: [2, 4], vip: [2, 3] } },
   // Friendship: a friend's bond grows by `trip` for every delivery they make and by `perRequest` for each request of theirs you fill.
   // Levels at `levels` bond points (five hearts); each level makes them walk and pick `perLevel` faster.
   // Requests (FRIEND_STORY): one at a time, the next `gap` s after the last (the first after `first` s), each needing the friend at Lv `lv`.
@@ -820,6 +927,7 @@ const CONFIG = {
     star:   { name: 'Star Clip',      cost: 15000 },
     basket: { name: 'Basket Hat',     cost: 50000 },
     snow:   { name: 'Snow Cap',       cost: 0, season: 'snow' },   // a Snow Fair prize: not for sale
+    flutter: { name: 'Butterfly Clip', cost: 0, album: 'flies' },   // the prize for a full Butterflies page
   },
   // background music: a track for each place, cross-faded over `fade` s once Hello Kitty has been in a new place for `settle` s.
   // Track ids are the <script type="audio/mpeg" id="mus-…"> blocks at the end of the file (tools/embed-music.py).
@@ -1087,6 +1195,13 @@ const ICON = {
   flame: '<svg class="fm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22c-4.4 0-7.5-3-7.5-7 0-3.4 2.2-5.6 3.8-7.6.4 1.6 1.4 2.8 2.6 3.2C10.6 6.6 12.4 3.6 15 2c-.4 2.8.8 4.6 2.2 6.3 1.4 1.7 2.3 3.6 2.3 6C19.5 19 16.4 22 12 22z" fill="#ff8a3d" stroke="#b8325a" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 19.5c-1.9 0-3.2-1.2-3.2-2.9 0-1.6 1.2-2.6 2.1-3.7.3 1 .9 1.5 1.6 1.6.1-1.6.8-2.8 1.8-3.6 0 1.6.6 2.4 1.2 3.3.5.8.9 1.5.9 2.4 0 1.7-1.6 2.9-4.4 2.9z" fill="#ffd25e"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></svg>',
 };
+Object.assign(ICON, {
+  decor: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 17c-.6 4.5-2.6 8-6.5 10.5M16 17c1.5 3.4 3.8 5.4 7 6.4" stroke="#4fb27a" stroke-width="2" fill="none" stroke-linecap="round"/><g fill="#ffb3c9" stroke="#c2416b" stroke-width="1.3"><circle cx="16" cy="7.6" r="4.6"/><circle cx="22.7" cy="12.5" r="4.6"/><circle cx="20.1" cy="20.4" r="4.6"/><circle cx="11.9" cy="20.4" r="4.6"/><circle cx="9.3" cy="12.5" r="4.6"/></g><circle cx="16" cy="14.6" r="4.2" fill="#ffd25e" stroke="#a8661a" stroke-width="1.3"/><path d="M27 2.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z" fill="#ffd25e"/></svg>',
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6.6C9.6 4.9 6.7 4.4 3.5 5.2v13.5c3.2-.8 6.1-.3 8.5 1.4 2.4-1.7 5.3-2.2 8.5-1.4V5.2c-3.2-.8-6.1-.3-8.5 1.4z"/><path d="M12 6.6v13.5"/></svg>',
+  fly: '<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="#ff9fbd" stroke="#c2416b" stroke-width="1.4" stroke-linejoin="round"><path d="M15.6 14.5C13.8 9 10 5 6.3 5.2 3.4 5.4 3 9.3 5 11.8c2 2.6 6 3.6 10.6 2.7zM15.6 16.2c-3.6 0-7.4 1.3-8.6 4.2-1.2 2.9 1.2 5.4 3.9 4.6 2.6-.8 4.3-4.6 4.7-8.8z"/><path d="M15.6 14.5C13.8 9 10 5 6.3 5.2 3.4 5.4 3 9.3 5 11.8c2 2.6 6 3.6 10.6 2.7zM15.6 16.2c-3.6 0-7.4 1.3-8.6 4.2-1.2 2.9 1.2 5.4 3.9 4.6 2.6-.8 4.3-4.6 4.7-8.8z" transform="matrix(-1 0 0 1 32 0)"/></g><rect x="15" y="10.5" width="2" height="14" rx="1" fill="#7a5a6a"/><path d="M16 11c-.4-2-1.5-3.6-3-4.6M16 11c.4-2 1.5-3.6 3-4.6" stroke="#7a5a6a" stroke-width="1.2" fill="none" stroke-linecap="round"/><circle cx="9.5" cy="9.5" r="1.7" fill="#fff" opacity=".8"/><circle cx="22.5" cy="9.5" r="1.7" fill="#fff" opacity=".8"/></svg>',
+  moon: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M20 4.5a11.5 11.5 0 1 0 8 19.6A9.6 9.6 0 0 1 20 4.5z" fill="#cdb9f7" stroke="#7f5fd0" stroke-width="1.6" stroke-linejoin="round"/><circle cx="25" cy="8" r="1.4" fill="#ffd25e"/><circle cx="28" cy="13.5" r="1" fill="#ffd25e"/></svg>',
+  board: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M9 22v7M23 22v7" stroke="#b9805a" stroke-width="2.6" stroke-linecap="round"/><rect x="3.5" y="4.5" width="25" height="18" rx="3" fill="#f6d6b5" stroke="#b9805a" stroke-width="1.6"/><rect x="7" y="8" width="8" height="10" rx="1" fill="#fff" stroke="#e9c79f" stroke-width="1.1" transform="rotate(-4 11 13)"/><rect x="17" y="8.5" width="8" height="10" rx="1" fill="#fff6c9" stroke="#e9c79f" stroke-width="1.1" transform="rotate(5 21 13)"/><circle cx="11" cy="8.6" r="1.7" fill="#ff7fa6"/><circle cx="21" cy="9.2" r="1.7" fill="#5cc79e"/><path d="M9 12.5h4M9 15h3M19 13.5h4M19 16h3" stroke="#c9a3b8" stroke-width="1.2" stroke-linecap="round"/></svg>',
+});
 $('#bHome').innerHTML = ICON.home; $('#bGear').innerHTML = ICON.gear; $('#dailyIcon').innerHTML = ICON.cal; $('#heroIcon').innerHTML = ICON.paw;
 $('#coinIcon').innerHTML = ICON.coin; $('#bagIcon').innerHTML = ICON.berry; $('#wbIcon').innerHTML = ICON.coin; $('#rushIcon').innerHTML = ICON.coin;
 document.querySelectorAll('[data-close]').forEach(b => { b.innerHTML = ICON.close; });
@@ -1452,6 +1567,16 @@ function buildHatGeo(id) {
       for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + .3; oval(P, '#ffffff', -.09 + .19 * Math.sin(a), 1.61, -.05 + .175 * Math.cos(a), .028, .028, .028); }
       oval(P, '#ffffff', -.09, 1.735, -.05, .085, .08, .085);
       break;
+    case 'flutter':
+      // A butterfly clip next to the bow: lilac upper wings, pink lower wings and a little body
+      for (const k of [-1, 1]) {
+        oval(P, '#cdb9f7', -.34 + k * .12, 1.5, .25, .13, .095, .03, k * .55);
+        oval(P, '#ff9fbd', -.34 + k * .085, 1.37, .258, .08, .068, .028, -k * .45);
+        oval(P, '#ffffff', -.34 + k * .14, 1.525, .272, .032, .026, .01);
+      }
+      oval(P, '#7a5a6a', -.34, 1.44, .27, .025, .1, .025);
+      for (const k of [-1, 1]) line3(P, '#7a5a6a', [[-.34, 1.53, .27], [-.34 + k * .03, 1.6, .27], [-.34 + k * .07, 1.64, .265]], .008);
+      break;
     case 'basket':
       P.add(GEO.cyl, '#dc9e64', [-.075,1.535,-.04], [.342,.05,.30]);
       P.add(GEO.cyl, '#f3c38b', [-.075,1.61,-.04], [.228,.14,.21]);
@@ -1749,7 +1874,9 @@ const PLOTS = {
 // serve = Hello Kitty's SELL circle next to the market box; boxN/boxS = where friends drop their crops
 const SPOT = { serve: [3.4, -7], box: [5.3, -7], boxN: [5.3, -8.55], boxS: [5.3, -5.45], market: [6.6, -7], house: [0.3, -9.6], pond: [7.6, 8.8], custSpawn: [12, -10.8], custExit: [12.6, -11.3] };
 // market upgrades sit next to the Sweet Market; Hello Kitty's own upgrades live in the character menu
-const PAD_POS = { price: [5.9, -2.0], box: [10.9, -2.0], counter: [8.4, 1.6], plot: [-7, 0.9], dessert: [-1.2, 10.9], friends: [0.3, -6.3] };
+const PAD_POS = { price: [5.9, -2.0], box: [10.9, -2.0], counter: [8.4, 1.6], plot: [-7, 0.9], dessert: [-1.2, 10.9], friends: [0.3, -6.3], board: [3.0, 0.7] };
+const DECOR_SPOTS = CONFIG.decor.spots.map(([x, z, place]) => ({ x, z, place })), DEC_I = CONFIG.decor.items, DECOR_IDS = Object.keys(DEC_I);
+const BOARD_AT = [3.0, -0.75, 0];   // the order board: x, z, turn (it stands behind its pad, facing the camera)
 const PLOT_PAD = { meadow: [-25, 1.4], cloud: [-3, -18.4], ribbon: [21.2, 2.4], candy: [-3.6, 18.4], moon: [-3.6, -41.6] };
 // the kitchen: two rows of machines south-west of the start, each facing east with its circle in front
 const MACH_POS = { cake: [-10.9, 4.6], sundae: [-10.9, 8.8], pie: [-4.9, 4.6], candy: [-4.9, 8.8], smoothie: [0.9, 4.6] };
@@ -1842,6 +1969,17 @@ function addMarket(P, x, z) {
   for (const [bx, bz] of [[0.2, -1.3], [-0.15, -1.05], [0.1, -0.8]]) addBerry(P, bx, 1.1, bz, 1);
   P.add(ITEM_GEO.cake, null, [0, 1.1, 0.9], 1.2);
   P.pop(); colliders.push({ b: 1, x0: x - 0.75, z0: z - 1.95, x1: x + 0.75, z1: z + 1.95 }); exB('home', x - 1.2, z - 2.4, x + 1.2, z + 2.4);
+}
+// the order board: two posts, a cork board under a little roof (the paper orders on it are separate meshes, see BOARD)
+function addBoard(P, x, z, ry) {
+  P.push([x, 0, z], ry);
+  for (const s of [-1, 1]) { P.add(GEO.cyl8, '#e8c39e', [s * 0.6, 0.85, 0], [0.08, 1.7, 0.08]); P.add(GEO.ball, '#d9a77c', [s * 0.6, 0.04, 0], [0.16, 0.08, 0.16]); }
+  P.add(GEO.box, '#ffb3c9', [0, 1.18, -0.02], [1.42, 0.98, 0.07]); P.add(GEO.box, '#f6d6b5', [0, 1.18, 0.01], [1.26, 0.82, 0.06]);
+  P.add(GEO.box, '#ff8fb1', [0, 1.74, 0], [1.6, 0.1, 0.34], [0.25, 0, 0]); P.add(GEO.box, '#ffffff', [0, 1.7, 0.17], [1.6, 0.06, 0.05]);
+  P.add(HEART, '#ff7fa6', [0, 1.98, 0], 0.26);
+  P.pop();
+  const c = Math.cos(ry), s = Math.sin(ry);
+  for (const k of [-1, 1]) colliders.push({ x: x + k * 0.6 * c, z: z - k * 0.6 * s, r: 0.3 });
 }
 function addHouse(P, x, z) {
   P.push([x, 0, z]);
@@ -2028,6 +2166,7 @@ function buildArea(id) {
   }
   addPlotSoil(G, pl); exB(id, pr.x0 - 0.2, pr.z0 - 0.2, pr.x1 + 0.2, pr.z1 + 0.2);
   if (PLOT_PAD[id]) exC(id, PLOT_PAD[id][0], PLOT_PAD[id][1], 1.35);
+  for (const s of DECOR_SPOTS) if (s.place === id) { exC(id, s.x, s.z, 1.3); exC(id, s.x, s.z - CONFIG.decor.back, 1.4); }
   for (const g of GATED) if (CONFIG.areas[g].via === id) exC(id, AREA_DEF[g].pad[0], AREA_DEF[g].pad[1], 1.35);
   if (id === 'home') {
     for (const s of plotSpots(pl)) G.add(GEO.ball, '#c5876f', [s.x, 0.09, s.z], [0.45, 0.08, 0.4]);
@@ -2035,7 +2174,7 @@ function buildArea(id) {
     for (const k in PAD_POS) exC('home', PAD_POS[k][0], PAD_POS[k][1], 1.35);
     for (const k in MACH_POS) { const [mx, mz] = MACH_POS[k]; exB('home', mx - 1.2, mz - 1.7, mx + 1.8, mz + 1.7); exC('home', mx + 2.4, mz, 1.5); }
     exC('home', SPOT.serve[0], SPOT.serve[1], 1.6);
-    addMarket(P, SPOT.market[0], SPOT.market[1]); addHouse(P, SPOT.house[0], SPOT.house[1]); addPond(P, SPOT.pond[0], SPOT.pond[1]); addMarketBox(P, SPOT.box[0], SPOT.box[1]);
+    addMarket(P, SPOT.market[0], SPOT.market[1]); addBoard(P, ...BOARD_AT); exC('home', BOARD_AT[0], BOARD_AT[1], 1.1); addHouse(P, SPOT.house[0], SPOT.house[1]); addPond(P, SPOT.pond[0], SPOT.pond[1]); addMarketBox(P, SPOT.box[0], SPOT.box[1]);
     for (const [x, z, k, s] of [[-11.6, -10.4, 'pink', 1], [-4.4, -10.9, 'mint', 0.9], [11.8, 10.6, 'mint', 1], [-11.9, 11, 'lilac', 1], [9.4, -11.1, 'lilac', 0.85], [-12.2, -6.6, 'mint', 0.75]]) addTree(P, x, z, k, s);
     for (const [x, z, a, b] of [[3.6, -2.6, '#ff9fbd', '#ffffff'], [-12.2, -1.2, '#9fe6c8', '#ffffff'], [12.2, 7.4, '#cdb9f7', '#ffffff'], [-2.8, 11.3, '#ff9fbd', '#fff1b0'], [12.2, -1.6, '#9fe6c8', '#ffffff'], [-1.8, -11.2, '#fff1b0', '#ff9fbd']]) addLolly(P, x, z, a, b);
     for (const [x, z, s, c] of [[-12.4, 6.8, 0.8, '#cdb9f7'], [12.3, 2.6, 0.9, C.pink], [5.4, 11.6, 1, '#cdb9f7'], [-12.3, 10.2, 0.8, C.pink]]) addShroom(P, x, z, s, c);
@@ -2193,14 +2332,15 @@ function iconImg(name) {
 function decalIcon(x, name, cx, cy, size) { if (!svgDecals) return false; const im = iconImg(name); if (!im) return false; x.drawImage(im, cx - size / 2, cy - size / 2, size, size); return true; }
 function drawDecal(x, kind) {
   const pic = kind.split(':')[1]; kind = kind.split(':')[0];
-  const c = 128, fill = { upg: '#fff6e8', serve: '#ffffff', bake: '#fff6e8', scoop: '#f0fff8', spin: '#fbf8ff', blend: '#f0fff8', friends: '#fff0f5', gate: '#fbf8ff' }[kind];
-  const ring = { upg: '#ffb12e', serve: '#ff6f98', bake: '#ff6f98', scoop: '#3fae86', spin: '#a990e6', blend: '#3fae86', friends: '#ff6f98', gate: '#a990e6' }[kind];
+  const c = 128, fill = { decor: '#f4fff8', board: '#fff6e8', upg: '#fff6e8', serve: '#ffffff', bake: '#fff6e8', scoop: '#f0fff8', spin: '#fbf8ff', blend: '#f0fff8', friends: '#fff0f5', gate: '#fbf8ff' }[kind];
+  const ring = { decor: '#3fae8a', board: '#ff6f98', upg: '#ffb12e', serve: '#ff6f98', bake: '#ff6f98', scoop: '#3fae86', spin: '#a990e6', blend: '#3fae86', friends: '#ff6f98', gate: '#a990e6' }[kind];
   x.clearRect(0, 0, 256, 256);
   x.fillStyle = fill; x.beginPath(); x.arc(c, c, 124, 0, Math.PI * 2); x.fill();
   x.strokeStyle = ring; x.lineWidth = 12; x.beginPath(); x.arc(c, c, 112, 0, Math.PI * 2); x.stroke();
   x.lineWidth = 6; x.setLineDash([16, 12]); x.beginPath(); x.arc(c, c, 93, 0, Math.PI * 2); x.stroke(); x.setLineDash([]);
   if (kind === 'upg') { if (decalIcon(x, pic || 'upArrow', c - 4, c - 4, pic ? 136 : 120) && pic) decalIcon(x, 'upArrow', c + 54, c + 52, 64); }
   else if (kind === 'friends') decalIcon(x, 'face', c, c + 4, 132);
+  else if (pic) decalIcon(x, pic, c, c, 140);
   else if (kind === 'gate') {
     x.fillStyle = ring; x.strokeStyle = ring; x.lineWidth = 12; x.beginPath(); x.arc(c, c - 16, 24, Math.PI, 0); x.stroke();
     x.beginPath(); x.roundRect ? x.roundRect(c - 40, c - 16, 80, 62, 14) : x.rect(c - 40, c - 16, 80, 62); x.fill();
@@ -2235,12 +2375,16 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
   areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, amb: true, dn: true, gfx: 'auto', tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
-  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0, buyers: 0, picked: 0, orders: 0, ordersLate: 0, challenges: 0 }, justFest: 0,
+  st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0, buyers: 0, picked: 0, orders: 0, ordersLate: 0, challenges: 0, flies: 0 }, justFest: 0,
   order: null,   // the special order you accepted (null: none)
   daily: { day: -1, tasks: [], basket: 0, streak: 0, last: -99, stamps: 0, rate: 0 },   // today's daily tasks, the streak and the stamp card
   bless: '',   // this garden's Festival blessing ('' before the first festival)
   bond: {},    // friendship with each friend: { xp, step (requests done), start (-1: no request open), told }
-  season: { key: '', flakes: 0, got: 0 } };   // the seasonal event: which one (e.g. snow-2026), snowflakes, prizes claimed
+  season: { key: '', flakes: 0, got: 0 },
+  rep: { pts: 0, told: 0 },          // market reputation points; told = the stars already celebrated (-1: an old save, greet it once)
+  board: { cards: [], wait: [] },
+  album: { got: {}, fresh: {}, pages: {}, v: 1 },
+  decor: { own: {}, at: {} } };   // decorations bought, and which stands on each spot (by spot number)   // stickers got, the ones not seen yet, pages claimed; v 0 = an old save (stickers come quietly once)  // the order board: an order (or null) and the wait for a new one, by slot   // the seasonal event: which one (e.g. snow-2026), snowflakes, prizes claimed
 // Festival tree levels, and this garden's blessing (1 for anything it doesn't touch)
 const hs = id => S.hshop[id] || 0, hsv = id => hs(id) * (CONFIG.festival.shop[id].per || 0);
 const bl = k => { const B = CONFIG.festival.blessings[S.bless]; return B && B[k] != null ? B[k] : 1; };
@@ -2564,11 +2708,13 @@ const pickInterval = (lv = S.lv.speed) => Math.max(CONFIG.harvest.minInterval, C
 const areasOpen = () => GATED.filter(id => S.areas[id]).length;
 const FRIEND_IDS = ['coco', 'lulu', 'puffy', 'pip', 'taffy', 'luma'];
 const perkOn = id => (S.friends[id] || 0) >= CONFIG.friendPerks.level;
+// coziness: the decorations standing in open places
+function cozy() { let n = 0; for (const k in S.decor.at) { const s = DECOR_SPOTS[k]; if (s && S.areas[s.place]) n += DEC_I[S.decor.at[k]].cozy; } return n; }
 function sellMult() {
   let m = 1 + S.lv.price * UPG.price.perLevel + S.heartsEarned * CONFIG.festival.heartBonus;
   for (const id of GATED) if (S.areas[id]) m += CONFIG.areas[id].sellBonus;
   if (perkOn('taffy')) m += CONFIG.friendPerks.taffy.price;
-  return m;
+  return m + cozy() * CONFIG.decor.perCozy;
 }
 const plotTarget = a => a === 'home' ? UPG.plot.startBushes + S.lv.plot : CONFIG.plots.start + (S.plots[a] || 0);
 const homeBushTarget = () => plotTarget('home');
@@ -2740,6 +2886,9 @@ function buildPads() {
     }
     const max = S.lv.bake >= b.max; return { title: b.name, lv: S.lv.bake, max, cost: max ? null : costAt(b.base, S.lv.bake), sub: 'Desserts bake faster' };
   }, () => { if (S.tier < CONFIG.dessert.tiers.length) { S.fresh[CONFIG.dessert.tiers[S.tier].item] = S.st.time; S.tier++; applyTier(true); } else S.lv.bake++; });
+  DECOR_SPOTS.forEach((s, k) => { DEC.pads[k] = makePad('decor-' + k, s.x, s.z, 'open', 'decor:decor', () => decorInfo(k), () => openDecor(k)); });
+  BOARD.pad = makePad('board', P.board[0], P.board[1], 'open', 'board:board', boardInfo, () => openBoard());
+  BOARD.pad.label.pos.set(BOARD_AT[0], 2.5, BOARD_AT[1]);   // its card hangs over the board itself
   makePad('friends', P.friends[0], P.friends[1], 'open', 'friends', () => { const n = FRIEND_IDS.filter(id => S.friends[id]).length, r = FRIEND_IDS.filter(storyReady).length; return { title: 'Friends', sub: r ? `${r} request${r > 1 ? 's' : ''} done: say thanks!` : `${n}/${FRIEND_IDS.length} helping`, short: r ? `${n}/${FRIEND_IDS.length} ♥` : `${n}/${FRIEND_IDS.length}` }; }, () => openFriends());
   for (const id of GATED) {
     const A = AREA_DEF[id];
@@ -2928,6 +3077,16 @@ function orderLineFor(type) { return S.order ? S.order.lines.find(L => L.type ==
 const orderPay = lines => lines.reduce((a, L) => a + L.qty * CONFIG.items[L.type].value, 0);
 const mmss = s => { s = Math.max(0, Math.ceil(s)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const linesText = lines => lines.map(L => `${L.qty} ${L.qty === 1 ? CONFIG.items[L.type].name.toLowerCase() : PLURAL[L.type]}`).join(' and ');
+// the time an order needs: base + per item + per place away from home the order (or a dessert's ingredients) comes from, rounded up to 5 s
+function orderSecs(lines, k = 1) {
+  const O = CONFIG.orders, far = new Set(), crops = t => DESSERTS.includes(t) ? MACH[t].ins.flatMap(crops) : [t], steps = t => DESSERTS.includes(t) ? 1 + Math.max(...MACH[t].ins.map(steps)) : 0;
+  let secs = O.secs.base + (lines.some(L => DESSERTS.includes(L.type)) ? O.secs.kitchen : 0);
+  for (const L of lines) {
+    const d = DESSERTS.includes(L.type); secs += L.qty * (d ? O.secs.dessert * steps(L.type) : O.secs.crop);
+    for (const c of crops(L.type)) if (AREA_OF_CROP[c] !== 'home') far.add(AREA_OF_CROP[c]);
+  }
+  return Math.ceil((secs + far.size * O.secs.far) * k / 5) * 5;
+}
 function makeOffer() {
   const O = CONFIG.orders, types = orderTypes(), bag = bagCap(), first = S.st.orders < 1;
   const pool = first ? ['home'].map(a => CROP_OF[a]) : types.slice(), n = !first && pool.length > 1 && Math.random() < O.twoLines ? 2 : 1, lines = [];
@@ -2935,15 +3094,7 @@ function makeOffer() {
     const t = pool.splice(Math.floor(Math.random() * pool.length), 1)[0], d = DESSERTS.includes(t), r = d ? O.dessert : O.crop;
     lines.push({ type: t, qty: Math.max(d ? 1 : 3, Math.round(bag * rnd(r[0], r[1]))), got: 0, inc: 0 });
   }
-  // time: base + per item + per place away from home the order (or a dessert's ingredients) comes from
-  const far = new Set(), crops = t => DESSERTS.includes(t) ? MACH[t].ins.flatMap(crops) : [t], steps = t => DESSERTS.includes(t) ? 1 + Math.max(...MACH[t].ins.map(steps)) : 0;
-  let secs = O.secs.base + (lines.some(L => DESSERTS.includes(L.type)) ? O.secs.kitchen : 0);
-  for (const L of lines) {
-    const d = DESSERTS.includes(L.type); secs += L.qty * (d ? O.secs.dessert * steps(L.type) : O.secs.crop);
-    for (const c of crops(L.type)) if (AREA_OF_CROP[c] !== 'home') far.add(AREA_OF_CROP[c]);
-  }
-  secs = Math.ceil((secs + far.size * O.secs.far) / 5) * 5;
-  const reward = Math.max(10, Math.round(orderPay(lines) * sellMult() * O.pay * (1 + hsv('wrap')) / 5) * 5);
+  const secs = orderSecs(lines), reward = Math.max(10, Math.round(orderPay(lines) * sellMult() * O.pay * (1 + hsv('wrap')) / 5) * 5);
   return { name: pick(O.names), lines, secs, left: secs, reward, heart: areasOpen() >= O.heartMinAreas && Math.random() < O.heartChance ? 1 : 0 };
 }
 const offerEl = $('#offer');
@@ -2970,7 +3121,7 @@ function orderGot(L) {
   L.inc--; L.got++; OR.pop = 1; OR.chipKey = '';
   if (!S.order || !S.order.lines.includes(L) || S.order.lines.some(x => x.got < x.qty)) return;
   const o = S.order, G = giftBox.position; S.order = null; OR.next = rnd(...CONFIG.orders.every);
-  addCoins(o.reward); if (o.heart) { S.hearts++; S.heartsEarned++; } S.st.orders++; seasonDrop('order');
+  addCoins(o.reward); if (o.heart) { S.hearts++; S.heartsEarned++; } S.st.orders++; seasonDrop('order'); repAdd(o.kind ? CONFIG.rep.board.kinds[o.kind].rep : CONFIG.rep.gain.order);
   floaty(G.x, G.y + 0.6, G.z, `+${fmt(o.reward)}`); coinFlyFromWorld(G.x, G.y, G.z, 8); confetti(G.x, G.z); sparkle(G.x, G.y + 0.3, G.z, 8);
   Sound.fanfare(); buzz(); toast(`${o.name} order done! +${fmt(o.reward)} coins${o.heart ? ' and a Festival heart' : ''}`, TP.high); save();
 }
@@ -2978,7 +3129,7 @@ function failOrder() {
   const o = S.order; S.order = null; OR.next = rnd(...CONFIG.orders.every);
   const n = o.lines.reduce((a, L) => a + L.got + L.inc, 0), pay = Math.round(o.lines.reduce((a, L) => a + (L.got + L.inc) * CONFIG.items[L.type].value, 0) * sellMult() * CONFIG.orders.failPay);
   if (pay > 0) { addCoins(pay); const G = giftBox.position; coinFlyFromWorld(G.x, G.y, G.z, 4); }
-  S.st.ordersLate++; Sound.aww();
+  S.st.ordersLate++; Sound.aww(); repAdd(CONFIG.rep.gain.late);
   toast(n ? `Out of time for the ${o.name.toLowerCase()}. What you brought sold for half: ${fmt(pay)}` : `Out of time for the ${o.name.toLowerCase()}`, TP.high); save();
 }
 const ordC = $('#ordC');
@@ -3010,8 +3161,122 @@ function updateOrders(dt) {
     giftBox.position.y = 1.5 + (RM ? 0 : Math.sin(clock.t * 2) * 0.06); giftBox.rotation.y = RM ? 0.4 : clock.t * 0.5;
   }
   if (OR.offer) { if (!UI.modal && (OR.offerT -= dt) <= 0) closeOffer(false, true); else offerEl.style.setProperty('--t', (Math.round(OR.offerT / O.offerSecs * 60) / 60).toFixed(3)); return; }
-  if (S.order || UI.modal || S.tut < TUT.length) return;
+  if (S.order || UI.modal || S.tut < TUT.length || boardOn()) return;   // from the first market star, orders hang on the board instead
   if ((OR.next -= dt) <= 0) showOffer(makeOffer());
+}
+/* ---------- market reputation: stars from happy buyers and filled orders, each with a perk ---------- */
+const REP = CONFIG.rep, BOARD = { pad: null, sign: null, signKey: '', notes: [] };
+const repStars = () => { let n = 0; while (n < REP.stars.length && S.rep.pts >= REP.stars[n]) n++; return n; };
+const repPerk = k => { let v = 0; for (let i = 0, n = repStars(); i < n; i++) v += REP.perks[i][k] || 0; return v; };
+const boardOn = () => repPerk('board') > 0;
+const REP_TEXT = { board: () => 'The order board: choose your own special orders', patience: v => `Buyers wait ${pct(v)} longer`,
+  generous: v => `Generous buyers: ${pct(v)} of buyers pay ${pct(REP.generous.pay - 1)} more and tip double`, tip: v => `Tips +${pct(v)}`,
+  vip: v => `VIP buyers come ${pct(v)} more often`, orders: v => `board orders pay ${pct(v)} more` };
+const perkText = q => { const s = Object.keys(q).map(k => REP_TEXT[k](q[k])).join(', '); return s[0].toUpperCase() + s.slice(1); };
+const ORD = ['first', 'second', 'third', 'fourth', 'fifth'];
+const repStarsHTML = (n, of = REP.stars.length) => Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'on' : ''}">${ICON.star}</i>`).join('');
+function repAdd(n) {
+  if (!n) return;
+  const st = repStars(); S.rep.pts = Math.max(st ? REP.stars[st - 1] : 0, S.rep.pts + n);
+  if (n > 0 && S.tut >= TUT.length) hintOnce('rep');
+  if (repStars() > S.rep.told) repCheck(false);
+}
+// a new star: a little party at the market (an old save is greeted once instead)
+function repCheck(quiet) {
+  const st = repStars(); renderRepSign(); refreshBoardPad();
+  if (S.rep.told < 0) { S.rep.told = st; if (st) toast(`New: market stars! Happy buyers already gave your Sweet Market ${st} star${st > 1 ? 's' : ''}`, TP.high, 3.5); return; }
+  if (st <= S.rep.told) return;
+  const was = S.rep.told; S.rep.told = st; if (quiet) return;
+  const M = SPOT.market;
+  Sound.fanfare(); buzz(); confetti(M[0], M[1]); sparkle(M[0], 3.6, M[1] - 1.4, 10); emote('spin');
+  toast(`The Sweet Market earned its ${ORD[st - 1]} star! ${perkText(REP.perks[st - 1])}`, TP.high, 3.5);
+  if (was < 1 && st >= 1) { hintOnce('board'); BOARD.pad.pulse = RM ? 0 : 1; }
+  save(); renderBoard(true);
+}
+// the stars (and the way to the next one) under the Sweet Market sign
+function renderRepSign() {
+  if (!BOARD.sign) return;
+  const st = repStars(), next = REP.stars[st], prev = st ? REP.stars[st - 1] : 0, q = next == null ? -1 : Math.round(clamp((S.rep.pts - prev) / (next - prev), 0, 1) * 20), key = st + ':' + q;
+  if (key === BOARD.signKey) return; BOARD.signKey = key;
+  BOARD.sign.el.innerHTML = `<div class="msign"><div class="sign">Sweet Market</div><div class="rst">${repStarsHTML(st)}${q >= 0 ? `<b class="rbar"><i style="width:${q * 5}%"></i></b>` : ''}</div></div>`;
+  relabel(BOARD.sign);
+}
+/* ---------- the order board: one quick, one big and one fancy order to choose from ---------- */
+function boardCard(kind) {
+  const K = REP.board.kinds[kind], O = CONFIG.orders, bag = bagCap(), all = orderTypes(), pool = all.filter(t => !DESSERTS.includes(t)), sweets = all.filter(t => DESSERTS.includes(t)), lines = [];
+  const line = (t, r) => { lines.push({ type: t, qty: Math.max(DESSERTS.includes(t) ? 1 : 3, Math.round(bag * rnd(r[0], r[1]))), got: 0, inc: 0 }); const i = pool.indexOf(t); if (i >= 0) pool.splice(i, 1); };
+  if (K.sweet) { if (sweets.length) line(pick(sweets), O.dessert); else line(pool[pool.length - 1], K.size); }   // no kitchen yet: the newest crop
+  while (lines.length < K.lines && pool.length) line(weightedPick(pool), K.size);
+  const reward = Math.max(10, Math.round(orderPay(lines) * sellMult() * K.pay * (1 + hsv('wrap')) * (1 + repPerk('orders')) / 5) * 5);
+  return { kind, name: pick(O.names), lines: lines.map(L => ({ type: L.type, qty: L.qty })), secs: orderSecs(lines, K.time), reward, heart: areasOpen() >= O.heartMinAreas && Math.random() < K.heart ? 1 : 0 };
+}
+// a saved board order, checked (null if it isn't one)
+function cleanCard(c, kind) {
+  if (!c || typeof c !== 'object' || !Array.isArray(c.lines)) return null;
+  const lines = c.lines.filter(L => L && ITEM_TYPES.includes(L.type)).slice(0, 3).map(L => ({ type: L.type, qty: Math.floor(clamp(+L.qty || 1, 1, 999)) }));
+  if (!lines.length) return null;
+  return { kind, name: CONFIG.orders.names.includes(c.name) ? c.name : CONFIG.orders.names[0], lines, secs: clamp(+c.secs || 60, 10, 3600), reward: Math.floor(clamp(+c.reward || 0, 0, 1e15)), heart: c.heart ? 1 : 0 };
+}
+function updateBoard(dt) {
+  if (!boardOn()) return;
+  const B = S.board;
+  REP.board.order.forEach((kind, i) => { if (!B.cards[i] && (B.wait[i] = (B.wait[i] || 0) - dt) <= 0) { B.cards[i] = boardCard(kind); B.wait[i] = 0; } });
+}
+// every half second: orders for crops that aren't open any more go (after a Festival), the paper notes follow the board
+function checkBoard() {
+  const B = S.board, open = orderTypes();
+  B.cards.forEach((c, i) => { if (c && !c.lines.every(L => open.includes(L.type))) { B.cards[i] = null; B.wait[i] = 0; } });
+  const on = boardOn(); BOARD.notes.forEach((m, i) => { m.visible = on && !!B.cards[i]; });
+  refreshBoardPad(); renderRepSign();
+}
+function refreshBoardPad() { const p = BOARD.pad; if (!p) return; const on = S.tut >= TUT.length; if (p.enabled !== on) setPadShown(p, on); }
+function boardInfo() {
+  const pts = Math.floor(S.rep.pts), first = REP.stars[0];
+  if (!boardOn()) return { title: 'Order board', sub: `Opens with the first market star: ${pts}/${first}`, short: `${pts}/${first}` };
+  const n = S.board.cards.filter(Boolean).length, w = Math.min(...REP.board.order.map((_, i) => S.board.cards[i] ? 1e9 : S.board.wait[i] || 0));
+  return { title: 'Order board', sub: S.order ? 'Fill your order first' : n ? `${n} order${n > 1 ? 's' : ''} to choose from` : `A new order in ${mmss(w)}`, short: n ? `${n}` : mmss(w) };
+}
+function takeCard(i) {
+  const c = S.board.cards[i]; if (!c || S.order) return;
+  S.board.cards[i] = null; S.board.wait[i] = REP.board.refill;
+  S.order = { ...c, lines: c.lines.map(L => ({ type: L.type, qty: L.qty, got: 0, inc: 0 })), left: c.secs };
+  OR.warned = false; OR.chipKey = ''; Sound.happy(3); buzz(); hintOnce('order'); closeSheet(); checkBoard();
+  toast(`${c.name}: bring ${linesText(c.lines)} to the SELL circle`, TP.normal);
+  announce(`Order taken: bring ${linesText(c.lines)} to the SELL circle within ${fmtDur(c.secs)}.`); save();
+}
+function renderBoard(force) {
+  if (UI.modal !== 'sh-board' || (UI.press && !force)) return;
+  const st = repStars(), next = REP.stars[st], prev = st ? REP.stars[st - 1] : 0, pts = Math.floor(S.rep.pts), coin = mini(ICON.coin), G = REP.gain;
+  const top = `<div class="repTop"><div class="rst big" role="img" aria-label="${st} of ${REP.stars.length} stars">${repStarsHTML(st)}</div>`
+    + (next != null ? `<div class="pbar"><i style="width:${Math.round((pts - prev) / (next - prev) * 100)}%"></i></div><p class="sub">${fmt(pts - prev)}/${fmt(next - prev)} points to the ${ORD[st]} star</p>` : '<p class="sub">Five stars: the sweetest market around!</p>') + '</div>';
+  let body = '';
+  if (!boardOn()) body = `<p class="sub">The board opens with the market's first star. Until then a courier brings special orders now and then.</p>`;
+  else {
+    const o = S.order;
+    if (o) body += `<div class="card"><div class="pic ic">${ICON.gift}</div><div><h3>Now: ${o.name}</h3><p class="bl">${o.lines.map(L => `<span>${ICON[L.type]}${L.got}/${L.qty}</span>`).join('')}</p><p>${mini(ICON.clock)} ${mmss(o.left)} left</p></div><span></span></div>`;
+    body += `<p class="sub">Pick an order, then carry it to the SELL circle in time.</p>` + REP.board.order.map((kind, i) => {
+      const c = S.board.cards[i], K = REP.board.kinds[kind];
+      if (!c) return `<div class="card got"><div class="pic ic">${ICON.board}</div><div><h3>${K.name} order</h3><p>A new one in ${mmss(S.board.wait[i] || 0)}</p></div><span></span></div>`;
+      const btn = o ? '<button class="btn" disabled>Busy</button>' : `<button class="btn mint" data-act="take" data-id="${i}" aria-label="Take the ${K.name.toLowerCase()} order: ${linesText(c.lines)} in ${fmtDur(c.secs)} for ${fmt(c.reward)} coins">Take</button>`;
+      return `<div class="card bo"><div class="pic ic">${ICON[K.icon]}</div><div><h3>${K.name}: ${c.name}</h3><p class="bl">${c.lines.map(L => `<span>${ICON[L.type]}×${L.qty}</span>`).join('')}</p>`
+        + `<p>${mini(ICON.clock)} ${mmss(c.secs)} · ${coin} ${fmt(c.reward)}${c.heart ? ` + ${mini(ICON.heart)}` : ''} · ${mini(ICON.star)} +${K.rep}</p></div>${btn}</div>`;
+    }).join('');
+  }
+  const perks = REP.perks.map((q, i) => `<div class="ms${i < st ? '' : ' off'}">${i < st ? ICON.check : ICON.dot}<span>${perkText(q)}<small>${ORD[i][0].toUpperCase() + ORD[i].slice(1)} star · ${fmt(REP.stars[i])} points</small></span></div>`).join('');
+  const html = top + body + `<div class="sec">Market stars <span>${st}/${REP.stars.length}</span></div>${perks}
+    <p class="note">Delighted buyers give ${G.love} points, happy ones ${G.happy}, filled orders more. A buyer who leaves with nothing takes ${-G.sad} away and a late order ${-G.late}, but a star, once earned, stays.</p>`;
+  keepFocus($('#sh-board'), () => patchHTML($('#bdBody'), html));
+}
+function openBoard() { renderBoard(true); openSheet('sh-board'); renderBoard(true); Sound.click(); }
+$('#bdBody').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return; if (b.dataset.act === 'take') takeCard(+b.dataset.id); renderBoard(true); });
+// the paper orders pinned on the board: one per order waiting there
+{
+  const g = new T.Group(); g.position.set(BOARD_AT[0], 0, BOARD_AT[1]); g.rotation.y = BOARD_AT[2]; scene.add(g);
+  [['#ffffff', '#ff7fa6', -0.38, -0.08], ['#fff6c9', '#5cc79e', 0, 0.05], ['#ffe3ec', '#a990e6', 0.38, -0.06]].forEach(([paper, pin, x, r]) => {
+    const P = new Parts(); P.add(GEO.box, paper, [0, 0, 0], [0.3, 0.4, 0.02]); P.add(GEO.box, '#e9c79f', [0, 0.06, 0.012], [0.2, 0.025, 0.01]); P.add(GEO.box, '#e9c79f', [0, -0.03, 0.012], [0.16, 0.025, 0.01]);
+    P.add(GEO.ball, pin, [0, 0.17, 0.02], 0.045);
+    const m = new T.Mesh(P.build(), MAT.vc); m.position.set(x, 1.2, 0.06); m.rotation.z = r; m.visible = false; g.add(m); BOARD.notes.push(m);
+  });
 }
 function measureHud() { hudBottom = Math.max($('#bag').getBoundingClientRect().bottom, $('#goal').getBoundingClientRect().bottom, ordC.getBoundingClientRect().bottom) + 6; zonesDirty = true; }
 
@@ -3119,8 +3384,8 @@ function bubbleHTML(c) {
   if (c.mood === 'sad') return `<div class="bub sad">${ICON.frown}${c.vip ? 'Maybe next time!' : 'Maybe later!'}</div>`;
   if (c.mood) return `<div class="bub done ${c.mood}">${ICON[MOOD_FACE[c.mood]]}</div>`;
   const ht = hotType(), lines = c.order.lines.filter(L => L.qty - L.got > 0).map(L => `<span class="ln${L.type === ht ? ' hot' : ''}">${L.type === ht ? ICON.flame : ''}${ICON[L.type]}×${L.qty - L.got}</span>`).join('');
-  const cls = `bub ord${c.vip ? ' vip' : rushOn() ? ' rush' : ''}${c.low ? ' low' : ''}`, bar = `<div class="tm"><i style="transform:scaleX(${c.tq / 50})"></i></div>`;
-  return `<div class="${cls}"><div class="row1">${c.vip ? `<span class="cr">${ICON.crown}</span>` : ''}<span class="mf">${ICON.huff}</span>${lines}</div>${bar}</div>`;
+  const cls = `bub ord${c.vip ? ' vip' : c.gen ? ' gen' : rushOn() ? ' rush' : ''}${c.low ? ' low' : ''}`, bar = `<div class="tm"><i style="transform:scaleX(${c.tq / 50})"></i></div>`;
+  return `<div class="${cls}"><div class="row1">${c.vip ? `<span class="cr">${ICON.crown}</span>` : c.gen ? `<span class="cr">${ICON.heart}</span>` : ''}<span class="mf">${ICON.huff}</span>${lines}</div>${bar}</div>`;
 }
 function setBubble(c) { c.label.el.innerHTML = bubbleHTML(c); relabel(c.label); c.bubEl = c.label.el.firstElementChild; c.tmEl = c.label.el.querySelector('.tm i'); }
 // the bar moves in 2% steps (a write only when it changes); low patience shows the impatient face
@@ -3134,7 +3399,7 @@ function spawnCustomer(k, vip) {
   const sp = pick(SPECIES); let mesh = custPool[sp].pop();
   if (!mesh) { mesh = new T.Mesh(CHAR_GEO[sp], MAT.vc); mesh.castShadow = true; scene.add(mesh); }
   mesh.visible = true; mesh.scale.setScalar(0.01);
-  const c = { sp, mesh, vip: !!vip, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(vip), t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true, vipLeft: CONFIG.vip.time, minLeft: 1, tq: 50, low: false };
+  const c = { sp, mesh, vip: !!vip, x: SPOT.custSpawn[0], z: SPOT.custSpawn[1], yaw: Math.PI, state: 'in', spot: k, order: makeOrder(vip), t: 0, hop: 0, appear: 0, vanish: 0, recv: 0, wait: 0, idle: 0, sellT: 0, mood: '', moving: true, vipLeft: CONFIG.vip.time, minLeft: 1, tq: 50, low: false, gen: !vip && Math.random() < repPerk('generous') };
   if (vip) { mesh.add(crownMesh); crownMesh.position.set(0, CROWN_Y[sp], 0.02); crownMesh.visible = true; hintOnce('vip'); }
   const el = document.createElement('div'); el.className = 'wl'; labelsEl.appendChild(el);
   c.label = addLabel(el, null, { obj: mesh, dy: Math.max(CHAR_GEO[sp].boundingBox.max.y, vip ? CROWN_Y[sp] + .24 : 0) + .17, prio: 0 }); setBubble(c);
@@ -3154,7 +3419,7 @@ function poseCustomer(c, dt) {
 }
 function leaveMarket(c, mood) {
   c.state = 'happy'; c.t = 0; c.mood = mood; setBubble(c);
-  if (mood === 'sad') { Sound.aww(); SR.lost++; }
+  if (mood === 'sad') { Sound.aww(); SR.lost++; repAdd(REP.gain.sad); }
   counters[c.spot] = null; counterCool[c.spot] = rnd(...CONFIG.market.respawn) * (rushOn() ? CONFIG.rush.respawnFactor : 1);
   const i = queue.indexOf(c); if (i >= 0) queue.splice(i, 1);
   leaving.push(c);
@@ -3164,9 +3429,11 @@ function completeOrder(c, partial) {
   for (const L of c.order.lines) { const k = partial ? L.got : L.qty; pay += linePay(L, k); n += k; tip += L.tip; cmb += L.cmb; }
   if (c.order.mixed && !partial) pay *= 1 + CONFIG.market.mixedBonus;
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
-  const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood]);
+  if (c.gen && !partial) pay *= REP.generous.pay;
+  const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood] * (1 + repPerk('tip')) * (c.gen ? REP.generous.tip : 1));
+  repAdd(REP.gain[mood]);
   if (mood === 'love') { S.st.loved++; SR.loved++; if ((c.x - momo.x) ** 2 + (c.z - momo.z) ** 2 < 25) emote('hop'); }
-  S.st.buyers++; seasonDrop('serve');
+  S.st.buyers++; seasonDrop('serve'); gotSticker('buyer:' + c.sp);
   pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
   addCoins(pay); srSale(n, pay, tip); floaty(c.x, 1.6, c.z, `+${fmt(pay)}${tip > 0 ? `<small>tip +${fmt(tip)}</small>` : ''}`); coinFlyFromWorld(c.x, 1.2, c.z, Math.min(8, 2 + Math.floor(n)));
@@ -3199,7 +3466,7 @@ function serveFromBox(c, dt) {
   c.order = { lines: [lineOf(weightedPick(inBox))], mixed: false }; c.recv = 1; setBubble(c); Sound.click();
 }
 function updateCustomers(dt) {
-  const M = CONFIG.market, n = activeCounters(), patience = M.patience * (1 + abLv('talk') * AB.talk.patience) * (1 + hsv('patience')) * bl('patience');
+  const M = CONFIG.market, n = activeCounters(), patience = M.patience * (1 + abLv('talk') * AB.talk.patience) * (1 + hsv('patience')) * bl('patience') * (1 + repPerk('patience'));
   for (let k = 0; k < n; k++) if (!counters[k] && (counterCool[k] -= dt) <= 0) {
     const vip = EV.vipPending && !queue.some(c => c.vip) && !leaving.some(c => c.vip); if (vip) EV.vipPending = false;
     spawnCustomer(k, vip);
@@ -3310,7 +3577,7 @@ function endEvent() {
 function updateEvents(dt) {
   // VIP buyers come on their own clock (once there are two kinds of item to ask for)
   if (S.bought >= 1 && !UI.modal && orderTypes().length > 1 && !EV.vipPending && !queue.some(c => c.vip)) {
-    if ((EV.vip -= dt) <= 0) { EV.vipPending = true; EV.vip = rnd(...CONFIG.vip.every); }
+    if ((EV.vip -= dt * (1 + repPerk('vip'))) <= 0) { EV.vipPending = true; EV.vip = rnd(...CONFIG.vip.every); }
   }
   if (EV.cur) {
     EV.left -= dt; checkEventGoal();
@@ -3691,29 +3958,65 @@ const BUTTERFLY_GEO = (() => {
   P.add(GEO.cyl8, '#7a5a6a', [0, 0.012, 0.02], [0.024, 0.22, 0.024], [Math.PI / 2, 0, 0]);
   return P.build();
 })();
-const BF = CONFIG.fx.butterflies, flies = [];
+const BF = CONFIG.fx.butterflies, flies = [], FLY = CONFIG.flies, FLY_IDS = Object.keys(FLY), _fc = new T.Color(), NO_M = new T.Matrix4().makeScale(0, 0, 0);
 const flyMesh = new T.InstancedMesh(BUTTERFLY_GEO, MAT.vc, BF.n);
-flyMesh.instanceMatrix.setUsage(T.DynamicDrawUsage); flyMesh.frustumCulled = false; flyMesh.visible = !RM; scene.add(flyMesh);
-for (let i = 0; i < BF.n; i++) { flies.push({ x: 0, z: 0, y: 1, vx: 0, vz: 0, tx: 0, tz: 0, ph: i * 1.7, sp: BF.speed * (0.8 + (i % 3) * 0.15), placed: false }); flyMesh.setColorAt(i, new T.Color(BF.colors[i % BF.colors.length])); }
+flyMesh.instanceMatrix.setUsage(T.DynamicDrawUsage); flyMesh.frustumCulled = false; scene.add(flyMesh);   // with reduced motion they rest on the grass
+for (let i = 0; i < BF.n; i++) { flies.push({ x: 0, z: 0, y: 1, vx: 0, vz: 0, tx: 0, tz: 0, ph: i * 1.7, sp: BF.speed * (0.8 + (i % 3) * 0.15), placed: false, kind: 'pink', gone: 0, app: 1 }); flyMesh.setColorAt(i, _fc.set(BF.colors[i % BF.colors.length])); }
+// which butterfly turns up here and now: by place, by night (day ones get rarer) and by weather
+function flyKind(x, z) {
+  const a = areaAt(x, z), nk = NIGHT.k, w = FLY_IDS.map(id => { const F = FLY[id]; if ((F.area && F.area !== a) || (F.weather && !weatherIs(F.weather))) return 0; return F.w * (F.night ? nk : 1 - 0.85 * nk); });
+  let r = Math.random() * w.reduce((s, v) => s + v, 0);
+  for (let k = 0; k < w.length; k++) { r -= w[k]; if (r <= 0 && w[k] > 0) return FLY_IDS[k]; }
+  return 'pink';
+}
+// its colour: rainbow wings cycle through the colours (still with reduced motion), glowing ones shine brighter at night (the glow comes from bloom)
+function flyTint(f, i) {
+  const F = FLY[f.kind];
+  if (F.color === 'rainbow') _fc.setHSL(((RM ? 0 : clock.t * 0.25) + i * 0.13) % 1, 0.85, 0.75); else _fc.set(F.color);
+  if (F.glow) _fc.multiplyScalar(1 + NIGHT.k * 1.4);
+  flyMesh.setColorAt(i, _fc);
+}
+function placeFly(f, i) { flyTarget(f); f.x = f.tx; f.z = f.tz; flyTarget(f); f.placed = true; f.y = rnd(0.7, 1.5); f.kind = flyKind(f.x, f.z); f.app = RM ? 1 : 0; flyTint(f, i); }
+function catchFly(f, i) {
+  const F = FLY[f.kind], C = CONFIG.album.catch, y = RM ? 0.3 : f.y;
+  f.gone = rnd(...C.back); f.placed = false; S.st.flies++;
+  const pay = Math.max(1, Math.round(dailyRate() / 60 * (F.pay || C.pay)));
+  addCoins(pay);
+  sparkle(f.x, y + 0.2, f.z, F.pay ? 12 : 6, [F.color === 'rainbow' ? '#ffb3c9' : F.color, '#ffffff', '#fff1b0']);
+  floaty(f.x, y + 0.7, f.z, `+${fmt(pay)}<small>${F.name}</small>`);
+  Sound.bell(1760 * Sound.vary(), 0.3, 0.05); Sound.happy(F.pay ? 4 : 1); buzz();
+  if (F.pay) emote('hop');
+  if (gotSticker('fly:' + f.kind, true)) toast(`New butterfly in your album: ${F.name}!`, TP.normal);
+  hintOnce('flies');
+}
 function flyTarget(f) {   // somewhere over an open place near the camera
   for (let k = 0; k < 6; k++) { const x = cam.x + rnd(-BF.range, BF.range), z = cam.z + rnd(-BF.range, BF.range); if (S.areas[areaAt(x, z)]) { f.tx = x; f.tz = z; return; } }
   f.tx = momo.x + rnd(-3, 3); f.tz = momo.z + rnd(-3, 3);
 }
 function updateButterflies(dt) {
-  if (RM) return;
+  const C = CONFIG.album.catch, r2 = C.radius ** 2, play = !UI.modal && !CUT && S.tut >= TUT.length;
   flies.forEach((f, i) => {
+    if (f.gone > 0) { if ((f.gone -= dt) > 0) { flyMesh.setMatrixAt(i, NO_M); return; } placeFly(f, i); }
     const far = (f.x - cam.x) ** 2 + (f.z - cam.z) ** 2 > (BF.range + 7) ** 2;
-    if (!f.placed || far) { flyTarget(f); f.x = f.tx; f.z = f.tz; flyTarget(f); f.placed = true; f.y = rnd(0.7, 1.5); }
+    if (!f.placed || far) placeFly(f, i);
+    const F = FLY[f.kind]; if ((F.color === 'rainbow' && !RM) || F.glow) flyTint(f, i);
+    f.app = Math.min(1, f.app + dt * 2);
+    if (play && f.app > 0.5 && (f.x - momo.x) ** 2 + (f.z - momo.z) ** 2 < r2) { catchFly(f, i); flyMesh.setMatrixAt(i, NO_M); return; }
+    if (RM) {   // resting on the grass, wings open
+      _m.compose(_p.set(f.x, 0.06, f.z), _q.setFromEuler(_e.set(0, f.ph, 0)), _s.set(1.3, 1.3, 1.3)); flyMesh.setMatrixAt(i, _m); return;
+    }
     const dx = f.tx - f.x, dz = f.tz - f.z, d = Math.hypot(dx, dz) || 1;
     if (d < 0.5) flyTarget(f);
     const wob = Math.sin(clock.t * 1.7 + f.ph) * 0.9;   // a lazy, wavy path
-    f.vx = damp(f.vx, (dx / d + dz / d * wob) * f.sp, 2.5, dt); f.vz = damp(f.vz, (dz / d - dx / d * wob) * f.sp, 2.5, dt);
+    let ax = 0, az = 0; const mx = f.x - momo.x, mz = f.z - momo.z, md = Math.hypot(mx, mz);
+    if (md < C.shy && md > 0.01) { const k = (1 - md / C.shy) * C.flee; ax = mx / md * k; az = mz / md * k; }   // a little shy of Hello Kitty
+    f.vx = damp(f.vx, (dx / d + dz / d * wob) * f.sp + ax, 2.5, dt); f.vz = damp(f.vz, (dz / d - dx / d * wob) * f.sp + az, 2.5, dt);
     f.x += f.vx * dt; f.z += f.vz * dt;
-    const flap = Math.abs(Math.sin(clock.t * 14 + f.ph * 3)), y = f.y + Math.sin(clock.t * 2.3 + f.ph) * 0.22 + flap * 0.05;
-    _m.compose(_p.set(f.x, y, f.z), _q.setFromEuler(_e.set(0, Math.atan2(f.vx, f.vz), 0)), _s.set((0.2 + 0.8 * flap) * 1.3, 1.3, 1.3));
+    const flap = Math.abs(Math.sin(clock.t * 14 + f.ph * 3)), y = f.y + Math.sin(clock.t * 2.3 + f.ph) * 0.22 + flap * 0.05, a = smooth(f.app) * 1.3;
+    _m.compose(_p.set(f.x, y, f.z), _q.setFromEuler(_e.set(0, Math.atan2(f.vx, f.vz), 0)), _s.set((0.2 + 0.8 * flap) * a, a, a));
     flyMesh.setMatrixAt(i, _m);
   });
-  flyMesh.instanceMatrix.needsUpdate = true;
+  flyMesh.instanceMatrix.needsUpdate = true; if (flyMesh.instanceColor) flyMesh.instanceColor.needsUpdate = true;
 }
 // a few glints that come and go on the pond (still, with reduced motion)
 const POND_GLINTS = Array.from({ length: CONFIG.fx.pondGlints }, (_, i) => [SPOT.pond[0] + Math.cos(i * 2.4) * 1.5 * ((i % 3) / 3 + 0.35), SPOT.pond[1] + Math.sin(i * 2.4) * 0.95 * ((i % 3) / 3 + 0.35), i * 1.9]);
@@ -3876,7 +4179,7 @@ function comboShow(on) {
 }
 function buildLabels() {
   const sign = (html, cls, x, y, z) => { const el = document.createElement('div'); el.className = 'wl'; el.innerHTML = `<div class="sign ${cls}">${html}</div>`; labelsEl.appendChild(el); return addLabel(el, new T.Vector3(x, y, z), { prio: 2 }); };
-  sign('Sweet Market', '', SPOT.market[0], 4.3, SPOT.market[1] - 1.4);
+  BOARD.sign = sign('Sweet Market', '', SPOT.market[0], 4.3, SPOT.market[1] - 1.4);
   sign('Friends House', 'lilac', SPOT.house[0] - 0.9, 4.4, SPOT.house[1]);
   const bl = document.createElement('div'); bl.className = 'wl'; labelsEl.appendChild(bl);
   boxLabel = addLabel(bl, new T.Vector3(SPOT.box[0], 1.15, SPOT.box[1] - 1.25));
@@ -4680,9 +4983,9 @@ const dailyOn = () => S.tut >= TUT.length;
 const dailyUI = { shown: null, badge: null, rateT: 0 };
 const DAILY_STAT = {
   pick: () => S.st.picked, serve: () => S.st.buyers, earn: () => S.st.earned, play: () => S.st.time, orders: () => S.st.orders, challenges: () => S.st.challenges,
-  gold: () => S.st.gold, vip: () => S.st.vip, bake: () => Object.values(S.st.baked).reduce((a, b) => a + b, 0), sell: t => S.st.sold[t.item] || 0,
+  gold: () => S.st.gold, vip: () => S.st.vip, flies: () => S.st.flies, bake: () => Object.values(S.st.baked).reduce((a, b) => a + b, 0), sell: t => S.st.sold[t.item] || 0,
 };
-const DAILY_ICON = { pick: 'berry', serve: 'smile', earn: 'coin', play: 'clock', bake: 'cake', orders: 'gift', challenges: 'star', gold: 'star', vip: 'crown' };
+const DAILY_ICON = { flies: 'fly', pick: 'berry', serve: 'smile', earn: 'coin', play: 'clock', bake: 'cake', orders: 'gift', challenges: 'star', gold: 'star', vip: 'crown' };
 const dailyProg = t => Math.max(0, DAILY_STAT[t.kind](t) - t.start);
 const dailyDone = t => dailyProg(t) >= t.target;
 const dailyIcon = t => ICON[t.kind === 'sell' ? t.item : DAILY_ICON[t.kind]];
@@ -4700,6 +5003,7 @@ function dailyText(t) {
     case 'challenges': return `Finish ${n} event challenge${n > 1 ? 's' : ''}`;
     case 'gold': return `Find ${n} golden crops`;
     case 'vip': return `Serve ${n} VIP buyer${n > 1 ? 's' : ''}`;
+    case 'flies': return `Catch ${n} butterflies`;
   }
   return '';
 }
@@ -4712,6 +5016,7 @@ function makeDailies() {
   if (S.st.orders + S.st.ordersLate > 0) opts.push('orders');
   if (abLv('lucky')) opts.push('gold');
   if (orderTypes().length > 1) opts.push('vip');
+  if (S.st.flies > 0) opts.push('flies');
   const out = [];
   while (out.length < C.tasks && opts.length) {
     const kind = opts.splice(Math.floor(Math.random() * opts.length), 1)[0], t = { kind, item: '', target: 1, start: 0, reward: 0, claimed: 0, told: 0 };
@@ -4721,7 +5026,7 @@ function makeDailies() {
       pick: () => Math.round(bagCap() * r(Z.pick) / 5) * 5, serve: () => Math.round(r(Z.serve) * (CONFIG.market.counters + S.lv.counter) / 3),
       earn: () => Math.round(rate * r(Z.earn) / 10) * 10, play: () => C.playMin * 60, sell: () => clamp(Math.round(rate * r(Z.sell) / v), 8, 999),
       bake: () => Math.round((6 + 4 * S.tier) * r(Z.bake)), orders: () => Math.round(r(Z.orders)), challenges: () => Math.round(r(Z.challenges)),
-      gold: () => Math.round(r(Z.gold)), vip: () => Math.round(r(Z.vip)),
+      gold: () => Math.round(r(Z.gold)), vip: () => Math.round(r(Z.vip)), flies: () => Math.round(r(Z.flies)),
     }[kind]();
     t.target = Math.max(1, target); t.start = DAILY_STAT[kind](t);
     t.reward = Math.max(25, Math.round(rate * C.reward * (kind === 'play' ? 0.6 : 1) / 5) * 5);
@@ -4864,7 +5169,7 @@ function holdFestival() {
   for (const k in S.lv) S.lv[k] = 0; S.lv.bag = Math.min(UPG.bag.max, (S.hshop.bag || 0) * F.shop.bag.per);
   S.tier = Math.min(CONFIG.dessert.tiers.length, hs('oven')); for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
   S.friends = {}; S.tasks = {}; for (const id in S.ab) if (S.ab[id]) S.ab[id] = Math.min(S.ab[id], 1 + hsv('memory'));
-  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length); S.fresh = {}; S.order = null;
+  S.goals = []; S.justFest = gain; S.tut = Math.max(S.tut, TUT.length); S.fresh = {}; S.order = null; S.board = { cards: [], wait: [] };
   const d = snapshot(); d.stack = []; d.box = []; d.mach = {}; d.pos = CONFIG.player.start.slice();
   resetting = true; Store.set(CONFIG.save.key, JSON.stringify(d)); location.reload();
 }
@@ -4904,7 +5209,7 @@ function buyHeartShop(id) {
 function setHat(id) { S.hat = id; momo.hat.geometry = momo.xray[1].geometry = hatGeo(id); }
 function hatAct(id) {
   if (S.hats[id]) { if (S.hat !== id) { setHat(id); Sound.happy(); burst('heart', momo.x, 2, momo.z, 4, CONFETTI); sparkle(momo.x, 2.2, momo.z, 5); save(); } return; }
-  if (CONFIG.hats[id].season || !spend(CONFIG.hats[id].cost)) { Sound.deny(); return; }
+  if (CONFIG.hats[id].season || CONFIG.hats[id].album || !spend(CONFIG.hats[id].cost)) { Sound.deny(); return; }
   S.hats[id] = true; setHat(id); purchaseFx(); toast(`${CONFIG.hats[id].name}! Looking sweet`); save();
 }
 /* ---------- stats ---------- */
@@ -4922,17 +5227,249 @@ function paybackText(cost, gainPerMin) {
   if (m < 90) return `Pays for itself in ~${m < 10 ? Math.round(m) : Math.round(m / 5) * 5} min`;
   return `Pays for itself in ~${Math.round(m / 60)} h`;
 }
+/* ---------- garden decorations: models, spots and the Decorate sheet ---------- */
+const DEC = { models: {}, cols: [], pads: [], spot: -1, glow: new T.MeshBasicMaterial({ vertexColors: true }), pics: null };
+// a piece's parts, facing the camera (+z): body (lit), glow (unlit: lanterns), spin (a part that turns, at spinAt)
+function decorParts(id) {
+  const P = new Parts(), G = new Parts(); let spin = null, spinAt = null;
+  const flowers = (pts, s = 0.07) => pts.forEach(([x, y, z], i) => P.add(GEO.ball, ['#ff9fbd', '#ffffff', '#fff1b0', '#cdb9f7'][i % 4], [x, y, z], s));
+  switch (id) {
+    case 'topiary':
+      P.add(GEO.cup, '#f4a9c2', [0, 0.24, 0], [0.32, 0.48, 0.32]); P.add(GEO.cyl, '#ffffff', [0, 0.49, 0], [0.35, 0.06, 0.35]);
+      P.add(GEO.cyl8, '#8a6a5a', [0, 0.7, 0], [0.05, 0.42, 0.05]); P.add(HEART, '#6fc386', [0, 1.22, 0], 0.62);
+      flowers([[-0.22, 1.42, 0.2], [0.2, 1.3, 0.22], [0.02, 1.08, 0.24], [-0.16, 1.18, 0.23], [0.25, 1.52, 0.15]], 0.065);
+      break;
+    case 'bench':
+      for (const x of [-0.6, 0.6]) for (const z of [-0.16, 0.16]) P.add(GEO.cyl8, '#ffffff', [x, 0.2, z], [0.05, 0.4, 0.05]);
+      P.add(GEO.box, '#ff9fbd', [0, 0.43, 0], [1.42, 0.09, 0.48]);
+      for (const z of [-0.12, 0.04, 0.18]) P.add(GEO.box, '#ffd3e0', [0, 0.48, z], [1.36, 0.02, 0.09]);
+      for (const x of [-0.6, 0.6]) P.add(GEO.cyl8, '#ffffff', [x, 0.68, -0.22], [0.05, 0.5, 0.05]);
+      P.add(GEO.box, '#ff9fbd', [0, 0.8, -0.23], [1.42, 0.3, 0.07], [-0.12, 0, 0]); P.add(HEART, '#ffffff', [0, 0.82, -0.18], 0.13);
+      for (const x of [-0.68, 0.68]) P.add(GEO.box, '#ffffff', [x, 0.62, 0], [0.07, 0.05, 0.44]);
+      break;
+    case 'lantern':
+      P.add(GEO.cyl, '#f3e6f0', [0, 0.06, 0], [0.24, 0.12, 0.24]); P.add(GEO.cyl8, '#ffffff', [0, 0.92, 0], [0.06, 1.84, 0.06]);
+      P.add(GEO.box, '#ffffff', [0, 1.74, 0], [1.0, 0.05, 0.05]); P.add(HEART, '#ff8fb1', [0, 1.96, 0], 0.13);
+      for (const [x, c] of [[-0.42, '#fff1b0'], [0.42, '#ffd3e0']]) {
+        P.add(GEO.cyl8, '#7a5a6a', [x, 1.64, 0], [0.012, 0.2, 0.012]); G.add(GEO.ball, c, [x, 1.38, 0], [0.17, 0.21, 0.17]);
+        P.add(GEO.cyl, '#ff8fb1', [x, 1.58, 0], [0.09, 0.04, 0.09]); P.add(GEO.cyl, '#ff8fb1', [x, 1.17, 0], [0.08, 0.04, 0.08]);
+      }
+      break;
+    case 'birdhouse':
+      P.add(GEO.cyl8, '#e8c39e', [0, 0.72, 0], [0.06, 1.44, 0.06]); P.add(GEO.box, '#9fe6c8', [0, 1.58, 0], [0.5, 0.44, 0.44]);
+      P.add(GEO.pyr, '#ff8fb1', [0, 1.96, 0], [0.44, 0.34, 0.4]); P.add(GEO.cyl, '#6a4a5a', [0, 1.62, 0.22], [0.075, 0.02, 0.075], [Math.PI / 2, 0, 0]);
+      P.add(GEO.cyl8, '#e8c39e', [0, 1.47, 0.29], [0.015, 0.14, 0.015], [Math.PI / 2, 0, 0]);
+      P.add(GEO.ball, '#fff1b0', [0.12, 2.12, 0.04], 0.085); P.add(GEO.ball, '#fff1b0', [0.05, 2.08, 0.04], [0.11, 0.08, 0.08]); P.add(GEO.cone, '#ffb12e', [0.2, 2.12, 0.05], [0.025, 0.06, 0.025], [0, 0, -Math.PI / 2]);
+      flowers([[-0.15, 0.1, 0.15], [0.14, 0.1, 0.18], [0.0, 0.1, -0.16]], 0.08);
+      break;
+    case 'picnic':
+      P.add(GEO.box, '#ffffff', [0, 0.02, 0], [1.5, 0.03, 1.1]);
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 4; j++) if ((i + j) % 2) P.add(GEO.box, '#ff9fbd', [-0.6 + i * 0.3, 0.026, -0.4125 + j * 0.275], [0.3, 0.031, 0.275]);
+      P.add(GEO.cyl, '#e8b47a', [0.3, 0.18, -0.12], [0.3, 0.3, 0.22]); P.add(GEO.box, '#ffd3e0', [0.3, 0.33, -0.12], [0.46, 0.03, 0.3]);
+      P.add(GEO.torus, '#c98f5a', [0.3, 0.33, -0.12], [0.22, 0.24, 0.22]);
+      P.add(GEO.cyl, '#cdb9f7', [-0.35, 0.12, -0.25], [0.1, 0.2, 0.1]); P.add(GEO.cyl, '#cdb9f7', [-0.15, 0.1, -0.3], [0.08, 0.16, 0.08]);
+      P.add(ITEM_GEO.cake, null, [-0.32, 0.04, 0.22], 0.85);
+      for (const [x, z] of [[0.05, 0.3], [0.2, 0.36], [0.12, 0.2]]) addBerry(P, x, 0.06, z, 0.8);
+      break;
+    case 'arch':
+      for (const k of [-1, 1]) { P.add(GEO.cyl8, '#ffffff', [k * 0.78, 0.8, 0], [0.07, 1.6, 0.07]); for (let y = 0.25; y < 1.6; y += 0.28) P.add(GEO.ball, '#7fcf8a', [k * 0.78 + 0.03 * Math.sin(y * 9), y, 0.04], 0.11); }
+      for (let i = 0; i <= 12; i++) {
+        const a = i / 12 * Math.PI, x = Math.cos(a) * 0.78, y = 1.6 + Math.sin(a) * 0.55;
+        P.add(GEO.ball, '#7fcf8a', [x, y, 0], 0.13); if (i % 2 === 0) P.add(GEO.ball, ['#ff9fbd', '#ffffff', '#fff1b0'][i / 2 % 3], [x * 1.05, y + 0.05, 0.1], 0.08);
+      }
+      break;
+    case 'bunny':
+      P.add(GEO.cyl, '#efe8f5', [0, 0.2, 0], [0.42, 0.4, 0.42]); P.add(GEO.cyl, '#ffffff', [0, 0.42, 0], [0.46, 0.05, 0.46]);
+      oval(P, '#fbf7ff', 0, 0.76, 0, 0.3, 0.33, 0.27); oval(P, '#fbf7ff', 0, 1.18, 0.04, 0.25, 0.22, 0.23);
+      for (const k of [-1, 1]) {
+        oval(P, '#fbf7ff', k * 0.1, 1.53, -0.01, 0.07, 0.23, 0.055, -k * 0.15); oval(P, '#ffc2d4', k * 0.1, 1.53, 0.03, 0.035, 0.16, 0.025, -k * 0.15);
+        oval(P, '#4a3a44', k * 0.085, 1.2, 0.25, 0.026, 0.032, 0.015); oval(P, '#ffc2d4', k * 0.15, 1.12, 0.22, 0.045, 0.028, 0.015);
+        oval(P, '#fbf7ff', k * 0.14, 0.5, 0.18, 0.09, 0.07, 0.11);
+      }
+      oval(P, '#ff9fbd', 0, 1.14, 0.265, 0.025, 0.02, 0.015); P.add(GEO.ball, '#ffffff', [0, 0.66, -0.28], 0.1); P.add(HEART, '#ff8fb1', [0.17, 1.36, 0.1], 0.1);
+      break;
+    case 'swing':
+      for (const k of [-1, 1]) { P.add(GEO.cyl8, '#e8c39e', [k * 0.75, 0.96, 0], [0.07, 1.92, 0.07]); P.add(GEO.ball, '#d9a77c', [k * 0.75, 0.03, 0], [0.15, 0.06, 0.15]); P.add(GEO.cyl8, '#ffffff', [k * 0.32, 1.32, 0], [0.015, 1.2, 0.015]); }
+      P.add(GEO.cyl8, '#e8c39e', [0, 1.92, 0], [0.06, 1.62, 0.06], [0, 0, Math.PI / 2]); P.add(GEO.box, '#ff9fbd', [0, 0.72, 0], [0.82, 0.07, 0.34]);
+      flowers([[-0.5, 1.98, 0.04], [-0.2, 1.97, 0.05], [0.15, 1.98, 0.04], [0.45, 1.97, 0.05]], 0.07);
+      break;
+    case 'pinwheel': {
+      P.add(GEO.cyl, '#cdb9f7', [0, 0.08, 0], [0.26, 0.16, 0.26]); P.add(GEO.cyl8, '#ffffff', [0, 0.95, 0], [0.06, 1.9, 0.06]);
+      const B = new Parts();
+      ['#ff9fbd', '#fff1b0', '#9fe6c8', '#cdb9f7'].forEach((c, k) => { const a = k * Math.PI / 2; B.add(GEO.cone3, c, [Math.cos(a) * 0.3, Math.sin(a) * 0.3, 0], [0.22, 0.6, 0.04], [0, 0, a - Math.PI / 2]); });
+      B.add(GEO.ball, '#ffd25e', [0, 0, 0.04], 0.08); spin = B.build(); spinAt = [0, 1.85, 0.1];
+      break;
+    }
+    case 'fountain':
+      P.add(GEO.cyl, '#efe8f5', [0, 0.17, 0], [0.75, 0.34, 0.75]); P.add(GEO.torus, '#ffffff', [0, 0.34, 0], [0.72, 0.72, 0.72], [Math.PI / 2, 0, 0]);
+      P.add(GEO.cyl, '#9fd8f5', [0, 0.33, 0], [0.66, 0.02, 0.66]); P.add(GEO.cyl8, '#ffffff', [0, 0.62, 0], [0.09, 0.6, 0.09]);
+      P.add(GEO.cup, '#efe8f5', [0, 0.94, 0], [0.32, 0.14, 0.32]); P.add(GEO.cyl, '#9fd8f5', [0, 1.0, 0], [0.28, 0.02, 0.28]);
+      P.add(HEART, '#ff8fb1', [0, 1.26, 0], 0.22);
+      for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2; P.add(GEO.ball, '#bfe9f7', [Math.cos(a) * 0.36, 0.62 + (k % 2) * 0.12, Math.sin(a) * 0.36], 0.04); }
+      break;
+  }
+  return { body: P.build(), glow: G.items.length ? G.build() : null, spin, spinAt };
+}
+function decorGroup(id, forPic) {
+  const d = decorParts(id), g = new T.Group(), m = new T.Mesh(d.body, MAT.vc); m.castShadow = m.receiveShadow = !forPic; g.add(m);
+  if (d.glow) g.add(new T.Mesh(d.glow, DEC.glow));
+  if (d.spin) { const s = new T.Mesh(d.spin, MAT.vc); s.position.set(...d.spinAt); s.castShadow = !forPic; g.add(s); g.userData.spin = s; }
+  return g;
+}
+// put every piece where the save says (hidden in places that aren't open); a spot with a piece blocks Hello Kitty
+function refreshDecor() {
+  const B = CONFIG.decor.back, where = {};
+  for (const k in S.decor.at) where[S.decor.at[k]] = +k;
+  for (const id of DECOR_IDS) {
+    const k = where[id]; let g = DEC.models[id];
+    if (k == null) { if (g) g.visible = false; continue; }
+    if (!g) { g = DEC.models[id] = decorGroup(id); scene.add(g); }
+    const s = DECOR_SPOTS[k]; g.position.set(s.x, 0, s.z - B); g.scale.setScalar(CONFIG.decor.scale); g.visible = !!S.areas[s.place];
+  }
+  DECOR_SPOTS.forEach((s, k) => { DEC.cols[k].off = !(S.decor.at[k] && S.areas[s.place]); });
+}
+function decorInfo(k) {
+  const id = S.decor.at[k];
+  return id ? { title: DEC_I[id].name, sub: `+${DEC_I[id].cozy} coziness · stand here to change it`, short: '' } : { title: 'Decoration spot', sub: 'Stand here to decorate', short: '' };
+}
+// every half second: spots show in open places, after the tutorial; a hint once the first piece is affordable
+function checkDecor() {
+  const on = S.tut >= TUT.length;
+  DEC.pads.forEach((p, k) => { const v = on && !!S.areas[DECOR_SPOTS[k].place]; if (p.enabled !== v) setPadShown(p, v); });
+  refreshDecor();
+  if (on && !Object.keys(S.decor.own).length && S.coins >= Math.min(...DECOR_IDS.map(id => DEC_I[id].cost))) hintOnce('decor');
+}
+// every frame: a spot's card shows only up close; the pinwheel turns
+function updateDecor(dt) {
+  for (const p of DEC.pads) if (p.enabled) p.label.show = p.near;
+  const pw = DEC.models.pinwheel; if (pw && pw.visible && !RM) pw.userData.spin.rotation.z -= dt * 1.6;
+}
+function decorAct(act, id) {
+  const k = DEC.spot, s = DECOR_SPOTS[k]; if (!s) return;
+  if (act === 'buy') { if (S.decor.own[id] || !spend(DEC_I[id].cost)) { Sound.deny(); return; } S.decor.own[id] = 1; purchaseFx(DEC_I[id].name); act = 'place'; }
+  if (act === 'place') {
+    for (const j in S.decor.at) if (S.decor.at[j] === id) delete S.decor.at[j];   // moved from another spot
+    S.decor.at[k] = id; Sound.happy(3); buzz(); sparkle(s.x, 1, s.z - CONFIG.decor.back, 8); confetti(s.x, s.z - CONFIG.decor.back);
+    toast(`${DEC_I[id].name}: so cozy! Prices +${pct(cozy() * CONFIG.decor.perCozy)} from decorations`, TP.normal);
+  } else if (act === 'away') { delete S.decor.at[k]; Sound.click(); toast(`${DEC_I[id].name} is back in storage`, TP.low); }
+  refreshDecor(); save();
+}
+function renderDecor(force) {
+  if (UI.modal !== 'sh-decor' || (UI.press && !force)) return;
+  const k = DEC.spot, s = DECOR_SPOTS[k]; if (!s) return;
+  if (!DEC.pics) DEC.pics = renderPortraits(DECOR_IDS.map(id => { const g = decorGroup(id, true), box = new T.Box3().setFromObject(g); return { id, meshes: [...g.children], h: Math.max(1.1, box.max.y), width: box.max.x - box.min.x }; }));
+  const here = S.decor.at[k], where = {}; for (const j in S.decor.at) where[S.decor.at[j]] = +j;
+  const c = cozy(), top = `<div class="cozy">${ICON.decor}<span><b>${c}</b> coziness · prices +${pct(c * CONFIG.decor.perCozy)}</span></div>
+    <p class="sub">${here ? `Here: ${DEC_I[here].name}, in ${AREA_DEF[s.place].name}.` : `An empty spot in ${AREA_DEF[s.place].name}.`} Each piece is bought once and can stand on any spot. Every point of coziness adds ${pct(CONFIG.decor.perCozy)} to prices.</p>`;
+  const cards = DECOR_IDS.map(id => {
+    const I = DEC_I[id], own = S.decor.own[id], at = where[id], pic = DEC.pics[id] ? `<img src="${DEC.pics[id]}" alt="">` : ICON.decor;
+    const state = at === k ? 'Standing here' : at != null ? `In ${AREA_DEF[DECOR_SPOTS[at].place].name}` : own ? 'In storage' : '';
+    const btn = at === k ? `<button class="btn ghost" data-act="away" data-id="${id}">Put away</button>` : own ? `<button class="btn mint" data-act="place" data-id="${id}">${at != null ? 'Move here' : 'Place'}</button>` : coinBtn(I.cost, `data-act="buy" data-id="${id}"`);
+    return `<div class="card${at === k ? ' here' : ''}"><div class="pic">${pic}</div><div><h3>${I.name}</h3><p>+${I.cozy} coziness${state ? ` · ${state}` : ''}</p></div>${btn}</div>`;
+  }).join('');
+  keepFocus($('#sh-decor'), () => patchHTML($('#dcBody'), top + cards + '<p class="note">Decorations stay with you through the Berry Festival. Ones in places that are closed again count once you reopen them.</p>'));
+}
+function openDecor(k) { DEC.spot = k; renderDecor(true); openSheet('sh-decor'); renderDecor(true); Sound.click(); }
+$('#dcBody').addEventListener('click', e => { const b = e.target.closest('button[data-act]'); if (!b || b.disabled) return; decorAct(b.dataset.act, b.dataset.id); renderDecor(true); });
+DECOR_SPOTS.forEach((s, k) => { const c = { x: s.x, z: s.z - CONFIG.decor.back, r: CONFIG.decor.block, off: true }; colliders.push(c); DEC.cols[k] = c; });
+/* ---------- the sticker album: what you grow, bake, meet and catch ---------- */
+const BUYER_NAME = { mimmy: 'Mimmy', tuxedosam: 'Tuxedosam', badtzMaru: 'Badtz-Maru' };
+const flyHow = F => F.weather ? 'Shows up under a rainbow' : F.night ? 'Comes out after dusk' : F.area ? `Flutters over ${AREA_DEF[F.area].name}` : F.pay ? 'Very rare: keep your eyes open' : 'Flutters around the gardens by day';
+const STICKERS = [
+  ...PLACES.map(a => CROP_OF[a]).map(t => ({ id: 'crop:' + t, page: 'garden', name: CONFIG.items[t].name, icon: t, how: `Sell ${PLURAL[t]} at the market`, test: () => (S.st.sold[t] || 0) > 0 })),
+  { id: 'golden', page: 'garden', name: 'Golden Crop', icon: 'star', how: 'Find a golden crop', test: () => S.st.gold > 0 },
+  ...DESSERT_TYPES.map(t => ({ id: 'sweet:' + t, page: 'sweets', name: CONFIG.items[t].name, icon: t, how: 'Make it in the kitchen', test: () => (S.st.baked[t] || 0) > 0 })),
+  ...FRIEND_IDS.map(id => ({ id: 'friend:' + id, page: 'friends', name: CONFIG.friends[id].name, pic: id, how: 'Invite them to the Friends House', test: () => !!S.friends[id] })),
+  { id: 'bestf', page: 'friends', name: 'Best Friends', icon: 'heart', how: 'Fill every request of one friend', test: () => !!S.ms.bestf },
+  ...SPECIES.map(sp => ({ id: 'buyer:' + sp, page: 'buyers', name: BUYER_NAME[sp], pic: sp, how: 'Serve them at the market' })),
+  { id: 'vip', page: 'buyers', name: 'VIP Visit', icon: 'crown', how: 'Serve a VIP buyer', test: () => S.st.vip > 0 },
+  { id: 'loved', page: 'buyers', name: 'Delighted', icon: 'starEyes', how: 'Serve a buyer before they get impatient', test: () => S.st.loved > 0 },
+  { id: 'order', page: 'buyers', name: 'Special Delivery', icon: 'gift', how: 'Fill a special order', test: () => S.st.orders > 0 },
+  { id: 'stars', page: 'buyers', name: 'Five Stars', icon: 'star', how: 'Earn all five market stars', test: () => repStars() >= REP.stars.length },
+  ...FLY_IDS.map(id => ({ id: 'fly:' + id, page: 'flies', name: FLY[id].name, fly: id, how: flyHow(FLY[id]), secret: true })),
+  ...GATED.map(id => ({ id: 'place:' + id, page: 'places', name: AREA_DEF[id].name, icon: CROP_OF[id], how: 'Open its gate', test: () => !!S.areas[id] })),
+  { id: 'night', page: 'places', name: 'Starry Night', icon: 'moon', how: 'Stay in the garden until night falls', test: () => NIGHT.k > 0.8 },
+  { id: 'rainbow', page: 'places', name: 'Rainbow', icon: 'rainbow', how: 'See a rainbow after the rain', test: () => weatherIs('rainbow') },
+  { id: 'cozy', page: 'places', name: 'Cozy Corner', icon: 'decor', how: 'Put out three decorations', test: () => Object.keys(S.decor.at).length >= 3 },
+  { id: 'festival', page: 'places', name: 'Berry Festival', icon: 'fest', how: 'Hold the Berry Festival', test: () => S.festivals > 0 },
+  { id: 'snowfair', page: 'places', name: 'Snow Fair', icon: 'snow', how: 'Win a Snow Fair prize in winter (a bonus sticker)', test: () => S.season.got > 0, extra: true },
+];
+const STK = Object.fromEntries(STICKERS.map(s => [s.id, s])), ALBUM_PAGES = Object.keys(CONFIG.album.pages);
+const ALB = { shown: null, pics: null, told: {} };
+const pageStickers = pg => STICKERS.filter(s => s.page === pg && !s.extra);
+const pageFull = pg => pageStickers(pg).every(s => S.album.got[s.id]);
+const pageReady = pg => !S.album.pages[pg] && pageFull(pg);
+const albumDot = () => ALBUM_PAGES.some(pageReady) || Object.keys(S.album.fresh).length > 0;
+// a new sticker (true if it is new); quiet: no toast (the caller says something itself)
+function gotSticker(id, quiet) {
+  const s = STK[id]; if (!s || S.album.got[id]) return false;
+  S.album.got[id] = 1; S.album.fresh[id] = 1;
+  if (!quiet && S.album.v) { toast(`New sticker: ${s.name}! It's in the album`, TP.normal); Sound.happy(2); }
+  if (S.album.v && !s.extra && pageReady(s.page) && !ALB.told[s.page]) { ALB.told[s.page] = 1; toast(`The ${CONFIG.album.pages[s.page].name} page is full! Claim its prize in the album`, TP.high, 3); hintOnce('album'); }
+  return true;
+}
+// every half second: stickers earned by what you've done. An old save gets everything it already earned at once, quietly
+function checkAlbum() {
+  let n = 0;
+  for (const s of STICKERS) if (s.test && !S.album.got[s.id]) { let ok = false; try { ok = s.test(); } catch (e) {} if (ok && gotSticker(s.id, true)) n++; }
+  if (!S.album.v) { S.album.v = 1; const all = Object.keys(S.album.got).length; if (all) toast(`New: a sticker album! You've already earned ${all} stickers. Find it in the character menu`, TP.high, 3.5); return; }
+  if (n === 1) { const id = Object.keys(S.album.fresh).pop(); toast(`New sticker: ${STK[id] ? STK[id].name : ''}! It's in the album`, TP.normal); Sound.happy(2); }
+  else if (n > 1) { toast(`${n} new stickers in the album!`, TP.normal); Sound.happy(2); }
+}
+const rewardText = ([k, v]) => k === 'coins' ? `${mini(ICON.coin)} ${fmt(seasonCoins(v))} coins` : k === 'hearts' ? `${mini(ICON.heart)} ${v} Festival heart${v > 1 ? 's' : ''}` : `${mini(ICON.hat)} the ${CONFIG.hats[v].name}`;
+function claimPage(pg) {
+  if (!pageReady(pg)) return;
+  S.album.pages[pg] = 1; const P = CONFIG.album.pages[pg], got = [];
+  for (const [k, v] of P.reward) {
+    if (k === 'coins') { const c = seasonCoins(v); addCoins(c); got.push(`${fmt(c)} coins`); }
+    else if (k === 'hearts') { S.hearts += v; S.heartsEarned += v; got.push(`${v} Festival heart${v > 1 ? 's' : ''}`); }
+    else if (k === 'hat') { S.hats[v] = true; setHat(v); got.push(`the ${CONFIG.hats[v].name} (you're wearing it)`); }
+  }
+  Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2.2, momo.z, 8); emote('spin');
+  toast(`${P.name} page done! ${got.join(' and ')}`, TP.high, 3.5); save();
+}
+// the pictures: crop and dessert icons, portraits of friends and buyers (rendered once), butterflies drawn in their colours
+function flySVG(id) {
+  const F = FLY[id], rb = F.color === 'rainbow', fill = rb ? 'url(#flyRb)' : F.color, edge = rb ? '#c97fb0' : '#' + _fc.set(F.color).multiplyScalar(0.45).getHexString();
+  return `<svg viewBox="0 0 32 32" aria-hidden="true">${rb ? '<defs><linearGradient id="flyRb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9fbd"/><stop offset=".35" stop-color="#fff1b0"/><stop offset=".65" stop-color="#9fe6c8"/><stop offset="1" stop-color="#b9a8ff"/></linearGradient></defs>' : ''}`
+    + `<g fill="${fill}" stroke="${edge}" stroke-width="1.4" stroke-linejoin="round"><path d="M15.6 14.5C13.8 9 10 5 6.3 5.2 3.4 5.4 3 9.3 5 11.8c2 2.6 6 3.6 10.6 2.7zM15.6 16.2c-3.6 0-7.4 1.3-8.6 4.2-1.2 2.9 1.2 5.4 3.9 4.6 2.6-.8 4.3-4.6 4.7-8.8z"/><path d="M15.6 14.5C13.8 9 10 5 6.3 5.2 3.4 5.4 3 9.3 5 11.8c2 2.6 6 3.6 10.6 2.7zM15.6 16.2c-3.6 0-7.4 1.3-8.6 4.2-1.2 2.9 1.2 5.4 3.9 4.6 2.6-.8 4.3-4.6 4.7-8.8z" transform="matrix(-1 0 0 1 32 0)"/></g>`
+    + `<rect x="15" y="10.5" width="2" height="14" rx="1" fill="#7a5a6a"/><path d="M16 11c-.4-2-1.5-3.6-3-4.6M16 11c.4-2 1.5-3.6 3-4.6" stroke="#7a5a6a" stroke-width="1.2" fill="none" stroke-linecap="round"/>`
+    + `<circle cx="9.5" cy="9.5" r="1.7" fill="#fff" opacity=".8"/><circle cx="22.5" cy="9.5" r="1.7" fill="#fff" opacity=".8"/></svg>`;
+}
+function stickerArt(s) {
+  if (s.fly) return flySVG(s.fly);
+  if (s.pic) {
+    if (!ALB.pics) ALB.pics = renderPortraits([...FRIEND_IDS, ...SPECIES].map(id => { const geo = CHAR_GEO[id], box = geo.boundingBox; return { id, meshes: [new T.Mesh(geo, MAT.vc)], h: box.max.y, width: box.max.x - box.min.x }; }));
+    return ALB.pics[s.pic] ? `<img src="${ALB.pics[s.pic]}" alt="">` : ICON.face;
+  }
+  return ICON[s.icon] || ICON.star;
+}
+function albumHTML() {
+  if (!ALB.shown) { ALB.shown = { ...S.album.fresh }; S.album.fresh = {}; }   // what's new is marked until the tab is left
+  const all = STICKERS.filter(s => !s.extra), have = all.filter(s => S.album.got[s.id]).length;
+  const top = `<div class="albTop"><b>${have}/${all.length}</b> stickers · ${mini(ICON.fly, 18)} ${fmt(S.st.flies)} ${S.st.flies === 1 ? 'butterfly' : 'butterflies'} caught</div><p class="note" style="margin-top:2px">Run into a butterfly to catch it. Some only fly over one place, at night or under a rainbow.</p>`;
+  return top + ALBUM_PAGES.map(pg => {
+    const P = CONFIG.album.pages[pg], list = STICKERS.filter(s => s.page === pg), n = pageStickers(pg).filter(s => S.album.got[s.id]).length, of = pageStickers(pg).length;
+    const stk = list.map(s => {
+      const got = !!S.album.got[s.id], name = got || !s.secret ? s.name : '???';
+      return `<div class="stk${got ? '' : ' off'}${ALB.shown[s.id] ? ' new' : ''}${s.page === 'places' ? ' pl' : ''}"><span class="sp">${stickerArt(s)}</span><b>${name}</b>${got ? '' : `<small>${s.how}</small>`}${ALB.shown[s.id] ? '<span class="sr"> (new)</span>' : ''}</div>`;
+    }).join('');
+    const claimed = !!S.album.pages[pg], btn = claimed ? `<button class="btn ghost" disabled>${ICON.check}<span class="sr">Claimed</span></button>` : pageReady(pg) ? `<button class="btn mint" data-act="page" data-id="${pg}">Claim</button>` : '<span></span>';
+    return `<div class="sec">${P.name} <span>${n}/${of}</span></div><div class="stks">${stk}</div>
+      <div class="card pg${claimed ? ' got' : ''}"><div class="pic ic">${ICON.gift}</div><div><h3>${claimed ? 'Prize claimed' : 'Fill the page'}</h3><p>${P.reward.map(rewardText).join(' + ')}</p></div>${btn}</div>`;
+  }).join('');
+}
 /* ---------- the menu sheet ---------- */
 const TABS = [
   { id: 'upg', name: 'Upgrades', icon: 'up' }, { id: 'ab', name: 'Abilities', icon: 'spark' }, { id: 'goals', name: 'Goals', icon: 'trophy' },
-  { id: 'hats', name: 'Wardrobe', icon: 'hat' }, { id: 'stats', name: 'Stats', icon: 'chart' },
+  { id: 'hats', name: 'Wardrobe', icon: 'hat' }, { id: 'album', name: 'Album', icon: 'book' }, { id: 'stats', name: 'Stats', icon: 'chart' },
   { id: 'fest', name: 'Festival', icon: 'fest', when: () => festivalReady() || S.heartsEarned > 0 || S.festivals > 0 },
 ];
 const HERO = { tab: 'upg', key: '' };
 const canUpg = () => HERO_UPG.some(id => { const u = heroUpg(id); return u.cost != null && S.coins >= u.cost; });
 const canAb = () => AB_IDS.some(id => { const c = abCost(id); return c != null && S.coins >= c; });
 const canClaim = () => S.goals.some(goalDone);
-function tabDot(id) { return id === 'upg' ? canUpg() : id === 'ab' ? canAb() : id === 'goals' ? canClaim() : id === 'fest' ? festivalReady() || canHeart() : false; }
+function tabDot(id) { return id === 'upg' ? canUpg() : id === 'ab' ? canAb() : id === 'goals' ? canClaim() : id === 'album' ? albumDot() : id === 'fest' ? festivalReady() || canHeart() : false; }
 function renderHeroBody() {
   const t = HERO.tab;
   if (t === 'upg') return HERO_UPG.map(id => {
@@ -4962,16 +5499,17 @@ function renderHeroBody() {
     if (!hatPics) hatPics = makeHatPortraits();
     return HAT_IDS.map(id => {
       const H = CONFIG.hats[id], own = S.hats[id], on = S.hat === id;
-      const btn = on ? '<button class="btn ghost" disabled>Wearing</button>' : own ? `<button class="btn mint" data-act="hat" data-id="${id}">Wear</button>` : H.season ? `<button class="btn" disabled>${ICON.lock}Prize</button>` : coinBtn(H.cost, `data-act="hat" data-id="${id}"`);
-      return `<div class="card"><div class="pic">${hatPics[id] ? `<img src="${hatPics[id]}" alt="">` : ICON.hat}</div><div><h3>${H.name}</h3><p>${own ? 'In the wardrobe' : H.season ? `A ${CONFIG.season.name} prize` : 'Just for looks'}</p></div>${btn}</div>`;
+      const btn = on ? '<button class="btn ghost" disabled>Wearing</button>' : own ? `<button class="btn mint" data-act="hat" data-id="${id}">Wear</button>` : H.season || H.album ? `<button class="btn" disabled>${ICON.lock}Prize</button>` : coinBtn(H.cost, `data-act="hat" data-id="${id}"`);
+      return `<div class="card"><div class="pic">${hatPics[id] ? `<img src="${hatPics[id]}" alt="">` : ICON.hat}</div><div><h3>${H.name}</h3><p>${own ? 'In the wardrobe' : H.season ? `A ${CONFIG.season.name} prize` : H.album ? `Fill the ${CONFIG.album.pages[H.album].name} page of the album` : 'Just for looks'}</p></div>${btn}</div>`;
     }).join('');
   }
+  if (t === 'album') return albumHTML();
   if (t === 'stats') {
     const st = S.st, cell = (v, label, ic) => `<div class="stat"><b>${ic ? ICON[ic] : ''}${v}</b><span>${label}</span></div>`;
     const sold = ITEM_TYPES.filter(x => st.sold[x]).map(x => `<span>${ICON[x]}${fmt(st.sold[x])}</span>`).join('') || '<span>Nothing yet</span>';
     return `<div class="statg">${cell(fmt(coinsPerMin()), 'coins a minute (last 60 s)', 'coin')}${cell(fmt(st.earned), 'coins earned in total', 'coin')}${cell('×' + st.bestCombo, 'best combo', 'combo')}${cell(fmt(st.gold), 'golden crops found', 'star')}
       ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}
-      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}${cell(fmt(st.orders), 'special orders filled', 'gift')}${cell(streakNow(), 'days in a row (daily basket)', 'fest')}${cell(fmt(st.challenges), 'event challenges done', 'star')}${AN.d ? cell(fmt(AN.d.days.length), 'days in the garden', 'cal') + cell(fmt(AN.d.sessions), 'visits', 'clock') : ''}</div>
+      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}${cell(fmt(st.orders), 'special orders filled', 'gift')}${cell(streakNow(), 'days in a row (daily basket)', 'fest')}${cell(fmt(st.challenges), 'event challenges done', 'star')}${cell(fmt(st.flies), 'butterflies caught', 'fly')}${cell(cozy(), `coziness (prices +${pct(cozy() * CONFIG.decor.perCozy)})`, 'decor')}${AN.d ? cell(fmt(AN.d.days.length), 'days in the garden', 'cal') + cell(fmt(AN.d.sessions), 'visits', 'clock') : ''}</div>
       <div class="sec">Sold</div><div class="sold">${sold}</div>`;
   }
   // festival
@@ -5008,10 +5546,10 @@ function renderHero(force) {
   keepFocus($('#sh-hero'), () => { patchHTML($('#hrTabs'), th); patchHTML($('#hrBody'), body); $('#hrBody').setAttribute('aria-labelledby', 'tab-' + HERO.tab); });
 }
 function selectTab(id, focus) {
-  HERO.tab = id; festArm = false; Sound.click(); renderHero(true); $('#sh-hero').scrollTop = 0;
+  HERO.tab = id; ALB.shown = null; festArm = false; Sound.click(); renderHero(true); $('#sh-hero').scrollTop = 0;
   if (focus) { const t = $('#tab-' + id); if (t) t.focus({ preventScroll: true }); }
 }
-function openHero(tab) { if (tab) HERO.tab = tab; openSheet('sh-hero'); renderHero(true); Sound.click(); }
+function openHero(tab) { if (tab) HERO.tab = tab; ALB.shown = null; openSheet('sh-hero'); renderHero(true); Sound.click(); }
 $('#bHero').addEventListener('click', () => { Sound.init(); openHero(); });
 $('#hrTabs').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) selectTab(b.dataset.tab, true); });
 $('#hrTabs').addEventListener('keydown', e => {
@@ -5024,13 +5562,13 @@ $('#hrBody').addEventListener('click', e => {
   const id = b.dataset.id;
   switch (b.dataset.act) {
     case 'hup': buyHero(id); break; case 'ab': buyAbility(id); break; case 'eq': toggleEquip(id); break;
-    case 'claim': claimGoal(+id); break; case 'hat': hatAct(id); break; case 'fest': holdFestival(); break; case 'hs': buyHeartShop(id); break; case 'bless': if (festPick !== id) { festPick = id; festArm = false; } break;
+    case 'claim': claimGoal(+id); break; case 'page': claimPage(id); break; case 'hat': hatAct(id); break; case 'fest': holdFestival(); break; case 'hs': buyHeartShop(id); break; case 'bless': if (festPick !== id) { festPick = id; festArm = false; } break;
   }
   renderHero(true);
 });
 let badgeOn = null;
 function updateBadge() {
-  const on = canUpg() || canAb() || canClaim() || festivalReady() || canHeart();
+  const on = canUpg() || canAb() || canClaim() || festivalReady() || canHeart() || albumDot();
   const dOn = dailyOn(); if (dOn !== dailyUI.shown) { dailyUI.shown = dOn; $('#bDaily').hidden = !dOn; }
   const dB = dOn && dailyClaimable(); if (dB !== dailyUI.badge) { dailyUI.badge = dB; $('#bDaily').classList.toggle('badge', dB); }
   if (on !== badgeOn) { badgeOn = on; $('#bHero').classList.toggle('badge', on); }
@@ -5060,6 +5598,11 @@ const HINTS = {
   tree: 'You have hearts to spend in the Festival tree: open the character menu',
   story: 'Friends ask for things now and then. Fill a request, then say thanks in the Friends House',
   season: 'Snowflakes turn up as you play. Trade them for prizes with the calendar button',
+  decor: 'Make the garden cozy: stand on a flower circle to put out a decoration. Coziness raises prices',
+  flies: 'You caught a butterfly! Each kind gets a sticker in the album (character menu)',
+  album: 'A page of the sticker album is full: claim its prize in the character menu',
+  rep: 'Delighted buyers earn your market stars. Each star brings something new: see the order board by SELL',
+  board: 'The order board is open! Stand on it next to SELL to choose your next special order',
 };
 const hintQ = []; let hintCur = '', hintLeft = 0;
 function hintOnce(id) { if (S.hints[id] || hintCur === id || hintQ.includes(id)) return; hintQ.push(id); }
@@ -5138,7 +5681,7 @@ function snapshot() {
     stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, amb: S.amb, dn: S.dn, gfx: S.gfx, tut: S.tut, bought: S.bought, t: Date.now(),
     ab: S.ab, equip: S.equip, goals: S.goals, goalSeq: S.goalSeq, ms: S.ms, hints: S.hints, hearts: S.hearts, heartsEarned: S.heartsEarned, hshop: S.hshop,
     festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh,
-    daily: S.daily, bless: S.bless, bond: S.bond, season: S.season,
+    daily: S.daily, bless: S.bless, bond: S.bond, season: S.season, rep: S.rep, board: S.board, album: S.album, decor: S.decor,
     order: S.order && { ...S.order, lines: S.order.lines.map(L => ({ type: L.type, qty: L.qty, got: Math.min(L.qty, L.got + L.inc) })) } };
 }
 function save() { if (!resetting) Store.set(CONFIG.save.key, JSON.stringify(snapshot())); }
@@ -5178,7 +5721,7 @@ function applySave(d) {
   for (const m of MILESTONES) if (obj(d.ms)[m.id]) S.ms[m.id] = 1;
   for (const k in HINTS) if (obj(d.hints)[k]) S.hints[k] = 1;
   const st = obj(d.st);
-  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe', 'loved', 'buyers', 'picked', 'orders', 'ordersLate', 'challenges']) S.st[k] = num(st[k], 0, 1e15);   // everything from tips on: added later (old saves start at 0)
+  for (const k of ['earned', 'gold', 'bestCombo', 'vip', 'time', 'tips', 'served', 'bestServe', 'loved', 'buyers', 'picked', 'orders', 'ordersLate', 'challenges', 'flies']) S.st[k] = num(st[k], 0, 1e15);   // everything from tips on: added later (old saves start at 0)
   if (d.v === 1) S.st.earned = S.total;
   for (const t of ITEM_TYPES) { const at = num(obj(d.fresh)[t], 0, 1e15, -1); if (at >= 0) S.fresh[t] = at; }   // added later: old saves have none
   for (const k of ['sold', 'baked']) for (const t of ITEM_TYPES) { const n = num(obj(st[k])[t], 0, 1e12); if (n) S.st[k][t] = n; }
@@ -5196,7 +5739,7 @@ function applySave(d) {
   const od = obj(d.order), O = CONFIG.orders;
   if (Array.isArray(od.lines)) {
     const lines = od.lines.filter(L => L && ITEM_TYPES.includes(L.type)).slice(0, 3).map(L => { const qty = Math.floor(num(L.qty, 1, 999, 1)); return { type: L.type, qty, got: Math.floor(num(L.got, 0, qty)), inc: 0 }; });
-    if (lines.length) S.order = { name: O.names.includes(od.name) ? od.name : O.names[0], lines, secs: num(od.secs, 10, 3600, 120), left: num(od.left, 1, 3600, 60), reward: Math.floor(num(od.reward, 0, 1e15)), heart: od.heart ? 1 : 0 };
+    if (lines.length) S.order = { name: O.names.includes(od.name) ? od.name : O.names[0], lines, secs: num(od.secs, 10, 3600, 120), left: num(od.left, 1, 3600, 60), reward: Math.floor(num(od.reward, 0, 1e15)), heart: od.heart ? 1 : 0, kind: CONFIG.rep.board.kinds[od.kind] ? od.kind : '' };
   }
   // daily tasks, the streak and the stamp card, and this garden's blessing (added later: old saves have none)
   const dd = obj(d.daily), DSv = S.daily, DC = CONFIG.daily;
@@ -5215,6 +5758,25 @@ function applySave(d) {
   }
   const sd = obj(d.season);
   if (typeof sd.key === 'string' && /^[a-z]+-\d{4}$/.test(sd.key)) S.season = { key: sd.key, flakes: Math.floor(num(sd.flakes, 0, 1e9)), got: Math.floor(num(sd.got, 0, CONFIG.season.track.length)) };
+  // market reputation and the order board (added later: an old save starts from its delighted buyers and filled orders)
+  const rd = obj(d.rep), RC = CONFIG.rep;
+  if (Number.isFinite(+rd.pts)) { S.rep.pts = num(rd.pts, 0, 1e9); S.rep.told = Math.floor(num(rd.told, -1, RC.stars.length)); }
+  else { S.rep.pts = Math.min(RC.seedMax, S.st.loved * RC.gain.love + S.st.orders * RC.gain.order); S.rep.told = -1; }
+  const bdd = obj(d.board);
+  RC.board.order.forEach((kind, i) => {
+    const c = cleanCard(Array.isArray(bdd.cards) ? bdd.cards[i] : null, kind); S.board.cards[i] = c;
+    S.board.wait[i] = c ? 0 : num(Array.isArray(bdd.wait) ? bdd.wait[i] : 0, 0, RC.board.refill);
+  });
+  // the sticker album (added later: an old save gets what it has already earned, quietly, at the first check)
+  const ad = obj(d.album);
+  if (ad.got && typeof ad.got === 'object') {
+    for (const s of STICKERS) { if (obj(ad.got)[s.id]) S.album.got[s.id] = 1; if (obj(ad.fresh)[s.id]) S.album.fresh[s.id] = 1; }
+    for (const id in CONFIG.album.pages) if (obj(ad.pages)[id]) S.album.pages[id] = 1;
+  } else S.album.v = 0;
+  // decorations (added later: old saves have none). A piece stands on one spot at most
+  const dcd = obj(d.decor), used = new Set();
+  for (const id of DECOR_IDS) if (obj(dcd.own)[id]) S.decor.own[id] = 1;
+  for (const k in obj(dcd.at)) { const id = obj(dcd.at)[k]; if (DECOR_SPOTS[+k] && S.decor.own[id] && !used.has(id)) { S.decor.at[+k] = id; used.add(id); } }
   if (Array.isArray(d.pos)) { momo.x = num(d.pos[0], -40, 40, 0); momo.z = num(d.pos[1], -64, 40, 2); }
 }
 document.addEventListener('visibilitychange', () => {
@@ -5357,16 +5919,16 @@ let checkT = 0;
 function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
-  updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
-  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateCutscene(dt); updateButterflies(dt); updateTalk(dt); updateNight(dt);
+  updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateDecor(dt); updateAbilities(dt);
+  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateBoard(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateCutscene(dt); updateButterflies(dt); updateTalk(dt); updateNight(dt);
   WIND.value.set(clock.t, RM ? 0 : 1);
-  if ((checkT += dt) >= 0.5) { const ct = checkT; checkT = 0; anCheck(); checkGoals(); checkMilestones(false); checkHints(); updateDaily(ct); updateStory(ct); updateSeason(); updateBadge(); }
+  if ((checkT += dt) >= 0.5) { const ct = checkT; checkT = 0; anCheck(); checkBoard(); checkDecor(); checkAlbum(); checkGoals(); checkMilestones(false); checkHints(); updateDaily(ct); updateStory(ct); updateSeason(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); pondGlints(); irEnd();
   updateBoxLabel();
   updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateToast(dt); updateAnnounce(dt); updateTutorial(dt); Music.update(dt); Amb.update(dt);
-  if (UI.modal && (UI.sheetT -= dt) <= 0) { UI.sheetT = 1 / CONFIG.ui.sheetHz; if (UI.modal === 'sh-friends') renderFriends(false); else if (UI.modal === 'sh-hero') renderHero(false); else if (UI.modal === 'sh-daily') renderDaily(false); }
+  if (UI.modal && (UI.sheetT -= dt) <= 0) { UI.sheetT = 1 / CONFIG.ui.sheetHz; if (UI.modal === 'sh-friends') renderFriends(false); else if (UI.modal === 'sh-hero') renderHero(false); else if (UI.modal === 'sh-daily') renderDaily(false); else if (UI.modal === 'sh-board') renderBoard(false); else if (UI.modal === 'sh-decor') renderDecor(false); }
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
   if (TG.cloud && (TG.upT += dt) > CONFIG.telegram.cloudEvery) { TG.upT = 0; tgPush(); }
   if ((AN.t += dt) > CONFIG.analytics.every) { AN.t = 0; anFlush(); }
@@ -5392,7 +5954,7 @@ for (const id of GATED) if (S.areas[id]) unlockArea(id, true);
 refreshOpen(); refreshAreaPads();
 if (!walkable(momo.x, momo.z)) { momo.x = CONFIG.player.start[0]; momo.z = CONFIG.player.start[1]; }
 applyPlot(false); applyTier(false); applySettings(); applyGfx(); setHat(S.hat); renderAbilityButtons();
-fillGoals(); checkMilestones(true); updateGoalChip(0, true);
+fillGoals(); checkMilestones(true); updateGoalChip(0, true); checkBoard(); repCheck(true); checkDecor();
 for (const id of FRIEND_IDS) if (S.friends[id]) spawnFriend(id, false);
 layoutStack(0); onResize(); updateCamera(0, true);
 shownCoins = S.coins;
@@ -5418,7 +5980,7 @@ if (S.justFest) {
   const B = CONFIG.festival.blessings[S.bless]; if (B) setTimeout(() => toast(`This garden's blessing, ${B.name}: ${B.text.toLowerCase()}`, TP.high, 3.2), 1200);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { analytics: anReport, AN, anFlush, TG, tgPush, makeSaveCode, readSaveCode, cut: () => CUT, skipCutscene, emote, POST, applyGfx, renderFrame, claimStory, bondAdd, bondLv, storyCur, say, storyReady, claimTier, seasonDrop, recruit, openFriends, friendStats, snowFx, fireMesh, seasonForce: v => { seasonForce = v; }, dnSet: v => { dnOverride = v; }, NIGHT, TALK, Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
+window.momoGame = { DEC, DECOR_SPOTS, decorAct, openDecor, cozy, refreshDecor, colliders, setBubble, STICKERS, gotSticker, checkAlbum, claimPage, flies, catchFly, flyKind, FLY, REP, BOARD, repAdd, repStars, repPerk, boardOn, boardCard, takeCard, openBoard, analytics: anReport, AN, anFlush, TG, tgPush, makeSaveCode, readSaveCode, cut: () => CUT, skipCutscene, emote, POST, applyGfx, renderFrame, claimStory, bondAdd, bondLv, storyCur, say, storyReady, claimTier, seasonDrop, recruit, openFriends, friendStats, snowFx, fireMesh, seasonForce: v => { seasonForce = v; }, dnSet: v => { dnOverride = v; }, NIGHT, TALK, Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */
