@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "description": "Translation tools for index.html: node build.js ../../index.html ../../index.html --dict ru=ru.json",
+  "dependencies": { "acorn": "^8.14.0", "acorn-walk": "^8.3.4" }
+}
