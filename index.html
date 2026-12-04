@@ -269,6 +269,18 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
 #edge.on{display:flex}
 #edge .ar{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--pinkd);color:#fff}
 #edge .ar svg{width:20px;height:20px}
+#cine{position:fixed;inset:0;z-index:7;display:none;cursor:pointer}
+#cine.on{display:block}
+#cine .bar{position:absolute;left:0;right:0;height:11vh;background:#4a2440;transform:scaleY(0);transition:transform .45s ease}
+#cine .bar.t{top:0;transform-origin:top}
+#cine .bar.b{bottom:0;transform-origin:bottom}
+#cine.show .bar{transform:none}
+#cine .cineT{position:absolute;left:16px;right:16px;top:38%;text-align:center;color:#fff;opacity:0;transform:translateY(14px);transition:opacity .5s,transform .5s;text-shadow:0 3px 0 #b03a64,0 0 22px rgba(74,36,64,.55)}
+#cine.title .cineT{opacity:1;transform:none}
+#cine .cineT b{display:block;font-size:clamp(40px,12vw,64px);font-weight:700;line-height:1.05;text-wrap:balance}
+#cine .cineT span{display:block;font-size:19px;font-weight:600;margin-top:6px}
+#cine .cineT small{position:fixed;left:0;right:0;bottom:calc(11vh + 12px);font-size:14px;font-weight:600;text-shadow:0 2px 0 rgba(74,36,64,.5)}
+body.cine #hud,body.cine #abil,body.cine #labels,body.cine #joy,body.cine #hint,body.cine #offer,body.cine #toast{opacity:0;pointer-events:none!important;transition:opacity .35s}
 #joy{position:fixed;left:0;top:0;z-index:3;width:112px;height:112px;margin:-56px 0 0 -56px;border-radius:50%;background:rgba(255,255,255,.3);border:3px solid rgba(255,255,255,.85);pointer-events:none;display:none}
 #joy i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px 0 0 -25px;border-radius:50%;background:#fff;box-shadow:0 3px 0 rgba(90,53,80,.2)}
 #cf{position:fixed;left:0;top:0;z-index:7;pointer-events:none}
@@ -315,10 +327,18 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;background:#fff;border-radius:16px;padding:8px 12px;margin-top:8px;min-height:60px}
 .row span{font-size:16px}
 .row small{display:block;font-size:13px;color:var(--ink2)}
+.row small.bad{color:#c2416b;font-weight:600}
 .sw{position:relative;width:56px;height:34px;border-radius:999px;border:0;background:var(--line);cursor:pointer;flex:none;padding:0}
 .sw::after{content:"";position:absolute;left:4px;top:4px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 0 rgba(90,53,80,.15);transition:transform .2s}
 .sw::before{content:"";position:absolute;inset:-5px -2px}
 .sw[aria-checked=true]{background:var(--focus)}
+.row .btns{display:flex;gap:6px;flex:none}
+.codeBox{flex-wrap:wrap}
+.codeBox textarea{flex:1 1 100%;min-height:76px;border:2px solid var(--line);border-radius:12px;padding:8px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;color:var(--ink);background:#fffafc;resize:vertical;word-break:break-all}
+.codeBox textarea:focus{outline:3px solid var(--focus);outline-offset:1px}
+.seg{display:inline-flex;flex:none;background:#f7ecf2;box-shadow:inset 0 0 0 2px #ecd8e3;border-radius:999px;padding:3px;gap:2px}
+.seg button{border:0;background:none;min-height:36px;padding:0 11px;border-radius:999px;font:inherit;font-size:14px;font-weight:600;color:var(--ink2);cursor:pointer}
+.seg button[aria-checked=true]{background:var(--focus);color:#fff}
 .sw[aria-checked=true]::after{transform:translateX(22px)}
 .big{display:flex;align-items:center;justify-content:center;gap:8px;font-size:40px;font-weight:700;margin:10px 0 0;line-height:1}
 .big svg{width:46px;height:46px}
@@ -448,6 +468,7 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
 .abtn:active:not(.cool){transform:translateY(2px);box-shadow:0 1px 0 rgba(90,53,80,.2)}
 .abtn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 @media (hover:none){.abtn .k{display:none}}
+@media (prefers-reduced-motion:reduce){#cine .bar,#cine .cineT{transition:none}}
 @media (prefers-reduced-motion:reduce){#offer,#load svg,.bag.full,body.rushing #rush,.rb.badge .dot,.rb.tutring::after,.hotm,.boxl.blink,.combo.pop{animation:none}.rb.tutring::after{opacity:1;transform:none}
   .fl{animation:flFade 1.1s forwards}#toast,#toast.on,#hint,#hint.on{transform:translate(-50%,0)}.sheet,.sheet.on{transition:none}.bag i,.goal .gb,.pbar i,.bub .tm i{transition:none}}
 @keyframes flFade{0%{opacity:0}15%{opacity:1}70%{opacity:1}100%{opacity:0}}
@@ -475,6 +496,7 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
   </div>
 </header>
 <div id="toast" aria-hidden="true"></div>
+<div id="cine" aria-hidden="true"><i class="bar t"></i><i class="bar b"></i><div class="cineT"><b id="cineName"></b><span id="cineSub"></span><small>Tap to skip</small></div></div>
 <div id="sr" class="sr" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="rush"><span id="rushIcon"></span><span id="rushTxt">Rush hour!</span></div>
 <div id="hint"></div>
@@ -518,7 +540,11 @@ body.ordering.rushing #toast{top:calc(max(12px,env(safe-area-inset-top)) + 198px
   <div class="row"><span>Ambience<small>Birds, wind and rain</small></span><button class="sw" id="swAmb" role="switch" aria-checked="true" aria-label="Ambience"></button></div>
   <div class="row"><span>Day and night<small>The sky turns to dusk, then night</small></span><button class="sw" id="swDn" role="switch" aria-checked="true" aria-label="Day and night"></button></div>
   <div class="row"><span>Haptics<small>A tiny buzz on sales and buys</small></span><button class="sw" id="swHaptics" role="switch" aria-checked="true" aria-label="Haptics"></button></div>
+  <div class="row"><span>Graphics<small id="gfxNote">Auto: the best your device runs smoothly</small></span><div class="seg" id="segGfx" role="radiogroup" aria-label="Graphics"><button role="radio" data-gfx="auto">Auto</button><button role="radio" data-gfx="high">High</button><button role="radio" data-gfx="low">Low</button></div></div>
   <div class="row"><span>Soft shadows<small>Turn off for extra speed</small></span><button class="sw" id="swShadow" role="switch" aria-checked="true" aria-label="Soft shadows"></button></div>
+  <div class="row" id="shareRow" hidden><span>Share play stats<small>Anonymous: which steps you reach and when. Helps make the game better</small></span><button class="sw" id="swShare" role="switch" aria-checked="false" aria-label="Share play stats"></button></div>
+  <div class="row"><span>Save code<small id="codeNote">Move your garden to another device</small></span><div class="btns"><button class="btn ghost" id="bCodeCopy">Copy</button><button class="btn ghost" id="bCodePaste">Paste</button></div></div>
+  <div class="row codeBox" id="codeBox" hidden><textarea id="codeTxt" rows="3" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="Save code" aria-describedby="codeNote"></textarea><button class="btn mint" id="bCodeLoad">Load this code</button><button class="btn ghost" id="bCodeUndo" hidden>Undo the last load</button></div>
   <div class="row"><span>Progress<small id="saveNote">Saved on this device</small></span><button class="btn warn" id="bReset">Reset</button></div>
   <p class="note">Drag anywhere to walk, or use the arrow keys. Upgrades for Hello Kitty live in the character menu; stand on a pad on the ground to buy what's written above it. Space and E use Hello Kitty's abilities.</p>
 </section>
@@ -574,6 +600,12 @@ function(t,e){"object"==typeof exports&&"undefined"!=typeof module?e(exports):"f
    CONFIG · every tuning number (prices, rates, capacities, unlock costs)
    ===================================================================== */
 const CONFIG = {
+  // Graphics presets (Settings): High = the post pass below; Low = no post pass and the screen capped at lowPixelRatio.
+  // Auto starts on High and drops the post pass if frames run slower than render.slowFrameMs, before lowering the resolution.
+  quality: { lowPixelRatio: 1.25 },
+  // The post pass (Graphics: High): a soft bloom of the brightest bits (threshold/knee on 0..1 brightness, stronger at night),
+  // a gentle colour grade (saturation, contrast, warmth in the shadows) and a light vignette at the corners
+  post: { bloom: 0.45, threshold: 0.86, knee: 0.12, nightBloom: 1.4, nightThreshold: 0.3, saturation: 1.07, contrast: 1.04, warmth: 0.025, vignette: 0.2 },
   render:  { maxPixelRatio: 2, minPixelRatio: 1, shadowMapSize: 1024, sky: '#fbe3ec', rainSky: '#e6dbe8', fogNear: 4, fogFar: 46, hemi: 1.65, sun: 2.0, slowFrameMs: 24 },
   camera:  { fov: 34, pitch: 56, distance: 22, maxDistance: 44, minVisibleWidth: 12, follow: 5, leadZ: -1.6, marketFrame: [3.2, 0.6] },  // shift toward the buyers near the market
   player:  { speed: 5.6, radius: 0.42, edgeMargin: 0.55, harvestRadius: 1.7, stationRadius: 1.25, padRadius: 1.05, maxStackHeight: 5.5, start: [0, 2] },
@@ -817,7 +849,15 @@ const CONFIG = {
   // At night the sky turns nightSky, the lights dim by hemi / sun and turn moon / hemiNight / groundNight;
   // dusk and dawn tint the sky duskSky and the sunlight duskSun by `warm`. fireflies = glowing dots around you at night (still with reduced motion)
   daynight: { length: 720, eve: [0.58, 0.68], dawn: [0.9, 1], nightSky: '#6f6c9e', duskSky: '#ffb79c', duskSun: '#ffa66e', moon: '#9fb0ff',
-              hemiNight: '#b4b4ff', groundNight: '#8d88cc', hemi: 0.36, sun: 0.6, warm: 0.75, fireflies: 18, fireSize: 0.075 },
+              hemiNight: '#b4b4ff', groundNight: '#8d88cc', hemi: 0.36, sun: 0.6, warm: 0.75, fireflies: 18, fireSize: 1.1 },
+  // Character animation (none of it with reduced motion). Hello Kitty: lean (radians) into a full-speed run, a springy squash when
+  // she stops, a nod each pick, looking around after idleLook s standing still, a hop (m) or a twirl for good news.
+  // Friends: squash and stretch on their hops, lean while walking, and a little twirl (cheerChance per drop-off at the box)
+  // A new place opens: the camera flies there in `fly` s, holds `hold` s with its name on screen, and comes back in `back` s.
+  // A tap (or Escape) skips it in `skip` s. With reduced motion the camera stays and only the name shows, for hold s.
+  cutscene: { fly: 1.1, hold: 1.8, back: 0.9, skip: 0.45 },
+  anim: { lean: 0.16, stopSquash: 0.2, nod: 0.22, idleLook: 7, hop: 0.42, hopTime: 0.55, spinTime: 0.85,
+          friendLean: 0.12, friendSquash: 0.12, cheerTime: 0.65, cheerChance: 0.35 },
   fx: {
     heroScale: 1.12,                                       // Hello Kitty is drawn 12% larger (her stack moves up with her)
     heroRing: { size: 1.5, opacity: 0.7 },                 // soft ring on the ground under her
@@ -829,6 +869,16 @@ const CONFIG = {
     boxPuffGap: 0.2,                                       // seconds between the little puffs as crops land in the market box
   },
   save: { key: 'momo-berry-garden-v1', everySeconds: 5 },
+  // Save codes (Settings): the save, gzipped where the browser can, as text. Loading one keeps the old save under key + backup, to undo
+  saveCode: { backup: '-backup' },
+  // Telegram Mini App: the SDK loads only when Telegram opened the game. The save goes to Telegram's cloud every `cloudEvery` s of play
+  // and when the app is hidden, as a save code cut into `chunk`-letter pieces. At start the newer of the cloud and this device wins.
+  // Play analytics: the steps a player reaches (and when), sessions and the days they come back, kept on this device under `key`.
+  // Nothing is sent unless `endpoint` is set; then a Settings switch asks the player, and events go out in batches every `every` s.
+  analytics: { key: 'momo-berry-garden-v1-stats', endpoint: '', every: 60, maxQueue: 200, keepDays: 120 },
+  // Installing as an app: the manifest, icons and offline cache (sw.js) are files next to index.html, used only over http/https
+  pwa: { manifest: 'manifest.webmanifest', worker: 'sw.js', icon: 'icons/apple-touch-icon.png' },
+  telegram: { sdk: 'https://telegram.org/js/telegram-web-app.js', cloudEvery: 60, chunk: 4000, color: '#fbe3ec', newerBy: 30 },
 };
 // What friends say: chat = lines when you walk by; asks = their requests in order (lv = friend level needed, n = how many)
 const FRIEND_STORY = {
@@ -911,6 +961,11 @@ const Store = (() => {
     del(k) { try { if (ls) ls.removeItem(k); } catch (e) {} },
   };
 })();
+
+// Telegram Mini App state (filled in by tgReady once Telegram's script has loaded)
+const TG = { app: null, cloud: false, upT: 0, busy: false, last: '', n: 0 };
+const SS = { get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} } };
+const tgV = x => { try { return !!(TG.app && TG.app.isVersionAtLeast && TG.app.isVersionAtLeast(x)); } catch (e) { return false; } };
 
 /* ---------- sound: tiny WebAudio blips ---------- */
 const Sound = {
@@ -2178,7 +2233,7 @@ const buyArrow = new T.Mesh(ARROW_GEO, new T.MeshLambertMaterial({ color: 0x7fdc
    ===================================================================== */
 // S = everything that is saved. total = coins earned this garden (since the last Festival); st.earned = all time
 const S = { coins: 0, total: 0, lv: { bag: 0, speed: 0, reach: 0, walk: 0, price: 0, box: 0, counter: 0, plot: 0, bake: 0, nap: 0, notes: 0 }, tier: 0,
-  areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, amb: true, dn: true, tut: 0, bought: 0,
+  areas: { home: true }, plots: {}, friends: {}, tasks: {}, sound: true, music: true, haptics: true, shadows: true, amb: true, dn: true, gfx: 'auto', tut: 0, bought: 0,
   ab: {}, equip: [], goals: [], goalSeq: 0, ms: {}, hints: {}, hearts: 0, heartsEarned: 0, hshop: {}, festivals: 0, hats: { classic: true, berry: true }, hat: 'classic', fresh: {},
   st: { earned: 0, sold: {}, baked: {}, gold: 0, bestCombo: 0, vip: 0, time: 0, tips: 0, served: 0, bestServe: 0, loved: 0, buyers: 0, picked: 0, orders: 0, ordersLate: 0, challenges: 0 }, justFest: 0,
   order: null,   // the special order you accepted (null: none)
@@ -2196,7 +2251,8 @@ const recruitCost = id => Math.round(CONFIG.friends[id].cost * (1 - hsv('old')))
 for (const id of GATED) { S.areas[id] = false; S.plots[id] = 0; }
 const HAT_IDS = Object.keys(CONFIG.hats), HAT_GEO = {};
 const hatGeo = id => HAT_GEO[id] || (HAT_GEO[id] = buildHatGeo(id));
-const momo = { x: CONFIG.player.start[0], z: CONFIG.player.start[1], vx: 0, vz: 0, yaw: 0, walkT: 0, bob: 0, blink: 2.5, moving: false, dustT: 0, area: 'home', sugar: 0, trailT: 0 };
+const momo = { x: CONFIG.player.start[0], z: CONFIG.player.start[1], vx: 0, vz: 0, yaw: 0, walkT: 0, bob: 0, blink: 2.5, moving: false, dustT: 0, area: 'home', sugar: 0, trailT: 0,
+  hopY: 0, spr: 0, sprV: 0, nod: 0, idleT: 0, wasMoving: false, emo: null };
 momo.root = new T.Group(); momo.pivot = new T.Group(); momo.big = new T.Group(); momo.root.add(momo.big); momo.big.add(momo.pivot);
 momo.big.scale.setScalar(CONFIG.fx.heroScale);
 {
@@ -2240,6 +2296,7 @@ cvs.addEventListener('pointermove', e => {
 for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) cvs.addEventListener(ev, e => { if (e.pointerId === input.id) releaseJoy(); });
 const KEYMAP = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 addEventListener('keydown', e => {
+  if (CUT && (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); skipCutscene(); return; }
   if (e.key === 'Escape' && UI.modal) { closeSheet(); return; }
   if (e.key === 'Tab' && UI.modal) { trapTab(e); return; }
   if (KEYMAP[e.code] && !UI.modal) { input.keys.add(e.code); Sound.init(); e.preventDefault(); return; }
@@ -2256,7 +2313,7 @@ function readInput() {
   let kx = 0, kz = 0; for (const k of input.keys) { kx += KEYMAP[k][0]; kz += KEYMAP[k][1]; }
   const kl = Math.hypot(kx, kz); if (kl) { kx /= kl; kz /= kl; }
   input.x = clamp(input.px + kx, -1, 1); input.z = clamp(input.pz + kz, -1, 1);
-  if (UI.modal) input.x = input.z = 0;
+  if (UI.modal || CUT) input.x = input.z = 0;
 }
 /* ---------- walkable ground: union of unlocked areas, shrunk by a margin ---------- */
 const OPEN = [];
@@ -2302,6 +2359,7 @@ function updatePlayer(dt) {
   momo.pivot.rotation.z = damp(momo.pivot.rotation.z, momo.moving && !RM ? Math.sin(momo.walkT) * 0.09 : 0, 10, dt);
   momo.feet.forEach((f, k) => { const ph = momo.walkT + k * Math.PI; f.position.z = 0.05 + (momo.moving ? Math.sin(ph) * 0.14 : 0); f.position.y = 0.07 + (momo.moving ? Math.max(0, Math.cos(ph)) * 0.07 : 0); });
   momo.blink -= dt; momo.eyes.scale.y = momo.blink < 0.12 ? 0.15 : 1; if (momo.blink < 0) momo.blink = rnd(2, 4.5);
+  if (!RM) animateHero(dt, speed / sp);
   momo.root.position.set(momo.x, 0, momo.z); momo.root.rotation.y = momo.yaw; momo.root.updateMatrixWorld();
   heroRing.position.set(momo.x, 0.11, momo.z);
   // springy sway for the tower
@@ -2312,6 +2370,35 @@ function updatePlayer(dt) {
     if (momo.moving && momo.trailT < 0) { momo.trailT = CONFIG.abilities.sugar.trailEvery; burst('puff', momo.x - momo.vx * 0.04, 0.25, momo.z - momo.vz * 0.04, 1, ['#ff9fbd', '#ffc2d4', '#ffffff'], { sp: [0.1, 0.4], up: [0.4, 1], size: 1.1, life: 0.7 }); }
   } else if (momo.moving && (momo.dustT -= dt) < 0) { momo.dustT = 0.22; burst('puff', momo.x, 0.08, momo.z, 1, ['#ffffff', '#fff4e6'], { sp: [0.3, 0.6], up: [0.3, 0.7], size: 0.7, life: 0.6 }); }
   const a = areaAt(momo.x, momo.z); if (a !== momo.area) { momo.area = a; toast(AREA_DEF[a].name, TP.low); }
+}
+// the extra life: lean into the run, a springy squash when stopping, a nod per pick, a look around when left alone,
+// and a hop or a twirl for good news (emote). The hop lifts her feet and her tower too.
+const _psq = new T.Vector3();
+function emote(kind) {
+  if (RM || (momo.emo && momo.emo.t < momo.emo.d * 0.7)) return;
+  momo.emo = { kind, t: 0, d: kind === 'spin' ? CONFIG.anim.spinTime : CONFIG.anim.hopTime };
+}
+function animateHero(dt, run) {
+  const A = CONFIG.anim;
+  if (momo.wasMoving && !momo.moving) momo.sprV -= A.stopSquash * 9;
+  momo.wasMoving = momo.moving;
+  momo.sprV += (-momo.spr * 160 - momo.sprV * 11) * dt; momo.spr += momo.sprV * dt;
+  momo.nod = Math.max(0, momo.nod - dt * 5);
+  momo.idleT = momo.moving || momo.emo ? 0 : momo.idleT + dt;
+  const lt = momo.idleT - A.idleLook, look = lt > 0 ? Math.sin(lt * 1.3) * 0.5 * Math.min(1, lt) : 0;
+  let hop = 0, spin = 0, esq = 0;
+  if (momo.emo) {
+    const E = momo.emo; E.t += dt; const q = Math.min(1, E.t / E.d);
+    hop = Math.sin(Math.PI * q) * A.hop * (E.kind === 'spin' ? 0.75 : 1);
+    esq = q < 0.15 ? -0.1 * Math.sin(q / 0.15 * Math.PI) : 0.07 * Math.sin(Math.PI * q);   // crouch, then stretch in the air
+    if (E.kind === 'spin') spin = Math.PI * 2 * smooth(q);
+    if (q >= 1) { momo.emo = null; momo.sprV -= 1.6; }   // and land with a squash
+  }
+  const s2 = Math.max(0.7, 1 + momo.spr + esq);
+  momo.pivot.scale.multiply(_psq.set(1 / Math.sqrt(s2), s2, 1 / Math.sqrt(s2)));
+  momo.pivot.rotation.x = damp(momo.pivot.rotation.x, A.lean * Math.min(1, run) + momo.nod * A.nod, 12, dt);
+  momo.pivot.rotation.y = damp(momo.pivot.rotation.y, look, 6, dt);
+  momo.hopY = hop; momo.big.position.y = hop; momo.big.rotation.y = spin;
 }
 /* ---------- the berry tower on Hello Kitty's back ---------- */
 const stack = [];                       // {type, shown, pop, y, ty}
@@ -2325,7 +2412,7 @@ function layoutStack(dt) {
 }
 function stackWorld(e, out) {
   out.set(0, STACK_BASE + (e.y ?? 0), STACK_Z).applyMatrix4(momo.root.matrixWorld);
-  const h = (e.y ?? 0), k = h * h * 0.06; out.x += sway.x * k; out.z += sway.z * k; out.y += momo.bob; return out;
+  const h = (e.y ?? 0), k = h * h * 0.06; out.x += sway.x * k; out.z += sway.z * k; out.y += momo.bob + momo.hopY; return out;
 }
 function topIndexOf(type) { for (let i = stack.length - 1; i >= 0; i--) if (stack[i].type === type && stack[i].shown) return i; return -1; }
 function pushItem(type, from, d = 0.28) {
@@ -2445,8 +2532,8 @@ function comboPick() {
 }
 function updateCombo() { if (combo.n && clock.t - combo.last > CONFIG.abilities.combo.gap) { combo.n = 0; comboShow(false); } }
 function momoPick(b, d) {
-  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick(); S.st.picked++; seasonDrop('pick');
-  if (isGold(t)) { floaty(b.x, 1.8, b.z, 'Golden! ×' + CONFIG.golden.mult, 'gold', 'star'); Sound.happy(2); }
+  const t = pickCrop(b); pushItem(t, cropSlot(b, b.berries), d); comboPick(); S.st.picked++; seasonDrop('pick'); momo.nod = 1;
+  if (isGold(t)) { floaty(b.x, 1.8, b.z, 'Golden! ×' + CONFIG.golden.mult, 'gold', 'star'); Sound.happy(2); emote('hop'); }
   burst('puff', b.x, 0.6, b.z + 0.3, 2, ['#9be3a6', '#ffc2d4', '#ffffff'], { sp: [0.8, 1.6], up: [1.5, 2.5], size: 0.8, life: 0.6 });
 }
 function updateHarvest(dt) {
@@ -2503,8 +2590,10 @@ function applyPlot(animate, area) {
 // a tiny buzz on phones that support it
 let lastBuzz = 0;
 function buzz() {
-  if (!S.haptics || !navigator.vibrate) return; const now = performance.now(); if (now - lastBuzz < CONFIG.haptics.gap) return; lastBuzz = now;
-  try { navigator.vibrate(CONFIG.haptics.ms); } catch (e) {}
+  if (!S.haptics) return;
+  const tgH = TG.app && tgV('6.1') && TG.app.HapticFeedback; if (!tgH && !navigator.vibrate) return;   // iPhones vibrate only through Telegram
+  const now = performance.now(); if (now - lastBuzz < CONFIG.haptics.gap) return; lastBuzz = now;
+  try { if (tgH) tgH.impactOccurred('light'); else navigator.vibrate(CONFIG.haptics.ms); } catch (e) {}
 }
 const RM = (() => { try { return matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { return false; } })();
 
@@ -2672,11 +2761,43 @@ function unlockArea(id, instant) {
   S.areas[id] = true; refreshOpen(); refreshAreaPads();
   if (instant || RM) hideClouds(R0.clouds);   // with reduced motion the clouds just go, without drifting
   if (instant) { R0.fence.visible = false; return; }
-  R0.anim = 0; Sound.fanfare(); buzz(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]);
+  R0.anim = 0; Sound.fanfare(); buzz(); confetti(A.gate[0], A.gate[1]); confetti(A.pad[0], A.pad[1]); emote('spin');
   if (!RM) for (let k = 0; k < 3; k++) burst('puff', A.gate[0] + rnd(-2, 2), 1.4, A.gate[1] + rnd(-2, 2), 4, ['#ffffff', '#f4efff'], { sp: [1.5, 3], up: [1, 2.5], size: 2.4, life: 1.1 });
   S.fresh[CROP_OF[id]] = S.st.time;   // buyers ask for the new crop more for a while
-  toast(`${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`, TP.high);
+  const msg = `${A.name} unlocked! New crop: ${CONFIG.items[CROP_OF[id]].name}`;
+  announce(msg); startCutscene(id, () => toast(msg, TP.high));
 }
+/* ---------- a new place opens: letterbox, the camera flies over, the name; a tap (or Escape) skips ---------- */
+let CUT = null;
+const cineEl = $('#cine');
+function startCutscene(id, after) {
+  const A = AREA_DEF[id], C = CONFIG.cutscene;
+  if (CUT) endCutscene();
+  CUT = { id, t: 0, w: 0, fx: (A.x0 + A.x1) / 2, fz: (A.z0 + A.z1) / 2, d: RM ? C.hold : C.fly + C.hold + C.back, skip: -1, after };
+  $('#cineName').textContent = A.name; $('#cineSub').textContent = `New crop: ${CONFIG.items[CROP_OF[id]].name}`;
+  cineEl.classList.add('on'); document.body.classList.add('cine'); input.keys.clear(); releaseJoy(); tgBack();
+}
+function updateCutscene(dt) {
+  if (!CUT) return;
+  const C = CONFIG.cutscene; CUT.t += dt;
+  if (!cineEl.classList.contains('show')) cineEl.classList.add('show');
+  if (CUT.skip >= 0) {   // skipping: slide back from wherever the camera is
+    CUT.skip += dt; CUT.w = CUT.w0 * (1 - smooth(Math.min(1, CUT.skip / C.skip)));
+    cineEl.classList.remove('title'); if (CUT.skip >= C.skip) endCutscene(); return;
+  }
+  const t = CUT.t;
+  CUT.w = RM ? 0 : t < C.fly ? smooth(t / C.fly) : t < C.fly + C.hold ? 1 : 1 - smooth(Math.min(1, (t - C.fly - C.hold) / C.back));
+  cineEl.classList.toggle('title', RM ? t < CUT.d - 0.2 : t > C.fly * 0.6 && t < C.fly + C.hold);
+  if (t >= CUT.d) endCutscene();
+}
+function skipCutscene() { if (CUT && CUT.skip < 0) { CUT.skip = 0; CUT.w0 = CUT.w; } }
+function endCutscene() {
+  if (!CUT) return; const after = CUT.after; CUT = null;
+  cineEl.classList.remove('show', 'title'); document.body.classList.remove('cine'); tgBack();
+  setTimeout(() => { if (!CUT) cineEl.classList.remove('on'); }, 460);
+  if (after) after();
+}
+cineEl.addEventListener('pointerdown', e => { e.preventDefault(); skipCutscene(); });
 function updateUnlockAnims(dt) {
   for (const id of GATED) {
     const R0 = AREA[id]; if (R0.anim == null) continue;
@@ -3044,7 +3165,7 @@ function completeOrder(c, partial) {
   if (c.order.mixed && !partial) pay *= 1 + CONFIG.market.mixedBonus;
   if (c.vip && !partial) { pay *= CONFIG.vip.mult * (1 + abLv('talk') * AB.talk.vipPay); S.st.vip++; }
   const mood = moodOf(c, partial), em = eventPayMult(); tip = Math.round(tip * em * CONFIG.mood.tip[mood]);
-  if (mood === 'love') { S.st.loved++; SR.loved++; }
+  if (mood === 'love') { S.st.loved++; SR.loved++; if ((c.x - momo.x) ** 2 + (c.z - momo.z) ** 2 < 25) emote('hop'); }
   S.st.buyers++; seasonDrop('serve');
   pay = Math.max(1, Math.round((pay + cmb) * em)) + tip;   // tips and the combo extra cover your own items only
   if (tip > 0) { S.st.tips += tip; hintOnce('tips'); }
@@ -3228,10 +3349,17 @@ function nightK() {   // 0 by day, 1 at night
   if (p < D.dawn[0]) return 1;
   return 1 - smooth(Math.min(1, (p - D.dawn[0]) / (D.dawn[1] - D.dawn[0])));
 }
-// fireflies at night: small glowing dots around you (still with reduced motion)
-const fireMesh = new T.InstancedMesh(new T.SphereGeometry(CONFIG.daynight.fireSize, 8, 6), new T.MeshBasicMaterial({ color: 0xfff1a0, transparent: true, opacity: 0, depthWrite: false, fog: false }), CONFIG.daynight.fireflies);
+// fireflies at night: soft glowing dots around you, drawn added on top so they glow on any Graphics setting (still with reduced motion)
+const FIRE_N = CONFIG.daynight.fireflies, firePos = new Float32Array(FIRE_N * 3), fireCol = new Float32Array(FIRE_N * 3);
+const fireTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,235,1)'); gr.addColorStop(0.12, 'rgba(255,246,170,1)'); gr.addColorStop(0.3, 'rgba(255,226,120,0.45)'); gr.addColorStop(0.6, 'rgba(255,214,110,0.12)'); gr.addColorStop(1, 'rgba(255,214,110,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+})();
+const fireGeo = new T.BufferGeometry(); fireGeo.setAttribute('position', new T.BufferAttribute(firePos, 3)); fireGeo.setAttribute('color', new T.BufferAttribute(fireCol, 3));
+const fireMesh = new T.Points(fireGeo, new T.PointsMaterial({ size: CONFIG.daynight.fireSize, map: fireTex, vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending, fog: false }));
 fireMesh.frustumCulled = false; fireMesh.visible = false; scene.add(fireMesh);
-const fires = Array.from({ length: CONFIG.daynight.fireflies }, () => ({ x: rnd(-9, 9), z: rnd(-8, 6), y: rnd(0.4, 1.8), ph: Math.random() * 6.3 }));
+const fires = Array.from({ length: FIRE_N }, () => ({ x: rnd(-9, 9), z: rnd(-8, 6), y: rnd(0.4, 1.8), ph: Math.random() * 6.3 }));
 // snow while the Snow Fair is on: a box of flakes that follows the camera (none with reduced motion)
 const SNOW_N = CONFIG.season.snow, snowPos = new Float32Array(SNOW_N * 3);
 for (let i = 0; i < SNOW_N; i++) { snowPos[i * 3] = rnd(-13, 13); snowPos[i * 3 + 1] = rnd(0, 10); snowPos[i * 3 + 2] = rnd(-11, 9); }
@@ -3241,14 +3369,13 @@ snowFx.frustumCulled = false; snowFx.visible = false; scene.add(snowFx);
 function updateNight(dt) {
   const k = NIGHT.k; fireMesh.visible = k > 0.05;
   if (fireMesh.visible) {
-    fireMesh.material.opacity = Math.min(1, k * 1.2);
-    const t = RM ? 0 : clock.t;
-    for (let i = 0; i < fires.length; i++) {
-      const f = fires[i], sc = RM ? 1 : 0.7 + 0.3 * Math.sin(t * 3 + f.ph);
-      _fm.makeScale(sc, sc, sc).setPosition(cam.x + f.x + Math.sin(t * 0.5 + f.ph) * 0.8, f.y + Math.sin(t * 0.9 + f.ph * 2) * 0.25, cam.z + f.z + Math.cos(t * 0.4 + f.ph) * 0.8);
-      fireMesh.setMatrixAt(i, _fm);
+    const t = RM ? 0 : clock.t, kk = Math.min(1, k * 1.2);
+    for (let i = 0; i < FIRE_N; i++) {
+      const f = fires[i], glow = kk * (RM ? 0.85 : 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.2 + f.ph)));   // each one pulses on its own
+      firePos[i * 3] = cam.x + f.x + Math.sin(t * 0.5 + f.ph) * 0.8; firePos[i * 3 + 1] = f.y + Math.sin(t * 0.9 + f.ph * 2) * 0.25; firePos[i * 3 + 2] = cam.z + f.z + Math.cos(t * 0.4 + f.ph) * 0.8;
+      fireCol[i * 3] = fireCol[i * 3 + 1] = fireCol[i * 3 + 2] = glow;
     }
-    fireMesh.instanceMatrix.needsUpdate = true;
+    fireGeo.attributes.position.needsUpdate = true; fireGeo.attributes.color.needsUpdate = true;
   }
   snowFx.visible = !!seasonCur && !RM;
   if (snowFx.visible) {
@@ -3465,9 +3592,9 @@ function updateFriend(f, dt) {
     case 'unload': {   // at the market box
       f.side = f.z < SPOT.box[1] ? 'N' : 'S'; f.moving = false; f.yaw = angleDamp(f.yaw, f.side === 'N' ? 0 : Math.PI, 8, dt);
       if ((f.t += dt) < F.dropInterval) break; f.t = 0;
-      if (!f.carry.length) { if (kit) kitchenPlan(f); else friendToWork(f); break; }
+      if (!f.carry.length) { if (f.dropped && Math.random() < CONFIG.anim.cheerChance) f.cheer = CONFIG.anim.cheerTime; f.dropped = false; if (kit) kitchenPlan(f); else friendToWork(f); break; }
       const i = topCarry(f); if (i < 0 || boxSpace() <= 0) break;   // box full: wait for buyers to make room
-      const [type, from] = takeCarry(f, i); sendToBox(type, from); if (nearCam(f)) Sound.drop();
+      const [type, from] = takeCarry(f, i); sendToBox(type, from); f.dropped = true; if (nearCam(f)) Sound.drop();
       break;
     }
     case 'mach': {   // at a kitchen machine: drop ingredients, collect desserts
@@ -3507,7 +3634,14 @@ function updateFriends(dt) {
     f.appear = Math.min(1, f.appear + dt * 2.5);
     const busy = (f.state === 'field' && f.bush && !f.moving) || f.state === 'unload' || f.state === 'mach';
     const hopY = RM ? 0 : f.moving ? Math.abs(Math.sin(f.hop)) * 0.12 : busy ? Math.abs(Math.sin(clock.t * 9)) * 0.05 : Math.abs(Math.sin(clock.t * 2.5)) * 0.02;
-    f.mesh.position.set(f.x, hopY, f.z); f.mesh.rotation.y = f.yaw; f.mesh.scale.setScalar(easeOutBack(f.appear));
+    const A = CONFIG.anim, sc = easeOutBack(f.appear); let sq = 1, cheerY = 0, twirl = 0;
+    if (!RM) {
+      if (f.moving) sq = 1 + (Math.abs(Math.sin(f.hop)) - 0.5) * A.friendSquash;   // stretched in the air, squashed on landing
+      if (f.cheer > 0) { f.cheer -= dt; const q = 1 - Math.max(0, f.cheer) / A.cheerTime; cheerY = Math.sin(Math.PI * q) * 0.32; twirl = Math.PI * 2 * smooth(q); }
+    }
+    f.lean = damp(f.lean || 0, f.moving && !RM ? A.friendLean : 0, 10, dt);
+    f.mesh.position.set(f.x, hopY + cheerY, f.z); f.mesh.rotation.set(f.lean, f.yaw + twirl, 0, 'YXZ');
+    f.mesh.scale.set(sc / Math.sqrt(sq), sc * sq, sc / Math.sqrt(sq));
   }
   updateBoxWarning(dt);
 }
@@ -3629,7 +3763,10 @@ function updateCamera(dt, snap) {
   // near the SERVE circle, slide the view toward the counter so the customers are in frame
   const dS = Math.hypot(momo.x - SPOT.serve[0], momo.z - SPOT.serve[1]), fr = CONFIG.camera.marketFrame;
   cam.frame += (1 - smooth(clamp((dS - 2) / 3, 0, 1)) - cam.frame) * (snap ? 1 : 1 - Math.exp(-2.5 * dt));
-  cam.x += (momo.x + cam.frame * fr[0] - cam.x) * k; cam.z += (momo.z + CONFIG.camera.leadZ + cam.frame * fr[1] - cam.z) * k;
+  if (CUT && CUT.w > 0) {
+    const fx = momo.x + cam.frame * fr[0], fz = momo.z + CONFIG.camera.leadZ + cam.frame * fr[1];
+    cam.x = fx + (CUT.fx - fx) * CUT.w; cam.z = fz + (CUT.fz + CONFIG.camera.leadZ - fz) * CUT.w;
+  } else { cam.x += (momo.x + cam.frame * fr[0] - cam.x) * k; cam.z += (momo.z + CONFIG.camera.leadZ + cam.frame * fr[1] - cam.z) * k; }
   const p = CONFIG.camera.pitch * DEG;
   camera.position.set(cam.x, cam.dist * Math.sin(p), cam.z + cam.dist * Math.cos(p)); camera.lookAt(cam.x, 0, cam.z); camera.updateMatrixWorld();
   sun.target.position.set(cam.x, 0, cam.z - 4); sun.position.set(cam.x + 9, 22, cam.z + 4);
@@ -3851,13 +3988,13 @@ function openSheet(id) {
   if (UI.modal) $('#' + UI.modal).classList.remove('on');
   else { const a = document.activeElement; UI.opener = a && a !== document.body && !a.closest('.sheet') ? a : null; }
   UI.modal = id; const sh = $('#' + id); sh.classList.add('on'); $('#veil').classList.add('on'); releaseJoy(); input.keys.clear();
-  setBackdropInert(true);
+  setBackdropInert(true); tgBack();
   const first = focusables(sh)[0]; (first || sh).focus({ preventScroll: true });
 }
 function closeSheet() {
   if (!UI.modal) return; const was = UI.modal; UI.modal = null; UI.press = false;
   $('#' + was).classList.remove('on'); $('#veil').classList.remove('on');
-  setBackdropInert(false);
+  setBackdropInert(false); tgBack();
   const o = UI.opener; UI.opener = null;
   if (o && o.isConnected && !o.hidden) o.focus({ preventScroll: true });
   else if (document.activeElement && document.activeElement.closest && document.activeElement.closest('.sheet')) document.activeElement.blur();
@@ -3913,7 +4050,7 @@ function coinBtn(cost, attrs, o = {}) {
   if (S.coins < cost) return `<button class="btn two" disabled><span>${ICON.coin}${fmt(cost)}</span><small>Need ${fmt(cost - S.coins)} more</small></button>`;
   return `<button class="btn ${o.cls || ''}" ${attrs}>${o.label ? o.label + ' ' : ''}${ICON.coin}${fmt(cost)}</button>`;
 }
-function purchaseFx(what) { Sound.buy(); buzz(); confetti(momo.x, momo.z); if (what) announce(`${what} bought. ${fmt(S.coins)} coins left.`); }
+function purchaseFx(what) { Sound.buy(); buzz(); confetti(momo.x, momo.z); emote('hop'); if (what) announce(`${what} bought. ${fmt(S.coins)} coins left.`); }
 
 /* ---------- Friends House ---------- */
 let portraits = {}, friendsKey = '';
@@ -3937,7 +4074,7 @@ function bondAdd(id, n) {
   if (now > was) {
     const f = friendObjs[id], name = CONFIG.friends[id].name;
     toast(`${name} likes you even more! Friendship ${now}/${CONFIG.bond.levels.length}`, TP.normal); announce(`Friendship with ${name}: ${now} of ${CONFIG.bond.levels.length}. ${name} works a little faster.`);
-    if (f) { burst('heart', f.x, 1.2, f.z, 6, CONFETTI); sparkle(f.x, 1.6, f.z, 4); }
+    if (f) { burst('heart', f.x, 1.2, f.z, 6, CONFETTI); sparkle(f.x, 1.6, f.z, 4); f.cheer = CONFIG.anim.cheerTime; }
   }
 }
 function bondHearts(id) {
@@ -3976,7 +4113,7 @@ function claimStory(id) {
   const b = bondOf(id), R = storyCur(id), B = CONFIG.bond, name = CONFIG.friends[id].name; if (!R || !storyReady(id)) return;
   const coins = Math.max(50, Math.round(dailyRate() * B.reward / 5) * 5);
   b.step++; b.start = -1; b.told = 0; storyWait[id] = B.gap; addCoins(coins); bondAdd(id, B.perRequest); say(id, R.thanks);
-  Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.5, 8);
+  Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.5, 8); emote('hop'); if (friendObjs[id]) friendObjs[id].cheer = CONFIG.anim.cheerTime;
   toast(`${name}: "${R.thanks}" +${fmt(coins)} coins`, TP.high, 3); announce(`${name} says: ${R.thanks} You got ${fmt(coins)} coins.`);
   if (b.step >= FRIEND_STORY[id].asks.length) {
     S.hearts += B.bestHearts; S.heartsEarned += B.bestHearts; confetti(momo.x, momo.z);
@@ -4055,10 +4192,13 @@ function teleport(x, z) { burst('puff', momo.x, 0.6, momo.z, 8, ['#ffffff', '#ff
 $('#bHome').addEventListener('click', () => { Sound.init(); Sound.click(); renderPlaces(); openSheet('sh-places'); });
 
 /* ---------- Settings ---------- */
-$('#bGear').addEventListener('click', () => { Sound.init(); Sound.click(); syncSettings(); openSheet('sh-settings'); });
+$('#bGear').addEventListener('click', () => { Sound.init(); Sound.click(); syncSettings(); $('#codeBox').hidden = true; codeNote('Move your garden to another device'); openSheet('sh-settings'); });
 function syncSettings() {
   $('#swSound').setAttribute('aria-checked', S.sound); $('#swShadow').setAttribute('aria-checked', S.shadows);
   $('#swMusic').setAttribute('aria-checked', S.music); $('#swHaptics').setAttribute('aria-checked', S.haptics); $('#swAmb').setAttribute('aria-checked', S.amb); $('#swDn').setAttribute('aria-checked', S.dn);
+  $('#shareRow').hidden = !CONFIG.analytics.endpoint; if (AN.d) $('#swShare').setAttribute('aria-checked', !!AN.d.share);
+  for (const b of $('#segGfx').children) { const on = b.dataset.gfx === S.gfx; b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; }
+  $('#gfxNote').textContent = S.gfx === 'low' ? 'Low: fastest, for older phones' : S.gfx === 'high' ? 'High: soft glow and colour, always on' : `Auto: ${POST.on ? 'soft glow on' : 'kept simple for speed'}`;
   $('#saveNote').textContent = Store.ok ? 'Saved on this device' : "Can't save in this browser. Progress lasts until you close the page.";
   resetArm = false; $('#bReset').textContent = 'Reset';
 }
@@ -4066,10 +4206,172 @@ function applySettings() { Sound.on = S.sound; sun.castShadow = S.shadows; if (S
 $('#swSound').addEventListener('click', () => { S.sound = !S.sound; applySettings(); syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swMusic').addEventListener('click', () => { S.music = !S.music; Sound.init(); applySettings(); syncSettings(); Sound.click(); save(); });
 $('#swHaptics').addEventListener('click', () => { S.haptics = !S.haptics; syncSettings(); Sound.click(); buzz(); save(); });
+// Graphics: a radio group (arrow keys move between the three)
+$('#segGfx').addEventListener('click', e => { const b = e.target.closest('[data-gfx]'); if (!b || b.dataset.gfx === S.gfx) return; S.gfx = b.dataset.gfx; POST.autoOff = false; applyGfx(); syncSettings(); Sound.click(); save(); });
+$('#segGfx').addEventListener('keydown', e => {
+  const ids = ['auto', 'high', 'low'], d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (!d) return;
+  e.preventDefault(); S.gfx = ids[(ids.indexOf(S.gfx) + d + 3) % 3]; POST.autoOff = false; applyGfx(); syncSettings(); save(); $(`#segGfx [data-gfx="${S.gfx}"]`).focus();
+});
 $('#swDn').addEventListener('click', () => { S.dn = !S.dn; syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swAmb').addEventListener('click', () => { S.amb = !S.amb; syncSettings(); Sound.init(); Sound.click(); save(); });
 $('#swShadow').addEventListener('click', () => { S.shadows = !S.shadows; applySettings(); syncSettings(); Sound.click(); save(); });
 let resetArm = false, resetting = false;
+/* ---------- save codes: copy your garden as text, paste it on another device or browser ---------- */
+const CODE_PRE = { gz: 'MBG1:', raw: 'MBG0:' };
+const b64u = {
+  enc(u8) { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); },
+  dec(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; },
+};
+const pipeBytes = (u8, stream) => new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer().then(b => new Uint8Array(b));
+async function makeSaveCode(d = snapshot()) {
+  const u8 = new TextEncoder().encode(JSON.stringify(d));
+  if (typeof CompressionStream === 'function') { try { return CODE_PRE.gz + b64u.enc(await pipeBytes(u8, new CompressionStream('gzip'))); } catch (e) {} }
+  return CODE_PRE.raw + b64u.enc(u8);
+}
+async function readSaveCode(code) {   // the save inside a code, or null if it isn't one
+  code = String(code || '').replace(/\s+/g, '');
+  try {
+    let u8;
+    if (code.startsWith(CODE_PRE.gz)) { if (typeof DecompressionStream !== 'function') return null; u8 = await pipeBytes(b64u.dec(code.slice(5)), new DecompressionStream('gzip')); }
+    else if (code.startsWith(CODE_PRE.raw)) u8 = b64u.dec(code.slice(5));
+    else return null;
+    const d = JSON.parse(new TextDecoder().decode(u8));
+    return d && typeof d === 'object' && !Array.isArray(d) && (d.v === 1 || d.v === 2) ? d : null;
+  } catch (e) { return null; }
+}
+// put a save in place of this one (the old one is kept as a backup) and start again with it
+function replaceSave(d) {
+  const cur = Store.get(CONFIG.save.key); if (cur && !resetting) Store.set(CONFIG.save.key + CONFIG.saveCode.backup, cur);
+  resetting = true; Store.set(CONFIG.save.key, typeof d === 'string' ? d : JSON.stringify(d)); location.reload();
+}
+const codeNote = (t, bad) => { const n = $('#codeNote'); n.textContent = t; n.classList.toggle('bad', !!bad); };
+let codeArm = false;
+function showCodeBox(text) {
+  const box = $('#codeBox'), ta = $('#codeTxt'); box.hidden = false; ta.value = text; codeArm = false; $('#bCodeLoad').textContent = 'Load this code';
+  $('#bCodeUndo').hidden = !Store.get(CONFIG.save.key + CONFIG.saveCode.backup);
+}
+$('#bCodeCopy').addEventListener('click', async () => {
+  Sound.click(); save(); const code = await makeSaveCode(); showCodeBox(code);
+  let ok = false; try { await navigator.clipboard.writeText(code); ok = true; } catch (e) {}
+  if (ok) codeNote('Copied! Paste it in Settings on the other device');
+  else { codeNote('Select the code below and copy it'); $('#codeTxt').focus(); $('#codeTxt').select(); }
+  announce(ok ? 'Save code copied.' : 'Save code shown below. Select it and copy it.');
+});
+$('#bCodePaste').addEventListener('click', () => { Sound.click(); showCodeBox(''); codeNote('Paste a save code below, then tap Load'); $('#codeTxt').focus(); });
+$('#bCodeLoad').addEventListener('click', async () => {
+  const d = await readSaveCode($('#codeTxt').value);
+  if (!d) { Sound.deny(); codeArm = false; codeNote("That isn't a save code, or part of it is missing", true); announce("That isn't a save code."); return; }
+  if (!codeArm) { codeArm = true; $('#bCodeLoad').textContent = 'Tap again: this garden is replaced'; codeNote(`A garden with ${fmt(d.coins || 0)} coins. Your garden now is kept as a backup`); return; }
+  Sound.click(); replaceSave(d);
+});
+$('#bCodeUndo').addEventListener('click', () => {
+  const b = Store.get(CONFIG.save.key + CONFIG.saveCode.backup); if (!b) return;
+  Sound.click(); const cur = Store.get(CONFIG.save.key); resetting = true; Store.set(CONFIG.save.key, b); if (cur) Store.set(CONFIG.save.key + CONFIG.saveCode.backup, cur); location.reload();
+});
+$('#codeTxt').addEventListener('input', () => { codeArm = false; $('#bCodeLoad').textContent = 'Load this code'; });
+/* ---------- play analytics: the steps a player reaches, sessions and days they come back. Kept on this device;
+   sent only if CONFIG.analytics.endpoint is set and the player switched on "Share play stats" ---------- */
+const AN = { d: null, t: 0 };
+// the funnel: each step is recorded once, the first time its test passes
+const AN_STEPS = [
+  ['tutorial', () => S.tut >= TUT.length], ['firstSale', () => S.st.buyers > 0], ['firstBuy', () => S.bought > 0], ['friend', () => FRIEND_IDS.some(id => S.friends[id])],
+  ['kitchen', () => S.tier > 0], ...GATED.map(id => ['area:' + id, () => !!S.areas[id]]), ['daily', () => S.daily.stamps > 0 || S.daily.streak > 0],
+  ['request', () => FRIEND_IDS.some(id => (S.bond[id] || {}).step > 0)], ['bestFriend', () => !!S.ms.bestf], ['festival', () => S.festivals > 0],
+  ['seasonPrize', () => S.season.got > 0], ['allAreas', () => GATED.every(id => S.areas[id])],
+];
+function anSave() { Store.set(CONFIG.analytics.key, JSON.stringify(AN.d)); }
+function anEvent(e, extra) {
+  const d = AN.d, C = CONFIG.analytics; if (!d) return;
+  if (C.endpoint && d.share) { d.q.push({ e, at: Date.now(), play: Math.round(S.st.time), s: d.sessions, ...extra }); if (d.q.length > C.maxQueue) d.q.splice(0, d.q.length - C.maxQueue); }
+}
+function anStart() {
+  let d = null; try { d = JSON.parse(Store.get(CONFIG.analytics.key) || 'null'); } catch (e) {}
+  const today = dayIndex() - dayShift;
+  if (!d || typeof d !== 'object' || !Array.isArray(d.days)) d = { id: Math.random().toString(36).slice(2, 10) + Date.now().toString(36), first: today, days: [], sessions: 0, steps: {}, q: [], share: false };
+  if (!d.steps || typeof d.steps !== 'object') d.steps = {}; if (!Array.isArray(d.q)) d.q = [];
+  AN.d = d; d.sessions++;
+  if (!d.days.includes(today)) d.days.push(today);
+  d.days = d.days.filter(x => x > today - CONFIG.analytics.keepDays);
+  anEvent('session', { day: today - d.first, tg: !!inTelegram(), app: matchMedia('(display-mode: standalone)').matches });
+  anCheck(); anSave();
+}
+function anCheck() {
+  const d = AN.d; if (!d) return; let got = false;
+  for (const [id, test] of AN_STEPS) if (d.steps[id] == null) { let ok = false; try { ok = test(); } catch (e) {} if (ok) { d.steps[id] = { play: Math.round(S.st.time), s: d.sessions }; anEvent('step', { step: id }); got = true; } }
+  if (got) anSave();
+}
+// the batch goes out with sendBeacon (it survives the page closing); what was sent leaves the queue
+function anFlush() {
+  const d = AN.d, C = CONFIG.analytics; if (!d || !C.endpoint || !d.share || !d.q.length || !navigator.sendBeacon) return;
+  const body = JSON.stringify({ id: d.id, events: d.q });
+  try { if (navigator.sendBeacon(C.endpoint, new Blob([body], { type: 'application/json' }))) { d.q = []; anSave(); } } catch (e) {}
+}
+// a summary for whoever is tuning the game: momoGame.analytics()
+function anReport() {
+  const d = AN.d; if (!d) return null; const back = n => d.days.includes(d.first + n);
+  return { sessions: d.sessions, daysPlayed: d.days.length, firstDay: d.first, d1: back(1), d7: back(7), d30: back(30),
+    funnel: Object.fromEntries(AN_STEPS.map(([id]) => [id, d.steps[id] ? `${fmtDur(d.steps[id].play)} (session ${d.steps[id].s})` : '—'])), queued: d.q.length };
+}
+$('#swShare').addEventListener('click', () => { AN.d.share = !AN.d.share; if (!AN.d.share) AN.d.q = []; anSave(); syncSettings(); Sound.click(); });
+
+/* ---------- installing as an app: the manifest and the offline cache, only when the page is served over http/https ---------- */
+function pwaInit() {
+  if (!/^https?:$/.test(location.protocol)) return;
+  const P = CONFIG.pwa, link = (rel, href) => { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); };
+  link('manifest', P.manifest); link('apple-touch-icon', P.icon);
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register(P.worker).catch(() => {});
+}
+
+/* ---------- Telegram Mini App: back button, haptics, header colour and a cloud save, only when Telegram opened the game ---------- */
+// Telegram passes tgWebApp… parameters in the address; only then is its script loaded
+const inTelegram = () => /[#?&]tgWebApp(Data|Version|Platform)=/.test(location.hash + location.search) || !!window.TelegramWebviewProxy;
+function tgInit() {
+  if (!inTelegram()) return;
+  const go = () => { const W = window.Telegram && window.Telegram.WebApp; if (W && !TG.app) tgReady(W); };
+  if (window.Telegram && window.Telegram.WebApp) { go(); return; }
+  const s = document.createElement('script'); s.src = CONFIG.telegram.sdk; s.async = true; s.onload = go; document.head.appendChild(s);
+}
+function tgReady(W) {
+  TG.app = W;
+  try { W.ready(); W.expand(); } catch (e) {}
+  try { if (tgV('6.1')) { W.setHeaderColor(CONFIG.telegram.color); W.setBackgroundColor(CONFIG.telegram.color); } } catch (e) {}
+  try { if (tgV('7.7')) W.disableVerticalSwipes(); } catch (e) {}   // a swipe down steers Hello Kitty instead of closing the app
+  try { if (tgV('6.1')) W.BackButton.onClick(() => { if (CUT) skipCutscene(); else closeSheet(); }); } catch (e) {}
+  document.body.classList.add('tg'); tgBack();
+  TG.cloud = tgV('6.9') && !!W.CloudStorage;
+  $('#saveNote').textContent = TG.cloud ? 'Saved on this device and in Telegram' : 'Saved on this device';
+  if (TG.cloud) tgPull();
+  if (SS.get('tgPulled') === 'new') { SS.set('tgPulled', '1'); toast('Your garden came back from the Telegram cloud', TP.high); }
+}
+function tgBack() { const B = TG.app && tgV('6.1') && TG.app.BackButton; if (!B) return; try { if (UI.modal || CUT) B.show(); else B.hide(); } catch (e) {} }
+const tgCall = (fn, ...a) => new Promise(r => { try { TG.app.CloudStorage[fn](...a, (err, v) => r(err ? null : v)); } catch (e) { r(null); } });
+// upload: the save code in pieces, then the note of how many pieces there are and when
+async function tgPush() {
+  if (!TG.cloud || resetting) return;
+  if (TG.busy) { TG.again = true; return; }   // one upload at a time; the newest save goes up right after
+  TG.busy = true;
+  try {
+    const d = snapshot(), code = await makeSaveCode(d); if (code === TG.last) return;
+    const C = CONFIG.telegram, n = Math.ceil(code.length / C.chunk);
+    for (let i = 0; i < n; i++) if (!await tgCall('setItem', 'save' + i, code.slice(i * C.chunk, (i + 1) * C.chunk))) return;
+    if (!await tgCall('setItem', 'meta', JSON.stringify({ n, t: d.t }))) return;
+    if (TG.n > n) await tgCall('removeItems', Array.from({ length: TG.n - n }, (_, i) => 'save' + (n + i)));
+    TG.n = n; TG.last = code;
+  } finally { TG.busy = false; if (TG.again) { TG.again = false; setTimeout(tgPush, 0); } }
+}
+// at start: a newer save in the cloud (another phone, a reinstall) replaces this one, which is kept as a backup
+async function tgPull() {
+  const raw = await tgCall('getItem', 'meta'); let meta = null; try { meta = JSON.parse(raw || 'null'); } catch (e) {}
+  if (!meta || !(meta.n > 0)) { tgPush(); return; }
+  TG.n = meta.n;
+  const local = loadSave(), lt = local && +local.t || 0;
+  if (meta.t > lt + CONFIG.telegram.newerBy * 1000 && SS.get('tgPulled') !== '1') {
+    const parts = await tgCall('getItems', Array.from({ length: meta.n }, (_, i) => 'save' + i)); if (!parts) return;
+    const d = await readSaveCode(Array.from({ length: meta.n }, (_, i) => parts['save' + i] || '').join(''));
+    if (d) { SS.set('tgPulled', 'new'); replaceSave(d); return; }
+  }
+  tgPush();
+}
 $('#bReset').addEventListener('click', () => {
   if (!resetArm) { resetArm = true; $('#bReset').textContent = 'Tap again'; setTimeout(() => { resetArm = false; $('#bReset').textContent = 'Reset'; }, 3000); return; }
   resetting = true; Store.del(CONFIG.save.key); location.reload();
@@ -4320,7 +4622,7 @@ const goalIcon = g => g.kind === 'sell' || g.kind === 'bake' ? ICON[g.item] : { 
 function claimGoal(id) {
   const i = S.goals.findIndex(g => g.id === id), g = S.goals[i]; if (!g || !goalDone(g)) return;
   addCoins(g.reward); if (g.heart) { S.hearts++; S.heartsEarned++; }
-  S.goals.splice(i, 1); fillGoals(); Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.6, 8);
+  S.goals.splice(i, 1); fillGoals(); Sound.fanfare(); buzz(); coinFlyFrom(VIEW.w / 2, VIEW.h * 0.6, 8); emote('hop');
   toast(`Goal done! +${fmt(g.reward)} coins${g.heart ? ' and a Festival heart' : ''}`, TP.high); save(); updateGoalChip(0, true);
 }
 // the HUD goal chip: keeps showing one goal until it's claimed; a finished goal takes over so it can be claimed
@@ -4367,7 +4669,7 @@ const MILESTONES = [
 function checkMilestones(silent) {
   for (const m of MILESTONES) if (!S.ms[m.id] && m.test()) {
     S.ms[m.id] = 1; if (silent) continue;
-    toast(`Milestone: ${m.name}!`, TP.high, 2.6); Sound.fanfare(); confetti(momo.x, momo.z);
+    toast(`Milestone: ${m.name}!`, TP.high, 2.6); Sound.fanfare(); confetti(momo.x, momo.z); emote('spin');
   }
 }
 /* ---------- daily tasks: new ones every day, a basket for finishing them all, a streak and a stamp card ---------- */
@@ -4491,7 +4793,7 @@ function claimTier() {
   if (kind === 'coins') { const c = seasonCoins(amt); addCoins(c); toast(`${CONFIG.season.name} prize: ${fmt(c)} coins`, TP.high); }
   else if (kind === 'hearts') { S.hearts += amt; S.heartsEarned += amt; toast(`${CONFIG.season.name} prize: ${amt} Festival heart${amt > 1 ? 's' : ''}`, TP.high); }
   else if (kind === 'hat') { S.hats[amt] = true; setHat(amt); toast(`${CONFIG.season.name} prize: the ${CONFIG.hats[amt].name}! You're wearing it`, TP.high, 3); }
-  Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2.2, momo.z, 8);
+  Sound.fanfare(); buzz(); confetti(momo.x, momo.z); sparkle(momo.x, 2.2, momo.z, 8); emote(kind === 'hat' ? 'spin' : 'hop');
   if (tierReady()) seasonTold = true;
   save(); renderDaily(true);
 }
@@ -4669,7 +4971,7 @@ function renderHeroBody() {
     const sold = ITEM_TYPES.filter(x => st.sold[x]).map(x => `<span>${ICON[x]}${fmt(st.sold[x])}</span>`).join('') || '<span>Nothing yet</span>';
     return `<div class="statg">${cell(fmt(coinsPerMin()), 'coins a minute (last 60 s)', 'coin')}${cell(fmt(st.earned), 'coins earned in total', 'coin')}${cell('×' + st.bestCombo, 'best combo', 'combo')}${cell(fmt(st.gold), 'golden crops found', 'star')}
       ${cell(fmt(st.vip), 'VIP buyers served', 'crown')}${cell(fmtDur(st.time), 'time in the garden')}${cell(S.festivals, 'festivals held', 'fest')}${cell(S.heartsEarned, 'hearts earned', 'heart')}
-      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}${cell(fmt(st.orders), 'special orders filled', 'gift')}${cell(streakNow(), 'days in a row (daily basket)', 'fest')}${cell(fmt(st.challenges), 'event challenges done', 'star')}</div>
+      ${cell(fmt(st.tips), 'coins from tips', 'coin')}${cell(fmt(st.bestServe), 'best sell combo (in a row)', 'combo')}${cell(fmt(st.loved), 'buyers delighted', 'starEyes')}${cell(fmt(st.orders), 'special orders filled', 'gift')}${cell(streakNow(), 'days in a row (daily basket)', 'fest')}${cell(fmt(st.challenges), 'event challenges done', 'star')}${AN.d ? cell(fmt(AN.d.days.length), 'days in the garden', 'cal') + cell(fmt(AN.d.sessions), 'visits', 'clock') : ''}</div>
       <div class="sec">Sold</div><div class="sold">${sold}</div>`;
   }
   // festival
@@ -4833,7 +5135,7 @@ function snapshot() {
   }
   const mach = {}; for (const id of MACH_IDS) { const M = MACH[id]; mach[id] = { in: Object.fromEntries(M.ins.map(t => [t, M.in[t] + M.pend[t]])), o: M.out }; }
   return { v: 2, coins, total: S.total, lv: S.lv, tier: S.tier, areas: S.areas, plots: S.plots, friends: S.friends, tasks: S.tasks, mach,
-    stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, amb: S.amb, dn: S.dn, tut: S.tut, bought: S.bought, t: Date.now(),
+    stack: bag, box: boxL, pos: [+momo.x.toFixed(2), +momo.z.toFixed(2)], snd: S.sound, mus: S.music, hap: S.haptics, shd: S.shadows, amb: S.amb, dn: S.dn, gfx: S.gfx, tut: S.tut, bought: S.bought, t: Date.now(),
     ab: S.ab, equip: S.equip, goals: S.goals, goalSeq: S.goalSeq, ms: S.ms, hints: S.hints, hearts: S.hearts, heartsEarned: S.heartsEarned, hshop: S.hshop,
     festivals: S.festivals, hats: S.hats, hat: S.hat, st: S.st, justFest: S.justFest, fresh: S.fresh,
     daily: S.daily, bless: S.bless, bond: S.bond, season: S.season,
@@ -4858,7 +5160,7 @@ function applySave(d) {
   S.tier = Math.floor(num(d.tier, 0, CONFIG.dessert.tiers.length));
   for (const id of GATED) { S.areas[id] = !!obj(d.areas)[id]; S.plots[id] = Math.floor(num(obj(d.plots)[id], 0, CONFIG.plots.max)); }
   for (const id of FRIEND_IDS) { const lv = Math.floor(num(obj(d.friends)[id], 0, CONFIG.friendUpgrade.max)); if (lv > 0) S.friends[id] = lv; }
-  S.sound = d.snd !== false; S.music = d.mus !== false; S.haptics = d.hap !== false; S.shadows = d.shd !== false; S.amb = d.amb !== false; S.dn = d.dn !== false;
+  S.sound = d.snd !== false; S.music = d.mus !== false; S.haptics = d.hap !== false; S.shadows = d.shd !== false; S.amb = d.amb !== false; S.dn = d.dn !== false; S.gfx = ['auto', 'high', 'low'].includes(d.gfx) ? d.gfx : 'auto';
   S.tut = Math.floor(num(d.tut, 0, 99)); S.bought = Math.floor(num(d.bought, 0, 1e9));
   // kitchen trays: v1 kept one number per machine, v2 one per input
   for (const id of MACH_IDS) {
@@ -4916,7 +5218,7 @@ function applySave(d) {
   if (Array.isArray(d.pos)) { momo.x = num(d.pos[0], -40, 40, 0); momo.z = num(d.pos[1], -64, 40, 2); }
 }
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); save(); Music.stop(); Amb.mute(); }
+  if (document.hidden) { hiddenAt = Date.now(); save(); Music.stop(); Amb.mute(); tgPush(); anSave(); anFlush(); }
   else { if (hiddenAt) { const s = (Date.now() - hiddenAt) / 1000; hiddenAt = 0; if (s > 0) offerOffline(s); } Music.start(); }
 });
 addEventListener('pagehide', save);
@@ -4965,6 +5267,80 @@ function makePortraits() {
 let hatPics = null;
 const makeHatPortraits = () => renderPortraits(HAT_IDS.map(kittyPortrait));
 
+/* ---------- post-processing (Graphics: High): soft bloom, colour grade and vignette in a few cheap passes ---------- */
+// The scene draws into an sRGB render target (with MSAA where the screen isn't already sharp); its brightest bits are cut out
+// at a quarter of the size and blurred twice, then one last pass adds the glow, grades the colour and draws to the screen.
+const POST = { on: false, autoOff: false, rt: null, a: null, b: null, w: 0, h: 0, qw: 0, qh: 0 };
+const postCam = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1), postScene = new T.Scene();
+const postQuad = new T.Mesh(new T.PlaneGeometry(2, 2)); postQuad.frustumCulled = false; postScene.add(postQuad);
+const POST_VS = 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
+const postShader = (uniforms, fragmentShader) => new T.ShaderMaterial({ uniforms, vertexShader: POST_VS, fragmentShader, depthTest: false, depthWrite: false });
+const POST_MAT = {
+  bright: postShader({ tMap: { value: null }, uTexel: { value: new T.Vector2() }, uThresh: { value: 0.9 }, uKnee: { value: 0.1 } }, `
+    uniform sampler2D tMap; uniform vec2 uTexel; uniform float uThresh, uKnee; varying vec2 vUv;
+    void main() {   // a 4x4 box down to a quarter size, then keep only what's brighter than the threshold (soft knee)
+      vec3 c = (texture2D(tMap, vUv + uTexel * vec2(-1.0, -1.0)).rgb + texture2D(tMap, vUv + uTexel * vec2(1.0, -1.0)).rgb
+              + texture2D(tMap, vUv + uTexel * vec2(-1.0, 1.0)).rgb + texture2D(tMap, vUv + uTexel * vec2(1.0, 1.0)).rgb) * 0.25;
+      float l = max(c.r, max(c.g, c.b)), s = clamp(l - uThresh + uKnee, 0.0, 2.0 * uKnee);
+      float w = max(s * s / (4.0 * uKnee + 1e-4), l - uThresh) / max(l, 1e-4);
+      gl_FragColor = vec4(c * w, 1.0);
+    }`),
+  blur: postShader({ tMap: { value: null }, uDir: { value: new T.Vector2() } }, `
+    uniform sampler2D tMap; uniform vec2 uDir; varying vec2 vUv;
+    void main() {   // a 9-tap gaussian in 5 linear fetches
+      vec3 c = texture2D(tMap, vUv).rgb * 0.2270270;
+      c += (texture2D(tMap, vUv + uDir * 1.3846154).rgb + texture2D(tMap, vUv - uDir * 1.3846154).rgb) * 0.3162162;
+      c += (texture2D(tMap, vUv + uDir * 3.2307692).rgb + texture2D(tMap, vUv - uDir * 3.2307692).rgb) * 0.0702703;
+      gl_FragColor = vec4(c, 1.0);
+    }`),
+  final: postShader({ tScene: { value: null }, tBloom: { value: null }, uBloom: { value: 0 }, uSat: { value: 1 }, uCon: { value: 1 }, uWarm: { value: 0 }, uVig: { value: 0 } }, `
+    uniform sampler2D tScene, tBloom; uniform float uBloom, uSat, uCon, uWarm, uVig; varying vec2 vUv;
+    void main() {
+      vec3 c = texture2D(tScene, vUv).rgb + texture2D(tBloom, vUv).rgb * uBloom;
+      vec3 g = sRGBTransferOETF(vec4(c, 1.0)).rgb;   // grade on screen colours
+      float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
+      g = mix(vec3(l), g, uSat);
+      g = (g - 0.5) * uCon + 0.5;
+      g += uWarm * vec3(0.6, 0.25, -0.35) * (1.0 - l);
+      vec2 d = vUv - 0.5; g *= 1.0 - uVig * dot(d, d) * 2.0;
+      gl_FragColor = vec4(clamp(g, 0.0, 1.0), 1.0);
+    }`),
+};
+function postSize() {
+  if (!POST.on) return;
+  const v = renderer.getDrawingBufferSize(new T.Vector2()), w = Math.max(1, v.x), h = Math.max(1, v.y);
+  if (!POST.rt) {
+    POST.rt = new T.WebGLRenderTarget(w, h, { samples: (window.devicePixelRatio || 1) < 1.5 ? 4 : 0, stencilBuffer: true, colorSpace: T.SRGBColorSpace });
+    POST.a = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace }); POST.b = new T.WebGLRenderTarget(1, 1, { colorSpace: T.SRGBColorSpace });
+  }
+  if (w === POST.w && h === POST.h) return;
+  POST.w = w; POST.h = h; POST.qw = Math.max(1, w >> 2); POST.qh = Math.max(1, h >> 2);
+  POST.rt.setSize(w, h); POST.a.setSize(POST.qw, POST.qh); POST.b.setSize(POST.qw, POST.qh);
+}
+function postPass(mat, target) { postQuad.material = mat; renderer.setRenderTarget(target); renderer.render(postScene, postCam); }
+function renderFrame() {
+  if (!POST.on) { renderer.render(scene, camera); return; }
+  const C = CONFIG.post, M = POST_MAT, k = NIGHT.k;
+  renderer.setRenderTarget(POST.rt); renderer.render(scene, camera);
+  M.bright.uniforms.tMap.value = POST.rt.texture; M.bright.uniforms.uTexel.value.set(1 / POST.w, 1 / POST.h);
+  M.bright.uniforms.uThresh.value = C.threshold - C.nightThreshold * k; M.bright.uniforms.uKnee.value = C.knee;
+  postPass(M.bright, POST.a);
+  for (const r of [1, 2]) {   // two blurs, the second one wider
+    M.blur.uniforms.tMap.value = POST.a.texture; M.blur.uniforms.uDir.value.set(r / POST.qw, 0); postPass(M.blur, POST.b);
+    M.blur.uniforms.tMap.value = POST.b.texture; M.blur.uniforms.uDir.value.set(0, r / POST.qh); postPass(M.blur, POST.a);
+  }
+  const F = M.final.uniforms;
+  F.tScene.value = POST.rt.texture; F.tBloom.value = POST.a.texture; F.uBloom.value = C.bloom * (1 + C.nightBloom * k);
+  F.uSat.value = C.saturation; F.uCon.value = C.contrast; F.uWarm.value = C.warmth; F.uVig.value = C.vignette;
+  postPass(M.final, null);
+}
+// the Graphics preset: High and Auto (until frames run slow) use the post pass; Low turns it off and caps the screen resolution
+function applyGfx() {
+  POST.on = S.gfx !== 'low' && !(S.gfx === 'auto' && POST.autoOff) && renderer.capabilities.isWebGL2;
+  pixelRatio = clamp(window.devicePixelRatio || 1, CONFIG.render.minPixelRatio, S.gfx === 'low' ? CONFIG.quality.lowPixelRatio : CONFIG.render.maxPixelRatio);
+  renderer.setPixelRatio(pixelRatio); renderer.setSize(VIEW.w, VIEW.h); postSize();
+}
+
 /* =====================================================================
    MAIN LOOP
    ===================================================================== */
@@ -4972,7 +5348,9 @@ let last = performance.now(), saveT = 0, slowAcc = 0, slowN = 0, slowT = 0;
 function perfCheck(real) {
   if (real > 0.25) return; slowAcc += real; slowN++; slowT += real;
   if (slowT < 3) return;
-  if (slowAcc / slowN * 1000 > CONFIG.render.slowFrameMs && pixelRatio > CONFIG.render.minPixelRatio) { pixelRatio = Math.max(CONFIG.render.minPixelRatio, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(VIEW.w, VIEW.h); }
+  const slow = slowAcc / slowN * 1000 > CONFIG.render.slowFrameMs;
+  if (slow && POST.on && S.gfx === 'auto') { POST.autoOff = true; POST.on = false; if (UI.modal === 'sh-settings') syncSettings(); }
+  else if (slow && pixelRatio > CONFIG.render.minPixelRatio) { pixelRatio = Math.max(CONFIG.render.minPixelRatio, pixelRatio - 0.25); renderer.setPixelRatio(pixelRatio); renderer.setSize(VIEW.w, VIEW.h); postSize(); }
   slowAcc = slowN = slowT = 0;
 }
 let checkT = 0;
@@ -4980,9 +5358,9 @@ function step(dt) {
   clock.t += dt; S.st.time += dt;
   readInput(); updatePlayer(dt);
   updateHarvest(dt); updateCombo(); updateSellCombo(dt); updateDrop(dt); updateMachines(dt); updatePads(dt); updateAbilities(dt);
-  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateButterflies(dt); updateTalk(dt); updateNight(dt);
+  updateCustomers(dt); updateEvents(dt); updateOrders(dt); updateWeatherFx(dt); updateFriends(dt); updateCritters(dt); updateUnlockAnims(dt); updateCutscene(dt); updateButterflies(dt); updateTalk(dt); updateNight(dt);
   WIND.value.set(clock.t, RM ? 0 : 1);
-  if ((checkT += dt) >= 0.5) { const ct = checkT; checkT = 0; checkGoals(); checkMilestones(false); checkHints(); updateDaily(ct); updateStory(ct); updateSeason(); updateBadge(); }
+  if ((checkT += dt) >= 0.5) { const ct = checkT; checkT = 0; anCheck(); checkGoals(); checkMilestones(false); checkHints(); updateDaily(ct); updateStory(ct); updateSeason(); updateBadge(); }
   if (!RM) for (const c of skyClouds) { c.m.position.y = c.y + Math.sin(clock.t * 0.5 + c.ph) * 0.35; c.m.position.x = c.x + Math.sin(clock.t * 0.12 + c.ph) * 0.8; }
   layoutStack(dt);
   irBegin(); updateBushes(dt); renderStack(dt); renderMachinePiles(); renderBox(); renderFriendCarry(); updateFlyers(dt); pondGlints(); irEnd();
@@ -4990,16 +5368,18 @@ function step(dt) {
   updateFx(dt); updateReachRing(dt); updateCamera(dt); updateLabels(dt); updateFloaties(dt); updateHUD(dt); updateToast(dt); updateAnnounce(dt); updateTutorial(dt); Music.update(dt); Amb.update(dt);
   if (UI.modal && (UI.sheetT -= dt) <= 0) { UI.sheetT = 1 / CONFIG.ui.sheetHz; if (UI.modal === 'sh-friends') renderFriends(false); else if (UI.modal === 'sh-hero') renderHero(false); else if (UI.modal === 'sh-daily') renderDaily(false); }
   if ((saveT += dt) > CONFIG.save.everySeconds) { saveT = 0; save(); }
+  if (TG.cloud && (TG.upT += dt) > CONFIG.telegram.cloudEvery) { TG.upT = 0; tgPush(); }
+  if ((AN.t += dt) > CONFIG.analytics.every) { AN.t = 0; anFlush(); }
 }
 function frame(now) {
   requestAnimationFrame(frame);
   const real = (now - last) / 1000; last = now; perfCheck(real);
   const dt = Math.min(0.05, Math.max(0, real)); if (dt <= 0) return;
-  step(dt); renderer.render(scene, camera);
+  step(dt); renderFrame();
 }
 function onResize() {
   VIEW.w = innerWidth; VIEW.h = innerHeight; measureHud();
-  renderer.setSize(VIEW.w, VIEW.h); camera.aspect = VIEW.w / VIEW.h; camera.updateProjectionMatrix(); cam.dist = camDist();
+  renderer.setSize(VIEW.w, VIEW.h); postSize(); camera.aspect = VIEW.w / VIEW.h; camera.updateProjectionMatrix(); cam.dist = camDist();
   scene.fog.near = cam.dist + CONFIG.render.fogNear; scene.fog.far = cam.dist + CONFIG.render.fogFar; camera.far = cam.dist + CONFIG.render.fogFar + 20; camera.updateProjectionMatrix();
 }
 addEventListener('resize', onResize);
@@ -5011,7 +5391,7 @@ if (saved) applySave(saved);
 for (const id of GATED) if (S.areas[id]) unlockArea(id, true);
 refreshOpen(); refreshAreaPads();
 if (!walkable(momo.x, momo.z)) { momo.x = CONFIG.player.start[0]; momo.z = CONFIG.player.start[1]; }
-applyPlot(false); applyTier(false); applySettings(); setHat(S.hat); renderAbilityButtons();
+applyPlot(false); applyTier(false); applySettings(); applyGfx(); setHat(S.hat); renderAbilityButtons();
 fillGoals(); checkMilestones(true); updateGoalChip(0, true);
 for (const id of FRIEND_IDS) if (S.friends[id]) spawnFriend(id, false);
 layoutStack(0); onResize(); updateCamera(0, true);
@@ -5025,6 +5405,7 @@ if (portraits.classic) {
 if (document.fonts && document.fonts.load) document.fonts.load('700 52px Fredoka').then(() => { decalRedraws.forEach(f => f()); labels.forEach(relabel); }).catch(() => {});
 try { renderer.compile(scene, camera); } catch (e) {}
 requestAnimationFrame(t => { last = t; requestAnimationFrame(frame); });
+anStart(); tgInit(); pwaInit();
 $('#load').classList.add('gone'); setTimeout(() => $('#load').remove(), 600);
 if (saved) {
   // if the clock went backwards since the last save, nothing is paid and the time stamp starts fresh
@@ -5037,7 +5418,7 @@ if (S.justFest) {
   const B = CONFIG.festival.blessings[S.bless]; if (B) setTimeout(() => toast(`This garden's blessing, ${B.name}: ${B.text.toLowerCase()}`, TP.high, 3.2), 1200);
 } else if (refundNote) setTimeout(() => toast(`Quick Paws now tops out at Lv ${UPG.speed.max}: ${fmt(refundNote)} coins back`, TP.high, 3.2), 1200);
 if (!Store.ok) setTimeout(() => toast("Saving isn't available here, so progress lasts this visit", TP.high), 2500);
-window.momoGame = { claimStory, bondAdd, bondLv, storyCur, say, storyReady, claimTier, seasonDrop, recruit, openFriends, friendStats, snowFx, fireMesh, seasonForce: v => { seasonForce = v; }, dnSet: v => { dnOverride = v; }, NIGHT, TALK, Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
+window.momoGame = { analytics: anReport, AN, anFlush, TG, tgPush, makeSaveCode, readSaveCode, cut: () => CUT, skipCutscene, emote, POST, applyGfx, renderFrame, claimStory, bondAdd, bondLv, storyCur, say, storyReady, claimTier, seasonDrop, recruit, openFriends, friendStats, snowFx, fireMesh, seasonForce: v => { seasonForce = v; }, dnSet: v => { dnOverride = v; }, NIGHT, TALK, Sound, Amb, dayShift: n => { dayShift += n; }, rollDaily, claimDaily, claimBasket, claimBig, openDaily, makeDailies, blessChoices, buyHeartShop, Music, unlockArea, S, stack, step, momo, renderer, OR, showOffer, makeOffer, closeOffer, autoField, autoAt, save, toast, TP, MACH, queue, counters, EV, pads, AREA, box, friendObjs, bushes, boxCap, startEvent, endEvent, useAbility, openHero, holdFestival, snapshot, combo, cool, sell, input };
 } // end startGame
 
 /* ---------- boot ---------- */

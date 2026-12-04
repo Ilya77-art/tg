@@ -1,0 +1,16 @@
+{
+  "name": "Hello Kitty's Berry Garden",
+  "short_name": "Berry Garden",
+  "description": "A cozy garden: pick berries, serve buyers, make friends.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fbe3ec",
+  "theme_color": "#fbe3ec",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
