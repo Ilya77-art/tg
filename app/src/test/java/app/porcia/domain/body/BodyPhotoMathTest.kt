@@ -80,6 +80,83 @@ class BodyPhotoMathTest {
         assertTrue((BodyPhotoMath.measure(mask, turned, 180.0, Sex.MALE) as PhotoMeasure.Problem).message.contains("ровно"))
     }
 
+    /** Профиль: кончик носа модель ставит на 6 px за краем силуэта головы — макушка всё равно находится. */
+    @Test
+    fun `finds the head in profile when the nose is just outside the silhouette`() {
+        val w = 400
+        val h = 1000
+        val bits = BooleanArray(w * h)
+        fun fill(x0: Int, x1: Int, y0: Int, y1: Int) {
+            for (y in y0..y1) for (x in x0..x1) bits[y * w + x] = true
+        }
+        fill(150, 250, 50, 190) // голова
+        fill(180, 230, 191, 240) // шея
+        fill(140, 260, 241, 600) // корпус, глубина 121 px
+        fill(150, 250, 601, 950) // ноги
+        val kp = BodyKeypoints(
+            nose = Pt(256f, 140f), mouthLeft = Pt(240f, 170f), mouthRight = Pt(238f, 168f),
+            leftShoulder = Pt(200f, 250f), rightShoulder = Pt(205f, 250f),
+            leftWrist = Pt(200f, 560f, 0.2f), rightWrist = Pt(205f, 560f),
+            leftHip = Pt(200f, 560f), rightHip = Pt(203f, 560f),
+            leftHeel = Pt(190f, 950f), rightHeel = Pt(195f, 950f), leftFoot = Pt(240f, 948f), rightFoot = Pt(242f, 948f),
+        )
+        val m = BodyPhotoMath.measure(Silhouette(w, h, bits), kp, 180.0, Sex.MALE) as PhotoMeasure.Ok
+        assertEquals(PhotoView.SIDE, m.view)
+        assertEquals(50, m.topY)
+        assertEquals(121, m.waist.width)
+    }
+
+    /**
+     * Анфас с опущенными руками: предплечья отделены от талии, а кисти касаются таза, и маска
+     * сливает их с ним. [valley] — уверенность модели на стыке руки и таза (null — карты уверенности нет).
+     */
+    private fun armsDown(valley: Float?): PhotoMeasure.Ok {
+        val w = 600
+        val h = 1000
+        val bits = BooleanArray(w * h)
+        fun fill(x0: Int, x1: Int, y0: Int, y1: Int) {
+            for (y in y0..y1) for (x in x0..x1) bits[y * w + x] = true
+        }
+        fill(245, 355, 50, 190) // голова
+        fill(270, 330, 191, 240) // шея
+        fill(190, 410, 241, 330) // плечи и грудь
+        fill(220, 380, 331, 520) // талия 161 px
+        fill(205, 395, 521, 600) // таз 191 px
+        fill(210, 290, 601, 950) // ноги
+        fill(310, 390, 601, 950)
+        fill(180, 204, 250, 640) // руки вдоль тела: у таза касаются его
+        fill(396, 420, 250, 640)
+        val probability = valley?.let { v ->
+            FloatArray(w * h) { i -> if (bits[i]) 1f else 0f }.also { p ->
+                for (y in 521..600) {
+                    p[y * w + 205] = v
+                    p[y * w + 395] = v
+                }
+            }
+        }
+        val kp = BodyKeypoints(
+            nose = Pt(300f, 140f), mouthLeft = Pt(290f, 170f), mouthRight = Pt(310f, 170f),
+            leftShoulder = Pt(400f, 250f), rightShoulder = Pt(200f, 250f),
+            leftWrist = Pt(408f, 580f), rightWrist = Pt(192f, 580f),
+            leftHip = Pt(360f, 560f), rightHip = Pt(240f, 560f),
+            leftHeel = Pt(350f, 950f), rightHeel = Pt(250f, 950f), leftFoot = Pt(355f, 948f), rightFoot = Pt(245f, 948f),
+            leftElbow = Pt(408f, 420f), rightElbow = Pt(192f, 420f),
+            leftIndex = Pt(408f, 615f), rightIndex = Pt(192f, 615f), leftPinky = Pt(410f, 612f), rightPinky = Pt(190f, 612f),
+        )
+        return BodyPhotoMath.measure(Silhouette(w, h, bits, probability), kp, 180.0, Sex.MALE) as PhotoMeasure.Ok
+    }
+
+    @Test
+    fun `arms touching the hips are not counted in the hip width`() {
+        // Провал уверенности на стыке — граница ровно по нему.
+        val clear = armsDown(valley = 0.6f)
+        assertEquals(161, clear.waist.width)
+        assertEquals(Span(clear.hip!!.y, 205, 395), clear.hip)
+        // Без карты уверенности — граница по оси и толщине руки, с точностью до пары пикселей.
+        val guessed = armsDown(valley = null).hip!!
+        assertTrue("hip ${guessed.width}", abs(guessed.width - 191) <= 4)
+    }
+
     @Test
     fun `side photo replaces the typical depth`() {
         val (mask, kp) = figure()

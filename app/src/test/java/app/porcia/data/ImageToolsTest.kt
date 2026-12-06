@@ -59,6 +59,23 @@ class ImageToolsTest {
         assertEquals(1200, p.bitmap.height)
     }
 
+    /** PNG «без фона»: прозрачное модели видят чёрным, поэтому фото кладётся на светлую подложку. */
+    @Test
+    fun `puts a photo with a transparent background on a light backdrop`() = runBlocking {
+        val b = Bitmap.createBitmap(300, 600, Bitmap.Config.ARGB_8888) // всё прозрачное
+        Canvas(b).drawRect(100f, 100f, 200f, 500f, android.graphics.Paint().apply { color = Color.rgb(20, 20, 20) })
+        val f = File(context.cacheDir, "cutout.png")
+        f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+        val p = ImageTools.prepare(context, Uri.fromFile(f), "body")
+        assertTrue(!p.bitmap.hasAlpha())
+        assertEquals(ImageTools.BACKDROP, p.bitmap.getPixel(5, 5))
+        assertEquals(Color.rgb(20, 20, 20), p.bitmap.getPixel(150, 300))
+        // В сохранённом JPEG фон тоже светлый, а не чёрный.
+        val saved = android.graphics.BitmapFactory.decodeFile(p.file.path)
+        assertTrue(Color.red(saved.getPixel(5, 5)) > 200)
+    }
+
     @Test
     fun `explains what is wrong with a file that is not a picture`() = runBlocking {
         val f = File(context.cacheDir, "not_an_image.jpg").apply { writeText("hello") }

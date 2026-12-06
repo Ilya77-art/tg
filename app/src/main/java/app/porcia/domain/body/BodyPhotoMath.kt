@@ -4,17 +4,36 @@ import app.porcia.domain.BodyFatCalculator
 import app.porcia.domain.Sex
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Силуэт человека: true — пиксель тела (маска сегментации модели позы). */
-class Silhouette(val width: Int, val height: Int, private val bits: BooleanArray) {
+/**
+ * Силуэт человека: true — пиксель тела (маска сегментации модели позы).
+ * [probability] — исходная уверенность модели; по её провалам видно, где рука касается корпуса.
+ */
+class Silhouette(
+    val width: Int,
+    val height: Int,
+    private val bits: BooleanArray,
+    private val probability: FloatArray? = null,
+) {
     init {
         require(bits.size == width * height)
+        require(probability == null || probability.size == width * height)
     }
 
     operator fun get(x: Int, y: Int): Boolean = x in 0 until width && y in 0 until height && bits[y * width + x]
+
+    /** Уверенность, что пиксель — тело: 0…1; без карты уверенности — 1 или 0 по маске. */
+    fun confidence(x: Int, y: Int): Float = when {
+        x !in 0 until width || y !in 0 until height -> 0f
+        probability != null -> probability[y * width + x]
+        else -> if (bits[y * width + x]) 1f else 0f
+    }
 
     /** Непрерывный участок силуэта в строке [y], содержащий точку [cx]; null — точка вне силуэта. */
     fun runAt(y: Int, cx: Int): IntRange? {
@@ -26,9 +45,21 @@ class Silhouette(val width: Int, val height: Int, private val bits: BooleanArray
         return l..r
     }
 
+    /**
+     * Как [runAt], но если точка чуть мимо силуэта — например, кончик носа в профиль, — берёт
+     * ближайший участок той же строки не дальше [radius] пикселей.
+     */
+    fun runNear(y: Int, cx: Int, radius: Int): IntRange? {
+        for (d in 0..radius) {
+            runAt(y, cx - d)?.let { return it }
+            runAt(y, cx + d)?.let { return it }
+        }
+        return null
+    }
+
     companion object {
         fun fromProbabilities(width: Int, height: Int, p: FloatArray, threshold: Float = 0.5f) =
-            Silhouette(width, height, BooleanArray(width * height) { p[it] > threshold })
+            Silhouette(width, height, BooleanArray(width * height) { p[it] > threshold }, p)
     }
 }
 
@@ -52,8 +83,19 @@ data class BodyKeypoints(
     val rightHeel: Pt,
     val leftFoot: Pt,
     val rightFoot: Pt,
+    // Уши, локти и кисти уточняют замер; без них (видимость 0) он тоже работает.
+    val leftEar: Pt = MISSING,
+    val rightEar: Pt = MISSING,
+    val leftElbow: Pt = MISSING,
+    val rightElbow: Pt = MISSING,
+    val leftPinky: Pt = MISSING,
+    val rightPinky: Pt = MISSING,
+    val leftIndex: Pt = MISSING,
+    val rightIndex: Pt = MISSING,
 ) {
     companion object {
+        private val MISSING = Pt(0f, 0f, 0f)
+
         /** [all] — 33 точки MediaPipe Pose в пикселях. */
         fun fromPose(all: List<Pt>): BodyKeypoints {
             require(all.size >= 33)
@@ -62,6 +104,8 @@ data class BodyKeypoints(
                 leftShoulder = all[11], rightShoulder = all[12], leftWrist = all[15], rightWrist = all[16],
                 leftHip = all[23], rightHip = all[24], leftHeel = all[29], rightHeel = all[30],
                 leftFoot = all[31], rightFoot = all[32],
+                leftEar = all[7], rightEar = all[8], leftElbow = all[13], rightElbow = all[14],
+                leftPinky = all[17], rightPinky = all[18], leftIndex = all[19], rightIndex = all[20],
             )
         }
     }
@@ -130,9 +174,19 @@ object BodyPhotoMath {
 
         // Макушка: поднимаемся от носа по силуэту головы. Голова бывает наклонена, поэтому
         // в каждой строке ищем силуэт над отрезком предыдущей строки, а не строго над носом.
-        val noseX = kp.nose.x.roundToInt().coerceIn(0, mask.width - 1)
-        var top = kp.nose.y.roundToInt().coerceIn(0, mask.height - 1)
-        var run = mask.runAt(top, noseX) ?: return PhotoMeasure.Problem("Не удалось выделить силуэт. Нужен ровный фон и хороший свет.")
+        // В профиль кончик носа модель часто ставит на пару пикселей за краем маски — тогда
+        // берём силуэт рядом с ним, а если и там пусто — от середины ушей.
+        val shoulderY = (kp.leftShoulder.y + kp.rightShoulder.y) / 2
+        val headRadius = max(3, ((shoulderY - kp.nose.y) * 0.2f).roundToInt())
+        fun headRun(p: Pt): Pair<Int, IntRange>? {
+            val y = p.y.roundToInt().coerceIn(0, mask.height - 1)
+            val x = p.x.roundToInt().coerceIn(0, mask.width - 1)
+            return mask.runNear(y, x, headRadius)?.let { y to it }
+        }
+        val ears = listOf(kp.leftEar, kp.rightEar).filter { it.visible }
+        val earsMid = if (ears.isEmpty()) null else Pt(ears.map { it.x }.average().toFloat(), ears.map { it.y }.average().toFloat())
+        var (top, run) = headRun(kp.nose) ?: earsMid?.let { headRun(it) }
+            ?: return PhotoMeasure.Problem("Не удалось выделить силуэт. Нужен ровный фон и хороший свет.")
         while (top > 0) {
             val x = run.firstOrNull { mask[it, top - 1] } ?: break
             run = mask.runAt(top - 1, x) ?: break
@@ -147,7 +201,6 @@ object BodyPhotoMath {
             return PhotoMeasure.Problem("Встаньте прямо: стопы на ширине плеч, без широкого шага.")
         }
 
-        val shoulderY = (kp.leftShoulder.y + kp.rightShoulder.y) / 2
         val shoulderX = (kp.leftShoulder.x + kp.rightShoulder.x) / 2
         val hipY = (kp.leftHip.y + kp.rightHip.y) / 2
         val hipX = (kp.leftHip.x + kp.rightHip.x) / 2
@@ -161,28 +214,76 @@ object BodyPhotoMath {
             else -> return PhotoMeasure.Problem("Повернитесь ровно лицом к камере или ровно боком.")
         }
 
-        /** Строка на доле [t] корпуса от бёдер (0) к плечам (1); отрицательные — ниже тазобедренных суставов. */
-        fun spanAt(t: Double): Span? {
+        /** Середина корпуса в строке [y]: на линии от середины бёдер к середине плеч. */
+        fun centerX(y: Double): Double = hipX + (shoulderX - hipX) * ((hipY - y) / torso)
+
+        // Анфас опущенные руки часто касаются боков, и маска сливает их с корпусом: тогда
+        // руку по её оси (точки позы) и толщине вырезаем из ширины талии и бёдер.
+        val arms = if (view == PhotoView.FRONT) {
+            listOfNotNull(
+                Arm.of(kp.leftShoulder, kp.leftElbow, kp.leftWrist, kp.leftIndex, kp.leftPinky, mask, ::centerX, heightPx),
+                Arm.of(kp.rightShoulder, kp.rightElbow, kp.rightWrist, kp.rightIndex, kp.rightPinky, mask, ::centerX, heightPx),
+            )
+        } else {
+            emptyList()
+        }
+
+        /**
+         * Строка на доле [t] корпуса от бёдер (0) к плечам (1); отрицательные — ниже тазобедренных суставов.
+         * Если рука слилась с корпусом, граница — провал уверенности модели между ними; без провала
+         * (кисть легла на бедро) — по оси и толщине руки, и такой отрезок помечен как приблизительный.
+         */
+        fun spanAt(t: Double): Cut? {
             val y = (hipY - t * torso).roundToInt()
-            val cx = (hipX + (shoulderX - hipX) * t).roundToInt()
-            return mask.runAt(y, cx)?.let { Span(y, it.first, it.last) }
+            val cx = centerX(y.toDouble()).roundToInt()
+            val run = mask.runAt(y, cx) ?: return null
+            var x0 = run.first
+            var x1 = run.last
+            var guessed = false
+            for (arm in arms) {
+                val ax = arm.xAt(y.toDouble()) ?: continue
+                val reach = (arm.halfWidth * 3).roundToInt()
+                // Участок доходит до оси руки — значит, в этой строке рука слилась с корпусом.
+                if (ax < cx && x0 <= ax) {
+                    val from = ceil(ax).toInt()
+                    val valley = (from..min(cx - 1, from + reach)).minByOrNull { mask.confidence(it, y) }
+                    x0 = if (valley != null && mask.confidence(valley, y) < VALLEY) {
+                        max(x0, valley)
+                    } else {
+                        guessed = true
+                        // Внешний край руки — край участка; кисть бывает тоньше предплечья.
+                        max(x0, ceil(ax + (ax - x0).coerceIn(arm.halfWidth * 0.5, arm.halfWidth)).toInt())
+                    }
+                }
+                if (ax > cx && x1 >= ax) {
+                    val from = floor(ax).toInt()
+                    val valley = (max(cx + 1, from - reach)..from).minByOrNull { mask.confidence(it, y) }
+                    x1 = if (valley != null && mask.confidence(valley, y) < VALLEY) {
+                        min(x1, valley)
+                    } else {
+                        guessed = true
+                        min(x1, floor(ax - (x1 - ax).coerceIn(arm.halfWidth * 0.5, arm.halfWidth)).toInt())
+                    }
+                }
+            }
+            return if (cx in x0..x1) Cut(Span(y, x0, x1), guessed) else null
         }
 
         /** Сглаживание: медиана ширины в соседних строках убирает зубцы края маски. */
-        fun smoothed(t: Double): Span? {
+        fun smoothed(t: Double): Cut? {
             val d = 0.01
-            val spans = listOf(t - d, t, t + d).mapNotNull { spanAt(it) }
-            if (spans.isEmpty()) return null
-            return spans.sortedBy { it.width }[spans.size / 2]
+            val cuts = listOf(t - d, t, t + d).mapNotNull { spanAt(it) }
+            if (cuts.isEmpty()) return null
+            return cuts.sortedBy { it.span.width }[cuts.size / 2]
         }
 
-        fun band(from: Double, to: Double, steps: Int = 30): List<Span> =
+        fun band(from: Double, to: Double, steps: Int = 30): List<Cut> =
             (0..steps).mapNotNull { smoothed(from + (to - from) * it / steps) }
 
         val waist = when {
-            sex == Sex.FEMALE && view == PhotoView.FRONT -> band(0.15, 0.45).minByOrNull { it.width }
+            sex == Sex.FEMALE && view == PhotoView.FRONT -> band(0.15, 0.45).minByOrNull { it.span.width }
             else -> smoothed(0.27) // уровень пупка
-        } ?: return PhotoMeasure.Problem("Не удалось найти талию. Встаньте прямо на однотонном фоне.")
+        }?.span ?: return PhotoMeasure.Problem("Не удалось найти талию. Встаньте прямо на однотонном фоне.")
 
         if (view == PhotoView.FRONT) {
             val wristsInside = listOf(kp.leftWrist, kp.rightWrist).any { w ->
@@ -193,7 +294,11 @@ object BodyPhotoMath {
             }
         }
 
-        val hip = band(-0.12, 0.08).maxByOrNull { it.width }
+        // Бёдра — самая широкая строка у тазобедренных суставов. Строки, где граница с кистью
+        // угадана по точкам позы, берём, только если надёжных почти нет.
+        val hipCuts = band(-0.12, 0.08)
+        val trusted = hipCuts.filter { !it.guessed }
+        val hip = (if (trusted.size * 4 >= hipCuts.size) trusted else hipCuts).maxByOrNull { it.span.width }?.span
 
         val mouthY = (kp.mouthLeft.y + kp.mouthRight.y) / 2
         val mouthX = (kp.mouthLeft.x + kp.mouthRight.x) / 2
@@ -209,6 +314,59 @@ object BodyPhotoMath {
         }
 
         return PhotoMeasure.Ok(view, heightPx / heightCm, top, bottom, neck, waist, hip)
+    }
+
+    /** Уверенность модели ниже этой — провал между рукой и корпусом. */
+    private const val VALLEY = 0.9f
+
+    /** Отрезок корпуса; [guessed] — граница с рукой угадана по точкам позы, а не видна на маске. */
+    private class Cut(val span: Span, val guessed: Boolean)
+
+    /** Рука на снимке анфас: ось плечо → локоть → запястье → кончики пальцев и половина толщины, пиксели. */
+    private class Arm(private val line: List<Pt>, val halfWidth: Double) {
+        /** Ось руки в строке [y]; null — рука до этой строки не достаёт или идёт горизонтально. */
+        fun xAt(y: Double): Double? {
+            for (i in 0 until line.size - 1) {
+                val a = line[i]
+                val b = line[i + 1]
+                if (abs(b.y - a.y) < 1f || y < min(a.y, b.y) || y > max(a.y, b.y)) continue
+                return a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y)
+            }
+            return null
+        }
+
+        companion object {
+            fun of(
+                shoulder: Pt, elbow: Pt, wrist: Pt, index: Pt, pinky: Pt,
+                mask: Silhouette, centerX: (Double) -> Double, heightPx: Int,
+            ): Arm? {
+                if (!elbow.visible || !wrist.visible) return null
+                val hand = listOf(index, pinky).filter { it.visible }
+                val line = buildList {
+                    add(shoulder)
+                    add(elbow)
+                    add(wrist)
+                    if (hand.isNotEmpty()) {
+                        // Точки кисти — костяшки; пальцы примерно той же длины, что и ладонь.
+                        val k = Pt(hand.map { it.x }.average().toFloat(), hand.map { it.y }.average().toFloat())
+                        add(k)
+                        add(Pt(2 * k.x - wrist.x, 2 * k.y - wrist.y))
+                    } else {
+                        add(Pt(wrist.x + (wrist.x - elbow.x) * 0.45f, wrist.y + (wrist.y - elbow.y) * 0.45f))
+                    }
+                }
+                // Толщина — по нижней части предплечья в строках, где оно отделено от корпуса.
+                val widths = (0..20).mapNotNull { i ->
+                    val t = 0.3 + 0.7 * i / 20
+                    val y = elbow.y + (wrist.y - elbow.y) * t
+                    val x = elbow.x + (wrist.x - elbow.x) * t
+                    val run = mask.runAt(y.roundToInt(), x.roundToInt()) ?: return@mapNotNull null
+                    if (centerX(y.toDouble()).roundToInt() in run) null else run.last - run.first + 1
+                }.sorted()
+                val width = widths.getOrNull(widths.size / 4)?.toDouble() ?: (heightPx * 0.035)
+                return Arm(line, width / 2)
+            }
+        }
     }
 
     /** Периметр эллипса по ширине и глубине (формула Рамануджана). */

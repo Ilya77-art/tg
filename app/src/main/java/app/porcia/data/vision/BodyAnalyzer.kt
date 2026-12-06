@@ -7,6 +7,7 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.util.Log
 import androidx.core.content.res.ResourcesCompat
 import app.porcia.R
 import app.porcia.domain.Sex
@@ -27,6 +28,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.nio.ByteOrder
 import kotlin.math.max
+import kotlin.math.roundToInt
 
 /** Результат по одному фото: замер (или что не так) и картинка с разметкой, если удалось измерить. */
 data class BodyPhotoAnalysis(val measure: PhotoMeasure, val overlay: Bitmap?)
@@ -54,32 +56,62 @@ class BodyAnalyzer(private val context: Context) {
             .build(),
     )
 
+    /**
+     * Замер по фото. Если модель не запустилась или упала, пробуем ещё раз с новой моделью и снимком
+     * поменьше; не вышло и так — [VisionException] с технической причиной, чтобы её можно было прислать.
+     */
     suspend fun analyze(bitmap: Bitmap, heightCm: Double, sex: Sex): BodyPhotoAnalysis = withContext(Dispatchers.Default) {
         lock.withLock {
             try {
-                val model = landmarker ?: create().also { landmarker = it }
-                val result = model.detect(BitmapImageBuilder(bitmap).build())
-                val pose = result.landmarks().firstOrNull()
-                    ?: return@withLock BodyPhotoAnalysis(PhotoMeasure.Problem(NO_PERSON), null)
-                val maskImage = result.segmentationMasks().orElse(null)?.firstOrNull()
-                    ?: return@withLock BodyPhotoAnalysis(PhotoMeasure.Problem(NO_PERSON), null)
-
-                val w = maskImage.width
-                val h = maskImage.height
-                val buffer = ByteBufferExtractor.extract(maskImage).order(ByteOrder.nativeOrder())
-                buffer.rewind()
-                val probabilities = FloatArray(w * h)
-                buffer.asFloatBuffer().get(probabilities)
-                val mask = Silhouette.fromProbabilities(w, h, probabilities)
-
-                val points = pose.map { lm -> Pt(lm.x() * w, lm.y() * h, lm.visibility().orElse(1f)) }
-                val measure = BodyPhotoMath.measure(mask, BodyKeypoints.fromPose(points), heightCm, sex)
-                val overlay = (measure as? PhotoMeasure.Ok)?.let { BodyOverlay.draw(bitmap, mask, it, labelFont) }
-                BodyPhotoAnalysis(measure, overlay)
-            } catch (e: Throwable) {
-                throw VisionException("Не удалось запустить замер на этом телефоне.", e)
+                detect(bitmap, heightCm, sex)
+            } catch (first: Throwable) {
+                Log.w(TAG, "Замер не удался, пробуем ещё раз", first)
+                closeQuietly()
+                try {
+                    detect(shrink(bitmap, RETRY_SIDE), heightCm, sex)
+                } catch (second: Throwable) {
+                    Log.e(TAG, "Замер не удался и со второй попытки", second)
+                    closeQuietly()
+                    throw VisionException("Не удалось запустить замер на этом телефоне.\nПричина: ${reason(second)}", second)
+                }
             }
         }
+    }
+
+    private fun detect(source: Bitmap, heightCm: Double, sex: Sex): BodyPhotoAnalysis {
+        // MediaPipe принимает только обычный ARGB_8888 в памяти процесса.
+        val bitmap = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
+        val model = landmarker ?: create().also { landmarker = it }
+        val result = model.detect(BitmapImageBuilder(bitmap).build())
+        val pose = result.landmarks().firstOrNull()
+            ?: return BodyPhotoAnalysis(PhotoMeasure.Problem(NO_PERSON), null)
+        val maskImage = result.segmentationMasks().orElse(null)?.firstOrNull()
+            ?: return BodyPhotoAnalysis(PhotoMeasure.Problem(NO_PERSON), null)
+
+        val w = maskImage.width
+        val h = maskImage.height
+        val buffer = ByteBufferExtractor.extract(maskImage).order(ByteOrder.nativeOrder())
+        buffer.rewind()
+        val probabilities = FloatArray(w * h)
+        buffer.asFloatBuffer().get(probabilities)
+        val mask = Silhouette.fromProbabilities(w, h, probabilities)
+
+        val points = pose.map { lm -> Pt(lm.x() * w, lm.y() * h, lm.visibility().orElse(1f)) }
+        val measure = BodyPhotoMath.measure(mask, BodyKeypoints.fromPose(points), heightCm, sex)
+        val overlay = (measure as? PhotoMeasure.Ok)?.let { BodyOverlay.draw(bitmap, mask, it, labelFont) }
+        return BodyPhotoAnalysis(measure, overlay)
+    }
+
+    private fun shrink(bitmap: Bitmap, side: Int): Bitmap {
+        val longest = max(bitmap.width, bitmap.height)
+        if (longest <= side) return bitmap
+        val k = side.toFloat() / longest
+        return Bitmap.createScaledBitmap(bitmap, (bitmap.width * k).roundToInt(), (bitmap.height * k).roundToInt(), true)
+    }
+
+    private fun closeQuietly() {
+        runCatching { landmarker?.close() }
+        landmarker = null
     }
 
     fun close() {
@@ -89,6 +121,15 @@ class BodyAnalyzer(private val context: Context) {
 
     companion object {
         const val MODEL = "models/pose_landmarker_full.task"
+        private const val TAG = "Porcia/Body"
+        private const val RETRY_SIDE = 1024
+
+        /** Короткая техническая причина для экрана: класс ошибки и первая строка её текста. */
+        fun reason(e: Throwable): String {
+            val root = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.last()
+            val text = root.message?.lineSequence()?.firstOrNull()?.trim()?.take(160)
+            return root.javaClass.simpleName + if (text.isNullOrEmpty()) "" else ": $text"
+        }
         private const val NO_PERSON = "Человек на фото не найден. Нужен снимок в полный рост на ровном фоне."
     }
 }
@@ -148,11 +189,17 @@ object BodyOverlay {
             canvas.drawLine(x0, y, x1, y, line)
             // Подпись справа от линии на плашке: читается на любом фоне.
             val pad = unit * 4f
-            val tw = text.measureText(name)
+            val boxW = text.measureText(name) + pad * 2
+            val boxH = text.textSize + pad * 2
             var lx = x1 + unit * 5
-            if (lx + tw + pad * 2 > out.width) lx = x0 - unit * 5 - tw - pad * 2
-            val top = y - text.textSize / 2 - pad
-            canvas.drawRoundRect(lx, top, lx + tw + pad * 2, top + text.textSize + pad * 2, unit * 5, unit * 5, label)
+            var top = y - boxH / 2
+            if (lx + boxW > out.width) lx = x0 - unit * 5 - boxW
+            if (lx < 0) {
+                // С обеих сторон тесно: подпись над правым концом линии, целиком в кадре.
+                lx = (x1 - boxW).coerceIn(0f, max(0f, out.width - boxW))
+                top = y - boxH - unit * 6
+            }
+            canvas.drawRoundRect(lx, top, lx + boxW, top + boxH, unit * 5, unit * 5, label)
             canvas.drawText(name, lx + pad, top + pad + text.textSize * 0.82f, text)
         }
         span(m.neck, "шея")

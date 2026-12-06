@@ -3,6 +3,8 @@ package app.porcia.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Matrix
 import android.net.Uri
 import android.util.Log
@@ -101,13 +103,32 @@ object ImageTools {
             decoded
         }
 
+        val opaque = flatten(bitmap)
         val bytes = ByteArrayOutputStream().use { out ->
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            opaque.compress(Bitmap.CompressFormat.JPEG, 85, out)
             out.toByteArray()
         }
         val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
-        PreparedPhoto(file, bitmap.copy(Bitmap.Config.ARGB_8888, false))
+        PreparedPhoto(file, opaque.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    /** Подложка для фото с прозрачным фоном: светлая, как стена. */
+    val BACKDROP = Color.rgb(237, 234, 228)
+
+    /**
+     * Снимок с прозрачным фоном (PNG после «удаления фона») модели видят на чёрном: тёмные волосы,
+     * одежда и носки сливаются с ним, и замер не находит ступни. Кладём такое фото на светлую подложку.
+     */
+    fun flatten(src: Bitmap): Bitmap {
+        if (!src.hasAlpha()) return src
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        Canvas(out).apply {
+            drawColor(BACKDROP)
+            drawBitmap(src, 0f, 0f, null)
+        }
+        out.setHasAlpha(false)
+        return out
     }
 
     /** Сохраняет картинку (например, фото с разметкой замеров) в папку приложения. */

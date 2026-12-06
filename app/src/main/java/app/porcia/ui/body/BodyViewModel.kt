@@ -125,7 +125,7 @@ class BodyViewModel(private val container: AppContainer) : ViewModel() {
                 slot == BodySlot.SIDE && m.view == PhotoView.FRONT ->
                     SlotState.Problem(photo.file, "Это снимок анфас. Для второго фото повернитесь к камере боком.")
                 else -> {
-                    val overlay = analysis.overlay?.let { ImageTools.save(context, it, "body") }
+                    val overlay = analysis.overlay?.let { runCatching { ImageTools.save(context, it, "body") }.getOrNull() }
                     if (overlay == null) {
                         SlotState.Problem(photo.file, "Не удалось сохранить разметку. Попробуйте ещё раз.")
                     } else {
