@@ -10,6 +10,7 @@ import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.WeightEntity
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
+import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -51,6 +52,25 @@ class DiaryRepository(
     }
 
     suspend fun saveProduct(product: ProductEntity) = productDao.upsert(product)
+
+    /** Последние запросы к Open Food Facts: тот же запрос не тратит лимит базы (10 поисков в минуту). */
+    private val onlineCache = object : LinkedHashMap<String, List<ProductEntity>>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, List<ProductEntity>>?) = size > 30
+    }
+
+    suspend fun searchOnline(query: String): ProductSearch {
+        val key = query.trim().lowercase()
+        synchronized(onlineCache) { onlineCache[key] }?.let { return ProductSearch.Found(it) }
+        val result = off.search(key)
+        if (result is ProductSearch.Found) synchronized(onlineCache) { onlineCache[key] = result.products }
+        return result
+    }
+
+    /** Продукт из поиска в интернете. Если он уже есть у нас (сканировали или правили) — оставляем свой. */
+    suspend fun keepProduct(product: ProductEntity): String {
+        if (productDao.byId(product.id) == null) productDao.upsert(product)
+        return product.id
+    }
 
     suspend fun product(id: String): ProductEntity? = productDao.byId(id)
 

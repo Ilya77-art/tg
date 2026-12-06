@@ -35,9 +35,10 @@ class FoodCatalogTest {
     fun `ids are unique and values are sane`() {
         assertEquals(catalog.foods.size, catalog.foods.map { it.id }.toSet().size)
         assertTrue(catalog.foods.size > 200)
-        val alcohol = setOf("wine", "beer")
+        val alcohol = setOf("wine", "beer", "p_white_wine", "p_vodka")
         for (f in catalog.foods) {
-            assertTrue(f.id, f.portionGrams in 20.0..600.0)
+            // Продукты (p_) бывают и маленькими порциями: чеснок, масло, сахар.
+            assertTrue(f.id, f.portionGrams in (if (f.id.startsWith("p_")) 5.0 else 20.0)..600.0)
             if (f.id in alcohol) continue
             val fromMacros = 4 * f.protein100 + 9 * f.fat100 + 4 * f.carbs100
             assertTrue(
@@ -65,6 +66,12 @@ class FoodCatalogTest {
         assertEquals("buckwheat", catalog.search("Гречка").first().id)
         assertEquals("teftely", catalog.search("фрикадельки").first().id)
         assertTrue(catalog.search("кофе").map { it.id }.containsAll(listOf("coffee", "latte")))
+        // Базовые продукты для ручного ввода — без интернета.
+        assertTrue(catalog.search("творог").map { it.name }.containsAll(listOf("Творог 5%", "Творог 9%", "Творог обезжиренный")))
+        assertEquals("p_chicken_breast_raw", catalog.search("куриное филе").first().id)
+        assertTrue(catalog.search("орехи").size >= 6)
+        assertTrue(catalog.search("сухофрукты").map { it.id }.contains("p_dried_apricot"))
+        assertTrue(catalog.foods.count { it.id.startsWith("p_") } >= 150)
         assertTrue(catalog.search("ёлка-палка").isEmpty())
         assertTrue(catalog.search("  ").isEmpty())
     }

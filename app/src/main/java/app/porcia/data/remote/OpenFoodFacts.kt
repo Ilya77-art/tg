@@ -5,6 +5,7 @@ import app.porcia.data.db.ProductSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -12,10 +13,18 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+/** Поиск по названию в Open Food Facts. */
+sealed interface ProductSearch {
+    data class Found(val products: List<ProductEntity>) : ProductSearch
+    data class Failed(val message: String) : ProductSearch
+}
 
 sealed interface BarcodeLookup {
     data class Found(val product: ProductEntity) : BarcodeLookup
@@ -35,7 +44,7 @@ class OpenFoodFactsClient(
     suspend fun lookup(barcode: String): BarcodeLookup = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("https://world.openfoodfacts.org/api/v2/product/$barcode?fields=$FIELDS")
-            .header("User-Agent", "Porcia-Android/1.0")
+            .header("User-Agent", USER_AGENT)
             .build()
         try {
             http.newCall(request).execute().use { response ->
@@ -51,7 +60,67 @@ class OpenFoodFactsClient(
         }
     }
 
+    /**
+     * Поиск по названию. Сначала — классический поиск сайта (отдаёт те же карточки, что и по штрихкоду),
+     * если он перегружен — новый поисковый сервис Open Food Facts. В выдаче только продукты с калорийностью.
+     */
+    suspend fun search(query: String): ProductSearch = withContext(Dispatchers.IO) {
+        val q = query.trim()
+        if (q.length < 2) return@withContext ProductSearch.Found(emptyList())
+        val classic = "https://world.openfoodfacts.org/cgi/search.pl".toHttpUrl().newBuilder()
+            .addQueryParameter("search_terms", q)
+            .addQueryParameter("search_simple", "1")
+            .addQueryParameter("action", "process")
+            .addQueryParameter("json", "1")
+            .addQueryParameter("page_size", PAGE_SIZE.toString())
+            .addQueryParameter("sort_by", "unique_scans_n")
+            .addQueryParameter("lc", "ru")
+            .addQueryParameter("fields", FIELDS)
+            .build()
+        val modern = "https://search.openfoodfacts.org/search".toHttpUrl().newBuilder()
+            .addQueryParameter("q", q)
+            .addQueryParameter("page_size", PAGE_SIZE.toString())
+            .addQueryParameter("langs", "ru,en")
+            .addQueryParameter("fields", FIELDS)
+            .build()
+        when (val first = fetchSearch(classic)) {
+            is SearchFetch.Ok -> ProductSearch.Found(first.products)
+            is SearchFetch.Offline -> ProductSearch.Failed("Нет связи с базой продуктов. Проверьте интернет.")
+            is SearchFetch.Busy -> when (val second = fetchSearch(modern)) {
+                is SearchFetch.Ok -> ProductSearch.Found(second.products)
+                is SearchFetch.Offline -> ProductSearch.Failed("Нет связи с базой продуктов. Проверьте интернет.")
+                is SearchFetch.Busy -> ProductSearch.Failed(
+                    if (first.code == 429 || second.code == 429) {
+                        "База продуктов просит подождать: слишком много запросов. Попробуйте через минуту."
+                    } else {
+                        "База продуктов сейчас не отвечает. Попробуйте позже."
+                    },
+                )
+            }
+        }
+    }
+
+    private sealed interface SearchFetch {
+        data class Ok(val products: List<ProductEntity>) : SearchFetch
+        data class Busy(val code: Int) : SearchFetch
+        data object Offline : SearchFetch
+    }
+
+    private fun fetchSearch(url: HttpUrl): SearchFetch {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        return try {
+            http.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return SearchFetch.Busy(response.code)
+                parseSearch(response.body.string())?.let { SearchFetch.Ok(it) } ?: SearchFetch.Busy(response.code)
+            }
+        } catch (e: IOException) {
+            SearchFetch.Offline
+        }
+    }
+
     companion object {
+        private const val USER_AGENT = "Porcia-Android/1.4"
+        private const val PAGE_SIZE = 24
         private const val FIELDS =
             "code,product_name,product_name_ru,product_name_en,generic_name,brands,nutriments,serving_quantity"
 
@@ -62,20 +131,40 @@ class OpenFoodFactsClient(
             val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
             if (root["status"].number()?.toInt() == 0) return null
             val product = root["product"] as? JsonObject ?: return null
-            val n = product["nutriments"] as? JsonObject ?: JsonObject(emptyMap())
+            return product(product, barcode)?.let { if (it.name.isEmpty()) it.copy(name = "Продукт $barcode") else it }
+        }
 
+        /**
+         * Разбор выдачи поиска: классический поиск отдаёт `products`, новый сервис — `hits`.
+         * null — ответ не похож на выдачу (например, страница ошибки вместо JSON).
+         */
+        fun parseSearch(body: String): List<ProductEntity>? {
+            val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+            val list = (root["products"] ?: root["hits"]) as? JsonArray ?: return null
+            return list.asSequence()
+                .mapNotNull { it as? JsonObject }
+                .mapNotNull { obj -> obj["code"].text()?.trim()?.takeIf { it.isNotEmpty() }?.let { product(obj, it) } }
+                .filter { it.name.isNotEmpty() && it.kcal100 in 0.0..MAX_KCAL_100 }
+                .distinctBy { it.id }
+                .toList()
+        }
+
+        /** Самая калорийная еда — масло, ~900 ккал на 100 г; больше — ошибка в карточке. */
+        private const val MAX_KCAL_100 = 950.0
+
+        /** Карточка продукта (общая для штрихкода и поиска). Без калорийности — null. */
+        private fun product(product: JsonObject, code: String): ProductEntity? {
+            val n = product["nutriments"] as? JsonObject ?: JsonObject(emptyMap())
             val kcal = n["energy-kcal_100g"].number()
                 ?: n["energy_100g"].number()?.let { it / 4.184 }
                 ?: return null
-
             val name = listOf("product_name_ru", "product_name", "product_name_en", "generic_name")
-                .firstNotNullOfOrNull { key -> product[key].text()?.takeIf { it.isNotBlank() } }
-                ?: "Продукт $barcode"
-
+                .firstNotNullOfOrNull { key -> product[key].localized()?.takeIf { it.isNotBlank() } }
+                .orEmpty()
             return ProductEntity(
-                id = barcode,
-                name = name.trim(),
-                brand = product["brands"].text()?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                id = code,
+                name = name.trim().replace(Regex("\\s+"), " "),
+                brand = product["brands"].firstText()?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
                 kcal100 = kcal,
                 protein100 = n["proteins_100g"].number() ?: 0.0,
                 fat100 = n["fat_100g"].number() ?: 0.0,
@@ -83,6 +172,20 @@ class OpenFoodFactsClient(
                 servingGrams = product["serving_quantity"].number()?.takeIf { it > 0 },
                 source = ProductSource.OPEN_FOOD_FACTS,
             )
+        }
+
+        /** Строка или словарь по языкам ({"ru": …, "en": …}) — берём русский, потом основной. */
+        private fun JsonElement?.localized(): String? = when (this) {
+            is JsonPrimitive -> contentOrNull
+            is JsonObject -> (this["ru"] ?: this["main"] ?: this["en"] ?: values.firstOrNull()).text()
+            else -> null
+        }
+
+        /** Строка или массив строк (бренды в новом поиске приходят списком). */
+        private fun JsonElement?.firstText(): String? = when (this) {
+            is JsonPrimitive -> contentOrNull
+            is JsonArray -> firstOrNull().text()
+            else -> null
         }
 
         /** Число из ответа; строки вида «12,5» тоже понимаем. NaN и бесконечности — как «нет значения». */

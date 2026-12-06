@@ -71,6 +71,14 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.FlowPreview
+import app.porcia.data.remote.ProductSearch
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -83,6 +91,34 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     val results: StateFlow<List<ProductEntity>> = query
         .flatMapLatest { q -> if (q.isBlank()) container.diary.recentProducts() else container.diary.searchProducts(q.trim()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val retry = MutableStateFlow(0)
+
+    /** Поиск в Open Food Facts: через 0,7 с после ввода, от 3 букв. */
+    @OptIn(FlowPreview::class)
+    val online: StateFlow<OnlineState> = combine(query, retry) { q, _ -> q.trim() }
+        .debounce(700)
+        .transformLatest { q ->
+            if (q.length < 3) {
+                emit(OnlineState.Idle)
+            } else {
+                emit(OnlineState.Loading)
+                emit(
+                    when (val r = container.diary.searchOnline(q)) {
+                        is ProductSearch.Found -> OnlineState.Done(r.products)
+                        is ProductSearch.Failed -> OnlineState.Failed(r.message)
+                    },
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OnlineState.Idle)
+
+    fun retryOnline() {
+        retry.value++
+    }
+
+    /** Продукт из интернета сохраняется у нас — дальше обычный экран продукта и «Недавние». */
+    suspend fun fromOnline(product: ProductEntity): String = container.diary.keepProduct(product)
 
     /** Справочник блюд (тот же, что у распознавания по фото). */
     fun catalog(q: String): List<CatalogFood> = if (q.isBlank()) emptyList() else container.catalog.search(q, limit = 20)
@@ -123,6 +159,13 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     }
 }
 
+sealed interface OnlineState {
+    data object Idle : OnlineState
+    data object Loading : OnlineState
+    data class Done(val products: List<ProductEntity>) : OnlineState
+    data class Failed(val message: String) : OnlineState
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SearchScreen(
@@ -134,6 +177,7 @@ fun SearchScreen(
 ) {
     val query by vm.query.collectAsState()
     val results by vm.results.collectAsState()
+    val online by vm.online.collectAsState()
     var quick by remember { mutableStateOf(false) }
     val catalog = remember(query) { vm.catalog(query) }
     val scope = rememberCoroutineScope()
@@ -211,6 +255,70 @@ fun SearchScreen(
                             supportingContent = { Text("${fmtKcal(f.kcal100)} на 100 г · порция ${fmtInt(f.portionGrams)} г") },
                         ) { Text(f.name) }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
+
+                    item { ListHeader("В интернете · Open Food Facts") }
+                    val known = results.map { it.id }.toSet()
+                    when (val o = online) {
+                        OnlineState.Idle -> if (query.trim().length < 3) {
+                            item {
+                                NoteText(
+                                    "Введите хотя бы 3 буквы — поищем и в открытой базе продуктов.",
+                                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                )
+                            }
+                        }
+                        OnlineState.Loading -> item {
+                            Row(
+                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    "Ищем в открытой базе продуктов…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        is OnlineState.Failed -> item {
+                            Row(
+                                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                NoteText(o.message, Modifier.weight(1f))
+                                TextButton(onClick = vm::retryOnline) { Text("Повторить") }
+                            }
+                        }
+                        is OnlineState.Done -> {
+                            val fresh = o.products.filter { it.id !in known }
+                            if (fresh.isEmpty()) {
+                                item {
+                                    NoteText(
+                                        "В Open Food Facts не нашлось. Попробуйте короче или другими словами, либо отсканируйте штрихкод.",
+                                        Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            items(fresh, key = { "o:" + it.id }) { p ->
+                                ListItem(
+                                    onClick = { scope.launch { onProduct(vm.fromOnline(p)) } },
+                                    supportingContent = {
+                                        Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · "))
+                                    },
+                                ) { Text(p.name) }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                            if (fresh.isNotEmpty()) {
+                                item {
+                                    NoteText(
+                                        "Карточки Open Food Facts заполняют покупатели — сверяйте цифры с упаковкой.",
+                                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
