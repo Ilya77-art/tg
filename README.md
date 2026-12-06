@@ -89,6 +89,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 ## Устройство
 
 - Kotlin, Jetpack Compose, Material 3; одна Activity, Navigation Compose.
+- Шрифты встроены в APK (`res/font/`), типографика — в `ui/theme/Theme.kt`.
 - Room — дневник, продукты, взвешивания, замеры; DataStore — профиль.
 - MediaPipe Tasks Vision — распознавание на телефоне (`data/vision/`):
   - `FoodRecognizer.kt` — две модели классификации; каждая смотрит на кадр целиком и на его центр;
@@ -105,6 +106,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - [MediaPipe](https://github.com/google-ai-edge/mediapipe) и модели [AIY Food V1](https://www.kaggle.com/models/google/aiy/tfLite/vision-classifier-food-v1), [EfficientNet-Lite0](https://ai.google.dev/edge/mediapipe/solutions/vision/image_classifier), [Pose Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/pose_landmarker) — Google, лицензия Apache 2.0.
 - Калорийность блюд в справочнике — средние значения по типичным рецептам. Реальное блюдо может отличаться на 20–30%.
 - Данные о продуктах по штрихкодам — [Open Food Facts](https://world.openfoodfacts.org), лицензия ODbL. В базе бывают неточности и пропуски.
+- Шрифты [Onest](https://fonts.google.com/specimen/Onest) (текст интерфейса) и [Lora](https://fonts.google.com/specimen/Lora) (заголовки и крупные числа) — SIL Open Font License 1.1. Тексты лицензий — в `app/src/main/assets/licenses/`.
 
 ## Ограничения
 

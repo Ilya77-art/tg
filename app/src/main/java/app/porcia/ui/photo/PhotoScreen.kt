@@ -52,6 +52,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -121,7 +122,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         val photo = try {
             ImageTools.prepare(context, uri, "food")
         } catch (e: Exception) {
-            state = PhotoState.Failed(null, "Не удалось открыть фото. Попробуйте другое.")
+            state = PhotoState.Failed(null, ImageTools.describe(e))
             return@launch
         }
         state = PhotoState.Working(photo.file)
@@ -188,7 +189,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
     var searching by remember { mutableStateOf(false) }
 

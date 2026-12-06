@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -128,6 +129,11 @@ fun NumberField(
     )
 }
 
+/**
+ * Выбор одного варианта. Галочку Material не показываем: на четырёх сегментах она съедает
+ * место под подпись («Завтрак», «Порция»). Выбранный сегмент отличается заливкой и более
+ * плотным начертанием, а для TalkBack — состоянием «выбрано».
+ */
 @Composable
 fun <T> SegmentedChoice(
     options: List<T>,
@@ -142,7 +148,15 @@ fun <T> SegmentedChoice(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                label = { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                icon = {},
+                label = {
+                    Text(
+                        label(option),
+                        fontWeight = if (option == selected) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
             )
         }
     }

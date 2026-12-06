@@ -140,6 +140,7 @@ fun ProfileScreen(vm: ProfileViewModel) {
                         "модели AIY Food V1 и EfficientNet-Lite0 для блюд и Pose Landmarker для позы и силуэта " +
                         "(лицензия Apache 2.0). Калорийность блюд — собственный справочник приложения по средним рецептам. " +
                         "Штрихкоды — открытая база Open Food Facts (openfoodfacts.org, лицензия ODbL), нужен интернет. " +
+                        "Шрифты Onest и Lora — лицензия SIL Open Font License 1.1. " +
                         "Дневник, замеры и фото хранятся только на этом телефоне.",
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)

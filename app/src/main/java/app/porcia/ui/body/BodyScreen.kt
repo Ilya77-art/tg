@@ -62,6 +62,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,8 +110,8 @@ fun BodyScreen(vm: BodyViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
-    var cameraUri by remember { mutableStateOf<Uri?>(null) }
-    var pending by remember { mutableStateOf(BodySlot.FRONT) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var pending by rememberSaveable { mutableStateOf(BodySlot.FRONT) }
 
     LaunchedEffect(data) { vm.prefill(data) }
 

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import androidx.activity.ComponentActivity
+import androidx.core.content.res.ResourcesCompat
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import app.porcia.PorciaApp
+import app.porcia.R
 import app.porcia.data.ImageTools
 import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
@@ -86,7 +88,7 @@ abstract class VisionTour(private val dark: Boolean) {
         val (photo, mask, kp) = figure()
         val measure = BodyPhotoMath.measure(mask, kp, 168.0, Sex.FEMALE) as PhotoMeasure.Ok
         val photoFile = runBlocking { ImageTools.save(app, photo, "body") }
-        val overlayFile = runBlocking { ImageTools.save(app, BodyOverlay.draw(photo, mask, measure), "body") }
+        val overlayFile = runBlocking { ImageTools.save(app, BodyOverlay.draw(photo, mask, measure, ResourcesCompat.getFont(app, R.font.onest_semibold)), "body") }
 
         val vm = BodyViewModel(app.container)
         compose.setContent { PorciaTheme(darkTheme = dark) { BodyScreen(vm) } }

@@ -107,7 +107,7 @@ class BodyViewModel(private val container: AppContainer) : ViewModel() {
         val photo = try {
             ImageTools.prepare(context, uri, "body")
         } catch (e: Exception) {
-            setSlot(slot, SlotState.Problem(null, "Не удалось открыть фото. Попробуйте другое."))
+            setSlot(slot, SlotState.Problem(null, ImageTools.describe(e)))
             return@launch
         }
         setSlot(slot, SlotState.Working(photo.file))

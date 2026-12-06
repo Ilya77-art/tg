@@ -5,19 +5,32 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.util.Log
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import kotlin.math.max
+
+/** Фото не удалось подготовить; [message] можно показать пользователю как есть. */
+class PhotoException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 /** Фото, сохранённое в папку приложения, и его уменьшенная копия в памяти для моделей. */
 data class PreparedPhoto(val file: File, val bitmap: Bitmap)
 
 object ImageTools {
+
+    private const val TAG = "Porcia/Photo"
+
+    /** Текст ошибки для экрана; неожиданные ошибки пишем в лог, чтобы их можно было найти. */
+    fun describe(e: Throwable): String = (e as? PhotoException)?.message ?: run {
+        Log.w(TAG, "Не удалось подготовить фото", e)
+        "Не удалось открыть фото. Попробуйте другое."
+    }
 
     /** Длинная сторона: моделям хватает с запасом, а память телефона не тратится зря. */
     private const val MAX_SIDE = 1600
@@ -32,27 +45,49 @@ object ImageTools {
     /**
      * Читает фото, поворачивает по EXIF, уменьшает и сохраняет копию в папку приложения
      * ([folder] — «food» или «body»). Возвращает файл и картинку для распознавания на телефоне.
+     * Ошибки — [PhotoException] с понятным текстом.
      */
     suspend fun prepare(context: Context, uri: Uri, folder: String): PreparedPhoto = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
+        fun open(): InputStream = try {
+            resolver.openInputStream(uri)
+        } catch (e: Exception) {
+            throw PhotoException("Нет доступа к фото. Выберите его ещё раз.", e)
+        } ?: throw PhotoException("Нет доступа к фото. Выберите его ещё раз.")
+
+        // Сначала только размеры. В этом режиме decodeStream всегда возвращает null — это не ошибка,
+        // размеры приходят в bounds.
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            ?: error("Не удалось открыть фото")
+        open().buffered().use { stream ->
+            stream.mark(1)
+            if (stream.read() == -1) throw PhotoException("Снимок пустой — камера не сохранила фото. Попробуйте ещё раз.")
+            stream.reset()
+            BitmapFactory.decodeStream(stream, null, bounds)
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw PhotoException("Этот формат фото не поддерживается. Выберите снимок в JPEG, PNG или HEIC.")
+        }
 
         var sample = 1
         while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
-        val decoded = resolver.openInputStream(uri)?.use {
-            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
-        } ?: error("Не удалось прочитать фото")
+        val decoded = try {
+            open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+        } catch (e: OutOfMemoryError) {
+            throw PhotoException("Фото слишком большое для памяти телефона. Попробуйте снимок поменьше.", e)
+        } ?: throw PhotoException("Не удалось прочитать фото — файл повреждён. Попробуйте другое.")
 
-        val rotation = resolver.openInputStream(uri)?.use { stream ->
-            when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
+        val rotation = try {
+            open().use { stream ->
+                when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
             }
-        } ?: 0f
+        } catch (e: Exception) {
+            0f // без EXIF фото просто не поворачиваем
+        }
 
         val longest = max(decoded.width, decoded.height)
         val scale = if (longest > MAX_SIDE) MAX_SIDE.toFloat() / longest else 1f

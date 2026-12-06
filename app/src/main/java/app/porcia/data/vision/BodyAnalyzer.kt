@@ -7,6 +7,8 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import androidx.core.content.res.ResourcesCompat
+import app.porcia.R
 import app.porcia.domain.Sex
 import app.porcia.domain.body.BodyKeypoints
 import app.porcia.domain.body.BodyPhotoMath
@@ -37,6 +39,9 @@ class BodyAnalyzer(private val context: Context) {
 
     private val lock = Mutex()
     private var landmarker: PoseLandmarker? = null
+    private val labelFont: Typeface? by lazy {
+        runCatching { ResourcesCompat.getFont(context, R.font.onest_semibold) }.getOrNull()
+    }
 
     private fun create(): PoseLandmarker = PoseLandmarker.createFromOptions(
         context,
@@ -69,7 +74,7 @@ class BodyAnalyzer(private val context: Context) {
 
                 val points = pose.map { lm -> Pt(lm.x() * w, lm.y() * h, lm.visibility().orElse(1f)) }
                 val measure = BodyPhotoMath.measure(mask, BodyKeypoints.fromPose(points), heightCm, sex)
-                val overlay = (measure as? PhotoMeasure.Ok)?.let { BodyOverlay.draw(bitmap, mask, it) }
+                val overlay = (measure as? PhotoMeasure.Ok)?.let { BodyOverlay.draw(bitmap, mask, it, labelFont) }
                 BodyPhotoAnalysis(measure, overlay)
             } catch (e: Throwable) {
                 throw VisionException("Не удалось запустить замер на этом телефоне.", e)
@@ -95,7 +100,8 @@ object BodyOverlay {
     private const val MEASURE = 0xFFCC5F1F.toInt() // хурма
     private const val HALO = 0xFFFFFFFF.toInt()
 
-    fun draw(photo: Bitmap, mask: Silhouette, m: PhotoMeasure.Ok): Bitmap {
+    /** [font] — шрифт подписей; без него берётся системный полужирный. */
+    fun draw(photo: Bitmap, mask: Silhouette, m: PhotoMeasure.Ok, font: Typeface? = null): Bitmap {
         val out = photo.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
         val sx = out.width.toFloat() / mask.width
@@ -129,7 +135,7 @@ object BodyOverlay {
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = HALO
             textSize = unit * 15f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            typeface = font ?: Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = MEASURE }
 

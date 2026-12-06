@@ -1,5 +1,6 @@
 package app.porcia.ui.theme
 
+import app.porcia.R
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -14,6 +15,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -129,24 +132,52 @@ private val DarkData = DataColors(
 
 val LocalDataColors = staticCompositionLocalOf { LightData }
 
+/*
+ * Шрифты (оба — SIL Open Font License, лицензии в assets/licenses):
+ * Onest — современный гротеск с тщательно проработанной кириллицей, спокойный и хорошо
+ * читается мелким кеглем: им набран весь текст, подписи и кнопки.
+ * Lora — книжная антиква с мягкими засечками и полноценной кириллицей: заголовки и
+ * крупные числа (норма, остаток калорий, % жира). Вместе с бумажной палитрой даёт
+ * ощущение дневника, а не спортивного трекера. Цифры у Lora равной высоты — 1 470
+ * читается как число, а не как текст со «скачущими» цифрами.
+ */
+val Onest = FontFamily(
+    Font(R.font.onest_regular, FontWeight.Normal),
+    Font(R.font.onest_medium, FontWeight.Medium),
+    Font(R.font.onest_semibold, FontWeight.SemiBold),
+    Font(R.font.onest_bold, FontWeight.Bold),
+)
+
+val Lora = FontFamily(
+    Font(R.font.lora_semibold, FontWeight.SemiBold),
+    Font(R.font.lora_bold, FontWeight.Bold),
+)
+
 private val base = Typography()
 
+private fun TextStyle.serif(tracking: Double = 0.0) =
+    copy(fontFamily = Lora, fontWeight = FontWeight.SemiBold, letterSpacing = tracking.sp)
+
+// Отбивка Material подобрана под Roboto; Onest шире, поэтому разрядка у текста меньше.
+private fun TextStyle.sans(weight: FontWeight = FontWeight.Normal, tracking: Double = 0.0) =
+    copy(fontFamily = Onest, fontWeight = weight, letterSpacing = tracking.sp)
+
 private val AppTypography = Typography(
-    displayLarge = base.displayLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp),
-    displayMedium = base.displayMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-    displaySmall = base.displaySmall.copy(fontWeight = FontWeight.SemiBold),
-    headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.SemiBold),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
-    headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-    bodyLarge = base.bodyLarge,
-    bodyMedium = base.bodyMedium,
-    bodySmall = base.bodySmall,
-    labelLarge = base.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-    labelMedium = base.labelMedium,
-    labelSmall = base.labelSmall,
+    displayLarge = base.displayLarge.serif(-1.0),
+    displayMedium = base.displayMedium.serif(-0.5),
+    displaySmall = base.displaySmall.serif(-0.25),
+    headlineLarge = base.headlineLarge.serif(-0.25),
+    headlineMedium = base.headlineMedium.serif(),
+    headlineSmall = base.headlineSmall.serif(),
+    titleLarge = base.titleLarge.serif(),
+    titleMedium = base.titleMedium.sans(FontWeight.SemiBold, 0.1),
+    titleSmall = base.titleSmall.sans(FontWeight.SemiBold, 0.1),
+    bodyLarge = base.bodyLarge.sans(tracking = 0.15),
+    bodyMedium = base.bodyMedium.sans(tracking = 0.1),
+    bodySmall = base.bodySmall.sans(tracking = 0.2),
+    labelLarge = base.labelLarge.sans(FontWeight.SemiBold, 0.1),
+    labelMedium = base.labelMedium.sans(FontWeight.Medium, 0.3),
+    labelSmall = base.labelSmall.sans(FontWeight.Medium, 0.3),
 )
 
 /** Цифры одинаковой ширины — только там, где числа выравниваются в столбик (оси, списки). */
