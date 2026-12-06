@@ -1,0 +1,207 @@
+package app.porcia.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.automirrored.outlined.ShowChart
+import androidx.compose.material.icons.outlined.Accessibility
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import app.porcia.AppContainer
+import app.porcia.container
+import app.porcia.data.StoredProfile
+import app.porcia.data.db.Meal
+import app.porcia.ui.body.BodyScreen
+import app.porcia.ui.body.BodyViewModel
+import app.porcia.ui.diary.AddMethod
+import app.porcia.ui.diary.DiaryScreen
+import app.porcia.ui.diary.DiaryViewModel
+import app.porcia.ui.food.ProductScreen
+import app.porcia.ui.food.ProductViewModel
+import app.porcia.ui.food.SearchScreen
+import app.porcia.ui.food.SearchViewModel
+import app.porcia.ui.onboarding.OnboardingScreen
+import app.porcia.ui.photo.PhotoScreen
+import app.porcia.ui.photo.PhotoViewModel
+import app.porcia.ui.profile.ProfileScreen
+import app.porcia.ui.profile.ProfileViewModel
+import app.porcia.ui.progress.ProgressScreen
+import app.porcia.ui.progress.ProgressViewModel
+import app.porcia.ui.scan.ScanScreen
+import kotlinx.coroutines.flow.map
+import java.time.LocalDate
+
+private sealed interface ProfileLoad {
+    data object Loading : ProfileLoad
+    data class Loaded(val profile: StoredProfile?) : ProfileLoad
+}
+
+@Composable
+fun AppRoot() {
+    val container = LocalContext.current.container
+    val flow = remember { container.profileStore.profile.map { ProfileLoad.Loaded(it) } }
+    val load by flow.collectAsState(initial = ProfileLoad.Loading)
+
+    when (val l = load) {
+        ProfileLoad.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        is ProfileLoad.Loaded -> if (l.profile == null) OnboardingScreen() else MainNav(container)
+    }
+}
+
+private enum class Tab(val route: String, val title: String, val icon: ImageVector) {
+    DIARY("diary", "Дневник", Icons.AutoMirrored.Outlined.MenuBook),
+    PROGRESS("progress", "Прогресс", Icons.AutoMirrored.Outlined.ShowChart),
+    BODY("body", "Тело", Icons.Outlined.Accessibility),
+    PROFILE("profile", "Профиль", Icons.Outlined.Person),
+}
+
+private object Routes {
+    const val PHOTO = "photo/{day}/{meal}"
+    const val SCAN = "scan/{day}/{meal}"
+    const val SEARCH = "search/{day}/{meal}"
+    const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
+
+    fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
+    fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
+    fun search(day: LocalDate, meal: Meal) = "search/${day.toEpochDay()}/${meal.name}"
+    fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
+        "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
+}
+
+private val dayMealArgs = listOf(
+    navArgument("day") { type = NavType.LongType },
+    navArgument("meal") { type = NavType.StringType },
+)
+
+@Composable
+private fun MainNav(container: AppContainer) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    val tabRoutes = Tab.entries.map { it.route }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets(0),
+        bottomBar = {
+            if (route in tabRoutes) {
+                NavigationBar {
+                    Tab.entries.forEach { tab ->
+                        NavigationBarItem(
+                            selected = route == tab.route,
+                            onClick = { nav.switchTab(tab.route) },
+                            icon = { Icon(tab.icon, contentDescription = null) },
+                            label = { Text(tab.title) },
+                        )
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        NavHost(nav, startDestination = Tab.DIARY.route, modifier = Modifier.padding(padding)) {
+            composable(Tab.DIARY.route) {
+                val vm = viewModel { DiaryViewModel(container) }
+                DiaryScreen(vm) { method, day, meal ->
+                    nav.navigate(
+                        when (method) {
+                            AddMethod.PHOTO -> Routes.photo(day, meal)
+                            AddMethod.BARCODE -> Routes.scan(day, meal)
+                            AddMethod.MANUAL -> Routes.search(day, meal)
+                        },
+                    )
+                }
+            }
+            composable(Tab.PROGRESS.route) { ProgressScreen(viewModel { ProgressViewModel(container) }) }
+            composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }) }
+            composable(Tab.PROFILE.route) { ProfileScreen(viewModel { ProfileViewModel(container) }) }
+
+            composable(Routes.PHOTO, arguments = dayMealArgs) { e ->
+                val (day, meal) = e.dayMeal()
+                val vm = viewModel { PhotoViewModel(container, day, meal) }
+                PhotoScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onDone = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
+                    onOpenProfile = { nav.switchTab(Tab.PROFILE.route) },
+                )
+            }
+            composable(Routes.SCAN, arguments = dayMealArgs) { e ->
+                val (day, meal) = e.dayMeal()
+                ScanScreen(
+                    onBack = { nav.popBackStack() },
+                    onCode = { code ->
+                        nav.navigate(Routes.product(day, meal, barcode = code)) {
+                            popUpTo(Routes.SCAN) { inclusive = true }
+                        }
+                    },
+                )
+            }
+            composable(Routes.SEARCH, arguments = dayMealArgs) { e ->
+                val (day, meal) = e.dayMeal()
+                val vm = viewModel { SearchViewModel(container, day, meal) }
+                SearchScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onProduct = { id -> nav.navigate(Routes.product(day, vm.meal, id = id)) },
+                    onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
+                    onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
+                )
+            }
+            composable(
+                Routes.PRODUCT,
+                arguments = dayMealArgs + listOf(
+                    navArgument("id") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("barcode") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) { e ->
+                val (day, meal) = e.dayMeal()
+                val id = e.arguments?.getString("id").orEmpty().ifEmpty { null }
+                val barcode = e.arguments?.getString("barcode").orEmpty().ifEmpty { null }
+                val vm = viewModel { ProductViewModel(container, day, meal, id, barcode) }
+                ProductScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
+                )
+            }
+        }
+    }
+}
+
+private fun androidx.navigation.NavBackStackEntry.dayMeal(): Pair<LocalDate, Meal> {
+    val day = arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
+    val meal = arguments?.getString("meal")?.let { runCatching { Meal.valueOf(it) }.getOrNull() } ?: Meal.SNACK
+    return day to meal
+}
+
+private fun NavHostController.switchTab(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}

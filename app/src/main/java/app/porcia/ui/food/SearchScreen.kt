@@ -1,0 +1,218 @@
+package app.porcia.ui.food
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.porcia.AppContainer
+import app.porcia.data.db.FoodEntryEntity
+import app.porcia.data.db.FoodSource
+import app.porcia.data.db.Meal
+import app.porcia.data.db.ProductEntity
+import app.porcia.ui.components.MealChoice
+import app.porcia.ui.components.NoteText
+import app.porcia.ui.components.NumberField
+import app.porcia.ui.fmtKcal
+import app.porcia.ui.parseNumber
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SearchViewModel(private val container: AppContainer, private val day: LocalDate, meal: Meal) : ViewModel() {
+    val query = MutableStateFlow("")
+    var meal by mutableStateOf(meal)
+
+    val results: StateFlow<List<ProductEntity>> = query
+        .flatMapLatest { q -> if (q.isBlank()) container.diary.recentProducts() else container.diary.searchProducts(q.trim()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    suspend fun quickAdd(name: String, kcal: Double, protein: Double, fat: Double, carbs: Double) {
+        container.diary.add(
+            FoodEntryEntity(
+                epochDay = day.toEpochDay(),
+                meal = meal,
+                name = name,
+                grams = 0.0,
+                kcal = kcal,
+                protein = protein,
+                fat = fat,
+                carbs = carbs,
+                source = FoodSource.MANUAL,
+            ),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchScreen(
+    vm: SearchViewModel,
+    onBack: () -> Unit,
+    onProduct: (String) -> Unit,
+    onNewProduct: () -> Unit,
+    onAdded: () -> Unit,
+) {
+    val query by vm.query.collectAsState()
+    val results by vm.results.collectAsState()
+    var quick by remember { mutableStateOf(false) }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Добавить еду") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { vm.query.value = it },
+                    label = { Text("Поиск по своим продуктам") },
+                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(onClick = onNewProduct, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Icon(Icons.Outlined.Add, contentDescription = null)
+                        Text("Новый продукт")
+                    }
+                    FilledTonalButton(onClick = { quick = true }, modifier = Modifier.weight(1f).height(48.dp)) {
+                        Icon(Icons.Outlined.Bolt, contentDescription = null)
+                        Text("Быстро ккал")
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (query.isBlank()) "Недавние" else "Найдено: ${results.size}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                if (results.isEmpty()) {
+                    item {
+                        NoteText(
+                            if (query.isBlank()) {
+                                "Здесь появятся продукты, которые вы сканировали или создавали."
+                            } else {
+                                "Ничего не нашлось. Создайте продукт или отсканируйте штрихкод."
+                            },
+                            Modifier.padding(16.dp),
+                        )
+                    }
+                }
+                items(results, key = { it.id }) { p ->
+                    ListItem(
+                        onClick = { onProduct(p.id) },
+                        supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
+                    ) { Text(p.name) }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+    }
+
+    if (quick) QuickAddDialog(vm, onDismiss = { quick = false }, onAdded = onAdded)
+}
+
+@Composable
+private fun QuickAddDialog(vm: SearchViewModel, onDismiss: () -> Unit, onAdded: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var name by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
+    var carbs by remember { mutableStateOf("") }
+    val k = parseNumber(kcal)?.takeIf { it in 1.0..5000.0 }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Быстрая запись") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(80) },
+                    label = { Text("Что съели") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                NumberField("Калории", kcal, { kcal = it }, suffix = "ккал")
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    NumberField("Б", protein, { protein = it }, Modifier.weight(1f), suffix = "г")
+                    NumberField("Ж", fat, { fat = it }, Modifier.weight(1f), suffix = "г")
+                    NumberField("У", carbs, { carbs = it }, Modifier.weight(1f), suffix = "г")
+                }
+                MealChoice(vm.meal, { vm.meal = it })
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = k != null, onClick = {
+                scope.launch {
+                    vm.quickAdd(
+                        name.trim().ifEmpty { "Перекус" },
+                        k ?: return@launch,
+                        parseNumber(protein) ?: 0.0,
+                        parseNumber(fat) ?: 0.0,
+                        parseNumber(carbs) ?: 0.0,
+                    )
+                    onDismiss()
+                    onAdded()
+                }
+            }) { Text("Добавить") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}

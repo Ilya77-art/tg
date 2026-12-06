@@ -1,0 +1,74 @@
+package app.porcia.data
+
+import app.porcia.data.db.BodyDao
+import app.porcia.data.db.BodyMeasurementEntity
+import app.porcia.data.db.DayTotal
+import app.porcia.data.db.FoodDao
+import app.porcia.data.db.FoodEntryEntity
+import app.porcia.data.db.ProductDao
+import app.porcia.data.db.ProductEntity
+import app.porcia.data.db.WeightEntity
+import app.porcia.data.remote.BarcodeLookup
+import app.porcia.data.remote.OpenFoodFactsClient
+import kotlinx.coroutines.flow.Flow
+import java.io.File
+import java.time.LocalDate
+
+class DiaryRepository(
+    private val foodDao: FoodDao,
+    private val productDao: ProductDao,
+    private val off: OpenFoodFactsClient,
+) {
+    fun entries(day: LocalDate): Flow<List<FoodEntryEntity>> = foodDao.entriesForDay(day.toEpochDay())
+
+    fun dailyTotals(from: LocalDate, to: LocalDate): Flow<List<DayTotal>> =
+        foodDao.dailyTotals(from.toEpochDay(), to.toEpochDay())
+
+    suspend fun add(entry: FoodEntryEntity) {
+        foodDao.insert(entry)
+    }
+
+    suspend fun addAll(entries: List<FoodEntryEntity>) = foodDao.insertAll(entries)
+
+    /** Фото не удаляем: запись можно вернуть кнопкой «Вернуть». */
+    suspend fun delete(entry: FoodEntryEntity) = foodDao.delete(entry)
+
+    /** Сначала своя база (вдруг продукт уже сканировали или исправляли), потом Open Food Facts. */
+    suspend fun lookupBarcode(code: String): BarcodeLookup {
+        productDao.byId(code)?.let { return BarcodeLookup.Found(it) }
+        val remote = off.lookup(code)
+        if (remote is BarcodeLookup.Found) productDao.upsert(remote.product)
+        return remote
+    }
+
+    suspend fun saveProduct(product: ProductEntity) = productDao.upsert(product)
+
+    suspend fun product(id: String): ProductEntity? = productDao.byId(id)
+
+    suspend fun touchProduct(id: String) = productDao.touch(id)
+
+    fun recentProducts(): Flow<List<ProductEntity>> = productDao.recent()
+
+    fun searchProducts(query: String): Flow<List<ProductEntity>> = productDao.search(query)
+}
+
+class BodyRepository(private val dao: BodyDao) {
+    val weights: Flow<List<WeightEntity>> = dao.weights()
+    val latestWeight: Flow<WeightEntity?> = dao.latestWeight()
+    val measurements: Flow<List<BodyMeasurementEntity>> = dao.measurements()
+    val latestMeasurement: Flow<BodyMeasurementEntity?> = dao.latestMeasurement()
+
+    suspend fun setWeight(date: LocalDate, kg: Double) = dao.upsertWeight(WeightEntity(date.toEpochDay(), kg))
+
+    suspend fun deleteWeight(w: WeightEntity) = dao.deleteWeight(w)
+
+    suspend fun addMeasurement(m: BodyMeasurementEntity) {
+        dao.insertMeasurement(m)
+        dao.upsertWeight(WeightEntity(m.epochDay, m.weightKg))
+    }
+
+    suspend fun deleteMeasurement(m: BodyMeasurementEntity) {
+        dao.deleteMeasurement(m)
+        m.photoPath?.let { File(it).delete() }
+    }
+}
