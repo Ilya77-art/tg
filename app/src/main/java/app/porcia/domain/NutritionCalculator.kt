@@ -31,7 +31,10 @@ data class NutritionPlan(
     val goal: GoalType,
     val bmr: Int,
     val bmrMethod: BmrMethod,
+    /** Расход с учётом поправки по реальным данным. */
     val tdee: Int,
+    /** Расход по формуле, без поправки. */
+    val formulaTdee: Int,
     val targetKcal: Int,
     /** Положительное значение — дефицит, отрицательное — профицит. */
     val dailyDelta: Int,
@@ -74,7 +77,13 @@ object NutritionCalculator {
         } else {
             mifflinStJeor(profile.sex, profile.age, profile.heightCm, profile.weightKg)
         }
-        val tdee = bmr * profile.activity.factor
+        val formulaTdee = bmr * profile.activity.factor
+        val calibration = profile.tdeeCalibration.coerceIn(Forecast.MIN_CALIBRATION, Forecast.MAX_CALIBRATION)
+        val tdee = formulaTdee * calibration
+        if (abs(calibration - 1.0) >= 0.01) {
+            val pct = ((calibration - 1.0) * 100).roundToInt()
+            notes += "Расход уточнён по вашим записям еды и взвешиваниям: ${if (pct > 0) "+" else "−"}${abs(pct)}% к формуле."
+        }
         val goal = goalType(profile.weightKg, profile.targetWeightKg)
         val floor = minimumKcal(profile.sex).toDouble()
 
@@ -148,6 +157,7 @@ object NutritionCalculator {
             bmr = bmr.roundToInt(),
             bmrMethod = method,
             tdee = tdee.roundToInt(),
+            formulaTdee = formulaTdee.roundToInt(),
             targetKcal = targetKcal,
             dailyDelta = delta.roundToInt(),
             actualPaceKgPerWeek = actualPace,

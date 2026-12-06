@@ -26,6 +26,9 @@ data class StoredProfile(
     val paceKgPerWeek: Double,
     val startWeightKg: Double,
     val startEpochDay: Long,
+    /** Поправка расхода по реальным данным и день, когда её сделали (0 — не уточняли). */
+    val tdeeCalibration: Double = 1.0,
+    val calibratedEpochDay: Long = 0L,
 )
 
 class ProfileStore(private val context: Context) {
@@ -39,6 +42,8 @@ class ProfileStore(private val context: Context) {
         val pace = doublePreferencesKey("pace")
         val startWeight = doublePreferencesKey("start_weight")
         val startDay = longPreferencesKey("start_day")
+        val calibration = doublePreferencesKey("tdee_calibration")
+        val calibratedDay = longPreferencesKey("calibrated_day")
     }
 
     /** null — анкета ещё не заполнена. */
@@ -53,6 +58,8 @@ class ProfileStore(private val context: Context) {
             paceKgPerWeek = p[Keys.pace] ?: 0.5,
             startWeightKg = p[Keys.startWeight] ?: 70.0,
             startEpochDay = p[Keys.startDay] ?: 0L,
+            tdeeCalibration = p[Keys.calibration] ?: 1.0,
+            calibratedEpochDay = p[Keys.calibratedDay] ?: 0L,
         )
     }
 
@@ -66,7 +73,17 @@ class ProfileStore(private val context: Context) {
             p[Keys.pace] = profile.paceKgPerWeek
             p[Keys.startWeight] = profile.startWeightKg
             p[Keys.startDay] = profile.startEpochDay
+            p[Keys.calibration] = profile.tdeeCalibration
+            p[Keys.calibratedDay] = profile.calibratedEpochDay
             p.remove(stringPreferencesKey("anthropic_api_key")) // ключ облачного распознавания из версии 1.0 больше не нужен
+        }
+    }
+
+    /** Уточнить расход по реальным данным; 1.0 — вернуть расчёт по формуле. */
+    suspend fun setCalibration(value: Double, epochDay: Long) {
+        context.dataStore.edit { p ->
+            p[Keys.calibration] = value
+            p[Keys.calibratedDay] = if (value == 1.0) 0L else epochDay
         }
     }
 

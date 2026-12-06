@@ -20,6 +20,12 @@ interface FoodDao {
     )
     fun dailyTotals(from: Long, to: Long): Flow<List<DayTotal>>
 
+    @Query(
+        "SELECT epochDay, SUM(kcal) AS kcal, SUM(protein) AS protein, SUM(fat) AS fat, SUM(carbs) AS carbs, " +
+            "COUNT(*) AS entries FROM food_entries WHERE epochDay BETWEEN :from AND :to GROUP BY epochDay ORDER BY epochDay",
+    )
+    fun dailyNutrition(from: Long, to: Long): Flow<List<DayNutrition>>
+
     @Insert
     suspend fun insert(entry: FoodEntryEntity): Long
 

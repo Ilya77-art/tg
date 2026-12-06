@@ -80,10 +80,14 @@ abstract class ScreenshotTour(private val dark: Boolean) {
 
         tab("Прогресс")
         shot("05_progress")
-        scroll()
+        scroll(0.5f)
+        shot("05b_progress_forecast")
+        scroll(0.5f)
         shot("06_progress_scrolled")
         scroll()
         shot("07_progress_scrolled2")
+        scroll()
+        shot("07b_progress_scrolled3")
 
         tab("Тело")
         shot("08_body")
@@ -91,6 +95,17 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("09_body_scrolled")
         scroll()
         shot("10_body_scrolled2")
+
+        tab("Советы")
+        shot("13_advice")
+        scroll(0.6f)
+        shot("14_advice_scrolled")
+        scroll(0.6f)
+        shot("15_advice_scrolled2")
+        scroll(0.6f)
+        shot("16_advice_scrolled3")
+        scroll(0.6f)
+        shot("17_advice_scrolled4")
 
         tab("Профиль")
         shot("11_profile")
@@ -127,8 +142,8 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         }
     }
 
-    private fun scroll() {
-        compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.78f, endY = top + bottom * 0.18f) }
+    private fun scroll(part: Float = 1f) {
+        compose.onRoot().performTouchInput { swipeUp(startY = bottom * 0.78f, endY = bottom * (0.78f - 0.6f * part)) }
         settle()
     }
 

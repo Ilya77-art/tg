@@ -48,7 +48,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
+import app.porcia.data.Insights
 import app.porcia.data.StoredProfile
+import app.porcia.data.insights
 import app.porcia.data.db.BodyMeasurementEntity
 import app.porcia.data.db.DayTotal
 import app.porcia.data.db.WeightEntity
@@ -140,6 +142,16 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressUi())
 
+    /** Прогнозы, реальный расход и вехи — общие с разделом «Советы». */
+    val insights: StateFlow<Insights?> = container.insights()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun calibrate(i: Insights) = viewModelScope.launch {
+        i.expenditure?.let { container.profileStore.setCalibration(it.calibration, i.today.toEpochDay()) }
+    }
+
+    fun resetCalibration() = viewModelScope.launch { container.profileStore.setCalibration(1.0, 0L) }
+
     fun setWeight(day: LocalDate, kg: Double) = viewModelScope.launch { container.body.setWeight(day, kg) }
     fun deleteWeight(w: WeightEntity) = viewModelScope.launch { container.body.deleteWeight(w) }
 }
@@ -148,6 +160,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
 @Composable
 fun ProgressScreen(vm: ProgressViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val insights by vm.insights.collectAsStateWithLifecycle()
     // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
     var weightDay by remember { mutableStateOf<LocalDate?>(null) }
     var fromList by remember { mutableStateOf(false) }
@@ -189,7 +202,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
             val current = points.lastOrNull()?.value
             val profile = ui.profile
 
-            StatsGrid(ui, current, trend.kgPerWeek)
+            StatsGrid(ui, current, trend.kgPerWeek, insights)
 
             SectionCard(title = "Вес") {
                 val inRange = trend.smoothed.filter { !it.date.isBefore(ui.from) }
@@ -213,6 +226,10 @@ fun ProgressScreen(vm: ProgressViewModel) {
                     Spacer(Modifier.height(8.dp))
                     NoteText("Вес колеблется на 0,5–1,5 кг из-за воды и соли. Смотрите на линию среднего, а не на отдельные точки.")
                 }
+            }
+
+            insights?.let { i ->
+                ForecastCard(i, trend.smoothed, onCalibrate = { vm.calibrate(i) }, onReset = vm::resetCalibration)
             }
 
             SectionCard(title = "Калории") {
@@ -344,10 +361,11 @@ fun ProgressScreen(vm: ProgressViewModel) {
 }
 
 @Composable
-private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?) {
+private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?, insights: Insights?) {
     val profile = ui.profile ?: return
     val today = LocalDate.now()
-    val forecast = current?.let { ProgressMath.forecast(it, profile.targetWeightKg, kgPerWeek, today) }
+    val forecast = insights?.trend?.date?.takeIf { it.isAfter(today) }
+        ?: current?.let { ProgressMath.forecast(it, profile.targetWeightKg, kgPerWeek, today) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatTile("Сейчас", current?.let { fmtKg(it) } ?: "—", "цель ${fmtKg(profile.targetWeightKg)}", Modifier.weight(1f))

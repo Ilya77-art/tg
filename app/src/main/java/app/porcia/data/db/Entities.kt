@@ -78,3 +78,13 @@ data class BodyMeasurementEntity(
 
 /** Сумма за день — для графика калорий. */
 data class DayTotal(val epochDay: Long, val kcal: Double)
+
+/** Суммы за день по калориям и БЖУ — для советов и реального расхода. */
+data class DayNutrition(
+    val epochDay: Long,
+    val kcal: Double,
+    val protein: Double,
+    val fat: Double,
+    val carbs: Double,
+    val entries: Int,
+)

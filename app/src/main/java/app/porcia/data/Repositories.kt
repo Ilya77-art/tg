@@ -10,7 +10,9 @@ import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.WeightEntity
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
+import app.porcia.domain.DayIntake
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.io.File
 import java.time.LocalDate
 
@@ -23,6 +25,11 @@ class DiaryRepository(
 
     fun dailyTotals(from: LocalDate, to: LocalDate): Flow<List<DayTotal>> =
         foodDao.dailyTotals(from.toEpochDay(), to.toEpochDay())
+
+    fun dailyNutrition(from: LocalDate, to: LocalDate): Flow<List<DayIntake>> =
+        foodDao.dailyNutrition(from.toEpochDay(), to.toEpochDay()).map { days ->
+            days.map { DayIntake(LocalDate.ofEpochDay(it.epochDay), it.kcal, it.protein, it.fat, it.carbs, it.entries) }
+        }
 
     suspend fun add(entry: FoodEntryEntity) {
         foodDao.insert(entry)

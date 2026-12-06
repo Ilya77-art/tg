@@ -98,6 +98,9 @@ class ProfileFormState(initial: StoredProfile?, currentWeight: Double?, bodyFat:
             paceKgPerWeek = u.paceKgPerWeek,
             startWeightKg = previous?.startWeightKg ?: u.weightKg,
             startEpochDay = previous?.startEpochDay ?: LocalDate.now().toEpochDay(),
+            // Поправка расхода — к коэффициенту активности: сменили активность — считаем заново.
+            tdeeCalibration = previous?.takeIf { it.activity == u.activity }?.tdeeCalibration ?: 1.0,
+            calibratedEpochDay = previous?.takeIf { it.activity == u.activity }?.calibratedEpochDay ?: 0L,
         )
     }
 

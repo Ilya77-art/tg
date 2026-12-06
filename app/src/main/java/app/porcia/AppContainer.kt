@@ -47,6 +47,7 @@ fun StoredProfile.toUser(currentWeight: Double?, bodyFat: Double?) = UserProfile
     activity = activity,
     paceKgPerWeek = paceKgPerWeek,
     bodyFatPercent = bodyFat,
+    tdeeCalibration = tdeeCalibration,
 )
 
 class PorciaApp : Application() {

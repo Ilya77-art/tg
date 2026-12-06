@@ -32,6 +32,8 @@ data class UserProfile(
     val activity: ActivityLevel,
     val paceKgPerWeek: Double,
     val bodyFatPercent: Double? = null,
+    /** Поправка к расходу по формуле — из реального расхода по записям (1.0 — без поправки). */
+    val tdeeCalibration: Double = 1.0,
 ) {
     val bmi: Double get() = bmi(weightKg, heightCm)
 }

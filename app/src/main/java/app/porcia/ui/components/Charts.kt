@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -58,7 +59,8 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-enum class SeriesStyle { LINE, DOTS }
+/** DASHED — прогноз: та же величина, что и сплошная линия, но ещё не измеренная. */
+enum class SeriesStyle { LINE, DOTS, DASHED }
 
 data class ChartSeries(
     val name: String,
@@ -68,7 +70,7 @@ data class ChartSeries(
 )
 
 /** Опорная линия (цель, норма) — не серия данных, рисуется цветом текста. */
-data class ReferenceLine(val value: Double, val label: String)
+data class ReferenceLine(val value: Double, val label: String, val labelAtStart: Boolean = false)
 
 /** «Красивые» деления оси: шаг 1, 2 или 5 × 10ⁿ. */
 fun niceTicks(minValue: Double, maxValue: Double, count: Int = 4): List<Double> {
@@ -179,7 +181,8 @@ fun TimeSeriesChart(
                 val yy = y(ref.value)
                 drawLine(textColor.copy(alpha = 0.8f), Offset(left, yy), Offset(right, yy), strokeWidth = 1.5.dp.toPx())
                 val layout = measurer.measure(ref.label, axisStyle)
-                drawText(layout, topLeft = Offset(right - layout.size.width, yy - layout.size.height - 2.dp.toPx()))
+                val lx = if (ref.labelAtStart) left + 4.dp.toPx() else right - layout.size.width
+                drawText(layout, topLeft = Offset(lx, yy - layout.size.height - 2.dp.toPx()))
             }
 
             shownDate?.takeIf { selected != null }?.let { d ->
@@ -204,6 +207,22 @@ fun TimeSeriesChart(
                         pts.lastOrNull()?.let { drawMarker(Offset(x(it.date), y(it.value)), s.color, data.surface) }
                     }
                     SeriesStyle.DOTS -> pts.forEach { drawMarker(Offset(x(it.date), y(it.value)), s.color, data.surface) }
+                    SeriesStyle.DASHED -> if (pts.size >= 2) {
+                        val path = Path()
+                        pts.forEachIndexed { i, p ->
+                            if (i == 0) path.moveTo(x(p.date), y(p.value)) else path.lineTo(x(p.date), y(p.value))
+                        }
+                        drawPath(
+                            path,
+                            s.color,
+                            style = Stroke(
+                                2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round,
+                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 5.dp.toPx())),
+                            ),
+                        )
+                    }
                 }
                 pts.firstOrNull { it.date == shownDate && selected != null }?.let {
                     drawMarker(Offset(x(it.date), y(it.value)), s.color, data.surface, radius = 5.dp.toPx())
@@ -389,6 +408,9 @@ fun Legend(items: List<LegendItem>) {
                         Modifier.width(16.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(item.color),
                     )
                     SeriesStyle.DOTS -> Box(Modifier.size(8.dp).clip(CircleShape).background(item.color))
+                    SeriesStyle.DASHED -> Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        repeat(3) { Box(Modifier.width(4.dp).height(2.dp).clip(RoundedCornerShape(1.dp)).background(item.color)) }
+                    }
                 }
                 Spacer(Modifier.width(6.dp))
                 Text(item.name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

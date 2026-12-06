@@ -44,6 +44,9 @@ import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.theme.ScreenTitle
+import app.porcia.ui.advice.AdviceDestination
+import app.porcia.ui.advice.AdviceScreen
+import app.porcia.ui.advice.AdviceViewModel
 import app.porcia.ui.body.BodyScreen
 import app.porcia.ui.body.BodyViewModel
 import app.porcia.ui.diary.AddMethod
@@ -120,6 +123,7 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
     DIARY("diary", "Дневник", PlateIcons.Diary),
     PROGRESS("progress", "Прогресс", PlateIcons.Progress),
     BODY("body", "Тело", PlateIcons.Body),
+    ADVICE("advice", "Советы", PlateIcons.Advice),
     PROFILE("profile", "Профиль", PlateIcons.Profile),
 }
 
@@ -202,6 +206,18 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
             }
             composable(Tab.PROGRESS.route) { ProgressScreen(viewModel { ProgressViewModel(container) }) }
             composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }) }
+            composable(Tab.ADVICE.route) {
+                AdviceScreen(viewModel { AdviceViewModel(container) }) { to ->
+                    nav.switchTab(
+                        when (to) {
+                            AdviceDestination.DIARY -> Tab.DIARY
+                            AdviceDestination.PROGRESS -> Tab.PROGRESS
+                            AdviceDestination.BODY -> Tab.BODY
+                            AdviceDestination.PROFILE -> Tab.PROFILE
+                        }.route,
+                    )
+                }
+            }
             composable(Tab.PROFILE.route) { ProfileScreen(viewModel { ProfileViewModel(container) }) }
 
             composable(Routes.PHOTO, arguments = dayMealArgs) { e ->

@@ -31,6 +31,12 @@ object PlateIcons {
     )
     val Progress = line("Progress", "M4 19.5h16", "M5.5 15l4-4.5 3.2 2.8L19 6.5")
     val Body = line("Body", circle(12f, 5f, 1.8f), "M8 9.5h8M12 9.5v5M9.5 20.5L12 14.5l2.5 6")
+    /** Лампочка — раздел «Советы». */
+    val Advice = line(
+        "Advice",
+        "M12 3.5a5.5 5.5 0 0 0-3.3 9.9c.6.5.9 1.1.9 1.8v.8h4.8v-.8c0-.7.3-1.3.9-1.8A5.5 5.5 0 0 0 12 3.5z",
+        "M9.7 18.5h4.6M10.5 21h3",
+    )
     val Profile = line("Profile", circle(12f, 8.5f, 3.5f), "M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5")
     val ChevronLeft = line("ChevronLeft", "M14.5 6L8.5 12l6 6")
     val ChevronRight = line("ChevronRight", "M9.5 6l6 6-6 6")
