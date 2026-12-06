@@ -1,5 +1,15 @@
 package app.porcia.ui.progress
 
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.foundation.layout.size
+
+import androidx.compose.foundation.clickable
+
+import androidx.compose.material3.ButtonDefaults
+
+import androidx.compose.material3.FilledTonalButton
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,14 +25,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -132,7 +139,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressUi())
 
-    fun addWeight(kg: Double) = viewModelScope.launch { container.body.setWeight(LocalDate.now(), kg) }
+    fun setWeight(day: LocalDate, kg: Double) = viewModelScope.launch { container.body.setWeight(day, kg) }
     fun deleteWeight(w: WeightEntity) = viewModelScope.launch { container.body.deleteWeight(w) }
 }
 
@@ -140,18 +147,24 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
 @Composable
 fun ProgressScreen(vm: ProgressViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    var addWeight by remember { mutableStateOf(false) }
+    // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
+    var weightDay by remember { mutableStateOf<LocalDate?>(null) }
+    var fromList by remember { mutableStateOf(false) }
     var showAll by remember { mutableStateOf(false) }
     val data = LocalDataColors.current
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = { TopAppBar(title = { Text("Прогресс") }) },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { addWeight = true },
-                icon = { Icon(Icons.Outlined.Add, contentDescription = null) },
-                text = { Text("Взвеситься") },
+        topBar = {
+            TopAppBar(
+                title = { Text("Прогресс") },
+                actions = {
+                    FilledTonalButton(onClick = { fromList = false; weightDay = LocalDate.now() }, modifier = Modifier.padding(end = 8.dp)) {
+                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Взвеситься")
+                    }
+                },
             )
         },
     ) { padding ->
@@ -249,11 +262,20 @@ fun ProgressScreen(vm: ProgressViewModel) {
             if (ui.allWeights.isNotEmpty()) {
                 SectionCard(title = "Взвешивания") {
                     val list = ui.allWeights.reversed()
-                    val shown = if (showAll) list else list.take(10)
+                    val shown = if (showAll) list else list.take(5)
                     shown.forEachIndexed { i, w ->
                         if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         val prev = list.getOrNull(list.indexOf(w) + 1)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .clickable(onClickLabel = "Изменить") {
+                                    fromList = true
+                                    weightDay = LocalDate.ofEpochDay(w.epochDay)
+                                },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(fmtDate(LocalDate.ofEpochDay(w.epochDay)), modifier = Modifier.weight(1f))
                             prev?.let {
                                 Text(
@@ -264,32 +286,29 @@ fun ProgressScreen(vm: ProgressViewModel) {
                                 )
                             }
                             Text(fmtKg(w.weightKg), style = MaterialTheme.typography.titleSmall)
-                            IconButton(onClick = { vm.deleteWeight(w) }) {
-                                Icon(
-                                    Icons.Outlined.Delete,
-                                    contentDescription = "Удалить взвешивание от ${fmtDate(LocalDate.ofEpochDay(w.epochDay))}",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
                         }
                     }
-                    if (list.size > 10) {
+                    if (list.size > 5) {
                         TextButton(onClick = { showAll = !showAll }) {
                             Text(if (showAll) "Свернуть" else "Показать все (${list.size})")
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(72.dp))
+            Spacer(Modifier.height(8.dp))
         }
     }
 
-    if (addWeight) {
-        var text by remember { mutableStateOf(ui.allWeights.lastOrNull()?.let { fmt1(it.weightKg) } ?: "") }
+    weightDay?.let { day ->
+        val existing = ui.allWeights.firstOrNull { it.epochDay == day.toEpochDay() }
+        val isToday = day == LocalDate.now()
+        var text by remember(day) {
+            mutableStateOf((existing ?: ui.allWeights.lastOrNull())?.let { fmt1(it.weightKg) } ?: "")
+        }
         val value = parseNumber(text)?.takeIf { it in 30.0..300.0 }
         AlertDialog(
-            onDismissRequest = { addWeight = false },
-            title = { Text("Вес сегодня") },
+            onDismissRequest = { weightDay = null },
+            title = { Text(if (isToday) "Вес сегодня" else "Вес · ${fmtDate(day)}") },
             text = {
                 NumberField(
                     "Вес",
@@ -297,16 +316,28 @@ fun ProgressScreen(vm: ProgressViewModel) {
                     { text = it },
                     suffix = "кг",
                     error = if (text.isNotEmpty() && value == null) "От 30 до 300 кг" else null,
-                    helper = "Если сегодня уже взвешивались, значение заменится",
+                    helper = if (isToday && existing != null && !fromList) "Сегодня уже взвешивались — значение заменится" else null,
                 )
             },
             confirmButton = {
                 TextButton(enabled = value != null, onClick = {
-                    value?.let(vm::addWeight)
-                    addWeight = false
+                    value?.let { vm.setWeight(day, it) }
+                    weightDay = null
                 }) { Text("Сохранить") }
             },
-            dismissButton = { TextButton(onClick = { addWeight = false }) { Text("Отмена") } },
+            dismissButton = {
+                if (existing != null && fromList) {
+                    TextButton(
+                        onClick = {
+                            vm.deleteWeight(existing)
+                            weightDay = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("Удалить") }
+                } else {
+                    TextButton(onClick = { weightDay = null }) { Text("Отмена") }
+                }
+            },
         )
     }
 }

@@ -146,7 +146,6 @@ private fun MainNav(container: AppContainer) {
                     vm,
                     onBack = { nav.popBackStack() },
                     onDone = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
-                    onOpenProfile = { nav.switchTab(Tab.PROFILE.route) },
                 )
             }
             composable(Routes.SCAN, arguments = dayMealArgs) { e ->

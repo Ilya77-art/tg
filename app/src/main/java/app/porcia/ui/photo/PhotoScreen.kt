@@ -1,13 +1,18 @@
 package app.porcia.ui.photo
 
+import androidx.compose.foundation.layout.PaddingValues
+
 import android.Manifest
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.VisibleForTesting
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -19,26 +24,26 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -46,6 +51,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,8 +61,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -65,14 +69,19 @@ import app.porcia.data.ImageTools
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
-import app.porcia.data.remote.AiException
-import app.porcia.data.remote.FoodItem
+import app.porcia.data.vision.FoodRecognition
+import app.porcia.data.vision.VisionException
+import app.porcia.domain.food.CatalogFood
+import app.porcia.domain.food.FoodCandidate
+import app.porcia.domain.food.roundPortion
 import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.MacroLegendInline
 import app.porcia.ui.components.MealChoice
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.NumberField
 import app.porcia.ui.components.SectionCard
+import app.porcia.ui.components.SegmentedChoice
+import app.porcia.ui.fmt1
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
@@ -80,76 +89,88 @@ import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
+/** Блюдо на тарелке: запись справочника и масса, которую можно поправить. */
 @Stable
-class EditableItem(val source: FoodItem) {
-    var name by mutableStateOf(source.name)
-    var grams by mutableStateOf(fmtInt(source.grams).replace(" ", ""))
-    var included by mutableStateOf(true)
-
-    private val factor get() = (parseNumber(grams) ?: 0.0) / source.grams.coerceAtLeast(1.0)
-    val kcal get() = source.kcal * factor
-    val protein get() = source.protein * factor
-    val fat get() = source.fat * factor
-    val carbs get() = source.carbs * factor
+class PlateItem(val food: CatalogFood, grams: Double = food.portionGrams) {
+    var grams by mutableStateOf(fmtInt(grams).replace(" ", ""))
+    val g: Double get() = parseNumber(grams) ?: 0.0
+    val kcal get() = food.kcal(g)
+    val protein get() = food.protein(g)
+    val fat get() = food.fat(g)
+    val carbs get() = food.carbs(g)
 }
 
 sealed interface PhotoState {
     data object Pick : PhotoState
-    data class Working(val file: File?, val message: String) : PhotoState
-    data class Result(val file: File, val confidence: String, val comment: String) : PhotoState
-    data class Failed(val file: File?, val message: String, val needsKey: Boolean) : PhotoState
+    data class Working(val file: File?) : PhotoState
+    data class Result(val file: File, val recognition: FoodRecognition, val millis: Long) : PhotoState
+    data class Failed(val file: File?, val message: String) : PhotoState
 }
 
 class PhotoViewModel(private val container: AppContainer, private val day: LocalDate, meal: Meal) : ViewModel() {
     var state by mutableStateOf<PhotoState>(PhotoState.Pick)
         private set
-    var hint by mutableStateOf("")
     var meal by mutableStateOf(meal)
-    val items = mutableStateListOf<EditableItem>()
-    private var lastBase64: String? = null
-    private var lastFile: File? = null
+    val items = mutableStateListOf<PlateItem>()
 
-    fun onPhoto(context: android.content.Context, uri: Uri) = viewModelScope.launch {
-        state = PhotoState.Working(null, "Готовим фото…")
-        try {
-            val photo = ImageTools.prepare(context, uri, "food")
-            lastBase64 = photo.base64
-            lastFile = photo.file
-            analyze()
+    fun onPhoto(context: Context, uri: Uri) = viewModelScope.launch {
+        state = PhotoState.Working(null)
+        val photo = try {
+            ImageTools.prepare(context, uri, "food")
         } catch (e: Exception) {
-            state = PhotoState.Failed(null, "Не удалось открыть фото. Попробуйте другое.", needsKey = false)
+            state = PhotoState.Failed(null, "Не удалось открыть фото. Попробуйте другое.")
+            return@launch
         }
-    }
-
-    fun retry() = viewModelScope.launch { analyze() }
-
-    private suspend fun analyze() {
-        val b64 = lastBase64 ?: return
-        val file = lastFile
-        state = PhotoState.Working(file, "Распознаём блюда — обычно это 10–30 секунд")
+        state = PhotoState.Working(photo.file)
         try {
-            val result = container.claude.analyzeFood(b64, hint)
-            items.clear()
-            items += result.items.filter { it.grams > 0 }.map { EditableItem(it) }
-            state = PhotoState.Result(file!!, result.confidence, result.comment)
-        } catch (e: AiException) {
-            state = PhotoState.Failed(file, e.message.orEmpty(), needsKey = e.message.orEmpty().contains("API-ключ"))
+            val start = System.currentTimeMillis()
+            val recognition = container.foodRecognizer.recognize(photo.bitmap)
+            show(photo.file, recognition, System.currentTimeMillis() - start)
+        } catch (e: VisionException) {
+            state = PhotoState.Failed(photo.file, e.message.orEmpty() + " Добавьте блюдо через поиск.")
         }
     }
 
-    fun addItem() {
-        items += EditableItem(FoodItem("", 100.0, 0.0, 0.0, 0.0, 0.0))
+    @VisibleForTesting
+    internal fun show(file: File, recognition: FoodRecognition, millis: Long) {
+        items.clear()
+        if (recognition.confident) items += PlateItem(recognition.candidates.first().food)
+        state = PhotoState.Result(file, recognition, millis)
+    }
+
+    fun isOnPlate(food: CatalogFood) = items.any { it.food.id == food.id }
+
+    fun toggle(food: CatalogFood) {
+        val existing = items.firstOrNull { it.food.id == food.id }
+        if (existing != null) items.remove(existing) else items += PlateItem(food)
+    }
+
+    fun add(food: CatalogFood) {
+        if (!isOnPlate(food)) items += PlateItem(food)
+    }
+
+    fun remove(item: PlateItem) {
+        items.remove(item)
+    }
+
+    fun search(query: String): List<CatalogFood> = container.catalog.search(query)
+
+    fun reset() {
+        items.clear()
+        state = PhotoState.Pick
     }
 
     suspend fun save() {
         val file = (state as? PhotoState.Result)?.file
-        val entries = items.filter { it.included && it.name.isNotBlank() && (parseNumber(it.grams) ?: 0.0) > 0 }.map {
+        val entries = items.filter { it.g > 0 }.map {
             FoodEntryEntity(
                 epochDay = day.toEpochDay(),
                 meal = meal,
-                name = it.name.trim(),
-                grams = parseNumber(it.grams) ?: 0.0,
+                name = it.food.name,
+                grams = it.g,
                 kcal = it.kcal,
                 protein = it.protein,
                 fat = it.fat,
@@ -164,10 +185,12 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit, onOpenProfile: () -> Unit) {
+fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var cameraUri by remember { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
+    var searching by remember { mutableStateOf(false) }
 
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
@@ -185,7 +208,8 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit, onOp
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.onPhoto(context, uri)
     }
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val camera = { cameraPermission.launch(Manifest.permission.CAMERA) }
+    val gallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
     Scaffold(
         topBar = {
@@ -205,59 +229,11 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit, onOp
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val s = vm.state) {
-                PhotoState.Pick -> {
-                    SectionCard {
-                        Text(
-                            "Сфотографируйте тарелку сверху или под небольшим углом, чтобы были видны все блюда. " +
-                                "Вилка или ладонь в кадре помогут точнее оценить порцию.",
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        OutlinedTextField(
-                            value = vm.hint,
-                            onValueChange = { vm.hint = it.take(200) },
-                            label = { Text("Уточнение (необязательно)") },
-                            supportingText = { Text("Например: «борщ со сметаной, тарелка 350 г»") },
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Sentences,
-                                imeAction = ImeAction.Done,
-                            ),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Button(
-                            onClick = { cameraPermission.launch(Manifest.permission.CAMERA) },
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) {
-                            Icon(Icons.Outlined.PhotoCamera, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Сфотографировать")
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedButton(
-                            onClick = {
-                                pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            modifier = Modifier.fillMaxWidth().height(52.dp),
-                        ) {
-                            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Выбрать из галереи")
-                        }
-                        if (permissionDenied) {
-                            Spacer(Modifier.height(12.dp))
-                            ErrorMessage("Без доступа к камере можно выбрать готовое фото из галереи.")
-                        }
-                    }
-                    NoteText(
-                        "Фото отправляется в Claude (Anthropic) только для распознавания. " +
-                            "Результат — оценка: проверьте граммовку перед добавлением.",
-                    )
-                }
+                PhotoState.Pick -> PickContent(camera, gallery, permissionDenied)
 
                 is PhotoState.Working -> {
                     s.file?.let { PhotoPreview(it) }
@@ -266,114 +242,268 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit, onOp
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(Modifier.size(28.dp))
+                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                         Spacer(Modifier.width(16.dp))
-                        Text(s.message, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            if (s.file == null) "Готовим фото…" else "Распознаём на телефоне…",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
                     }
                 }
 
                 is PhotoState.Failed -> {
                     s.file?.let { PhotoPreview(it) }
                     ErrorMessage(s.message)
-                    if (s.needsKey) {
-                        Button(onClick = onOpenProfile, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                            Text("Открыть профиль")
-                        }
-                    } else if (s.file != null) {
-                        Button(onClick = { vm.retry() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                            Text("Повторить")
-                        }
+                    Button(onClick = { searching = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Icon(Icons.Outlined.Search, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                        Text("Найти блюдо")
                     }
-                    OutlinedButton(
-                        onClick = { cameraPermission.launch(Manifest.permission.CAMERA) },
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text("Другое фото") }
+                    OutlinedButton(onClick = vm::reset, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Text("Другое фото")
+                    }
                 }
 
-                is PhotoState.Result -> ResultContent(vm, s, onSave = {
-                    scope.launch {
-                        vm.save()
-                        onDone()
-                    }
-                })
+                is PhotoState.Result -> ResultContent(
+                    vm,
+                    s,
+                    onSearch = { searching = true },
+                    onRetake = vm::reset,
+                    onSave = {
+                        scope.launch {
+                            vm.save()
+                            onDone()
+                        }
+                    },
+                )
             }
         }
+    }
+
+    if (searching) {
+        CatalogSearchSheet(
+            search = vm::search,
+            isAdded = vm::isOnPlate,
+            onPick = { food ->
+                if (vm.state !is PhotoState.Result) vm.reset()
+                vm.add(food)
+                searching = false
+            },
+            onDismiss = { searching = false },
+        )
     }
 }
 
 @Composable
-private fun PhotoPreview(file: File) {
+private fun PickContent(camera: () -> Unit, gallery: () -> Unit, permissionDenied: Boolean) {
+    SectionCard {
+        Text("Как снять, чтобы узнать точнее", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(8.dp))
+        Tip("1", "Одно блюдо крупно, сверху или под небольшим углом.")
+        Tip("2", "Если блюд несколько — снимите главное, остальные добавите из справочника.")
+        Tip("3", "Дневной свет без вспышки.")
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = camera, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.PhotoCamera, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Сфотографировать")
+        }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = gallery, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Выбрать из галереи")
+        }
+        if (permissionDenied) {
+            Spacer(Modifier.height(12.dp))
+            ErrorMessage("Без доступа к камере можно выбрать готовое фото из галереи.")
+        }
+    }
+    OnDeviceNote()
+}
+
+@Composable
+private fun Tip(n: String, text: String) {
+    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
+        Text(
+            n,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.width(20.dp),
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun OnDeviceNote(extra: String? = null) {
+    Row(verticalAlignment = Alignment.Top) {
+        Icon(
+            Icons.Outlined.PhoneAndroid,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp).padding(top = 2.dp),
+        )
+        Spacer(Modifier.width(6.dp))
+        NoteText(
+            listOfNotNull(
+                "Распознавание работает на телефоне, без интернета: фото никуда не отправляется.",
+                extra,
+            ).joinToString(" "),
+        )
+    }
+}
+
+@Composable
+private fun PhotoPreview(file: File, modifier: Modifier = Modifier) {
     AsyncImage(
         model = file,
         contentDescription = "Ваше фото",
         contentScale = ContentScale.Crop,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(16f / 10f)
             .clip(MaterialTheme.shapes.large),
     )
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ResultContent(vm: PhotoViewModel, s: PhotoState.Result, onSave: () -> Unit) {
+private fun ResultContent(
+    vm: PhotoViewModel,
+    s: PhotoState.Result,
+    onSearch: () -> Unit,
+    onRetake: () -> Unit,
+    onSave: () -> Unit,
+) {
     PhotoPreview(s.file)
-    val confidence = when (s.confidence) {
-        "high" -> "высокая"
-        "medium" -> "средняя"
-        else -> "низкая"
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        AssistChip(onClick = {}, label = { Text("Уверенность: $confidence") })
-    }
-    if (s.comment.isNotBlank()) NoteText(s.comment)
 
-    if (vm.items.isEmpty()) {
-        ErrorMessage("Еда на фото не найдена. Попробуйте другой снимок или добавьте блюдо вручную.")
-    }
-
-    SectionCard(title = "Что на тарелке") {
-        vm.items.forEachIndexed { i, item ->
-            if (i > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Row(verticalAlignment = Alignment.Top) {
-                Checkbox(checked = item.included, onCheckedChange = { item.included = it })
-                Column(Modifier.weight(1f)) {
-                    OutlinedTextField(
-                        value = item.name,
-                        onValueChange = { item.name = it },
-                        label = { Text("Блюдо") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(140.dp)) {
-                            NumberField("Масса", item.grams, { item.grams = it }, suffix = "г", decimal = false)
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Column {
-                            Text(fmtKcal(item.kcal), style = MaterialTheme.typography.titleSmall)
-                            MacroLegendInline(item.protein, item.fat, item.carbs)
-                        }
-                    }
-                }
+    val candidates = s.recognition.candidates
+    SectionCard {
+        Text(
+            when {
+                candidates.isEmpty() -> "Еду не узнали"
+                s.recognition.confident -> "Похоже на"
+                else -> "Не уверены — может быть"
+            },
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(4.dp))
+        NoteText(
+            when {
+                candidates.isEmpty() -> "Найдите блюдо в справочнике или снимите крупнее."
+                else -> "Отметьте всё, что есть на тарелке. Процент — уверенность модели."
+            },
+        )
+        if (candidates.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                candidates.forEach { c -> CandidateChip(c, selected = vm.isOnPlate(c.food)) { vm.toggle(c.food) } }
             }
         }
-        TextButton(onClick = vm::addItem) { Text("Добавить блюдо") }
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Найти блюдо")
+            }
+            OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Переснять")
+            }
+        }
     }
 
-    val total = vm.items.filter { it.included }
-    SectionCard {
-        Text("Итого", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(fmtKcal(total.sumOf { it.kcal }), style = MaterialTheme.typography.headlineMedium)
-        MacroLegendInline(total.sumOf { it.protein }, total.sumOf { it.fat }, total.sumOf { it.carbs })
-        Spacer(Modifier.height(12.dp))
-        Text("Приём пищи", style = MaterialTheme.typography.labelLarge)
-        Spacer(Modifier.height(6.dp))
-        MealChoice(vm.meal, { vm.meal = it })
+    vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
+
+    if (vm.items.isNotEmpty()) {
+        val total = vm.items
+        SectionCard {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text("Итого", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(fmtKcal(total.sumOf { it.kcal }), style = MaterialTheme.typography.headlineMedium)
+                }
+                MacroLegendInline(total.sumOf { it.protein }, total.sumOf { it.fat }, total.sumOf { it.carbs })
+            }
+            Spacer(Modifier.height(12.dp))
+            MealChoice(vm.meal, { vm.meal = it })
+        }
+        Button(
+            onClick = onSave,
+            enabled = total.any { it.g > 0 },
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+        ) { Text("Добавить в дневник") }
     }
-    Button(
-        onClick = onSave,
-        enabled = total.isNotEmpty(),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-    ) { Text("Добавить в дневник") }
+    OnDeviceNote("Распознано за ${fmt1(s.millis / 1000.0)} с. Массу порции модель не видит — проверьте граммы.")
+}
+
+@Composable
+private fun CandidateChip(c: FoodCandidate, selected: Boolean, onClick: () -> Unit) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        modifier = Modifier.height(40.dp),
+        leadingIcon = if (selected) {
+            { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+        } else {
+            null
+        },
+        label = {
+            Text(c.food.name)
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "${(c.score * 100).roundToInt()}%",
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
+    )
+}
+
+private val multipliers = listOf(0.5, 1.0, 1.5, 2.0)
+
+@Composable
+private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
+    val food = item.food
+    SectionCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(food.name, style = MaterialTheme.typography.titleMedium)
+                NoteText(
+                    if (food.isGeneric) {
+                        "Средние значения для такого блюда · ${fmtKcal(food.kcal100)} на 100 г"
+                    } else {
+                        "Порция ${fmtInt(food.portionGrams)} г · ${fmtKcal(food.kcal100)} на 100 г"
+                    },
+                )
+            }
+            IconButton(onClick = onRemove) {
+                Icon(Icons.Outlined.Close, contentDescription = "Убрать «${food.name}»")
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val selected = multipliers.firstOrNull { abs(roundPortion(food.portionGrams * it) - item.g) < 0.5 }
+        SegmentedChoice(
+            options = multipliers,
+            selected = selected ?: -1.0,
+            label = { m -> if (m == 1.0) "Порция" else "×" + fmt1(m) },
+            onSelect = { m -> item.grams = fmtInt(roundPortion(food.portionGrams * m)).replace(" ", "") },
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NumberField("Масса", item.grams, { item.grams = it }, Modifier.width(132.dp), suffix = "г", decimal = false)
+            Spacer(Modifier.width(16.dp))
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                Text(fmtKcal(item.kcal), style = MaterialTheme.typography.titleLarge)
+                MacroLegendInline(item.protein, item.fat, item.carbs)
+            }
+        }
+    }
 }

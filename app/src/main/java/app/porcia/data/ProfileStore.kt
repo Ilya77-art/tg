@@ -39,7 +39,6 @@ class ProfileStore(private val context: Context) {
         val pace = doublePreferencesKey("pace")
         val startWeight = doublePreferencesKey("start_weight")
         val startDay = longPreferencesKey("start_day")
-        val apiKey = stringPreferencesKey("anthropic_api_key")
     }
 
     /** null — анкета ещё не заполнена. */
@@ -57,8 +56,6 @@ class ProfileStore(private val context: Context) {
         )
     }
 
-    val apiKey: Flow<String> = context.dataStore.data.map { it[Keys.apiKey].orEmpty() }
-
     suspend fun save(profile: StoredProfile) {
         context.dataStore.edit { p ->
             p[Keys.sex] = profile.sex.name
@@ -69,10 +66,7 @@ class ProfileStore(private val context: Context) {
             p[Keys.pace] = profile.paceKgPerWeek
             p[Keys.startWeight] = profile.startWeightKg
             p[Keys.startDay] = profile.startEpochDay
+            p.remove(stringPreferencesKey("anthropic_api_key")) // ключ облачного распознавания из версии 1.0 больше не нужен
         }
-    }
-
-    suspend fun saveApiKey(key: String) {
-        context.dataStore.edit { it[Keys.apiKey] = key.trim() }
     }
 }

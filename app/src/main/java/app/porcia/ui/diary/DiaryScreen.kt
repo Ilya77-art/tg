@@ -1,5 +1,19 @@
 package app.porcia.ui.diary
 
+import app.porcia.ui.components.MealChoice
+
+import app.porcia.ui.components.NumberField
+
+import app.porcia.ui.parseNumber
+
+import app.porcia.ui.RU
+
+import java.time.format.DateTimeFormatter
+
+import androidx.compose.material3.ButtonDefaults
+
+import androidx.compose.material3.Button
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -115,6 +129,8 @@ class DiaryViewModel(private val container: AppContainer) : ViewModel() {
     fun delete(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.delete(entry) }
 
     fun restore(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.add(entry.copy(id = 0)) }
+
+    fun update(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.update(entry) }
 }
 
 /** Приём пищи по времени суток — чтобы не выбирать вручную каждый раз. */
@@ -134,6 +150,7 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var sheetMeal by remember { mutableStateOf<Meal?>(null) }
+    var editing by remember { mutableStateOf<FoodEntryEntity?>(null) }
     val today = LocalDate.now()
 
     Scaffold(
@@ -141,7 +158,16 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             CenterAlignedTopAppBar(
-                title = { Text(fmtDay(ui.day, today)) },
+                title = {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(fmtDay(ui.day, today))
+                        Text(
+                            ui.day.format(weekdayDate),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = { vm.shiftDay(-1) }) {
                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = "Предыдущий день")
@@ -167,7 +193,7 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val meal = if (ui.day == today) defaultMeal() else Meal.LUNCH
-                    AddButton("Фото", Icons.Outlined.PhotoCamera, Modifier.weight(1f)) {
+                    AddButton("Фото еды", Icons.Outlined.PhotoCamera, Modifier.weight(1.3f), primary = true) {
                         onAdd(AddMethod.PHOTO, ui.day, meal)
                     }
                     AddButton("Штрихкод", Icons.Outlined.QrCodeScanner, Modifier.weight(1f)) {
@@ -185,17 +211,7 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
                         meal = meal,
                         entries = items,
                         onAdd = { sheetMeal = meal },
-                        onDelete = { entry ->
-                            vm.delete(entry)
-                            scope.launch {
-                                val r = snackbar.showSnackbar(
-                                    "«${entry.name}» удалено",
-                                    actionLabel = "Вернуть",
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) vm.restore(entry)
-                            }
-                        },
+                        onOpen = { editing = it },
                     )
                 }
             }
@@ -211,7 +227,7 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                SheetOption("Сфотографировать еду", "Нейросеть определит блюда и калории", Icons.Outlined.PhotoCamera) {
+                SheetOption("Сфотографировать еду", "Блюдо узнаётся на телефоне, без интернета", Icons.Outlined.PhotoCamera) {
                     sheetMeal = null
                     onAdd(AddMethod.PHOTO, ui.day, meal)
                 }
@@ -219,14 +235,39 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
                     sheetMeal = null
                     onAdd(AddMethod.BARCODE, ui.day, meal)
                 }
-                SheetOption("Найти или ввести вручную", "Свои продукты и быстрая запись калорий", Icons.Outlined.EditNote) {
+                SheetOption("Найти или ввести вручную", "Справочник блюд, свои продукты, только калории", Icons.Outlined.EditNote) {
                     sheetMeal = null
                     onAdd(AddMethod.MANUAL, ui.day, meal)
                 }
             }
         }
     }
+
+    editing?.let { entry ->
+        EntrySheet(
+            entry = entry,
+            onDismiss = { editing = null },
+            onSave = {
+                vm.update(it)
+                editing = null
+            },
+            onDelete = {
+                editing = null
+                vm.delete(entry)
+                scope.launch {
+                    val r = snackbar.showSnackbar(
+                        "«${entry.name}» удалено",
+                        actionLabel = "Вернуть",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (r == SnackbarResult.ActionPerformed) vm.restore(entry)
+                }
+            },
+        )
+    }
 }
+
+private val weekdayDate = DateTimeFormatter.ofPattern("EEEE, d MMMM", RU)
 
 @Composable
 private fun SummaryCard(ui: DiaryUi) {
@@ -284,13 +325,22 @@ private fun SummaryCard(ui: DiaryUi) {
     }
 }
 
+/** Кнопки добавления: фото — главный способ, поэтому основной цвет. */
 @Composable
-private fun AddButton(text: String, icon: ImageVector, modifier: Modifier, onClick: () -> Unit) {
+private fun AddButton(text: String, icon: ImageVector, modifier: Modifier, primary: Boolean = false, onClick: () -> Unit) {
     FilledTonalButton(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 56.dp),
+        modifier = modifier.heightIn(min = 60.dp),
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         shape = MaterialTheme.shapes.medium,
+        colors = if (primary) {
+            ButtonDefaults.filledTonalButtonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            ButtonDefaults.filledTonalButtonColors()
+        },
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, contentDescription = null)
@@ -304,7 +354,7 @@ private fun MealSection(
     meal: Meal,
     entries: List<FoodEntryEntity>,
     onAdd: () -> Unit,
-    onDelete: (FoodEntryEntity) -> Unit,
+    onOpen: (FoodEntryEntity) -> Unit,
 ) {
     SectionCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -324,6 +374,7 @@ private fun MealSection(
             if (i == 0) Spacer(Modifier.height(4.dp))
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             ListItem(
+                onClick = { onOpen(e) },
                 colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 supportingContent = {
                     Column {
@@ -331,18 +382,7 @@ private fun MealSection(
                         MacroLegendInline(e.protein, e.fat, e.carbs)
                     }
                 },
-                trailingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(fmtInt(e.kcal), style = MaterialTheme.typography.titleSmall)
-                        IconButton(onClick = { onDelete(e) }) {
-                            Icon(
-                                Icons.Outlined.Delete,
-                                contentDescription = "Удалить «${e.name}»",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                },
+                trailingContent = { Text(fmtInt(e.kcal), style = MaterialTheme.typography.titleSmall) },
             ) { Text(e.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
         }
     }
@@ -356,4 +396,67 @@ private fun SheetOption(title: String, subtitle: String, icon: ImageVector, onCl
         leadingContent = { Icon(icon, contentDescription = null) },
         modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
     ) { Text(title) }
+}
+
+/** Правка записи: масса (калории и БЖУ пересчитываются пропорционально) или удаление. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun EntrySheet(
+    entry: FoodEntryEntity,
+    onDismiss: () -> Unit,
+    onSave: (FoodEntryEntity) -> Unit,
+    onDelete: () -> Unit,
+) {
+    val byGrams = entry.grams > 0
+    var value by remember(entry.id) { mutableStateOf(fmtInt(if (byGrams) entry.grams else entry.kcal).replace(" ", "")) }
+    var meal by remember(entry.id) { mutableStateOf(entry.meal) }
+    val v = parseNumber(value)?.takeIf { it > 0 && it < 5000 }
+    val k = v?.let { if (byGrams) it / entry.grams else it / entry.kcal.coerceAtLeast(1.0) } ?: 1.0
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(entry.name, style = MaterialTheme.typography.titleLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NumberField(
+                    if (byGrams) "Масса" else "Калории",
+                    value,
+                    { value = it },
+                    Modifier.width(150.dp),
+                    suffix = if (byGrams) "г" else "ккал",
+                    error = if (v == null) "Введите число" else null,
+                    decimal = false,
+                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                    Text(fmtKcal(entry.kcal * k), style = MaterialTheme.typography.titleLarge)
+                    MacroLegendInline(entry.protein * k, entry.fat * k, entry.carbs * k)
+                }
+            }
+            MealChoice(meal, { meal = it })
+            Button(
+                onClick = {
+                    onSave(
+                        entry.copy(
+                            meal = meal,
+                            grams = if (byGrams) v ?: entry.grams else entry.grams,
+                            kcal = entry.kcal * k,
+                            protein = entry.protein * k,
+                            fat = entry.fat * k,
+                            carbs = entry.carbs * k,
+                        ),
+                    )
+                },
+                enabled = v != null,
+                modifier = Modifier.fillMaxWidth().height(52.dp),
+            ) { Text("Сохранить") }
+            TextButton(
+                onClick = onDelete,
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            ) {
+                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Удалить из дневника")
+            }
+        }
+    }
 }

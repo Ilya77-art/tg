@@ -1,0 +1,239 @@
+# Справочник блюд для распознавания по фото и офлайн-поиска.
+# Колонки: id, название, ккал, белки, жиры, углеводы (на 100 г), порция (г), метки моделей, синонимы для поиска.
+# Метки: f:<класс модели AIY food_V1>, i:<класс ImageNet (EfficientNet-Lite0)>. Значения — типичные, по справочникам состава блюд.
+# --- Супы
+borscht	Борщ со сметаной	55	2.8	2.9	4.6	300	f:Borscht	борщ
+shchi	Щи	40	1.8	2.2	3.4	300	f:Shchi;f:Cabbage soup	щи капустные
+solyanka	Солянка мясная	70	4.6	4.5	2.6	300	f:Solyanka	солянка
+rassolnik	Рассольник	45	1.8	2.3	4.5	300	f:Rassolnik	рассольник
+ukha	Уха	46	5.0	1.6	3.0	300	f:Ukha;f:Fisherman's soup;f:Psarosoupa;f:Caldeirada	рыбный суп
+okroshka	Окрошка на кефире	60	3.3	3.2	4.5	300	f:Okroshka;f:Tarator	окрошка
+chicken_soup	Куриный суп с лапшой	40	2.9	1.4	4.0	300	f:Caldo de pollo;f:Samgye-tang;f:Macaroni soup;f:Chikhirtma	куриный суп лапша бульон
+broth	Бульон	15	2.0	0.6	0.3	300	f:Consommé;i:consomme	бульон
+pea_soup	Гороховый суп	66	4.4	2.0	7.7	300	f:Pea soup;f:Fasolada;f:Senate bean soup	гороховый суп
+cream_soup	Крем-суп овощной	60	1.8	3.8	4.8	300	f:Vichyssoise;f:Leek soup;f:Sweet potato soup;f:Cucumber soup	суп-пюре крем-суп грибной тыквенный
+kharcho	Харчо	70	4.0	3.5	5.5	300	f:Kharcho	харчо
+lagman	Лагман	95	5.0	3.6	10.5	350	f:Lamian;f:Beef noodle soup	лагман
+minestrone	Минестроне	40	1.6	1.2	5.6	300	f:Minestrone;f:Ribollita	овощной суп
+gazpacho	Гаспачо	30	0.9	1.2	4.0	250	f:Gazpacho;f:Salmorejo	томатный суп
+miso	Мисо-суп	25	2.0	0.9	2.4	250	f:Miso soup	мисо
+ramen	Рамен	90	5.0	3.5	10.0	400	f:Ramen;f:Champon;f:Wonton noodles	рамен лапша суп
+pho	Фо бо	50	3.6	1.0	6.6	400	f:Pho;f:Bún bò Huế	фо
+tom_yum	Том ям	45	4.0	2.2	2.4	300	f:Tom yum;f:Tom kha kai	том ям
+onion_soup	Луковый суп	55	2.3	2.8	5.0	300	f:French onion soup	луковый суп
+chowder	Сливочный суп с морепродуктами	80	3.5	4.5	6.5	300	f:Clam chowder;f:Chowder;f:Corn chowder;f:Bisque;f:Cullen skink	чаудер
+goulash_soup	Суп-гуляш	75	5.5	3.6	5.2	300	f:Gulyásleves;f:Bob chorba;f:Chorba	гуляш суп
+# --- Горячее: мясо и птица
+pilaf	Плов	180	6.8	7.5	21.5	300	f:Pilaf	плов
+biryani	Бирьяни	170	7.0	6.0	22.0	300	f:Hyderabadi biryani;f:Majboos;f:Mandi;f:Maqluba	бирьяни
+pelmeni	Пельмени	245	11.9	12.4	22.0	250	f:Dumpling;f:Jiaozi;f:Chuchvara;f:Kalduny;f:Maultasche	пельмени
+vareniki	Вареники с картофелем	200	4.5	5.3	33.5	250	f:Pierogi;f:Kopytka	вареники
+manti	Манты	220	10.0	11.0	20.0	250	f:Manti	манты
+khinkali	Хинкали	230	10.5	10.6	23.0	250	f:Khinkali	хинкали
+bao	Паровые булочки с мясом	230	8.0	8.0	32.0	150	f:Baozi;f:Cha siu bao;f:Bánh bao;f:Nikuman	баоцзы пянсе
+dimsum	Димсамы	200	9.0	8.0	23.0	150	f:Dim sum;f:Har gow;f:Shumai;f:Xiaolongbao;f:Wonton	димсамы
+golubtsy	Голубцы	105	6.2	5.8	7.4	250	f:Cabbage roll;f:Gołąbki;f:Sarma	голубцы
+dolma	Долма	150	7.0	10.0	8.0	200	f:Dolma	долма
+kotleta	Котлета мясная	230	15.0	15.0	9.0	120	f:Patty;f:Salisbury steak;f:Wallenbergare;f:Pljeskavica;f:Zrazy;f:Frikadeller	котлета зразы
+kotleta_chicken	Котлета куриная	190	18.0	10.0	7.0	110	f:Pozharsky cutlet	куриная котлета пожарская
+otbivnaya	Отбивная в панировке	260	20.0	15.0	11.0	150	f:Schnitzel;f:Kotlet schabowy;f:Escalope;f:Tonkatsu;f:Cordon bleu;f:Karađorđeva šnicla;f:Chicken fried steak	шницель отбивная
+teftely	Тефтели в соусе	150	9.5	9.0	7.5	200	f:Meatball;f:Köttbullar;f:Kofta;f:Smyrna meatballs;f:Steamed meatball;f:Beef ball	тефтели фрикадельки
+stroganoff	Бефстроганов	200	14.0	15.0	3.0	200	f:Beef Stroganoff;f:Sausage Stroganoff;f:Zürcher Geschnetzeltes	бефстроганов
+goulash	Гуляш	150	13.0	9.5	3.5	200	f:Goulash;f:American goulash;f:Ragout;f:Carbonade flamande;f:Beef bourguignon;f:Hachee	гуляш тушёная говядина
+chicken_paprika	Курица тушёная в соусе	140	14.0	8.0	3.0	250	f:Chicken paprikash;f:Chakapuli;f:Coq au vin;f:Chicken à la King;f:Fricasse	курица тушёная фрикасе
+shashlik	Шашлык	230	20.0	16.0	1.0	200	f:Shashlik;f:Souvlaki;f:Satay;f:Yakitori;f:Arrosticini;f:Shish taouk;f:Jujeh kabab;f:Spiedie;f:Pincho;f:Frigărui;f:Espetada;f:Sosatie;f:Kushikatsu	шашлык
+lula	Люля-кебаб	260	16.0	20.0	3.0	150	f:Ćevapi;f:Mititei;f:Shami kebab	люля кебаб
+shawarma	Шаурма	220	10.0	11.0	20.0	300	f:Shawarma;f:Gyro;f:Tantuni	шаурма шаверма
+wrap	Ролл в лаваше	200	9.0	8.0	23.0	250	f:Wrap;f:Burrito;f:Breakfast burrito;f:Mission burrito;f:Chimichanga;i:burrito	ролл буррито лаваш
+fried_chicken	Курица жареная	250	23.0	15.0	6.0	200	f:Fried chicken;f:Crispy fried chicken;f:Ayam goreng;f:Hot chicken;f:Chicken fingers;f:Orange chicken;f:Sesame chicken	курица жареная
+wings	Куриные крылышки	280	22.0	20.0	3.0	200	f:Buffalo wing;f:Swiss wing	крылья крылышки
+nuggets	Наггетсы	290	15.0	18.0	17.0	150	f:Chicken nugget	наггетсы
+baked_chicken	Курица запечённая	190	25.0	10.0	0.5	200	f:White cut chicken;f:Tandoori chicken;f:Kai yang;f:Cornish game hen;f:Soy sauce chicken;f:Wenchang chicken;f:Chicken Maryland;f:Hainanese chicken rice	курица запеченная окорочок
+chicken_breast	Куриная грудка отварная	137	29.8	1.8	0.5	150		грудка курица филе
+chicken_curry	Курица карри	150	13.0	8.0	6.0	250	f:Chicken curry;f:Butter chicken;f:Chicken karahi;f:Murgh musallam;f:Japanese curry;f:Red curry;f:Green curry;f:Massaman curry	карри
+steak	Стейк говяжий	230	26.0	14.0	0.0	200	f:Delmonico steak;f:London broil;f:Steak Diane;f:Churrasco;f:Carne asada;f:Bistek;f:Bife a cavalo;f:Surf and turf;f:Roast beef;f:Steak de Burgo;f:Swiss steak	стейк говядина ростбиф
+pork_roast	Свинина запечённая	260	24.0	18.0	0.0	200	f:Flæskesteg;f:Siu yuk;f:Char siu;f:Suckling pig;f:Babi panggang;f:Red braised pork belly;f:Twice-cooked pork	свинина буженина
+rulka	Рулька свиная	290	22.0	22.0	0.0	250	f:Schweinshaxe;f:Jokbal	рулька
+sausages	Сосиски / колбаски	260	11.0	23.9	1.6	100	f:Bratwurst;f:Kielbasa;f:Sausage;f:Breakfast sausage;f:Andouille;f:Boerewors;f:Debrecener;f:Falukorv;f:Chorizo;f:Merguez;f:Cudighi	сосиски колбаски сардельки
+kolbasa	Колбаса варёная	260	12.0	23.0	1.0	50	f:Bologna sausage;f:Mortadella;f:Lebanon bologna	колбаса докторская
+salami	Колбаса сырокопчёная	470	24.0	41.0	1.0	30	f:Salami;f:Pepperoni;f:Fuet;f:Ciauscolo	салями сервелат
+ham	Ветчина	270	14.0	24.0	1.0	50	f:Prosciutto;f:Jamón;f:Jamón serrano;f:Jamón ibérico;f:Prosciutto di Norcia	ветчина хамон
+hot_dog	Хот-дог	270	10.0	15.0	24.0	150	f:Hot dog;f:Chili dog;f:Corn dog;f:Chicago-style hot dog;f:Coney Island hot dog;f:Michigan hot dog;f:Seattle-style hot dog;f:Italian hot dog;f:Dodger Dog;f:Cheese dog;i:hotdog	хот-дог
+burger	Бургер	250	13.0	12.0	22.0	220	f:Hamburger;f:Veggie burger;f:Buffalo burger;f:Afghani burger;f:Chili burger;f:Luther Burger;f:Jucy Lucy;f:Patty melt	бургер гамбургер
+cheeseburger	Чизбургер	265	14.0	13.0	23.0	220	f:Cheeseburger;f:Ciabatta Bacon Cheeseburger;i:cheeseburger	чизбургер
+meatloaf	Мясной рулет	220	15.0	15.0	7.0	200	f:Meatloaf;f:Leberkäse;f:Meatcake;i:meat loaf	мясной рулет запеканка мясная
+chili	Чили кон карне	120	8.0	5.0	10.0	300	f:Chili con carne;f:Cincinnati chili;f:Frijoles charros	чили фасоль с мясом
+liver	Печень жареная	200	22.0	10.0	5.0	150	f:Liver and onions;f:Calf's liver and bacon	печень печёнка
+kholodets	Холодец	120	14.0	7.0	0.5	150	f:Aspic;f:Pork jelly;f:Pihtije;f:Jambon persillé	холодец студень заливное
+salo	Сало	797	2.4	89.0	0.0	30	f:Salo	сало
+beshbarmak	Бешбармак	180	11.0	8.0	16.0	300	f:Beshbarmak	бешбармак
+satsivi	Сациви	200	15.0	14.0	4.0	200	f:Satsivi	сациви
+# --- Рыба и морепродукты
+fried_fish	Рыба жареная	190	18.0	10.0	6.0	150	f:Fried fish;f:Ikan goreng;f:Finnan haddie;f:Fish slice	рыба жареная минтай треска
+baked_fish	Рыба запечённая	140	20.0	6.0	1.0	150	f:Masgouf;f:Huachinango a la Veracruzana;f:Bacalhau;f:Bacalhau com natas	рыба запеченная
+salmon	Лосось слабосолёный	200	21.0	12.5	0.0	80	f:Gravlax	лосось семга форель
+herring	Сельдь солёная	220	17.5	16.5	0.0	80	f:Rollmops;f:Kipper;f:Isterband	селёдка сельдь
+fish_cakes	Рыбные котлеты	170	13.0	9.0	9.0	150	f:Fish ball;f:Crab cake;f:Brandade	рыбные котлеты
+shrimp	Креветки	100	21.0	1.5	0.0	150	f:White boiled shrimp;f:Garlic butter shrimp;f:Scampi;f:Steamed clams	креветки морепродукты
+fried_shrimp	Креветки в кляре	240	14.0	12.0	19.0	150	f:Fried shrimp;f:Prawn ball;f:Tempura	креветки темпура
+squid	Кальмары	120	18.0	3.5	3.0	150	f:Squid;f:Octopus;f:Orange cuttlefish	кальмар осьминог
+sushi	Суши и роллы	150	6.0	3.0	25.0	200	f:Sushi;f:Gimbap;f:Spam musubi	суши роллы
+onigiri	Онигири	170	4.0	1.0	36.0	120	f:Onigiri	онигири рисовый шарик
+poke	Поке	140	9.0	5.0	15.0	350	f:Poke;f:Bibimbap;f:Ogok-bap	поке боул бибимбап
+# --- Гарниры и каши
+rice	Рис отварной	130	2.7	0.3	28.2	180	f:White rice;f:Coconut rice	рис
+fried_rice	Рис жареный с овощами	170	4.5	6.0	25.0	250	f:Fried rice;f:Yangzhou fried rice;f:Kimchi fried rice;f:Thai fried rice;f:Arroz chaufa;f:American fried rice;f:Hokkien fried rice	жареный рис
+risotto	Ризотто	160	4.5	6.0	22.0	250	f:Risotto	ризотто
+paella	Паэлья	160	9.0	5.0	20.0	300	f:Paella;f:Arròs negre;f:Jambalaya;f:Arroz con pollo;f:Portuguese seafood rice	паэлья
+buckwheat	Гречка отварная	110	4.2	1.1	21.3	200		гречка гречневая каша
+oatmeal	Овсяная каша на молоке	100	3.4	3.2	14.5	250	f:Hasty pudding;f:Vispipuuro	овсянка геркулес каша
+rice_porridge	Рисовая каша на молоке	100	2.8	3.0	15.0	250	f:Congee;f:Teochew porridge;f:Rice pudding;f:Champorado	рисовая каша
+semolina	Манная каша на молоке	98	3.0	3.2	15.3	250		манка манная каша
+millet	Пшённая каша	110	3.5	2.5	18.0	250		пшёнка пшенная каша
+pasta	Макароны отварные	140	5.0	1.1	28.0	200		макароны паста
+spaghetti	Спагетти с томатным соусом	150	6.0	4.5	22.0	300	f:Spaghetti;f:Spaghetti aglio e olio;f:Spaghetti alle vongole	спагетти болоньезе паста
+carbonara	Паста карбонара	210	9.0	10.0	21.0	300	f:Carbonara;i:carbonara	карбонара
+mac_cheese	Макароны с сыром	190	8.0	8.0	21.0	250	f:Macaroni and cheese;f:Johnny Marzetti;f:American chop suey	макароны с сыром
+navy_pasta	Макароны по-флотски	190	9.0	8.0	21.0	300		макароны по-флотски
+lasagna	Лазанья	160	9.0	8.0	13.0	250	f:Lasagne;f:Pastitsio;f:Giouvetsi	лазанья
+moussaka	Мусака	140	7.0	9.0	8.0	250	f:Moussaka;f:Parmigiana;f:Karnıyarık	мусака баклажаны запеченные
+noodles	Лапша с овощами вок	150	6.0	5.0	20.0	300	f:Chow mein;f:Lo mein;f:Yakisoba;f:Chinese noodles;f:Yaki udon;f:Shanghai fried noodles;f:Char kway teow;f:Drunken noodles;f:Japchae;f:Dandan noodles;f:Zhajiangmian	лапша вок удон
+pad_thai	Пад тай	170	7.0	6.0	22.0	300	f:Pad thai	пад тай
+udon	Удон	120	4.0	2.0	22.0	300	f:Udon;f:Hōtō	удон
+couscous	Кускус	150	5.0	2.5	27.0	200	f:Couscous;f:Tabbouleh	кускус булгур
+mashed_potato	Картофельное пюре	98	2.1	4.0	13.5	200	f:Mashed potato;f:Colcannon;f:Stamppot;f:Champ;f:Aligot;i:mashed potato	пюре картофельное
+fried_potato	Картофель жареный	190	2.8	9.5	23.4	200	f:Home fries;f:Potatoes O'Brien;f:Rösti;f:Pyttipanna;f:Hangtown fry	картошка жареная
+potato_wedges	Картофель по-деревенски	180	3.0	8.0	24.0	150	f:Potato wedges;f:Potato skins;f:Funeral potatoes	картофельные дольки
+fries	Картофель фри	312	3.4	15.0	41.0	120	f:Cheese fries;f:Carne asada fries	фри
+boiled_potato	Картофель отварной	82	2.0	0.4	17.0	200	f:Salt potatoes;f:Baked potato	картошка варёная печёная
+draniki	Драники	190	3.5	10.0	22.0	150	f:Boxty;f:Kroppkaka	драники картофельные оладьи
+gratin	Картофельная запеканка	140	4.0	7.5	14.0	250	f:Gratin dauphinois;f:Tartiflette;f:Janssons frestelse;f:Truffade	запеканка картофельная гратен
+veg_stew	Овощное рагу	70	1.5	4.0	7.0	250	f:Ratatouille;f:Lecsó;f:Sataraš;f:Ajapsandali;f:Pisto;f:Caponata;f:Piperade;f:Escalivada;f:Matbukha	рагу овощное лечо рататуй
+stuffed_pepper	Перец фаршированный	100	6.0	5.0	8.0	250	f:Stuffed peppers;f:Punjena paprika;f:Chile relleno;f:Stuffed squash	перец фаршированный
+lobio	Лобио	110	6.0	4.0	13.0	200	f:Lobio;f:Pasulj;f:Rajma;f:Red beans and rice;f:Boston baked beans;f:Pork and beans;f:Gigandes plaki	фасоль лобио
+dal	Дал из чечевицы	120	6.0	4.0	15.0	250	f:Dal makhani;f:Dal bhat;f:Sambar;f:Chana masala;f:Khichdi	чечевица нут дал
+veg_curry	Овощное карри	120	4.0	6.0	12.0	250	f:Aloo gobi;f:Palak paneer;f:Shahi paneer;f:Dum Aloo;f:Sarson da saag	карри овощное
+# --- Яйца, молочное, завтраки
+omelette	Омлет	155	10.0	12.0	2.0	150	f:Omelette;f:Chinese steamed eggs;f:Gyeran-jjim;f:Oyster omelette;f:Omurice	омлет
+fried_eggs	Яичница	196	13.6	15.0	0.9	120	f:Huevos rancheros;f:Huevos divorciados;f:Eggs Benedict	яичница глазунья
+scrambled	Яичница с помидорами	110	7.0	8.0	3.0	200	f:Stir-fried tomato and scrambled eggs;f:Menemen;f:Shakshouka;f:Çılbır	шакшука яичница с помидорами
+boiled_egg	Яйцо варёное	155	12.6	10.6	1.1	55	f:Tea egg;f:Soy egg;f:Century egg	яйцо варёное
+deviled_egg	Яйца фаршированные	200	11.0	16.0	2.0	100	f:Deviled egg	фаршированные яйца
+syrniki	Сырники	220	15.0	10.0	18.0	150	f:Syrniki;f:Quarkkäulchen	сырники
+tvorog	Творог 5%	121	17.2	5.0	1.8	180		творог
+tvorog_casserole	Творожная запеканка	170	12.0	6.0	17.0	150		запеканка творожная
+yogurt	Йогурт натуральный	68	5.0	3.2	3.5	150		йогурт
+kefir	Кефир 2,5%	53	2.9	2.5	4.0	250		кефир
+milk	Молоко 2,5%	52	2.8	2.5	4.7	250		молоко
+cheese	Сыр твёрдый	360	24.0	29.0	0.0	30	f:Raclette	сыр
+fried_cheese	Сыр жареный	320	18.0	24.0	9.0	120	f:Smažený sýr;f:Mozzarella sticks;f:Frico	сыр жареный
+muesli	Мюсли с йогуртом	160	5.0	5.0	23.0	200	f:Muesli;f:Parfait	мюсли гранола
+blini	Блины	230	6.0	9.0	31.0	150	f:Crêpe;f:Palatschinke;f:Pannenkoek	блины блинчики
+oladi	Оладьи	230	6.5	8.0	33.0	150	f:Pancake;f:Racuchy;f:Poffertjes	оладьи панкейки
+waffles	Вафли	290	7.0	14.0	35.0	100	f:Waffle;f:Chicken and waffles	вафли
+toast	Гренки	230	8.0	10.0	27.0	100	f:French toast;f:Milk toast;f:Kaya toast	гренки тост
+# --- Салаты и закуски
+olivier	Салат оливье	190	5.5	16.0	6.5	200	f:Salată de boeuf	оливье
+vinegret	Винегрет	100	1.7	6.5	8.5	200	f:Vinegret	винегрет
+shuba	Сельдь под шубой	190	7.0	15.0	7.0	200	f:Dressed herring	шуба
+greek_salad	Греческий салат	120	3.2	10.0	4.5	200	f:Greek salad;f:Dakos	греческий салат
+caesar	Цезарь с курицей	190	11.0	13.0	7.0	200	f:Cobb salad	цезарь салат с курицей
+crab_salad	Крабовый салат	180	5.5	13.0	10.0	200		крабовый салат
+veg_salad	Салат из свежих овощей	60	1.0	4.5	4.0	200	f:Garden salad;f:Kachumbari;f:Fattoush;f:Pico de gallo;f:Kosambari;f:Lalab	салат овощной огурцы помидоры
+caprese	Капрезе	200	11.0	16.0	3.0	150	f:Caprese salad	капрезе моцарелла
+coleslaw	Салат из капусты	70	1.5	5.0	5.5	150	f:Coleslaw;f:Curtido;f:Michigan salad	капустный салат
+potato_salad	Картофельный салат	150	2.5	9.0	14.0	200	f:Potato salad;f:Macaroni salad;f:Pasta salad	картофельный салат
+nicoise	Салат нисуаз	120	8.0	7.0	6.0	250	f:Salade niçoise;f:Waldorf salad	нисуаз
+eggplant_caviar	Икра баклажанная	90	1.7	6.0	7.0	100	f:Baba ghanoush;f:Eggplant Salad;f:Zaalouk;f:Makdous;f:Pkhali	икра баклажанная кабачковая
+hummus	Хумус	170	8.0	9.6	14.0	60	f:Hummus;f:Ful medames;f:Fatteh	хумус
+guacamole	Гуакамоле	160	2.0	14.7	8.5	60	i:guacamole	гуакамоле авокадо
+pickles	Овощи солёные	13	0.8	0.1	1.7	100	f:Pickled cucumber;f:Murături;f:Tsukemono;f:Pao cai;f:Dongchimi	огурцы солёные квашеная капуста
+kimchi	Кимчи	20	1.5	0.5	2.4	100	f:Kimchi;f:Baek-kimchi;f:Nabak-kimchi	кимчи
+falafel	Фалафель	330	13.0	18.0	32.0	100	f:Falafel;f:Sabich salad	фалафель
+spring_rolls	Спринг-роллы	200	6.0	9.0	24.0	150	f:Chả giò;f:Popiah;f:Gỏi cuốn	спринг-роллы
+onion_rings	Луковые кольца	330	4.5	19.0	36.0	100	f:Onion ring;f:Pakora;f:Bhaji	луковые кольца
+tacos	Тако	220	10.0	11.0	20.0	150	f:Taco;f:Tostada;f:Taquito;f:Enchilada;f:Al pastor;f:Gordita	тако
+quesadilla	Кесадилья	280	13.0	14.0	26.0	200	f:Quesadilla;f:Sincronizada;f:Arizona cheese crisp	кесадилья
+nachos	Начос	340	9.0	19.0	35.0	150	f:Nachos;f:Chips and dip;f:Totopo	начос чипсы
+# --- Пицца, бутерброды, выпечка
+pizza	Пицца	260	11.0	10.0	31.0	250	f:Neapolitan pizza;f:New York-style pizza;f:Chicago-style pizza;f:California-style pizza;f:Detroit-style pizza;f:St. Louis-style pizza;f:New Haven-style pizza;f:Quad City-style pizza;f:Pizza bagel;f:Flammekueche;f:Pissaladière;i:pizza	пицца
+sandwich	Бутерброд / сэндвич	250	10.0	11.0	27.0	150	f:Sandwich;f:Club sandwich;f:Ham and cheese sandwich;f:Cheese sandwich;f:Submarine sandwich;f:Smørrebrød;f:Tuna fish sandwich;f:BLT;f:Steak sandwich;f:Chicken sandwich;f:Breakfast sandwich;f:Roast beef sandwich;f:Reuben sandwich;f:Piadina	бутерброд сэндвич
+bread	Хлеб пшеничный	250	8.0	1.5	49.0	40	f:Cottage loaf;f:Challah;f:Pane di Altamura;f:Manchet;i:French loaf	хлеб батон
+rye_bread	Хлеб ржаной	210	6.6	1.2	41.0	40	f:Rye bread	хлеб чёрный бородинский
+lavash	Лепёшка / лаваш	270	9.0	2.0	55.0	80	f:Khubz;f:Yufka;f:Bakarkhani;f:Laobing;f:Lahoh;f:Injera;f:Puri;f:Aloo paratha;f:Mughlai paratha	лепёшка лаваш пита
+bagel	Бублик / бейгл	260	10.0	1.5	51.0	90	f:Bagel dog;f:Kalach;i:bagel;i:pretzel	бублик баранка сушка
+bun	Булочка сдобная	330	7.5	9.0	54.0	80	f:Chelsea bun;f:Bath bun;f:Saffron bun;f:Iced bun;f:Melonpan;f:Anpan;f:Kifli;f:Pampushka;f:Buchteln;f:Zopf	булочка сдоба
+cinnamon_roll	Булочка с корицей	380	6.0	15.0	55.0	100	f:Cinnamon roll;f:Bear claw;f:Babka	синнабон булочка с корицей
+croissant	Круассан	410	8.0	21.0	46.0	60	f:Pain au chocolat;f:Kouign-amann	круассан
+vatrushka	Ватрушка	300	9.0	9.0	45.0	90	f:Vatrushka	ватрушка
+pirozhki	Пирожки печёные	280	7.5	10.0	40.0	80	f:Pirozhki;f:Karelian pasty;f:Pirog	пирожки пирожок
+pie_meat	Пирог с мясом	260	9.0	12.0	29.0	150	f:Coulibiac;f:Kalakukko;f:Pot pie;f:Scotch pie;f:Natchitoches meat pie;i:potpie	пирог с мясом курник кулебяка
+samsa	Самса	300	10.0	16.0	29.0	120	f:Samosa;f:Empanada;f:Qutab;f:Bolani	самса чебурек
+burek	Пирог слоёный с сыром	330	10.0	19.0	30.0	150	f:Börek;f:Banitsa;f:Tiropita;f:Spanakopita;f:Kolokythopita;f:Zelnik	слоёный пирог с сыром бурек
+khachapuri	Хачапури	300	12.0	13.0	33.0	200	f:Khachapuri;f:Lobiani	хачапури
+# --- Десерты и сладкое
+fruit_pie	Пирог с фруктами	260	3.0	12.0	35.0	120	f:Apple pie;f:Cherry pie;f:Blueberry pie;f:Apple strudel;f:Strudel;f:Apple cake;f:Tarte Tatin;f:Apple crisp;f:Cobbler;f:Zwetschgenkuchen;f:Rhubarb pie;f:Blackberry pie	шарлотка пирог яблочный штрудель
+medovik	Медовик	400	6.0	18.0	53.0	100	f:Honey cake	медовик
+napoleon	Наполеон	370	5.0	22.0	38.0	100	f:Mille-feuille;f:Tompouce	наполеон
+cheesecake	Чизкейк	320	6.0	22.0	25.0	120	f:Cheesecake;f:Ostkaka;f:Paskha	чизкейк пасха творожная
+choco_cake	Шоколадный торт	370	5.0	18.0	48.0	100	f:Devil's food cake;f:Black Forest gateau;f:Sachertorte;f:German chocolate cake;f:Kladdkaka;f:Torta caprese;f:Dobos torte;f:Esterházy torte	торт шоколадный
+brownie	Брауни	420	5.0	22.0	52.0	70	f:Chocolate brownie;f:Blondie;f:Dessert bar	брауни
+cake	Торт бисквитный	350	5.0	15.0	48.0	100	f:Red velvet cake;f:Pound cake;f:Coconut cake;f:Tres leches cake;f:Angel food cake;f:Chantilly cake;f:Princess cake;f:Boston cream pie;f:Ice cream cake;f:Swiss roll;f:Bundt cake;f:Gugelhupf	торт бисквит рулет
+cupcake	Кекс / маффин	380	6.0	18.0	48.0	80	f:Cupcake;f:Madeleine;f:Poppyseed muffin;f:Castella	кекс маффин
+kulich	Кулич	340	7.5	10.0	55.0	100	f:Kulich;f:Panettone;f:Cozonac;f:Tsoureki	кулич
+ice_cream	Мороженое пломбир	230	3.5	15.0	21.0	80	f:Sundae;f:Kulfi;f:Frozen yogurt;f:Banana split;f:Knickerbocker glory;f:Fried ice cream;i:ice cream;i:ice lolly	мороженое пломбир
+donut	Пончик	400	5.0	22.0	45.0	70	f:Doughnut;f:Berliner;f:Pączki;f:Boston cream doughnut;f:Oliebol;f:Sfenj;f:Lokma;f:Churro	пончик донат
+cookies	Печенье	450	7.0	18.0	65.0	30	f:Chocolate chip cookie;f:Butter cookie;f:Peanut butter cookie;f:Snickerdoodle;f:Speculaas;f:Moravian spice cookies;f:Marie biscuit;f:Almond biscuit;f:Macaron	печенье пряник
+pudding	Пудинг / панна-котта	160	4.0	6.0	22.0	130	f:Panna cotta;f:Crème brûlée;f:Flan;f:Crème caramel;f:Chocolate pudding;f:Tapioca pudding;f:Mango pudding;f:Pistachio pudding;f:Bavarian cream;f:Soufflé;i:trifle;f:Trifle	десерт пудинг панна-котта
+kissel	Кисель	55	0.0	0.0	14.0	200	f:Kissel;f:Rødgrød	кисель
+kompot	Компот	45	0.2	0.0	11.0	250	f:Kompot	компот
+halva	Халва	520	12.0	30.0	54.0	30	f:Halva	халва
+baklava	Пахлава	430	6.0	25.0	47.0	60	f:Baklava;f:Azerbaijani pakhlava;f:Kanafeh;f:Qatayef;f:Basbousa	пахлава
+churchkhela	Чурчхела	410	9.0	12.0	66.0	50	f:Churchkhela	чурчхела
+candy	Конфеты / шоколад	540	5.0	32.0	57.0	30	f:Fudge;f:Caramel;f:Krówki;f:Turrón;f:Candied almonds;f:Jelly bean	конфеты шоколад
+# --- Фрукты и овощи
+apple	Яблоко	47	0.4	0.4	9.8	180	i:Granny Smith	яблоко
+banana	Банан	96	1.5	0.5	21.0	120	i:banana;f:Frozen banana	банан
+orange	Апельсин	43	0.9	0.2	8.1	180	i:orange	апельсин мандарин
+lemon	Лимон	34	0.9	0.1	3.0	60	i:lemon	лимон
+strawberry	Клубника	41	0.8	0.4	7.5	150	i:strawberry	клубника ягоды
+pineapple	Ананас	52	0.4	0.2	11.5	150	i:pineapple	ананас
+pomegranate	Гранат	72	0.7	0.6	14.5	200	i:pomegranate	гранат
+fig	Инжир	74	0.7	0.2	13.7	60	i:fig	инжир
+broccoli	Брокколи	34	2.8	0.4	5.2	150	i:broccoli	брокколи
+cauliflower	Цветная капуста	30	2.5	0.3	4.2	150	i:cauliflower	цветная капуста
+cucumber	Огурец	15	0.8	0.1	2.8	120	i:cucumber	огурец
+zucchini	Кабачок	24	0.6	0.3	4.6	150	i:zucchini	кабачок цукини
+pepper	Перец болгарский	27	1.3	0.1	5.3	150	i:bell pepper	перец сладкий
+mushroom	Шампиньоны	27	4.3	1.0	0.1	100	i:mushroom	грибы шампиньоны
+corn	Кукуруза варёная	123	4.1	2.3	22.5	150	i:corn;i:ear;f:Elote	кукуруза
+cabbage	Капуста белокочанная	28	1.8	0.1	4.7	150	i:head cabbage	капуста
+pumpkin	Тыква	26	1.0	0.1	6.5	150	i:butternut squash;i:acorn squash;i:spaghetti squash;f:Mashed pumpkin	тыква
+tomato	Помидор	20	0.6	0.2	4.2	120		помидор томат
+avocado	Авокадо	160	2.0	14.7	8.5	100		авокадо
+nuts	Орехи	610	16.0	55.0	14.0	30		орехи грецкий миндаль
+# --- Напитки
+coffee	Кофе чёрный	2	0.2	0.0	0.3	150	i:espresso	кофе эспрессо американо
+latte	Кофе с молоком	40	2.0	2.0	3.3	250	i:cup;i:coffee mug	капучино латте кофе с молоком
+tea	Чай без сахара	1	0.0	0.0	0.2	250		чай
+wine	Вино красное сухое	68	0.2	0.0	0.3	150	i:red wine	вино
+beer	Пиво светлое	43	0.3	0.0	4.6	500	i:beer glass;i:beer bottle	пиво
+juice	Сок апельсиновый	45	0.7	0.2	10.4	250		сок
+# --- Общие категории: для блюд модели, которых нет в справочнике по отдельности (подбираются по названию класса)
+gen_soup	Суп	50	2.5	2.2	5.0	300
+gen_stew	Тушёное блюдо	130	9.0	7.0	7.0	250
+gen_curry	Карри	140	8.0	8.0	9.0	250
+gen_salad	Салат	110	3.0	8.0	6.0	200
+gen_pasta	Лапша / паста	150	6.0	4.0	22.0	300
+gen_rice	Блюдо из риса	160	5.0	5.0	24.0	300
+gen_dumpling	Пельмени / клёцки	220	9.0	9.0	26.0	250
+gen_cake	Торт / пирожное	370	5.0	18.0	47.0	100
+gen_bakery	Выпечка	320	7.0	14.0	42.0	100
+gen_bread	Хлеб / лепёшка	270	8.5	3.5	51.0	70
+gen_poultry	Блюдо из птицы	180	18.0	10.0	4.0	200
+gen_meat	Мясное блюдо	230	18.0	16.0	3.0	200
+gen_fish	Рыба / морепродукты	150	16.0	7.0	5.0	200
+gen_egg	Блюдо из яиц	160	11.0	12.0	2.0	150
+gen_tofu	Блюдо из тофу	120	9.0	7.0	5.0	200
+gen_potato	Блюдо из картофеля	140	2.5	6.0	19.0	200
+gen_dish	Блюдо	180	7.0	9.0	17.0	250

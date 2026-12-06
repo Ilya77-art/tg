@@ -30,6 +30,8 @@ class DiaryRepository(
 
     suspend fun addAll(entries: List<FoodEntryEntity>) = foodDao.insertAll(entries)
 
+    suspend fun update(entry: FoodEntryEntity) = foodDao.update(entry)
+
     /** Фото не удаляем: запись можно вернуть кнопкой «Вернуть». */
     suspend fun delete(entry: FoodEntryEntity) = foodDao.delete(entry)
 

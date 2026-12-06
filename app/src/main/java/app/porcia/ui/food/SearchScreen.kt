@@ -1,5 +1,17 @@
 package app.porcia.ui.food
 
+import androidx.compose.foundation.layout.width
+
+import androidx.compose.ui.semantics.semantics
+
+import androidx.compose.ui.semantics.heading
+
+import app.porcia.ui.fmtInt
+
+import app.porcia.data.db.ProductSource
+
+import app.porcia.domain.food.CatalogFood
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +83,28 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
         .flatMapLatest { q -> if (q.isBlank()) container.diary.recentProducts() else container.diary.searchProducts(q.trim()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** Справочник блюд (тот же, что у распознавания по фото). */
+    fun catalog(q: String): List<CatalogFood> = if (q.isBlank()) emptyList() else container.catalog.search(q, limit = 20)
+
+    /** Блюдо справочника становится своим продуктом: дальше — обычный экран продукта с выбором граммов. */
+    suspend fun fromCatalog(food: CatalogFood): String {
+        val id = ProductEntity.CUSTOM_PREFIX + "catalog:" + food.id
+        container.diary.saveProduct(
+            ProductEntity(
+                id = id,
+                name = food.name,
+                brand = null,
+                kcal100 = food.kcal100,
+                protein100 = food.protein100,
+                fat100 = food.fat100,
+                carbs100 = food.carbs100,
+                servingGrams = food.portionGrams,
+                source = ProductSource.USER,
+            ),
+        )
+        return id
+    }
+
     suspend fun quickAdd(name: String, kcal: Double, protein: Double, fat: Double, carbs: Double) {
         container.diary.add(
             FoodEntryEntity(
@@ -100,6 +134,8 @@ fun SearchScreen(
     val query by vm.query.collectAsState()
     val results by vm.results.collectAsState()
     var quick by remember { mutableStateOf(false) }
+    val catalog = remember(query) { vm.catalog(query) }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
         topBar = {
@@ -116,39 +152,38 @@ fun SearchScreen(
                 OutlinedTextField(
                     value = query,
                     onValueChange = { vm.query.value = it },
-                    label = { Text("Поиск по своим продуктам") },
+                    label = { Text("Продукт или блюдо") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onNewProduct, modifier = Modifier.weight(1f).height(48.dp)) {
+                    FilledTonalButton(onClick = onNewProduct, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         Icon(Icons.Outlined.Add, contentDescription = null)
-                        Text("Новый продукт")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Новый продукт", maxLines = 1)
                     }
-                    FilledTonalButton(onClick = { quick = true }, modifier = Modifier.weight(1f).height(48.dp)) {
+                    FilledTonalButton(onClick = { quick = true }, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                         Icon(Icons.Outlined.Bolt, contentDescription = null)
-                        Text("Быстро ккал")
+                        Spacer(Modifier.width(4.dp))
+                        Text("Только калории", maxLines = 1)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
-                Text(
-                    if (query.isBlank()) "Недавние" else "Найдено: ${results.size}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
             LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
                 if (results.isEmpty()) {
                     item {
                         NoteText(
                             if (query.isBlank()) {
-                                "Здесь появятся продукты, которые вы сканировали или создавали."
+                                "Здесь появятся продукты, которые вы сканировали или создавали. " +
+                                    "Начните вводить название — найдём и в справочнике блюд."
                             } else {
-                                "Ничего не нашлось. Создайте продукт или отсканируйте штрихкод."
+                                "Среди своих продуктов нет."
                             },
-                            Modifier.padding(16.dp),
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
                 }
@@ -158,6 +193,24 @@ fun SearchScreen(
                         supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
                     ) { Text(p.name) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                if (query.isNotBlank()) {
+                    item { ListHeader("Справочник блюд") }
+                    if (catalog.isEmpty()) {
+                        item {
+                            NoteText(
+                                "Не нашлось. Создайте продукт или отсканируйте штрихкод.",
+                                Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    items(catalog, key = { "c:" + it.id }) { f ->
+                        ListItem(
+                            onClick = { scope.launch { onProduct(vm.fromCatalog(f)) } },
+                            supportingContent = { Text("${fmtKcal(f.kcal100)} на 100 г · порция ${fmtInt(f.portionGrams)} г") },
+                        ) { Text(f.name) }
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    }
                 }
             }
         }
@@ -214,5 +267,15 @@ private fun QuickAddDialog(vm: SearchViewModel, onDismiss: () -> Unit, onAdded: 
             }) { Text("Добавить") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Отмена") } },
+    )
+}
+
+@Composable
+private fun ListHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
     )
 }

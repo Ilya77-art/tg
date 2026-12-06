@@ -3,6 +3,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.roborazzi)
 }
 
 android {
@@ -13,16 +14,24 @@ android {
 
     defaultConfig {
         applicationId = "app.porcia"
-        minSdk = 26
+        minSdk = 28
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
+
+        ndk {
+            // Модели MediaPipe тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
     }
 
     buildTypes {
         release {
-            // anthropic-java и Jackson используют рефлексию; без минификации надёжнее.
-            isMinifyEnabled = false
+            // R8 убирает неиспользуемый код (в основном иконки Material): APK меньше в разы.
+            // MediaPipe и protobuf ищут классы по именам — их правила в proguard-rules.pro.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -34,6 +43,19 @@ android {
 
     buildFeatures {
         compose = true
+    }
+
+    androidResources {
+        // MediaPipe читает модели из assets напрямую, их нельзя сжимать.
+        noCompress += listOf("tflite", "task")
+    }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            // DataStore держит один экземпляр на процесс: каждый класс тестов — в своём JVM.
+            all { it.forkEvery = 1 }
+        }
     }
 
     packaging {
@@ -87,7 +109,7 @@ dependencies {
     implementation(libs.camerax.view)
     implementation(libs.mlkit.barcode)
 
-    implementation(libs.anthropic.java)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
@@ -96,5 +118,11 @@ dependencies {
     implementation(libs.androidx.exifinterface)
 
     testImplementation(libs.junit)
-    testImplementation(libs.jackson.databind)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

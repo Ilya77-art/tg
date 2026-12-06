@@ -1,5 +1,27 @@
 package app.porcia.ui.components
 
+import androidx.compose.ui.semantics.stateDescription
+
+import androidx.compose.ui.semantics.Role
+
+import androidx.compose.runtime.setValue
+
+import androidx.compose.runtime.saveable.rememberSaveable
+
+import androidx.compose.runtime.mutableStateOf
+
+import androidx.compose.runtime.getValue
+
+import androidx.compose.material.icons.outlined.ExpandMore
+
+import androidx.compose.material.icons.outlined.ExpandLess
+
+import androidx.compose.foundation.layout.heightIn
+
+import androidx.compose.foundation.clickable
+
+import androidx.compose.animation.AnimatedVisibility
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -245,5 +267,25 @@ fun KeyValueRow(key: String, value: String, modifier: Modifier = Modifier, hint:
             Text(value, style = MaterialTheme.typography.titleSmall)
         }
         if (hint != null) NoteText(hint, Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Раскрывающийся блок: заголовок-кнопка во всю ширину (48 dp) и содержимое под ним. */
+@Composable
+fun Disclosure(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(role = Role.Button) { open = !open }
+                .semantics { stateDescription = if (open) "раскрыто" else "свёрнуто" },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+        }
+        AnimatedVisibility(open) { Column(content = content) }
     }
 }

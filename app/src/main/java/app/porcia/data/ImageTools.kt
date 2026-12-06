@@ -5,7 +5,6 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
-import android.util.Base64
 import androidx.core.content.FileProvider
 import androidx.exifinterface.media.ExifInterface
 import kotlinx.coroutines.Dispatchers
@@ -15,12 +14,13 @@ import java.io.File
 import java.util.UUID
 import kotlin.math.max
 
-data class PreparedPhoto(val file: File, val base64: String)
+/** Фото, сохранённое в папку приложения, и его уменьшенная копия в памяти для моделей. */
+data class PreparedPhoto(val file: File, val bitmap: Bitmap)
 
 object ImageTools {
 
-    /** Длинная сторона: больше Claude всё равно уменьшит, а лишние байты — это время и трафик. */
-    private const val MAX_SIDE = 1568
+    /** Длинная сторона: моделям хватает с запасом, а память телефона не тратится зря. */
+    private const val MAX_SIDE = 1600
 
     /** Временный файл для камеры (ActivityResultContracts.TakePicture). */
     fun newCameraUri(context: Context): Uri {
@@ -31,7 +31,7 @@ object ImageTools {
 
     /**
      * Читает фото, поворачивает по EXIF, уменьшает и сохраняет копию в папку приложения
-     * ([folder] — «food» или «body»). Возвращает файл и base64 для отправки в API.
+     * ([folder] — «food» или «body»). Возвращает файл и картинку для распознавания на телефоне.
      */
     suspend fun prepare(context: Context, uri: Uri, folder: String): PreparedPhoto = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
@@ -72,6 +72,12 @@ object ImageTools {
         }
         val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
-        PreparedPhoto(file, Base64.encodeToString(bytes, Base64.NO_WRAP))
+        PreparedPhoto(file, bitmap.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    /** Сохраняет картинку (например, фото с разметкой замеров) в папку приложения. */
+    suspend fun save(context: Context, bitmap: Bitmap, folder: String): File = withContext(Dispatchers.IO) {
+        val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
+        File(dir, "${UUID.randomUUID()}.jpg").also { f -> f.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 88, it) } }
     }
 }
