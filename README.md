@@ -100,6 +100,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 - CameraX + ML Kit Barcode Scanning (модель встроена в APK).
 - Open Food Facts API v2 — база штрихкодов (`data/remote/OpenFoodFacts.kt`).
 - Формулы — в `domain/`: `NutritionCalculator.kt`, `BodyFatCalculator.kt`, `Progress.kt`.
+- Отчёт о падении — `CrashLog.kt`: хранится только на телефоне. При следующем запуске приложение предлагает поделиться им, само ничего не отправляет.
 
 ## Источники и лицензии
 

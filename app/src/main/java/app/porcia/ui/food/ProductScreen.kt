@@ -34,7 +34,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -164,9 +163,13 @@ class ProductViewModel(
         ready(p)
     }
 
-    suspend fun addToDiary(): Boolean {
-        val p = (state as? ProductState.Ready)?.product ?: return false
-        val g = parseNumber(grams)?.takeIf { it > 0 } ?: return false
+    /**
+     * Записать в дневник и вернуться. Работает в viewModelScope: запись не оборвётся, если экран
+     * закроют, а onDone (переход назад) всегда вызывается на главном потоке.
+     */
+    fun addToDiary(onDone: () -> Unit) = viewModelScope.launch {
+        val p = (state as? ProductState.Ready)?.product ?: return@launch
+        val g = parseNumber(grams)?.takeIf { it > 0 } ?: return@launch
         val f = g / 100.0
         container.diary.add(
             FoodEntryEntity(
@@ -183,7 +186,7 @@ class ProductViewModel(
             ),
         )
         container.diary.touchProduct(p.id)
-        return true
+        onDone()
     }
 
     private fun newId() = ProductEntity.CUSTOM_PREFIX + UUID.randomUUID()
@@ -192,7 +195,6 @@ class ProductViewModel(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit) {
-    val scope = rememberCoroutineScope()
     Scaffold(
         topBar = {
             TopAppBar(
@@ -280,7 +282,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         MealChoice(vm.meal, { vm.meal = it })
                     }
                     Button(
-                        onClick = { scope.launch { if (vm.addToDiary()) onAdded() } },
+                        onClick = { vm.addToDiary(onAdded) },
                         enabled = (parseNumber(vm.grams) ?: 0.0) > 0,
                         modifier = Modifier.fillMaxWidth().height(52.dp),
                     ) { Text("Добавить в дневник") }

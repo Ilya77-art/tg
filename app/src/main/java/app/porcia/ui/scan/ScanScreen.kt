@@ -6,11 +6,13 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
+import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -48,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,13 +60,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.porcia.ui.components.NoteText
+import com.google.mlkit.common.sdkinternal.MlKitContext
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.barcode.BarcodeScannerOptions
 import com.google.mlkit.vision.barcode.BarcodeScanning
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -88,6 +94,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
 
     var torch by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
+    var cameraFailed by remember { mutableStateOf(false) }
     val handled = remember { AtomicBoolean(false) }
 
     Scaffold(
@@ -100,7 +107,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                     }
                 },
                 actions = {
-                    if (granted) {
+                    if (granted && !cameraFailed) {
                         IconButton(onClick = { torch = !torch }) {
                             Icon(
                                 if (torch) Icons.Outlined.FlashlightOff else Icons.Outlined.FlashlightOn,
@@ -114,10 +121,24 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (granted) {
-                    CameraPreview(torch) { code ->
-                        if (handled.compareAndSet(false, true)) onCode(code)
+                if (granted && cameraFailed) {
+                    Column(
+                        Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Text("Камера не запустилась", style = MaterialTheme.typography.titleMedium)
+                        NoteText(
+                            "Возможно, её занимает другое приложение. Закройте его и откройте сканер снова " +
+                                "или введите цифры под штрихкодом вручную.",
+                        )
                     }
+                } else if (granted) {
+                    CameraPreview(
+                        torch = torch,
+                        onCode = { code -> if (handled.compareAndSet(false, true)) onCode(code) },
+                        onFailure = { cameraFailed = true },
+                    )
                     // Рамка-подсказка: куда навести код.
                     Box(
                         Modifier
@@ -185,58 +206,106 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     }
 }
 
+/**
+ * Превью камеры и чтение кодов. Всё, что может не получиться на конкретном телефоне
+ * (запуск ML Kit, запуск камеры, привязка к экрану), ловится и превращается в onFailure,
+ * а не в падение приложения. Кадры после ухода с экрана не обрабатываются.
+ */
 @Composable
-private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit) {
+private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: () -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
     var camera by remember { mutableStateOf<Camera?>(null) }
-    val scanner: BarcodeScanner = remember {
-        BarcodeScanning.getClient(
-            BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
-                .build(),
-        )
-    }
+    val currentOnCode by rememberUpdatedState(onCode)
+    val currentOnFailure by rememberUpdatedState(onFailure)
 
     DisposableEffect(lifecycleOwner) {
+        val appContext = context.applicationContext
+        val main = ContextCompat.getMainExecutor(context)
+        val closed = AtomicBoolean(false)
         val executor = Executors.newSingleThreadExecutor()
-        val providerFuture = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
-        providerFuture.addListener({
-            val p = providerFuture.get()
-            provider = p
-            val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
-            val analysis = ImageAnalysis.Builder()
-                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .build()
-            analysis.setAnalyzer(executor) { proxy ->
-                val media = proxy.image
-                if (media == null) {
-                    proxy.close()
-                    return@setAnalyzer
+
+        val scanner: BarcodeScanner? = try {
+            MlKitContext.initializeIfNeeded(appContext)
+            BarcodeScanning.getClient(
+                BarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+                    .build(),
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Не удалось запустить распознавание штрихкодов", e)
+            null
+        }
+
+        if (scanner == null) {
+            currentOnFailure()
+        } else {
+            val providerFuture = ProcessCameraProvider.getInstance(appContext)
+            providerFuture.addListener({
+                if (closed.get()) return@addListener
+                try {
+                    val p = providerFuture.get()
+                    provider = p
+                    // Экран могли закрыть, пока камера запускалась: к уничтоженному экрану не привязываемся.
+                    if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
+                    val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
+                    val analysis = ImageAnalysis.Builder()
+                        .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                        .build()
+                    analysis.setAnalyzer(executor) { proxy -> analyze(proxy, scanner, closed, main) { currentOnCode(it) } }
+                    p.unbindAll()
+                    camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                } catch (e: Exception) {
+                    Log.e(TAG, "Камера не запустилась", e)
+                    if (!closed.get()) currentOnFailure()
                 }
-                val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
-                scanner.process(image)
-                    .addOnSuccessListener { codes ->
-                        codes.firstNotNullOfOrNull { it.rawValue?.takeIf(::isProductBarcode) }?.let(onCode)
-                    }
-                    .addOnCompleteListener { proxy.close() }
-            }
-            p.unbindAll()
-            camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-        }, ContextCompat.getMainExecutor(context))
+            }, main)
+        }
 
         onDispose {
-            provider?.unbindAll()
+            closed.set(true)
+            runCatching { provider?.unbindAll() }
+            runCatching { scanner?.close() }
             executor.shutdown()
-            scanner.close()
         }
     }
 
     LaunchedEffect(camera, torch) {
-        camera?.let { if (it.cameraInfo.hasFlashUnit()) it.cameraControl.enableTorch(torch) }
+        val c = camera ?: return@LaunchedEffect
+        runCatching { if (c.cameraInfo.hasFlashUnit()) c.cameraControl.enableTorch(torch) }
     }
 
     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
 }
+
+/** Один кадр: ищем код товара. Кадр закрывается всегда, иначе камера перестанет присылать новые. */
+private fun analyze(
+    proxy: ImageProxy,
+    scanner: BarcodeScanner,
+    closed: AtomicBoolean,
+    main: Executor,
+    onCode: (String) -> Unit,
+) {
+    val media = proxy.image
+    if (media == null || closed.get()) {
+        proxy.close()
+        return
+    }
+    try {
+        val image = InputImage.fromMediaImage(media, proxy.imageInfo.rotationDegrees)
+        scanner.process(image)
+            .addOnSuccessListener(main) { codes ->
+                if (closed.get()) return@addOnSuccessListener
+                codes.firstNotNullOfOrNull { it.rawValue?.takeIf(::isProductBarcode) }?.let(onCode)
+            }
+            .addOnFailureListener(main) { e -> if (!closed.get()) Log.w(TAG, "Кадр не распознан", e) }
+            .addOnCompleteListener(main) { proxy.close() }
+    } catch (e: Exception) {
+        Log.w(TAG, "Кадр пропущен", e)
+        proxy.close()
+    }
+}
+
+private const val TAG = "PorciaScan"

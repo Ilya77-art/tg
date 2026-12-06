@@ -42,4 +42,15 @@ class OpenFoodFactsParseTest {
     fun withoutEnergyIsUnusable() {
         assertNull(OpenFoodFactsClient.parse("1", """{"status":1,"product":{"product_name":"X","nutriments":{}}}"""))
     }
+
+    /** Странные значения из базы не должны доходить до экрана: округление NaN роняет приложение. */
+    @Test
+    fun ignoresNonFiniteNumbers() {
+        val body = """{"status":1,"product":{"product_name":"X","serving_quantity":"NaN",""" +
+            """"nutriments":{"energy-kcal_100g":"NaN","energy_100g":"418,4","proteins_100g":"Infinity"}}}"""
+        val p = OpenFoodFactsClient.parse("1", body)!!
+        assertEquals(100.0, p.kcal100, 0.01)
+        assertEquals(0.0, p.protein100, 0.0)
+        assertNull(p.servingGrams)
+    }
 }

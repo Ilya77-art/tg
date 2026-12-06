@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import android.content.Intent
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -12,9 +14,12 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -33,10 +38,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import app.porcia.AppContainer
+import app.porcia.CrashLog
 import app.porcia.container
 import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
 import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.ScreenTitle
 import app.porcia.ui.body.BodyScreen
 import app.porcia.ui.body.BodyViewModel
 import app.porcia.ui.diary.AddMethod
@@ -72,6 +79,41 @@ fun AppRoot() {
         ProfileLoad.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
         is ProfileLoad.Loaded -> if (l.profile == null) OnboardingScreen() else MainNav(container)
     }
+    CrashReportDialog()
+}
+
+/** Если в прошлый раз приложение упало — предложить поделиться отчётом. Сам отчёт никуда не уходит. */
+@Composable
+private fun CrashReportDialog() {
+    val context = LocalContext.current
+    var report by remember { mutableStateOf(CrashLog.pending(context)) }
+    val text = report ?: return
+    fun done() {
+        CrashLog.clear(context)
+        report = null
+    }
+    AlertDialog(
+        onDismissRequest = ::done,
+        title = { Text("Приложение закрылось с ошибкой", style = ScreenTitle) },
+        text = {
+            Text(
+                "В прошлый раз «Порция» неожиданно закрылась. Отправьте отчёт разработчику — так ошибку " +
+                    "найти проще. В нём только техническая информация: модель телефона, версия Android " +
+                    "и место в программе, где произошёл сбой.",
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val send = Intent(Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(Intent.EXTRA_SUBJECT, "Порция: отчёт об ошибке")
+                    .putExtra(Intent.EXTRA_TEXT, text)
+                runCatching { context.startActivity(Intent.createChooser(send, "Отправить отчёт")) }
+                done()
+            }) { Text("Поделиться отчётом") }
+        },
+        dismissButton = { TextButton(onClick = ::done) { Text("Не нужно") } },
+    )
 }
 
 private enum class Tab(val route: String, val title: String, val icon: ImageVector) {
@@ -81,7 +123,7 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
     PROFILE("profile", "Профиль", PlateIcons.Profile),
 }
 
-private object Routes {
+internal object Routes {
     const val PHOTO = "photo/{day}/{meal}"
     const val SCAN = "scan/{day}/{meal}"
     const val SEARCH = "search/{day}/{meal}"
@@ -100,8 +142,7 @@ private val dayMealArgs = listOf(
 )
 
 @Composable
-private fun MainNav(container: AppContainer) {
-    val nav = rememberNavController()
+internal fun MainNav(container: AppContainer, nav: NavHostController = rememberNavController()) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tabRoutes = Tab.entries.map { it.route }
@@ -176,11 +217,7 @@ private fun MainNav(container: AppContainer) {
                 val (day, meal) = e.dayMeal()
                 ScanScreen(
                     onBack = { nav.popBackStack() },
-                    onCode = { code ->
-                        nav.navigate(Routes.product(day, meal, barcode = code)) {
-                            popUpTo(Routes.SCAN) { inclusive = true }
-                        }
-                    },
+                    onCode = { code -> nav.openScannedProduct(day, meal, code) },
                 )
             }
             composable(Routes.SEARCH, arguments = dayMealArgs) { e ->
@@ -219,6 +256,13 @@ private fun androidx.navigation.NavBackStackEntry.dayMeal(): Pair<LocalDate, Mea
     val day = arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
     val meal = arguments?.getString("meal")?.let { runCatching { Meal.valueOf(it) }.getOrNull() } ?: Meal.SNACK
     return day to meal
+}
+
+/** После сканирования: карточка продукта вместо сканера, «Назад» ведёт туда, откуда пришли. */
+internal fun NavHostController.openScannedProduct(day: LocalDate, meal: Meal, code: String) {
+    navigate(Routes.product(day, meal, barcode = code)) {
+        popUpTo(Routes.SCAN) { inclusive = true }
+    }
 }
 
 private fun NavHostController.switchTab(route: String) {

@@ -85,9 +85,11 @@ class OpenFoodFactsClient(
             )
         }
 
+        /** Число из ответа; строки вида «12,5» тоже понимаем. NaN и бесконечности — как «нет значения». */
         private fun JsonElement?.number(): Double? {
             val p = this as? JsonPrimitive ?: return null
-            return p.doubleOrNull ?: p.intOrNull?.toDouble() ?: p.contentOrNull?.replace(',', '.')?.toDoubleOrNull()
+            val v = p.doubleOrNull ?: p.intOrNull?.toDouble() ?: p.contentOrNull?.replace(',', '.')?.toDoubleOrNull()
+            return v?.takeIf { it.isFinite() }
         }
 
         private fun JsonElement?.text(): String? = (this as? JsonPrimitive)?.contentOrNull
