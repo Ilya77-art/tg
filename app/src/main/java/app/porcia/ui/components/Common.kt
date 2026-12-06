@@ -64,8 +64,9 @@ import androidx.compose.ui.unit.dp
 import app.porcia.data.db.Meal
 import app.porcia.ui.fmtInt
 import app.porcia.ui.theme.LocalDataColors
+import app.porcia.ui.theme.LocalPlateColors
 
-/** Карточка-раздел: светлая поверхность, тонкая рамка, без теней. */
+/** Карточка-раздел «Тарелки»: светлая поверхность, тонкая тёплая рамка, радиус 24, без теней. */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
@@ -79,7 +80,7 @@ fun SectionCard(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 16.dp)) {
             if (title != null || trailing != null) {
                 Row(
                     Modifier.fillMaxWidth().padding(bottom = 12.dp),
@@ -88,7 +89,7 @@ fun SectionCard(
                     if (title != null) {
                         Text(
                             title,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f).semantics { heading() },
                         )
                     }
@@ -167,20 +168,20 @@ fun MealChoice(selected: Meal, onSelect: (Meal) -> Unit, modifier: Modifier = Mo
     SegmentedChoice(Meal.entries, selected, { it.title }, onSelect, modifier)
 }
 
-/** Полоса прогресса: заливка и дорожка того же тона. */
+/** Полоса прогресса: тёплая дорожка «Тарелки» и заливка цветом данных. */
 @Composable
 fun Meter(
     fraction: Float,
     color: Color,
     modifier: Modifier = Modifier,
-    height: Dp = 8.dp,
+    height: Dp = 6.dp,
 ) {
     Box(
         modifier
             .fillMaxWidth()
             .height(height)
             .clip(RoundedCornerShape(50))
-            .background(color.copy(alpha = 0.18f)),
+            .background(LocalPlateColors.current.meterTrack),
     ) {
         if (fraction > 0f) {
             Box(

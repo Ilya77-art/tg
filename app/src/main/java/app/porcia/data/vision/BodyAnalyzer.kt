@@ -40,7 +40,7 @@ class BodyAnalyzer(private val context: Context) {
     private val lock = Mutex()
     private var landmarker: PoseLandmarker? = null
     private val labelFont: Typeface? by lazy {
-        runCatching { ResourcesCompat.getFont(context, R.font.onest_semibold) }.getOrNull()
+        runCatching { ResourcesCompat.getFont(context, R.font.golos_semibold) }.getOrNull()
     }
 
     private fun create(): PoseLandmarker = PoseLandmarker.createFromOptions(
@@ -95,9 +95,9 @@ class BodyAnalyzer(private val context: Context) {
 
 /** Разметка замера поверх фото: подсвеченный силуэт, границы роста и линии шеи, талии, бёдер. */
 object BodyOverlay {
-    private const val SILHOUETTE = 0x5524533A // хвоя, 33%
+    private const val SILHOUETTE = 0x55005B8A // синий цвета данных, 33%
     private const val GUIDE = 0xCCFFFFFF.toInt()
-    private const val MEASURE = 0xFFCC5F1F.toInt() // хурма
+    private const val MEASURE = 0xFFA5472B.toInt() // терракота
     private const val HALO = 0xFFFFFFFF.toInt()
 
     /** [font] — шрифт подписей; без него берётся системный полужирный. */

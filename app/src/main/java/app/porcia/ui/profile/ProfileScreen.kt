@@ -1,5 +1,6 @@
 package app.porcia.ui.profile
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -78,7 +79,7 @@ fun ProfileScreen(vm: ProfileViewModel) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Профиль и норма") }) },
+        topBar = { TopAppBar(title = { Text("Профиль и норма", style = ScreenTitle) }) },
     ) { padding ->
         Column(
             Modifier
@@ -140,7 +141,7 @@ fun ProfileScreen(vm: ProfileViewModel) {
                         "модели AIY Food V1 и EfficientNet-Lite0 для блюд и Pose Landmarker для позы и силуэта " +
                         "(лицензия Apache 2.0). Калорийность блюд — собственный справочник приложения по средним рецептам. " +
                         "Штрихкоды — открытая база Open Food Facts (openfoodfacts.org, лицензия ODbL), нужен интернет. " +
-                        "Шрифты Onest и Lora — лицензия SIL Open Font License 1.1. " +
+                        "Шрифты Geologica и Golos Text — лицензия SIL Open Font License 1.1. " +
                         "Дневник, замеры и фото хранятся только на этом телефоне.",
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)

@@ -88,7 +88,7 @@ abstract class VisionTour(private val dark: Boolean) {
         val (photo, mask, kp) = figure()
         val measure = BodyPhotoMath.measure(mask, kp, 168.0, Sex.FEMALE) as PhotoMeasure.Ok
         val photoFile = runBlocking { ImageTools.save(app, photo, "body") }
-        val overlayFile = runBlocking { ImageTools.save(app, BodyOverlay.draw(photo, mask, measure, ResourcesCompat.getFont(app, R.font.onest_semibold)), "body") }
+        val overlayFile = runBlocking { ImageTools.save(app, BodyOverlay.draw(photo, mask, measure, ResourcesCompat.getFont(app, R.font.golos_semibold)), "body") }
 
         val vm = BodyViewModel(app.container)
         compose.setContent { PorciaTheme(darkTheme = dark) { BodyScreen(vm) } }

@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.width
 
 import androidx.compose.ui.semantics.semantics
@@ -140,7 +141,7 @@ fun SearchScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Добавить еду") },
+                title = { Text("Добавить еду", style = ScreenTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                 },
@@ -231,7 +232,7 @@ private fun QuickAddDialog(vm: SearchViewModel, onDismiss: () -> Unit, onAdded: 
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Быстрая запись") },
+        title = { Text("Быстрая запись", style = ScreenTitle) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(

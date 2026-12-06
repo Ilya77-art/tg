@@ -98,6 +98,16 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("12_profile_scrolled")
     }
 
+    /** Первый запуск: профиля нет — показывается знакомство. */
+    @Test
+    fun onboarding() {
+        // DataStore живёт в памяти процесса между тестами — анкету стираем явно.
+        runBlocking { ApplicationProvider.getApplicationContext<PorciaApp>().container.profileStore.clear() }
+        compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
+        settle()
+        shot("00_onboarding")
+    }
+
     private fun shot(name: String) {
         settle()
         compose.onRoot().captureRoboImage("build/screens/$folder/$name.png")

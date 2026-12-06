@@ -1,5 +1,6 @@
 package app.porcia.ui.body
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.ui.window.DialogProperties
 
 import androidx.compose.ui.window.Dialog
@@ -135,7 +136,7 @@ fun BodyScreen(vm: BodyViewModel) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Состав тела") }) },
+        topBar = { TopAppBar(title = { Text("Состав тела", style = ScreenTitle) }) },
     ) { padding ->
         Column(
             Modifier

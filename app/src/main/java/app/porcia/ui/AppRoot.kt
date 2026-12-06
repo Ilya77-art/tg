@@ -5,15 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.outlined.ShowChart
-import androidx.compose.material.icons.outlined.Accessibility
-import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,6 +17,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,6 +36,7 @@ import app.porcia.AppContainer
 import app.porcia.container
 import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
+import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.body.BodyScreen
 import app.porcia.ui.body.BodyViewModel
 import app.porcia.ui.diary.AddMethod
@@ -74,10 +75,10 @@ fun AppRoot() {
 }
 
 private enum class Tab(val route: String, val title: String, val icon: ImageVector) {
-    DIARY("diary", "Дневник", Icons.AutoMirrored.Outlined.MenuBook),
-    PROGRESS("progress", "Прогресс", Icons.AutoMirrored.Outlined.ShowChart),
-    BODY("body", "Тело", Icons.Outlined.Accessibility),
-    PROFILE("profile", "Профиль", Icons.Outlined.Person),
+    DIARY("diary", "Дневник", PlateIcons.Diary),
+    PROGRESS("progress", "Прогресс", PlateIcons.Progress),
+    BODY("body", "Тело", PlateIcons.Body),
+    PROFILE("profile", "Профиль", PlateIcons.Profile),
 }
 
 private object Routes {
@@ -109,13 +110,36 @@ private fun MainNav(container: AppContainer) {
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route in tabRoutes) {
-                NavigationBar {
+                val cs = MaterialTheme.colorScheme
+                // Панель «Тарелки»: тёплая подложка, тонкая линия сверху, выбранный раздел —
+                // светлая терракотовая капсула под иконкой и более плотная подпись.
+                NavigationBar(
+                    containerColor = cs.surfaceContainer,
+                    tonalElevation = 0.dp,
+                    modifier = Modifier.drawBehind {
+                        drawLine(cs.outlineVariant, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                    },
+                ) {
                     Tab.entries.forEach { tab ->
+                        val selected = route == tab.route
                         NavigationBarItem(
-                            selected = route == tab.route,
+                            selected = selected,
                             onClick = { nav.switchTab(tab.route) },
                             icon = { Icon(tab.icon, contentDescription = null) },
-                            label = { Text(tab.title) },
+                            label = {
+                                Text(
+                                    tab.title,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                )
+                            },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = cs.onPrimaryContainer,
+                                selectedTextColor = cs.onSurface,
+                                indicatorColor = cs.primaryContainer,
+                                unselectedIconColor = cs.onSurfaceVariant,
+                                unselectedTextColor = cs.onSurfaceVariant,
+                            ),
                         )
                     }
                 }

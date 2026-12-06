@@ -1,7 +1,7 @@
 package app.porcia.ui.theme
 
-import app.porcia.R
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -12,95 +12,102 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import app.porcia.R
 
 /*
- * Палитра «бумага и хвоя»: тёплый светлый фон, глубокий хвойный зелёный как основной,
- * хурма как акцент. Цвета данных (БЖУ и графики) проверены валидатором палитр
- * dataviz: светлая тема на #FFFDF8 и тёмная на #24221D проходят все проверки,
- * включая различимость при дальтонизме.
+ * Направление «Тарелка» (макет в Claude Design): кость и овсянка как поверхности,
+ * тёплые чернила для текста, терракота — единственный акцент (главное действие,
+ * выбранный день, кольцо калорий). Тёмная тема в макете не нарисована — она собрана
+ * из тех же оттенков: тёплый почти чёрный, карточки чуть светлее, терракота светлее,
+ * чтобы держать контраст. Все пары текст/фон проходят WCAG AA.
  */
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF24533A),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFCFE5D3),
-    onPrimaryContainer = Color(0xFF0B2716),
-    secondary = Color(0xFF6B5E47),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFEADFC9),
-    onSecondaryContainer = Color(0xFF241A07),
-    tertiary = Color(0xFFA8481A),
-    onTertiary = Color(0xFFFFFFFF),
-    tertiaryContainer = Color(0xFFFFDCC7),
-    onTertiaryContainer = Color(0xFF3A1400),
+    primary = Color(0xFFA5472B),
+    onPrimary = Color(0xFFFDFBF7),
+    primaryContainer = Color(0xFFF1DDD2),
+    onPrimaryContainer = Color(0xFFA5472B),
+    secondary = Color(0xFF6B5B4E),
+    onSecondary = Color(0xFFFDFBF7),
+    secondaryContainer = Color(0xFFEBE2D2),
+    onSecondaryContainer = Color(0xFF2B2521),
+    tertiary = Color(0xFF005B8A),
+    onTertiary = Color(0xFFFDFBF7),
+    tertiaryContainer = Color(0xFFD9E6EE),
+    onTertiaryContainer = Color(0xFF00334F),
     error = Color(0xFFA4262C),
     onError = Color(0xFFFFFFFF),
-    errorContainer = Color(0xFFF9DAD6),
+    errorContainer = Color(0xFFF7DCD8),
     onErrorContainer = Color(0xFF410006),
-    background = Color(0xFFF4F0E6),
-    onBackground = Color(0xFF1F1C17),
-    surface = Color(0xFFF4F0E6),
-    onSurface = Color(0xFF1F1C17),
-    surfaceVariant = Color(0xFFE7E0D1),
-    onSurfaceVariant = Color(0xFF5C564B),
+    background = Color(0xFFF7F3EC),
+    onBackground = Color(0xFF2B2521),
+    surface = Color(0xFFF7F3EC),
+    onSurface = Color(0xFF2B2521),
+    surfaceVariant = Color(0xFFEBE2D2),
+    onSurfaceVariant = Color(0xFF5E5349),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFFFDF8),
-    surfaceContainer = Color(0xFFF9F5EC),
-    surfaceContainerHigh = Color(0xFFEEE8DB),
-    surfaceContainerHighest = Color(0xFFE7E0D1),
-    outline = Color(0xFF8A8273),
-    outlineVariant = Color(0xFFD9D1C1),
-    inverseSurface = Color(0xFF34302A),
-    inverseOnSurface = Color(0xFFF7F1E6),
-    inversePrimary = Color(0xFF9FD0AE),
+    surfaceContainerLow = Color(0xFFFDFBF7),
+    surfaceContainer = Color(0xFFF2ECE0),
+    surfaceContainerHigh = Color(0xFFEBE2D2),
+    surfaceContainerHighest = Color(0xFFE6DDCC),
+    outline = Color(0xFF857766),
+    outlineVariant = Color(0xFFE8DFCF),
+    inverseSurface = Color(0xFF332C27),
+    inverseOnSurface = Color(0xFFF7F3EC),
+    inversePrimary = Color(0xFFE0896A),
     scrim = Color(0xFF000000),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF9FD0AE),
-    onPrimary = Color(0xFF0B2716),
-    primaryContainer = Color(0xFF2E5A40),
-    onPrimaryContainer = Color(0xFFCFE5D3),
-    secondary = Color(0xFFD4C6AA),
-    onSecondary = Color(0xFF3A2F1B),
-    secondaryContainer = Color(0xFF524631),
-    onSecondaryContainer = Color(0xFFF1E2C5),
-    tertiary = Color(0xFFF0A070),
-    onTertiary = Color(0xFF4F1F04),
-    tertiaryContainer = Color(0xFF6A2E0D),
-    onTertiaryContainer = Color(0xFFFFDCC7),
+    primary = Color(0xFFE0896A),
+    onPrimary = Color(0xFF2B1208),
+    primaryContainer = Color(0xFF4A2A1E),
+    onPrimaryContainer = Color(0xFFF6CDBB),
+    secondary = Color(0xFFCDBFAE),
+    onSecondary = Color(0xFF2E261F),
+    secondaryContainer = Color(0xFF3A322A),
+    onSecondaryContainer = Color(0xFFF0E9DF),
+    tertiary = Color(0xFF8CBBE0),
+    onTertiary = Color(0xFF0B2A40),
+    tertiaryContainer = Color(0xFF1F3A50),
+    onTertiaryContainer = Color(0xFFD3E6F5),
     error = Color(0xFFF2B8B5),
     onError = Color(0xFF601410),
     errorContainer = Color(0xFF8C1D18),
     onErrorContainer = Color(0xFFF9DEDC),
-    background = Color(0xFF171612),
-    onBackground = Color(0xFFECE6DA),
-    surface = Color(0xFF171612),
-    onSurface = Color(0xFFECE6DA),
-    surfaceVariant = Color(0xFF3D3930),
-    onSurfaceVariant = Color(0xFFB8B0A1),
-    surfaceContainerLowest = Color(0xFF12110E),
-    surfaceContainerLow = Color(0xFF24221D),
-    surfaceContainer = Color(0xFF1E1C18),
-    surfaceContainerHigh = Color(0xFF2D2A24),
-    surfaceContainerHighest = Color(0xFF38342D),
-    outline = Color(0xFF857D6F),
-    outlineVariant = Color(0xFF3D3930),
-    inverseSurface = Color(0xFFECE6DA),
-    inverseOnSurface = Color(0xFF34302A),
-    inversePrimary = Color(0xFF24533A),
+    background = Color(0xFF1B1714),
+    onBackground = Color(0xFFF0E9DF),
+    surface = Color(0xFF1B1714),
+    onSurface = Color(0xFFF0E9DF),
+    surfaceVariant = Color(0xFF312A23),
+    onSurfaceVariant = Color(0xFFB8AB9C),
+    surfaceContainerLowest = Color(0xFF14110F),
+    surfaceContainerLow = Color(0xFF26211D),
+    surfaceContainer = Color(0xFF211C18),
+    surfaceContainerHigh = Color(0xFF312A23),
+    surfaceContainerHighest = Color(0xFF3A332C),
+    outline = Color(0xFF8F8274),
+    outlineVariant = Color(0xFF362F29),
+    inverseSurface = Color(0xFFF0E9DF),
+    inverseOnSurface = Color(0xFF2B2521),
+    inversePrimary = Color(0xFFA5472B),
     scrim = Color(0xFF000000),
 )
 
-/** Цвета данных — только для меток на графиках и полос БЖУ, никогда для текста. */
+/**
+ * Цвета данных — только для меток на графиках и полос БЖУ, никогда для текста.
+ * Оттенки из макета (синий, охра, бирюза); светлота и насыщенность подняты так,
+ * чтобы пройти проверки валидатора палитр dataviz (полоса светлоты, порог насыщенности,
+ * различимость при дальтонизме) на светлой карточке #FDFBF7 и тёмной #26211D.
+ */
 @Immutable
 data class DataColors(
     val series1: Color,
@@ -115,87 +122,141 @@ data class DataColors(
 }
 
 private val LightData = DataColors(
-    series1 = Color(0xFF00816B),
-    series2 = Color(0xFFCC5F1F),
-    series3 = Color(0xFF7D51A8),
-    surface = Color(0xFFFFFDF8),
-    grid = Color(0xFFE7E0D1),
+    series1 = Color(0xFF005B8A),
+    series2 = Color(0xFFB17F0F),
+    series3 = Color(0xFF299BB7),
+    surface = Color(0xFFFDFBF7),
+    grid = Color(0xFFEFE7D8),
 )
 
 private val DarkData = DataColors(
-    series1 = Color(0xFF2BAA90),
-    series2 = Color(0xFFE07A3C),
-    series3 = Color(0xFFA88BE0),
-    surface = Color(0xFF24221D),
-    grid = Color(0xFF3D3930),
+    series1 = Color(0xFF2F72B1),
+    series2 = Color(0xFFC4912D),
+    series3 = Color(0xFF32AFB5),
+    surface = Color(0xFF26211D),
+    grid = Color(0xFF362F29),
 )
 
 val LocalDataColors = staticCompositionLocalOf { LightData }
 
+/** Детали «Тарелки», которых нет в схеме Material: кольцо, дорожки полос, линии в карточках. */
+@Immutable
+data class PlateColors(
+    /** Подложка сводки дня — «овсянка». */
+    val oat: Color,
+    /** Дорожка кольца калорий. */
+    val ringTrack: Color,
+    /** Тонкий обод «тарелки» внутри кольца. */
+    val plateRim: Color,
+    /** Дорожка полос БЖУ. */
+    val meterTrack: Color,
+    /** Разделители строк внутри карточек — тише рамки карточки. */
+    val rowDivider: Color,
+)
+
+private val LightPlate = PlateColors(
+    oat = Color(0xFFEBE2D2),
+    ringTrack = Color(0xFFD8CBB3),
+    plateRim = Color(0xFFDCCFB8),
+    meterTrack = Color(0xFFE6DDCC),
+    rowDivider = Color(0xFFEFE7D8),
+)
+
+private val DarkPlate = PlateColors(
+    oat = Color(0xFF2E2823),
+    ringTrack = Color(0xFF4A4035),
+    plateRim = Color(0xFF3E352D),
+    meterTrack = Color(0xFF3A332C),
+    rowDivider = Color(0xFF2F2924),
+)
+
+val LocalPlateColors = staticCompositionLocalOf { LightPlate }
+
 /*
- * Шрифты (оба — SIL Open Font License, лицензии в assets/licenses):
- * Onest — современный гротеск с тщательно проработанной кириллицей, спокойный и хорошо
- * читается мелким кеглем: им набран весь текст, подписи и кнопки.
- * Lora — книжная антиква с мягкими засечками и полноценной кириллицей: заголовки и
- * крупные числа (норма, остаток калорий, % жира). Вместе с бумажной палитрой даёт
- * ощущение дневника, а не спортивного трекера. Цифры у Lora равной высоты — 1 470
- * читается как число, а не как текст со «скачущими» цифрами.
+ * Шрифты (оба — SIL Open Font License, тексты лицензий в assets/licenses):
+ * Geologica — цифры и заголовки: светлое начертание для крупных чисел, обычное и
+ * среднее — для заголовков. Golos Text — весь остальной текст, подписи и кнопки.
  */
-val Onest = FontFamily(
-    Font(R.font.onest_regular, FontWeight.Normal),
-    Font(R.font.onest_medium, FontWeight.Medium),
-    Font(R.font.onest_semibold, FontWeight.SemiBold),
-    Font(R.font.onest_bold, FontWeight.Bold),
+val Geologica = FontFamily(
+    Font(R.font.geologica_light, FontWeight.Light),
+    Font(R.font.geologica_regular, FontWeight.Normal),
+    Font(R.font.geologica_medium, FontWeight.Medium),
 )
 
-val Lora = FontFamily(
-    Font(R.font.lora_semibold, FontWeight.SemiBold),
-    Font(R.font.lora_bold, FontWeight.Bold),
+val Golos = FontFamily(
+    Font(R.font.golos_regular, FontWeight.Normal),
+    Font(R.font.golos_medium, FontWeight.Medium),
+    Font(R.font.golos_semibold, FontWeight.SemiBold),
 )
 
-private val base = Typography()
+private fun geologica(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(
+    fontFamily = Geologica,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.em,
+)
 
-private fun TextStyle.serif(tracking: Double = 0.0) =
-    copy(fontFamily = Lora, fontWeight = FontWeight.SemiBold, letterSpacing = tracking.sp)
-
-// Отбивка Material подобрана под Roboto; Onest шире, поэтому разрядка у текста меньше.
-private fun TextStyle.sans(weight: FontWeight = FontWeight.Normal, tracking: Double = 0.0) =
-    copy(fontFamily = Onest, fontWeight = weight, letterSpacing = tracking.sp)
+private fun golos(weight: FontWeight, size: Int, line: Int) = TextStyle(
+    fontFamily = Golos,
+    fontWeight = weight,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = 0.sp,
+)
 
 private val AppTypography = Typography(
-    displayLarge = base.displayLarge.serif(-1.0),
-    displayMedium = base.displayMedium.serif(-0.5),
-    displaySmall = base.displaySmall.serif(-0.25),
-    headlineLarge = base.headlineLarge.serif(-0.25),
-    headlineMedium = base.headlineMedium.serif(),
-    headlineSmall = base.headlineSmall.serif(),
-    titleLarge = base.titleLarge.serif(),
-    titleMedium = base.titleMedium.sans(FontWeight.SemiBold, 0.1),
-    titleSmall = base.titleSmall.sans(FontWeight.SemiBold, 0.1),
-    bodyLarge = base.bodyLarge.sans(tracking = 0.15),
-    bodyMedium = base.bodyMedium.sans(tracking = 0.1),
-    bodySmall = base.bodySmall.sans(tracking = 0.2),
-    labelLarge = base.labelLarge.sans(FontWeight.SemiBold, 0.1),
-    labelMedium = base.labelMedium.sans(FontWeight.Medium, 0.3),
-    labelSmall = base.labelSmall.sans(FontWeight.Medium, 0.3),
+    // Крупные числа: остаток калорий, норма, % жира.
+    displayLarge = geologica(FontWeight.Light, 57, 64, -0.03),
+    displayMedium = geologica(FontWeight.Light, 44, 48, -0.03),
+    displaySmall = geologica(FontWeight.Light, 36, 44, -0.02),
+    // Числа второго плана: «1 166 съедено», плитки статистики.
+    headlineLarge = geologica(FontWeight.Normal, 32, 40, -0.02),
+    headlineMedium = geologica(FontWeight.Normal, 28, 36, -0.02),
+    headlineSmall = geologica(FontWeight.Normal, 24, 32, -0.01),
+    // Заголовки приёмов пищи и карточек.
+    titleLarge = geologica(FontWeight.Medium, 18, 24, -0.01),
+    titleMedium = golos(FontWeight.Medium, 16, 22),
+    titleSmall = golos(FontWeight.SemiBold, 14, 20),
+    bodyLarge = golos(FontWeight.Normal, 16, 24),
+    bodyMedium = golos(FontWeight.Normal, 14, 20),
+    bodySmall = golos(FontWeight.Normal, 13, 18),
+    labelLarge = golos(FontWeight.SemiBold, 14, 20),
+    labelMedium = golos(FontWeight.Medium, 13, 18),
+    labelSmall = golos(FontWeight.Medium, 12, 16),
 )
 
 /** Цифры одинаковой ширины — только там, где числа выравниваются в столбик (оси, списки). */
 val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
+/** Название продукта в списках: на полшага крупнее обычного текста, среднее начертание. */
+val ItemTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp)
+
+/** Заголовок экрана в верхней панели. */
+val ScreenTitle = TextStyle(
+    fontFamily = Geologica,
+    fontWeight = FontWeight.Normal,
+    fontSize = 22.sp,
+    lineHeight = 28.sp,
+    letterSpacing = (-0.01).em,
+)
+
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
 )
 
 @Composable
 fun PorciaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     // Динамический цвет Material You намеренно не используем: палитра — часть дизайна.
     val colors: ColorScheme = if (darkTheme) DarkColors else LightColors
-    CompositionLocalProvider(LocalDataColors provides if (darkTheme) DarkData else LightData) {
+    CompositionLocalProvider(
+        LocalDataColors provides if (darkTheme) DarkData else LightData,
+        LocalPlateColors provides if (darkTheme) DarkPlate else LightPlate,
+    ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

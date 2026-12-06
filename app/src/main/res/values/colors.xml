@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="paper">#F4F0E6</color>
-    <color name="pine">#24533A</color>
-    <color name="icon_paper">#F7F2E7</color>
+    <!-- «Тарелка»: кость — фон окна до первого кадра, терракота — подложка значка. -->
+    <color name="paper">#F7F3EC</color>
+    <color name="terracotta">#A5472B</color>
+    <color name="icon_paper">#FDFBF7</color>
 </resources>

@@ -1,5 +1,6 @@
 package app.porcia.ui.scan
 
+import app.porcia.ui.theme.ScreenTitle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -92,7 +93,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Штрихкод") },
+                title = { Text("Штрихкод", style = ScreenTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -161,7 +162,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
         val valid = isProductBarcode(code)
         AlertDialog(
             onDismissRequest = { manual = false },
-            title = { Text("Цифры под штрихкодом") },
+            title = { Text("Цифры под штрихкодом", style = ScreenTitle) },
             text = {
                 OutlinedTextField(
                     value = code,

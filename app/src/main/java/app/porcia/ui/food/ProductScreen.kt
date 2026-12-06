@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -201,6 +202,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                             is ProductState.Form -> "Продукт"
                             else -> "Добавить продукт"
                         },
+                        style = ScreenTitle,
                     )
                 },
                 navigationIcon = {

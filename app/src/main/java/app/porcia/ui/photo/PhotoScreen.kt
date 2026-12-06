@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.PaddingValues
 
 import android.Manifest
@@ -215,7 +216,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Еда по фото") },
+                title = { Text("Еда по фото", style = ScreenTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")

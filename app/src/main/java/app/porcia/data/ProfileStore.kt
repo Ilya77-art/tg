@@ -69,4 +69,9 @@ class ProfileStore(private val context: Context) {
             p.remove(stringPreferencesKey("anthropic_api_key")) // ключ облачного распознавания из версии 1.0 больше не нужен
         }
     }
+
+    /** Стереть анкету — приложение снова покажет знакомство. */
+    suspend fun clear() {
+        context.dataStore.edit { it.clear() }
+    }
 }

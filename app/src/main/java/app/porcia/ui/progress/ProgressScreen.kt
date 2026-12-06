@@ -1,5 +1,6 @@
 package app.porcia.ui.progress
 
+import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.width
 
 import androidx.compose.foundation.layout.size
@@ -157,7 +158,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text("Прогресс") },
+                title = { Text("Прогресс", style = ScreenTitle) },
                 actions = {
                     FilledTonalButton(onClick = { fromList = false; weightDay = LocalDate.now() }, modifier = Modifier.padding(end = 8.dp)) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -361,7 +362,7 @@ private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?) {
             StatTile(
                 "Темп",
                 kgPerWeek?.let { fmtSigned(it, "кг/нед") } ?: "—",
-                if (kgPerWeek == null) "нужно 2+ взвешивания" else "за последние 4 недели",
+                if (kgPerWeek == null) "нужно 2+ взвешивания" else "за 4 недели",
                 Modifier.weight(1f),
             )
             StatTile(
@@ -382,7 +383,7 @@ private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?) {
 private fun StatTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
     SectionCard(modifier) {
         Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.titleLarge)
+        Text(value, style = MaterialTheme.typography.headlineSmall)
         Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
     }
 }
