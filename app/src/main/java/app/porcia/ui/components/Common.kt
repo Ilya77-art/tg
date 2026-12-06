@@ -43,6 +43,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -113,14 +114,33 @@ fun NumberField(
     helper: String? = null,
     decimal: Boolean = true,
     imeAction: ImeAction = ImeAction.Next,
+    /** Значение подставлено автоматически и вызывает сомнение: рамка акцентного цвета и причина под полем. */
+    warning: String? = null,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val warn = warning != null && error == null
     OutlinedTextField(
         value = value,
         onValueChange = { new -> onValueChange(new.filter { it.isDigit() || it == ',' || it == '.' }.take(7)) },
         label = { Text(label) },
         suffix = suffix?.let { { Text(it) } },
         isError = error != null,
-        supportingText = (error ?: helper)?.let { { Text(it) } },
+        supportingText = when {
+            error != null -> { { Text(error) } }
+            warn -> { { Text(warning.orEmpty(), color = cs.primary) } }
+            helper != null -> { { Text(helper) } }
+            else -> null
+        },
+        colors = if (warn) {
+            OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = cs.primary,
+                focusedBorderColor = cs.primary,
+                unfocusedLabelColor = cs.primary,
+                focusedLabelColor = cs.primary,
+            )
+        } else {
+            OutlinedTextFieldDefaults.colors()
+        },
         singleLine = true,
         keyboardOptions = KeyboardOptions(
             keyboardType = if (decimal) KeyboardType.Decimal else KeyboardType.Number,

@@ -5,6 +5,7 @@ import app.porcia.data.db.BodyMeasurementEntity
 import app.porcia.data.db.DayTotal
 import app.porcia.data.db.FoodDao
 import app.porcia.data.db.FoodEntryEntity
+import app.porcia.data.db.PhotoChoiceDao
 import app.porcia.data.db.ProductDao
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.WeightEntity
@@ -21,6 +22,7 @@ class DiaryRepository(
     private val foodDao: FoodDao,
     private val productDao: ProductDao,
     private val off: OpenFoodFactsClient,
+    private val photoChoices: PhotoChoiceDao? = null,
 ) {
     fun entries(day: LocalDate): Flow<List<FoodEntryEntity>> = foodDao.entriesForDay(day.toEpochDay())
 
@@ -31,6 +33,23 @@ class DiaryRepository(
         foodDao.dailyNutrition(from.toEpochDay(), to.toEpochDay()).map { days ->
             days.map { DayIntake(LocalDate.ofEpochDay(it.epochDay), it.kcal, it.protein, it.fat, it.carbs, it.entries) }
         }
+
+    fun entriesBetween(from: LocalDate, to: LocalDate): Flow<List<FoodEntryEntity>> =
+        foodDao.entriesBetween(from.toEpochDay(), to.toEpochDay())
+
+    /** Что человек раньше выбирал, когда модель видела эти метки: метка → (блюдо → сколько раз). */
+    suspend fun photoChoices(labels: List<String>): Map<String, Map<String, Int>> {
+        if (labels.isEmpty()) return emptyMap()
+        return photoChoices?.forLabels(labels).orEmpty()
+            .groupBy { it.label }
+            .mapValues { (_, list) -> list.associate { it.foodId to it.count } }
+    }
+
+    /** Запоминаем выбор по фото: в следующий раз то же блюдо поднимется выше. */
+    suspend fun rememberPhotoChoice(labels: List<String>, foodIds: List<String>) {
+        val dao = photoChoices ?: return
+        labels.forEach { label -> foodIds.forEach { id -> dao.record(label, id) } }
+    }
 
     suspend fun add(entry: FoodEntryEntity) {
         foodDao.insert(entry)

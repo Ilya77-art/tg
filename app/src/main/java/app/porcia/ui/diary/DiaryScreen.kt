@@ -89,6 +89,7 @@ import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.Meal
+import app.porcia.domain.food.Nutrients
 import app.porcia.domain.NutritionCalculator
 import app.porcia.domain.NutritionPlan
 import app.porcia.ui.RU
@@ -103,6 +104,12 @@ import app.porcia.ui.parseNumber
 import app.porcia.ui.theme.ItemTitle
 import app.porcia.ui.theme.LocalDataColors
 import app.porcia.ui.theme.LocalPlateColors
+import app.porcia.domain.food.NutrientAnalysis
+import app.porcia.domain.food.NutrientIntake
+import app.porcia.domain.food.NutrientNorms
+import app.porcia.domain.food.NutrientReport
+import app.porcia.domain.Sex
+import app.porcia.ui.nutrients.diaryNutrientsLine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -124,6 +131,8 @@ data class DiaryUi(
     val day: LocalDate = LocalDate.now(),
     val entries: List<FoodEntryEntity> = emptyList(),
     val plan: NutritionPlan? = null,
+    /** Витамины и минералы за день — для короткой строки под приёмами пищи. */
+    val nutrients: NutrientReport? = null,
 ) {
     val kcal get() = entries.sumOf { it.kcal }
     val protein get() = entries.sumOf { it.protein }
@@ -138,8 +147,20 @@ class DiaryViewModel(private val container: AppContainer) : ViewModel() {
     val ui: StateFlow<DiaryUi> = combine(
         day,
         day.flatMapLatest { container.diary.entries(it) },
-        container.userProfile.map { it?.let { p -> NutritionCalculator.plan(p) } },
-    ) { d, entries, plan -> DiaryUi(d, entries.filter { it.epochDay == d.toEpochDay() }, plan) }
+        container.userProfile,
+    ) { d, all, profile ->
+        val entries = all.filter { it.epochDay == d.toEpochDay() }
+        val plan = profile?.let { NutritionCalculator.plan(it) }
+        val report = if (entries.isEmpty()) {
+            null
+        } else {
+            NutrientAnalysis.report(
+                entries.map { NutrientIntake(it.epochDay, it.kcal, it.micros) },
+                NutrientNorms.forPerson(profile?.sex ?: Sex.FEMALE, profile?.age ?: 30, plan?.targetKcal?.toDouble() ?: 2000.0),
+            )
+        }
+        DiaryUi(d, entries, plan, report)
+    }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiaryUi())
 
     fun setDay(d: LocalDate) {
@@ -169,7 +190,11 @@ enum class AddMethod { PHOTO, BARCODE, MANUAL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit) {
+fun DiaryScreen(
+    vm: DiaryViewModel,
+    onNutrients: (LocalDate) -> Unit = {},
+    onAdd: (AddMethod, LocalDate, Meal) -> Unit,
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val day by vm.day.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -216,6 +241,11 @@ fun DiaryScreen(vm: DiaryViewModel, onAdd: (AddMethod, LocalDate, Meal) -> Unit)
                         onOpen = { editing = it },
                         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = if (meal == Meal.BREAKFAST) 20.dp else 12.dp),
                     )
+                }
+            }
+            ui.nutrients?.let { report ->
+                item(key = "nutrients") {
+                    NutrientsTeaser(report, Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) { onNutrients(day) }
                 }
             }
         }
@@ -704,6 +734,7 @@ private fun EntrySheet(
                             protein = entry.protein * k,
                             fat = entry.fat * k,
                             carbs = entry.carbs * k,
+                            micros = Nutrients.decode(entry.micros).scaled(k).encode(),
                         ),
                     )
                 },
@@ -719,6 +750,38 @@ private fun EntrySheet(
                 Spacer(Modifier.width(6.dp))
                 Text("Удалить из дневника")
             }
+        }
+    }
+}
+
+/** Ссылка на витамины и минералы: главное одной строкой и что стоит добрать. */
+@Composable
+private fun NutrientsTeaser(report: NutrientReport, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        onClick = onOpen,
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = cs.surfaceContainerLow,
+        border = BorderStroke(1.dp, cs.outlineVariant),
+    ) {
+        Row(Modifier.padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Витамины и минералы", style = MaterialTheme.typography.titleMedium)
+                val gaps = report.gaps.take(3).joinToString(", ") { it.nutrient.title.replaceFirstChar(Char::lowercase) }
+                val excess = report.excess.take(2).joinToString(", ") { it.nutrient.title.replaceFirstChar(Char::lowercase) }
+                val line = when {
+                    excess.isNotEmpty() -> "Больше нормы: $excess"
+                    gaps.isNotEmpty() -> "Добрать: $gaps"
+                    report.coverage < NutrientAnalysis.MIN_COVERAGE -> "Мало данных о составе — откройте, чтобы узнать подробнее"
+                    else -> "По известным данным всё в норме"
+                }
+                Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                diaryNutrientsLine(report).takeIf { it.isNotEmpty() }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
+                }
+            }
+            Icon(PlateIcons.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
         }
     }
 }

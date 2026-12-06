@@ -99,6 +99,8 @@ import app.porcia.ui.fmt1
 import app.porcia.ui.fmtDate
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKg
+import app.porcia.ui.fmtShortDate
+import app.porcia.domain.body.BodyShape
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import java.io.File
@@ -148,6 +150,16 @@ fun BodyScreen(vm: BodyViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             data.measurements.lastOrNull()?.let { LatestCard(it, profile.sex) }
+            val saved = data.measurements.mapNotNull { m -> BodyShape.decode(m.shape)?.let { m to it } }
+            saved.lastOrNull()?.let { (m, latest) ->
+                val before = saved.getOrNull(saved.size - 2)
+                BodyModelCard(
+                    title = "3D-модель · ${fmtShortDate(LocalDate.ofEpochDay(m.epochDay))}",
+                    shape = latest,
+                    previous = before?.second,
+                    previousLabel = before?.first?.let { fmtShortDate(LocalDate.ofEpochDay(it.epochDay)) },
+                )
+            }
 
             SectionCard(title = "Новый замер") {
                 NumberField("Вес сегодня", vm.weight, { vm.weight = it }, suffix = "кг")
@@ -166,6 +178,16 @@ fun BodyScreen(vm: BodyViewModel) {
                     pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                 },
             )
+
+            vm.shape?.let { current ->
+                val last = saved.lastOrNull()
+                BodyModelCard(
+                    title = "3D-модель по этим фото",
+                    shape = current,
+                    previous = last?.second,
+                    previousLabel = last?.first?.let { fmtShortDate(LocalDate.ofEpochDay(it.epochDay)) },
+                )
+            }
 
             TapeCard(vm, female)
 

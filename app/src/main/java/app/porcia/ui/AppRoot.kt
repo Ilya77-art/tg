@@ -57,6 +57,8 @@ import app.porcia.ui.food.ProductViewModel
 import app.porcia.ui.food.SearchScreen
 import app.porcia.ui.food.SearchViewModel
 import app.porcia.ui.onboarding.OnboardingScreen
+import app.porcia.ui.nutrients.NutrientsScreen
+import app.porcia.ui.nutrients.NutrientsViewModel
 import app.porcia.ui.photo.PhotoScreen
 import app.porcia.ui.photo.PhotoViewModel
 import app.porcia.ui.profile.ProfileScreen
@@ -132,10 +134,12 @@ internal object Routes {
     const val SCAN = "scan/{day}/{meal}"
     const val SEARCH = "search/{day}/{meal}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
+    const val NUTRIENTS = "nutrients/{day}"
 
     fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
     fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
     fun search(day: LocalDate, meal: Meal) = "search/${day.toEpochDay()}/${meal.name}"
+    fun nutrients(day: LocalDate) = "nutrients/${day.toEpochDay()}"
     fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
         "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
 }
@@ -194,7 +198,7 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
         NavHost(nav, startDestination = Tab.DIARY.route, modifier = Modifier.padding(padding)) {
             composable(Tab.DIARY.route) {
                 val vm = viewModel { DiaryViewModel(container) }
-                DiaryScreen(vm) { method, day, meal ->
+                DiaryScreen(vm, onNutrients = { nav.navigate(Routes.nutrients(it)) }) { method, day, meal ->
                     nav.navigate(
                         when (method) {
                             AddMethod.PHOTO -> Routes.photo(day, meal)
@@ -246,6 +250,10 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                     onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
                     onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
                 )
+            }
+            composable(Routes.NUTRIENTS, arguments = listOf(navArgument("day") { type = NavType.LongType })) { e ->
+                val day = e.arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
+                NutrientsScreen(viewModel { NutrientsViewModel(container, day) }, onBack = { nav.popBackStack() })
             }
             composable(
                 Routes.PRODUCT,

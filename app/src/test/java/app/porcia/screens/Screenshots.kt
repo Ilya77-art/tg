@@ -21,6 +21,7 @@ import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
 import app.porcia.domain.ActivityLevel
 import app.porcia.domain.Sex
+import app.porcia.domain.body.TestShapes
 import app.porcia.ui.AppRoot
 import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -77,6 +78,15 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         settle()
         scroll()
         shot("02_diary_scrolled")
+        scroll()
+        tapText("Витамины и минералы")
+        shot("18_nutrients")
+        scroll()
+        shot("18b_nutrients_scrolled")
+        scroll()
+        shot("18c_nutrients_scrolled2")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle()
 
         tab("Прогресс")
         shot("05_progress")
@@ -91,6 +101,8 @@ abstract class ScreenshotTour(private val dark: Boolean) {
 
         tab("Тело")
         shot("08_body")
+        scroll(0.6f)
+        shot("08b_body_3d")
         scroll()
         shot("09_body_scrolled")
         scroll()
@@ -185,6 +197,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
                     epochDay = start.plusDays(d).toEpochDay(), weightKg = w, neckCm = 33.0, waistCm = 84.0 - d * 0.1,
                     hipCm = 104.0 - d * 0.08, navyPercent = pct + 0.4, bmiPercent = pct - 0.8, photoPercent = null,
                     finalPercent = pct, photoPath = null, comment = null,
+                    shape = if (d == 0L) null else TestShapes.shape(168.0, waist = 1.0 - (d - 28) * 0.0024).encode(),
                 ),
             )
         }
@@ -197,11 +210,16 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         val t = today.toEpochDay()
         c.diary.addAll(
             listOf(
-                entry(t, Meal.BREAKFAST, "Овсянка на молоке с бананом", 320.0, 352.0, 12.4, 9.1, 55.0, FoodSource.PHOTO),
-                entry(t, Meal.BREAKFAST, "Кофе с молоком", 250.0, 58.0, 3.0, 3.2, 4.6),
-                entry(t, Meal.LUNCH, "Борщ со сметаной", 350.0, 245.0, 9.8, 12.6, 22.4, FoodSource.PHOTO),
-                entry(t, Meal.LUNCH, "Хлеб ржаной", 40.0, 86.0, 2.6, 0.5, 16.6),
-                entry(t, Meal.LUNCH, "Котлета куриная", 110.0, 209.0, 19.6, 12.1, 6.0),
+                entry(t, Meal.BREAKFAST, "Овсянка на молоке с бананом", 320.0, 352.0, 12.4, 9.1, 55.0, FoodSource.PHOTO)
+                    .copy(micros = "fib=5.6;sug=21;sfa=4.6;mufa=2.5;pufa=1.4;chol=14;na=120;k=760;ca=260;mg=120;p=420;fe=2.4;zn=2.6;cu=0.3;mn=2.1;se=14;va=85;vd=0.4;ve=0.6;vk=1.5;vc=9;b1=0.42;b2=0.5;b3=1.6;b5=1.5;b6=0.6;b9=48;b12=1.1;cho=70"),
+                entry(t, Meal.BREAKFAST, "Кофе с молоком", 250.0, 58.0, 3.0, 3.2, 4.6)
+                    .copy(micros = "sug=4.6;sfa=2;na=45;k=330;ca=110;mg=18;p=95;va=30;vd=0.1;b2=0.2;b12=0.4;caf=80"),
+                entry(t, Meal.LUNCH, "Борщ со сметаной", 350.0, 245.0, 9.8, 12.6, 22.4, FoodSource.PHOTO)
+                    .copy(micros = "fib=5.2;sug=11;sfa=5.4;mufa=3.8;pufa=1.6;chol=30;na=1050;k=840;ca=90;mg=50;p=150;fe=2.1;zn=1.6;cu=0.2;mn=0.5;se=6;va=180;vd=0.2;ve=1.1;vk=12;vc=21;b1=0.12;b2=0.15;b3=2.1;b5=0.6;b6=0.3;b9=70;b12=0.4;cho=40"),
+                entry(t, Meal.LUNCH, "Хлеб ржаной", 40.0, 86.0, 2.6, 0.5, 16.6)
+                    .copy(micros = "fib=2.3;sug=1;sfa=0.1;na=240;k=80;ca=12;mg=16;p=50;fe=0.9;zn=0.5;se=7;b1=0.09;b2=0.05;b3=0.6;b6=0.03;b9=20"),
+                entry(t, Meal.LUNCH, "Котлета куриная", 110.0, 209.0, 19.6, 12.1, 6.0)
+                    .copy(micros = "fib=0.3;sfa=3.4;mufa=5;pufa=2.6;chol=95;na=430;k=260;ca=20;mg=26;p=190;fe=1.1;zn=1.6;se=17;va=20;vd=0.2;ve=0.5;b1=0.08;b2=0.17;b3=6.5;b5=1;b6=0.4;b9=8;b12=0.3;cho=70"),
                 entry(t, Meal.SNACK, "Творог 5%", 180.0, 216.0, 30.6, 9.0, 3.2, FoodSource.BARCODE),
             ),
         )

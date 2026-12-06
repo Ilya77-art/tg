@@ -88,7 +88,9 @@ import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 import kotlin.math.abs
@@ -158,7 +160,8 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         items.remove(item)
     }
 
-    fun search(query: String): List<CatalogFood> = container.catalog.search(query)
+    suspend fun search(query: String): List<CatalogFood> =
+        withContext(Dispatchers.Default) { container.fullCatalog().search(query) }
 
     fun reset() {
         items.clear()
@@ -179,9 +182,14 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
                 carbs = it.carbs,
                 source = FoodSource.PHOTO,
                 photoPath = file?.absolutePath,
+                micros = it.food.nutrients100().scaled(it.g / 100).encode(),
             )
         }
         container.diary.addAll(entries)
+        // Учим распознавание: какие блюда человек оставил на тарелке при этих ответах моделей.
+        (state as? PhotoState.Result)?.recognition?.topLabels?.let { labels ->
+            container.diary.rememberPhotoChoice(labels, items.filter { it.g > 0 }.map { it.food.id })
+        }
     }
 }
 
@@ -394,6 +402,8 @@ private fun ResultContent(
         NoteText(
             when {
                 candidates.isEmpty() -> "Найдите блюдо в справочнике или снимите крупнее."
+                candidates.any { it.personal } ->
+                    "Отметьте всё, что есть на тарелке. Процент — уверенность; учтены ваши прошлые исправления."
                 else -> "Отметьте всё, что есть на тарелке. Процент — уверенность модели."
             },
         )

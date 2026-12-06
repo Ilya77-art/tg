@@ -34,6 +34,7 @@ import app.porcia.AppContainer
 import app.porcia.data.StoredProfile
 import app.porcia.ui.components.Disclosure
 import app.porcia.ui.components.NoteText
+import app.porcia.domain.food.FoodDataSource
 import app.porcia.ui.components.SectionCard
 import app.porcia.ui.fmtKg
 import kotlinx.coroutines.flow.SharingStarted
@@ -139,10 +140,18 @@ fun ProfileScreen(vm: ProfileViewModel) {
                 NoteText(
                     "Распознавание еды и замер тела по фото работают на телефоне, без интернета: MediaPipe (Google), " +
                         "модели AIY Food V1 и EfficientNet-Lite0 для блюд и Pose Landmarker для позы и силуэта " +
-                        "(лицензия Apache 2.0). Калорийность блюд — собственный справочник приложения по средним рецептам. " +
+                        "(лицензия Apache 2.0). Чтение этикеток — ML Kit Text Recognition (Google), тоже на телефоне. " +
+                        "Калорийность блюд — собственный справочник приложения по средним рецептам. " +
                         "Штрихкоды — открытая база Open Food Facts (openfoodfacts.org, лицензия ODbL), нужен интернет. " +
                         "Шрифты Geologica и Golos Text — лицензия SIL Open Font License 1.1. " +
                         "Дневник, замеры и фото хранятся только на этом телефоне.",
+                )
+                Spacer(Modifier.height(8.dp))
+                NoteText("Справочник продуктов, витамины и минералы:")
+                FoodDataSource.entries.forEach { NoteText("${it.short}: ${it.credit}", Modifier.padding(top = 4.dp)) }
+                NoteText(
+                    "Нормы витаминов и минералов — EFSA (Dietary Reference Values) и ВОЗ.",
+                    Modifier.padding(top = 4.dp),
                 )
                 HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
                 NoteText(

@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,9 @@ interface FoodDao {
             "COUNT(*) AS entries FROM food_entries WHERE epochDay BETWEEN :from AND :to GROUP BY epochDay ORDER BY epochDay",
     )
     fun dailyNutrition(from: Long, to: Long): Flow<List<DayNutrition>>
+
+    @Query("SELECT * FROM food_entries WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay, createdAt")
+    fun entriesBetween(from: Long, to: Long): Flow<List<FoodEntryEntity>>
 
     @Insert
     suspend fun insert(entry: FoodEntryEntity): Long
@@ -85,4 +89,22 @@ interface BodyDao {
 
     @Delete
     suspend fun deleteMeasurement(m: BodyMeasurementEntity)
+}
+
+@Dao
+interface PhotoChoiceDao {
+    @Query("SELECT * FROM photo_choices WHERE label IN (:labels)")
+    suspend fun forLabels(labels: List<String>): List<PhotoChoiceEntity>
+
+    @Query("UPDATE photo_choices SET count = count + 1, updatedAt = :time WHERE label = :label AND foodId = :foodId")
+    suspend fun increment(label: String, foodId: String, time: Long): Int
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(choice: PhotoChoiceEntity)
+
+    /** Без UPSERT в SQL: на Android 9 SQLite 3.22 его не знает. */
+    @Transaction
+    suspend fun record(label: String, foodId: String, time: Long = System.currentTimeMillis()) {
+        if (increment(label, foodId, time) == 0) insert(PhotoChoiceEntity(label, foodId, 1, time))
+    }
 }

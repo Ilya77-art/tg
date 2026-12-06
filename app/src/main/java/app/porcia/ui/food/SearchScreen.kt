@@ -72,6 +72,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.FlowPreview
@@ -120,8 +123,17 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     /** Продукт из интернета сохраняется у нас — дальше обычный экран продукта и «Недавние». */
     suspend fun fromOnline(product: ProductEntity): String = container.diary.keepProduct(product)
 
-    /** Справочник блюд (тот же, что у распознавания по фото). */
-    fun catalog(q: String): List<CatalogFood> = if (q.isBlank()) emptyList() else container.catalog.search(q, limit = 20)
+    /**
+     * Справочник: подобранные блюда и база USDA/BLS (≈15 тыс.). Ищем в фоне и с короткой паузой после ввода,
+     * чтобы поле не подтормаживало на каждой букве.
+     */
+    @OptIn(FlowPreview::class)
+    val catalog: StateFlow<List<CatalogFood>> = query
+        .debounce { if (it.isBlank()) 0L else 120L }
+        .mapLatest { q ->
+            if (q.isBlank()) emptyList() else withContext(Dispatchers.Default) { container.fullCatalog().search(q, limit = 40) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Блюдо справочника становится своим продуктом: дальше — обычный экран продукта с выбором граммов. */
     suspend fun fromCatalog(food: CatalogFood): String {
@@ -137,6 +149,7 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
                 carbs100 = food.carbs100,
                 servingGrams = food.portionGrams,
                 source = ProductSource.USER,
+                micros = food.micros.ifEmpty { null },
             ),
         )
         return id
@@ -159,6 +172,9 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     }
 }
 
+/** Сколько продуктов в большой базе — для заголовка; точное число не важно. */
+const val CATALOG_SIZE_LABEL = "15 000"
+
 sealed interface OnlineState {
     data object Idle : OnlineState
     data object Loading : OnlineState
@@ -179,7 +195,7 @@ fun SearchScreen(
     val results by vm.results.collectAsState()
     val online by vm.online.collectAsState()
     var quick by remember { mutableStateOf(false) }
-    val catalog = remember(query) { vm.catalog(query) }
+    val catalog by vm.catalog.collectAsState()
     val scope = rememberCoroutineScope()
 
     Scaffold(
@@ -240,7 +256,7 @@ fun SearchScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (query.isNotBlank()) {
-                    item { ListHeader("Справочник блюд") }
+                    item { ListHeader("Справочник · блюда и ${CATALOG_SIZE_LABEL} продуктов") }
                     if (catalog.isEmpty()) {
                         item {
                             NoteText(
@@ -252,7 +268,16 @@ fun SearchScreen(
                     items(catalog, key = { "c:" + it.id }) { f ->
                         ListItem(
                             onClick = { scope.launch { onProduct(vm.fromCatalog(f)) } },
-                            supportingContent = { Text("${fmtKcal(f.kcal100)} на 100 г · порция ${fmtInt(f.portionGrams)} г") },
+                            supportingContent = {
+                                Text(
+                                    listOfNotNull(
+                                        f.source?.short,
+                                        "${fmtKcal(f.kcal100)} на 100 г",
+                                        "порция ${fmtInt(f.portionGrams)} г".takeIf { f.portionGrams != 100.0 },
+                                        "витамины".takeIf { f.micros.contains("vc=") },
+                                    ).joinToString(" · "),
+                                )
+                            },
                         ) { Text(f.name) }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }

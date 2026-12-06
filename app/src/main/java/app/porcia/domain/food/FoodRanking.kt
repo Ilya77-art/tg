@@ -7,7 +7,29 @@ data class LabelScore(val key: String, val score: Float)
  * Кандидат «что на фото»: блюдо справочника, общая уверенность и класс модели, по которому оно найдено
  * (для общей категории — исходное название блюда, например «Miso soup»).
  */
-data class FoodCandidate(val food: CatalogFood, val score: Float, val modelLabel: String)
+data class FoodCandidate(val food: CatalogFood, val score: Float, val modelLabel: String, val personal: Boolean = false)
+
+/**
+ * Сведение ответов по нескольким видам одного снимка. Кадр и зеркальная копия усредняются
+ * (случайный всплеск одной метки гасится), центр берётся по максимуму, четверти — с понижением:
+ * они нужны, чтобы второе блюдо на тарелке попало в кандидаты, а не чтобы перебить главное.
+ */
+object FoodViews {
+    private const val PART_FACTOR = 0.8f
+
+    fun combine(full: List<LabelScore>, mirrored: List<LabelScore>, center: List<LabelScore>, parts: List<LabelScore>): List<LabelScore> {
+        fun best(list: List<LabelScore>) = list.groupBy { it.key }.mapValues { (_, v) -> v.maxOf { it.score } }
+        val f = best(full)
+        val m = best(mirrored)
+        val c = best(center)
+        val p = best(parts)
+        val keys = f.keys + m.keys + c.keys + p.keys
+        return keys.map { k ->
+            val main = ((f[k] ?: 0f) + (m[k] ?: 0f)) / 2
+            LabelScore(k, maxOf(main, c[k] ?: 0f, (p[k] ?: 0f) * PART_FACTOR))
+        }
+    }
+}
 
 /**
  * Сводит ответы двух моделей в список блюд справочника.
@@ -31,7 +53,16 @@ object FoodRanking {
     /** Посуда без еды узнаётся моделью уверенно, но говорит о содержимом мало. */
     private val weakImageNet = mapOf("i:cup" to 0.5f, "i:coffee mug" to 0.5f)
 
-    fun rank(scores: List<LabelScore>, catalog: FoodCatalog, limit: Int = 6): List<FoodCandidate> {
+    /**
+     * [personal] — что человек раньше выбирал при этих метках: метка → (id блюда → сколько раз).
+     * Выбор поднимает блюдо до уровня уверенности метки: после двух-трёх исправлений оно выходит первым.
+     */
+    fun rank(
+        scores: List<LabelScore>,
+        catalog: FoodCatalog,
+        limit: Int = 6,
+        personal: Map<String, Map<String, Int>> = emptyMap(),
+    ): List<FoodCandidate> {
         // model → foodId → (сумма, лучшая метка)
         val perModel = HashMap<Char, HashMap<String, Pair<Float, LabelScore>>>()
         for (s in scores) {
@@ -55,6 +86,20 @@ object FoodRanking {
                 val label = pair.second.key.substringAfter(':')
                 val prev = merged[id]
                 if (prev == null || score > prev.score) merged[id] = FoodCandidate(food, score, label)
+            }
+        }
+        if (personal.isNotEmpty()) {
+            val byKey = scores.groupBy { it.key }.mapValues { (_, v) -> v.maxOf { it.score } }
+            for ((label, foods) in personal) {
+                val labelScore = byKey[label] ?: continue
+                for ((id, count) in foods) {
+                    val food = catalog[id] ?: continue
+                    val boost = (labelScore * minOf(1.1f, 0.7f + 0.15f * count)).coerceAtMost(1f)
+                    val prev = merged[id]
+                    if (prev == null || boost > prev.score) {
+                        merged[id] = FoodCandidate(food, boost, prev?.modelLabel ?: label.substringAfter(':'), personal = true)
+                    }
+                }
             }
         }
         return merged.values

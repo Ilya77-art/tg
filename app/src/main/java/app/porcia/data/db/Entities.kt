@@ -28,6 +28,8 @@ data class FoodEntryEntity(
     val barcode: String? = null,
     val photoPath: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Витамины, минералы, жирные кислоты, кофеин на всю запись ([app.porcia.domain.food.Nutrients]); null — нет данных. */
+    val micros: String? = null,
 )
 
 enum class ProductSource { OPEN_FOOD_FACTS, USER }
@@ -45,6 +47,8 @@ data class ProductEntity(
     val servingGrams: Double?,
     val source: ProductSource,
     val lastUsedAt: Long = System.currentTimeMillis(),
+    /** Нутриенты на 100 г ([app.porcia.domain.food.Nutrients]); null — нет данных. */
+    val micros: String? = null,
 ) {
     val barcode: String? get() = id.takeUnless { it.startsWith(CUSTOM_PREFIX) }
 
@@ -74,6 +78,20 @@ data class BodyMeasurementEntity(
     val photoPath: String?,
     val comment: String?,
     val createdAt: Long = System.currentTimeMillis(),
+    /** Форма тела по фото для 3D-модели ([app.porcia.domain.body.BodyShape]); null — замер без фото. */
+    val shape: String? = null,
+)
+
+/**
+ * Что человек выбрал, когда модель видела на фото [label]: так распознавание учится на исправлениях.
+ * [label] — метка модели («f:Borscht»), [foodId] — блюдо справочника.
+ */
+@Entity(tableName = "photo_choices", primaryKeys = ["label", "foodId"])
+data class PhotoChoiceEntity(
+    val label: String,
+    val foodId: String,
+    val count: Int,
+    val updatedAt: Long = System.currentTimeMillis(),
 )
 
 /** Сумма за день — для графика калорий. */

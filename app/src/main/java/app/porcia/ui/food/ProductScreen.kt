@@ -1,6 +1,25 @@
 package app.porcia.ui.food
 
 import app.porcia.ui.theme.ScreenTitle
+import android.Manifest
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import app.porcia.data.ImageTools
+import app.porcia.data.PhotoException
+import app.porcia.domain.food.LabelField
+import app.porcia.domain.food.LabelParser
+import app.porcia.domain.food.LabelReading
+import androidx.annotation.VisibleForTesting
+import app.porcia.domain.food.Nutrient
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.plural
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -47,6 +66,7 @@ import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
+import app.porcia.domain.food.Nutrients
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.KeyValueRow
@@ -92,7 +112,20 @@ class ProductViewModel(
     var fat by mutableStateOf("")
     var carbs by mutableStateOf("")
     var serving by mutableStateOf("")
+    var sugar by mutableStateOf("")
+    var fiber by mutableStateOf("")
+    var satFat by mutableStateOf("")
+    var salt by mutableStateOf("")
     var showErrors by mutableStateOf(false)
+
+    /** Значения с этикетки, которые стоит проверить: поле → причина. Правка поля снимает отметку. */
+    var doubts by mutableStateOf<Map<LabelField, String>>(emptyMap())
+        private set
+    var labelScan by mutableStateOf<LabelScan>(LabelScan.Idle)
+        private set
+
+    /** Нутриенты продукта до правки (витамины из Open Food Facts не теряем при исправлении БЖУ). */
+    private var baseMicros: Nutrients = Nutrients.EMPTY
 
     init {
         load()
@@ -106,8 +139,8 @@ class ProductViewModel(
                 is BarcodeLookup.Found -> ready(r.product)
                 BarcodeLookup.NotFound -> state = ProductState.Form(
                     barcode,
-                    "Этого кода ($barcode) нет в базе. Перепишите данные с упаковки — продукт сохранится, " +
-                        "и в следующий раз найдётся сразу.",
+                    "Этого кода ($barcode) нет в базе. Сфотографируйте таблицу на упаковке или перепишите цифры — " +
+                        "продукт сохранится, и в следующий раз найдётся сразу.",
                 )
                 is BarcodeLookup.Failed -> {
                     lookupError = r.message
@@ -134,7 +167,73 @@ class ProductViewModel(
         fat = fmt1(p.fat100)
         carbs = fmt1(p.carbs100)
         serving = p.servingGrams?.let { fmt1(it) }.orEmpty()
+        val m = Nutrients.decode(p.micros)
+        baseMicros = m
+        sugar = m[Nutrient.SUGARS]?.let(::fieldText).orEmpty()
+        fiber = m[Nutrient.FIBER]?.let(::fieldText).orEmpty()
+        satFat = m[Nutrient.SAT_FAT]?.let(::fieldText).orEmpty()
+        salt = m[Nutrient.SODIUM]?.let { fieldText(it * LabelParser.SALT_PER_SODIUM / 1000) }.orEmpty()
+        doubts = emptyMap()
+        labelScan = LabelScan.Idle
         state = ProductState.Form(p.id, null)
+    }
+
+    /** Подставить прочитанное с этикетки в форму и отметить сомнительное. */
+    @VisibleForTesting
+    internal fun applyLabel(r: LabelReading): LabelScan {
+        r.values.forEach { (f, v) -> setField(f, fieldText(v.value)) }
+        doubts = r.values.filterValues { it.doubtful }.mapValues { it.value.doubt.orEmpty() }
+        if (serving.isBlank()) r.servingGrams?.let { serving = fieldText(it) }
+        return LabelScan.Done(r.values.size, doubts.size, r.notes).also { labelScan = it }
+    }
+
+    fun field(f: LabelField): String = when (f) {
+        LabelField.ENERGY -> kcal
+        LabelField.PROTEIN -> protein
+        LabelField.FAT -> fat
+        LabelField.CARBS -> carbs
+        LabelField.SUGAR -> sugar
+        LabelField.FIBER -> fiber
+        LabelField.SAT_FAT -> satFat
+        LabelField.SALT -> salt
+    }
+
+    fun setField(f: LabelField, v: String) {
+        when (f) {
+            LabelField.ENERGY -> kcal = v
+            LabelField.PROTEIN -> protein = v
+            LabelField.FAT -> fat = v
+            LabelField.CARBS -> carbs = v
+            LabelField.SUGAR -> sugar = v
+            LabelField.FIBER -> fiber = v
+            LabelField.SAT_FAT -> satFat = v
+            LabelField.SALT -> salt = v
+        }
+        if (f in doubts) doubts = doubts - f
+    }
+
+    /**
+     * Фото таблицы «Пищевая ценность»: цифры подставляются в форму, сомнительные — отмечаются.
+     * Название не читаем: модель на телефоне не знает кириллицу, а цифры и подписи разбираются.
+     */
+    fun readLabel(context: Context, uri: Uri) = viewModelScope.launch {
+        labelScan = LabelScan.Reading
+        labelScan = try {
+            val bitmap = ImageTools.decode(context.applicationContext, uri, LABEL_SIDE)
+            val r = container.labelReader.read(bitmap)
+            if (!r.usable) {
+                LabelScan.Failed(
+                    "Не получилось прочитать таблицу. Снимите её ближе и ровно, при хорошем свете и без бликов — " +
+                        "или введите цифры вручную.",
+                )
+            } else {
+                applyLabel(r)
+            }
+        } catch (e: PhotoException) {
+            LabelScan.Failed(e.message ?: "Не удалось открыть фото.")
+        } catch (e: Exception) {
+            LabelScan.Failed("Не удалось распознать текст на фото. Попробуйте ещё раз.")
+        }
     }
 
     val nameError get() = if (showErrors && name.isBlank()) "Введите название" else null
@@ -157,9 +256,17 @@ class ProductViewModel(
             carbs100 = parseNumber(carbs) ?: 0.0,
             servingGrams = parseNumber(serving)?.takeIf { it > 0 },
             source = ProductSource.USER,
+            micros = baseMicros.replaced(
+                Nutrient.SUGARS to parseNumber(sugar),
+                Nutrient.FIBER to parseNumber(fiber),
+                Nutrient.SAT_FAT to parseNumber(satFat),
+                Nutrient.SODIUM to parseNumber(salt)?.let { it * 1000 / LabelParser.SALT_PER_SODIUM },
+            ).encode(),
         )
         container.diary.saveProduct(p)
         showErrors = false
+        doubts = emptyMap()
+        labelScan = LabelScan.Idle
         ready(p)
     }
 
@@ -183,6 +290,7 @@ class ProductViewModel(
                 carbs = p.carbs100 * f,
                 source = if (p.barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
                 barcode = p.barcode,
+                micros = Nutrients.decode(p.micros).scaled(f).encode(),
             ),
         )
         container.diary.touchProduct(p.id)
@@ -190,11 +298,49 @@ class ProductViewModel(
     }
 
     private fun newId() = ProductEntity.CUSTOM_PREFIX + UUID.randomUUID()
+
+    private companion object {
+        /** Мелкий шрифт таблицы: берём фото крупнее, чем для еды. */
+        const val LABEL_SIDE = 2400
+    }
+}
+
+sealed interface LabelScan {
+    data object Idle : LabelScan
+    data object Reading : LabelScan
+    data class Done(val filled: Int, val doubtful: Int, val notes: List<String>) : LabelScan
+    data class Failed(val message: String) : LabelScan
+}
+
+/** Число для поля формы: без пробелов-разделителей, до двух знаков после запятой. */
+internal fun fieldText(v: Double): String {
+    val r = Math.round(v * 100) / 100.0
+    val s = if (r == Math.rint(r)) r.toLong().toString() else r.toString()
+    return s.replace('.', ',')
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit) {
+    val context = LocalContext.current
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+    var permissionDenied by remember { mutableStateOf(false) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = cameraUri
+        if (ok && uri != null) vm.readLabel(context, uri)
+    }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            val uri = ImageTools.newCameraUri(context)
+            cameraUri = uri
+            takePicture.launch(uri)
+        } else {
+            permissionDenied = true
+        }
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) vm.readLabel(context, uri)
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -254,6 +400,11 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         KeyValueRow("Белки", "${fmt1(p.protein100)} г")
                         KeyValueRow("Жиры", "${fmt1(p.fat100)} г")
                         KeyValueRow("Углеводы", "${fmt1(p.carbs100)} г")
+                        val m = Nutrients.decode(p.micros)
+                        m[Nutrient.SUGARS]?.let { KeyValueRow("в т. ч. сахара", "${fieldText(it)} г") }
+                        m[Nutrient.FIBER]?.let { KeyValueRow("Клетчатка", "${fieldText(it)} г") }
+                        m[Nutrient.SAT_FAT]?.let { KeyValueRow("Насыщенные жиры", "${fieldText(it)} г") }
+                        m[Nutrient.SODIUM]?.let { KeyValueRow("Соль", "${fieldText(it * LabelParser.SALT_PER_SODIUM / 1000)} г") }
                         if (p.source == ProductSource.OPEN_FOOD_FACTS) {
                             NoteText("Данные Open Food Facts. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
                         }
@@ -296,6 +447,15 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         }
                     }
                     s.reason?.let { NoteText(it) }
+                    LabelCard(
+                        scan = vm.labelScan,
+                        permissionDenied = permissionDenied,
+                        onCamera = {
+                            permissionDenied = false
+                            cameraPermission.launch(Manifest.permission.CAMERA)
+                        },
+                        onGallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                    )
                     SectionCard(title = "Данные с упаковки") {
                         OutlinedTextField(
                             value = vm.name,
@@ -318,11 +478,20 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         Spacer(Modifier.height(12.dp))
                         Text("На 100 г", style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(8.dp))
-                        NumberField("Калории", vm.kcal, { vm.kcal = it }, suffix = "ккал", error = vm.kcalError)
+                        LabelNumber(vm, LabelField.ENERGY, "Калории", "ккал", error = vm.kcalError)
+                        LabelNumber(vm, LabelField.PROTEIN, "Белки", "г")
+                        LabelNumber(vm, LabelField.FAT, "Жиры", "г")
+                        LabelNumber(vm, LabelField.CARBS, "Углеводы", "г")
+                        Spacer(Modifier.height(4.dp))
+                        Text("Если есть на упаковке", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NumberField("Белки", vm.protein, { vm.protein = it }, Modifier.weight(1f), suffix = "г")
-                            NumberField("Жиры", vm.fat, { vm.fat = it }, Modifier.weight(1f), suffix = "г")
-                            NumberField("Углев.", vm.carbs, { vm.carbs = it }, Modifier.weight(1f), suffix = "г")
+                            LabelNumber(vm, LabelField.SUGAR, "Сахара", "г", Modifier.weight(1f))
+                            LabelNumber(vm, LabelField.FIBER, "Клетчатка", "г", Modifier.weight(1f))
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            LabelNumber(vm, LabelField.SAT_FAT, "Насыщ. жиры", "г", Modifier.weight(1f))
+                            LabelNumber(vm, LabelField.SALT, "Соль", "г", Modifier.weight(1f))
                         }
                         NumberField(
                             "Порция (необязательно)",
@@ -337,6 +506,69 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                     }
                 }
             }
+        }
+    }
+}
+
+/** Поле формы, связанное с этикеткой: сомнительное значение выделено, правка снимает выделение. */
+@Composable
+private fun LabelNumber(
+    vm: ProductViewModel,
+    field: LabelField,
+    label: String,
+    suffix: String,
+    modifier: Modifier = Modifier,
+    error: String? = null,
+) {
+    NumberField(
+        label,
+        vm.field(field),
+        { vm.setField(field, it) },
+        modifier,
+        suffix = suffix,
+        error = error,
+        warning = vm.doubts[field],
+    )
+}
+
+/** Фото таблицы «Пищевая ценность» вместо ручного ввода. */
+@Composable
+private fun LabelCard(scan: LabelScan, permissionDenied: Boolean, onCamera: () -> Unit, onGallery: () -> Unit) {
+    SectionCard(title = "Сфотографировать этикетку") {
+        NoteText("Снимите таблицу «Пищевая ценность» — калории, белки, жиры и углеводы подставятся сами, а сомнительные цифры мы выделим.")
+        Spacer(Modifier.height(12.dp))
+        val busy = scan is LabelScan.Reading
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onCamera, enabled = !busy, modifier = Modifier.weight(1f).height(48.dp)) {
+                Icon(PlateIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Снять")
+            }
+            OutlinedButton(onClick = onGallery, enabled = !busy, modifier = Modifier.weight(1f).height(48.dp)) {
+                Text("Из галереи")
+            }
+        }
+        if (permissionDenied) {
+            NoteText("Без доступа к камере можно выбрать фото этикетки из галереи.", Modifier.padding(top = 8.dp))
+        }
+        when (scan) {
+            LabelScan.Idle -> Unit
+            LabelScan.Reading -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                Spacer(Modifier.width(12.dp))
+                Text("Читаем этикетку…", style = MaterialTheme.typography.bodyMedium)
+            }
+            is LabelScan.Done -> {
+                val filled = "Подставили ${scan.filled} ${plural(scan.filled, "значение", "значения", "значений")}."
+                val doubt = if (scan.doubtful > 0) {
+                    " ${scan.doubtful} ${plural(scan.doubtful, "выделено", "выделены", "выделены")} цветом — сверьте с упаковкой."
+                } else {
+                    " Сверьте с упаковкой перед сохранением."
+                }
+                Text(filled + doubt, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 12.dp))
+                scan.notes.forEach { NoteText(it, Modifier.padding(top = 4.dp)) }
+            }
+            is LabelScan.Failed -> ErrorMessage(scan.message, Modifier.padding(top = 12.dp))
         }
     }
 }

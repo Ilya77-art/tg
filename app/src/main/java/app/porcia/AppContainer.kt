@@ -9,23 +9,46 @@ import app.porcia.data.StoredProfile
 import app.porcia.data.db.AppDatabase
 import app.porcia.data.vision.BodyAnalyzer
 import app.porcia.data.vision.FoodRecognizer
+import app.porcia.data.vision.LabelReader
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.domain.UserProfile
 import app.porcia.domain.food.FoodCatalog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 
 class AppContainer(private val context: Context) {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = AppDatabase.create(context)
     val profileStore = ProfileStore(context)
-    val diary = DiaryRepository(db.foodDao(), db.productDao(), OpenFoodFactsClient())
+    val diary = DiaryRepository(db.foodDao(), db.productDao(), OpenFoodFactsClient(), db.photoChoiceDao())
     val body = BodyRepository(db.bodyDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */
     val catalog: FoodCatalog by lazy { FoodCatalog.parse(context.assets.open("foods.tsv").bufferedReader().use { it.readText() }) }
 
+    /**
+     * Весь справочник: подобранные блюда + база USDA и BLS (≈15 тыс. продуктов с витаминами и минералами).
+     * Читается в фоне при первом поиске; если файл базы не прочитался — остаются подобранные блюда.
+     */
+    private val fullCatalogLoad = lazy {
+        appScope.async(Dispatchers.IO) {
+            val extra = runCatching {
+                context.assets.open(FOOD_DATABASE).bufferedReader().useLines { FoodCatalog.parseDatabase(it) }
+            }.getOrElse { emptyList() }
+            catalog.plus(extra)
+        }
+    }
+
+    suspend fun fullCatalog(): FoodCatalog = fullCatalogLoad.value.await()
+
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
-    val foodRecognizer = FoodRecognizer(context) { catalog }
+    val labelReader = LabelReader()
+
+    val foodRecognizer = FoodRecognizer(context, catalog = { fullCatalog() }, personal = { diary.photoChoices(it) })
     val bodyAnalyzer = BodyAnalyzer(context)
 
     /** Профиль + текущий вес и % жира из журнала. null — анкета не заполнена. */
@@ -37,6 +60,9 @@ class AppContainer(private val context: Context) {
         stored?.toUser(weight?.weightKg, measurement?.finalPercent)
     }
 }
+
+/** Большая база продуктов в assets. */
+const val FOOD_DATABASE = "fooddb.tsv"
 
 fun StoredProfile.toUser(currentWeight: Double?, bodyFat: Double?) = UserProfile(
     sex = sex,

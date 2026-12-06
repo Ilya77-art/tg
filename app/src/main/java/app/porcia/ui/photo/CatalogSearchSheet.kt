@@ -21,6 +21,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,18 +33,28 @@ import app.porcia.domain.food.CatalogFood
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
+import kotlinx.coroutines.delay
 
 /** Поиск по справочнику блюд (тот же, что использует распознавание), снизу экрана. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CatalogSearchSheet(
-    search: (String) -> List<CatalogFood>,
+    search: suspend (String) -> List<CatalogFood>,
     isAdded: (CatalogFood) -> Boolean,
     onPick: (CatalogFood) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
-    val results = remember(query) { search(query) }
+    var results by remember { mutableStateOf(emptyList<CatalogFood>()) }
+    // Поиск по 15 тысячам записей — в фоне и после короткой паузы ввода.
+    LaunchedEffect(query) {
+        if (query.isBlank()) {
+            results = emptyList()
+        } else {
+            delay(120)
+            results = search(query)
+        }
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxHeight(0.9f).imePadding()) {
             OutlinedTextField(
@@ -71,7 +82,13 @@ fun CatalogSearchSheet(
                     ListItem(
                         onClick = { onPick(food) },
                         supportingContent = {
-                            Text("${fmtKcal(food.kcal100)} на 100 г · порция ${fmtInt(food.portionGrams)} г")
+                            Text(
+                                listOfNotNull(
+                                    food.source?.short,
+                                    "${fmtKcal(food.kcal100)} на 100 г",
+                                    "порция ${fmtInt(food.portionGrams)} г",
+                                ).joinToString(" · "),
+                            )
                         },
                         trailingContent = if (isAdded(food)) {
                             { Icon(Icons.Outlined.Check, contentDescription = "Уже на тарелке", tint = MaterialTheme.colorScheme.primary) }

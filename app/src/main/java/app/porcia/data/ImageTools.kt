@@ -50,6 +50,21 @@ object ImageTools {
      * Ошибки — [PhotoException] с понятным текстом.
      */
     suspend fun prepare(context: Context, uri: Uri, folder: String): PreparedPhoto = withContext(Dispatchers.IO) {
+        val opaque = decode(context, uri, MAX_SIDE)
+        val bytes = ByteArrayOutputStream().use { out ->
+            opaque.compress(Bitmap.CompressFormat.JPEG, 85, out)
+            out.toByteArray()
+        }
+        val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
+        val file = File(dir, "${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
+        PreparedPhoto(file, opaque.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    /**
+     * Фото в памяти, повёрнутое по EXIF и уменьшенное до [maxSide] по длинной стороне, без сохранения.
+     * Для этикетки берём больше точек, чем для еды: мелкий шрифт таблицы должен остаться читаемым.
+     */
+    suspend fun decode(context: Context, uri: Uri, maxSide: Int = MAX_SIDE): Bitmap = withContext(Dispatchers.IO) {
         val resolver = context.contentResolver
         fun open(): InputStream = try {
             resolver.openInputStream(uri)
@@ -71,7 +86,7 @@ object ImageTools {
         }
 
         var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_SIDE) sample *= 2
+        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
         val decoded = try {
             open().use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
         } catch (e: OutOfMemoryError) {
@@ -92,7 +107,7 @@ object ImageTools {
         }
 
         val longest = max(decoded.width, decoded.height)
-        val scale = if (longest > MAX_SIDE) MAX_SIDE.toFloat() / longest else 1f
+        val scale = if (longest > maxSide) maxSide.toFloat() / longest else 1f
         val matrix = Matrix().apply {
             if (rotation != 0f) postRotate(rotation)
             if (scale != 1f) postScale(scale, scale)
@@ -103,14 +118,7 @@ object ImageTools {
             decoded
         }
 
-        val opaque = flatten(bitmap)
-        val bytes = ByteArrayOutputStream().use { out ->
-            opaque.compress(Bitmap.CompressFormat.JPEG, 85, out)
-            out.toByteArray()
-        }
-        val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
-        val file = File(dir, "${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
-        PreparedPhoto(file, opaque.copy(Bitmap.Config.ARGB_8888, false))
+        flatten(bitmap)
     }
 
     /** Подложка для фото с прозрачным фоном: светлая, как стена. */

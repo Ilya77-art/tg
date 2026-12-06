@@ -2,6 +2,8 @@ package app.porcia.data.remote
 
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
+import app.porcia.domain.food.Nutrient
+import app.porcia.domain.food.Nutrients
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -171,6 +173,46 @@ class OpenFoodFactsClient(
                 carbs100 = n["carbohydrates_100g"].number() ?: 0.0,
                 servingGrams = product["serving_quantity"].number()?.takeIf { it > 0 },
                 source = ProductSource.OPEN_FOOD_FACTS,
+                micros = micros(n).encode(),
+            )
+        }
+
+        /**
+         * Нутриенты из карточки, если покупатели их заполнили. В Open Food Facts всё «_100g» — в граммах:
+         * натрий 0,4 означает 400 мг. Натрий без записи считаем из соли (соль = натрий × 2,5).
+         */
+        internal fun micros(n: JsonObject): Nutrients {
+            fun g(key: String) = n["${key}_100g"].number()?.takeIf { it >= 0 }
+            fun mg(key: String) = g(key)?.let { it * 1000 }
+            fun mcg(key: String) = g(key)?.let { it * 1_000_000 }
+            return Nutrients.of(
+                Nutrient.FIBER to g("fiber"),
+                Nutrient.SUGARS to g("sugars"),
+                Nutrient.SAT_FAT to g("saturated-fat"),
+                Nutrient.MONO_FAT to g("monounsaturated-fat"),
+                Nutrient.POLY_FAT to g("polyunsaturated-fat"),
+                Nutrient.CHOLESTEROL to mg("cholesterol"),
+                Nutrient.SODIUM to (mg("sodium") ?: g("salt")?.let { it * 1000 / 2.5 }),
+                Nutrient.POTASSIUM to mg("potassium"),
+                Nutrient.CALCIUM to mg("calcium"),
+                Nutrient.MAGNESIUM to mg("magnesium"),
+                Nutrient.PHOSPHORUS to mg("phosphorus"),
+                Nutrient.IRON to mg("iron"),
+                Nutrient.ZINC to mg("zinc"),
+                Nutrient.SELENIUM to mcg("selenium"),
+                Nutrient.VIT_A to mcg("vitamin-a"),
+                Nutrient.VIT_D to mcg("vitamin-d"),
+                Nutrient.VIT_E to mg("vitamin-e"),
+                Nutrient.VIT_K to mcg("vitamin-k"),
+                Nutrient.VIT_C to mg("vitamin-c"),
+                Nutrient.B1 to mg("vitamin-b1"),
+                Nutrient.B2 to mg("vitamin-b2"),
+                Nutrient.B3 to mg("vitamin-pp"),
+                Nutrient.B6 to mg("vitamin-b6"),
+                Nutrient.FOLATE to mcg("vitamin-b9"),
+                Nutrient.B12 to mcg("vitamin-b12"),
+                Nutrient.CAFFEINE to mg("caffeine"),
+                Nutrient.ALCOHOL to n["alcohol_100g"].number()?.takeIf { it > 0 }?.let { it * 0.789 },
             )
         }
 

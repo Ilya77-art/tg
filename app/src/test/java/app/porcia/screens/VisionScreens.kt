@@ -39,6 +39,9 @@ import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import app.porcia.domain.food.LabelParser
+import app.porcia.ui.food.ProductScreen
+import app.porcia.ui.food.ProductViewModel
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -101,10 +104,30 @@ abstract class VisionTour(private val dark: Boolean) {
         settle()
         compose.onNode(hasText("По фото")).performScrollTo()
         shot("22_body_photo")
+        compose.onNode(hasText("Поворачивайте модель пальцем.")).performScrollTo()
+        shot("22b_body_3d_photo")
         vm.calculate()
         settle()
         compose.onNode(hasText("Результат")).performScrollTo()
         shot("23_body_result")
+    }
+
+    @Test
+    fun productLabel() {
+        val vm = ProductViewModel(app.container, LocalDate.now(), Meal.SNACK, null, null)
+        compose.setContent { PorciaTheme(darkTheme = dark) { ProductScreen(vm, {}, {}) } }
+        settle()
+        vm.name = "Сырок глазированный"
+        vm.applyLabel(
+            LabelParser.parse(
+                "Пищевая ценность на 100 г: белки 85 г, жиры 23,0 г, углеводы 32,0 г, в т.ч. сахара 28 г. " +
+                    "Энергетическая ценность 368 ккал / 1540 кДж",
+            ),
+        )
+        settle()
+        shot("24_product_label")
+        scroll()
+        shot("24b_product_label_scrolled")
     }
 
     private fun shot(name: String) {

@@ -53,4 +53,20 @@ class OpenFoodFactsParseTest {
         assertEquals(0.0, p.protein100, 0.0)
         assertNull(p.servingGrams)
     }
+
+    @Test
+    fun parsesMicronutrients() {
+        val body = """
+            {"status":1,"product":{"product_name":"Сок","nutriments":{"energy-kcal_100g":45,
+              "sugars_100g":9.5,"fiber_100g":0.2,"salt_100g":0.05,"vitamin-c_100g":0.03,
+              "vitamin-d_100g":0.0000015,"caffeine_100g":-1}}}
+        """.trimIndent()
+        val p = OpenFoodFactsClient.parse("1", body)!!
+        val m = app.porcia.domain.food.Nutrients.decode(p.micros)
+        assertEquals(9.5, m[app.porcia.domain.food.Nutrient.SUGARS]!!, 0.001)
+        assertEquals(20.0, m[app.porcia.domain.food.Nutrient.SODIUM]!!, 0.01)
+        assertEquals(30.0, m[app.porcia.domain.food.Nutrient.VIT_C]!!, 0.01)
+        assertEquals(1.5, m[app.porcia.domain.food.Nutrient.VIT_D]!!, 0.01)
+        assertNull(m[app.porcia.domain.food.Nutrient.CAFFEINE])
+    }
 }

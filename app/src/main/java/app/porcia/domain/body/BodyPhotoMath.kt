@@ -57,6 +57,22 @@ class Silhouette(
         return null
     }
 
+    /** Все непрерывные участки силуэта в строке [y], слева направо. */
+    fun runsIn(y: Int): List<IntRange> {
+        if (y !in 0 until height) return emptyList()
+        val out = ArrayList<IntRange>()
+        var x = 0
+        while (x < width) {
+            if (bits[y * width + x]) {
+                val start = x
+                while (x + 1 < width && bits[y * width + x + 1]) x++
+                out += start..x
+            }
+            x++
+        }
+        return out
+    }
+
     companion object {
         fun fromProbabilities(width: Int, height: Int, p: FloatArray, threshold: Float = 0.5f) =
             Silhouette(width, height, BooleanArray(width * height) { p[it] > threshold }, p)
@@ -128,6 +144,8 @@ sealed interface PhotoMeasure {
         val neck: Span?,
         val waist: Span,
         val hip: Span?,
+        /** Срезы силуэта по всей высоте, см — для 3D-модели. */
+        val profile: List<ProfileRow> = emptyList(),
     ) : PhotoMeasure
 
     /** Фото не подходит — [message] объясняет, как переснять. */
@@ -313,8 +331,34 @@ object BodyPhotoMath {
             null
         }
 
-        return PhotoMeasure.Ok(view, heightPx / heightCm, top, bottom, neck, waist, hip)
+        val pxPerCm = heightPx / heightCm
+        // В профиль «вперёд» — туда, куда смотрит нос относительно ушей.
+        val forward = if (view == PhotoView.SIDE && earsMid != null && kp.nose.x < earsMid.x) -1.0 else 1.0
+        val legZone = max((hip ?: waist).width / 2.0, heightPx * 0.06) * 1.4
+        val profile = (0 until PROFILE_ROWS).map { i ->
+            val t = (i + 0.5) / PROFILE_ROWS
+            val y = (top + t * heightPx).roundToInt().coerceIn(0, mask.height - 1)
+            val axis = if (y <= hipY) centerX(y.toDouble()) else hipX.toDouble()
+            val runs: List<IntRange> = when {
+                y >= shoulderY && y <= hipY -> listOfNotNull(spanAt((hipY - y) / torso.toDouble())?.span?.let { it.x0..it.x1 })
+                y < shoulderY -> listOfNotNull(mask.runNear(y, axis.roundToInt(), headRadius * 2))
+                else -> mask.runsIn(y)
+                    .filter { abs((it.first + it.last) / 2.0 - axis) < legZone && it.last - it.first >= 2 }
+                    .sortedByDescending { it.last - it.first }
+                    .take(if (view == PhotoView.FRONT) 2 else 1)
+                    .sortedBy { it.first }
+            }
+            ProfileRow(
+                t,
+                runs.map { r -> ((r.first + r.last) / 2.0 - axis) / pxPerCm * forward to (r.last - r.first + 1) / pxPerCm },
+            )
+        }
+
+        return PhotoMeasure.Ok(view, pxPerCm, top, bottom, neck, waist, hip, profile)
     }
+
+    /** Сколько срезов по высоте тела хранит 3D-модель. */
+    const val PROFILE_ROWS = 72
 
     /** Уверенность модели ниже этой — провал между рукой и корпусом. */
     private const val VALLEY = 0.9f

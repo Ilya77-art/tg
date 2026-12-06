@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [
@@ -11,17 +13,34 @@ import androidx.room.RoomDatabase
         ProductEntity::class,
         WeightEntity::class,
         BodyMeasurementEntity::class,
+        PhotoChoiceEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun foodDao(): FoodDao
     abstract fun productDao(): ProductDao
     abstract fun bodyDao(): BodyDao
+    abstract fun photoChoiceDao(): PhotoChoiceDao
 
     companion object {
+        /** 1.5: витамины и минералы у записей и продуктов, форма тела у замеров, выборы по фото. */
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE food_entries ADD COLUMN micros TEXT")
+                db.execSQL("ALTER TABLE products ADD COLUMN micros TEXT")
+                db.execSQL("ALTER TABLE body_measurements ADD COLUMN shape TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `photo_choices` (`label` TEXT NOT NULL, `foodId` TEXT NOT NULL, " +
+                        "`count` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, PRIMARY KEY(`label`, `foodId`))",
+                )
+            }
+        }
+
         fun create(context: Context): AppDatabase =
-            Room.databaseBuilder(context, AppDatabase::class.java, "porcia.db").build()
+            Room.databaseBuilder(context, AppDatabase::class.java, "porcia.db")
+                .addMigrations(MIGRATION_1_2)
+                .build()
     }
 }

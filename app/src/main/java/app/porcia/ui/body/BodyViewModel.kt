@@ -19,6 +19,7 @@ import app.porcia.domain.BodyFatMethod
 import app.porcia.domain.MethodEstimate
 import app.porcia.domain.bmi
 import app.porcia.domain.body.BodyPhotoMath
+import app.porcia.domain.body.BodyShape
 import app.porcia.domain.body.PhotoBodyEstimate
 import app.porcia.domain.body.PhotoMeasure
 import app.porcia.domain.body.PhotoView
@@ -157,6 +158,15 @@ class BodyViewModel(private val container: AppContainer) : ViewModel() {
             return BodyPhotoMath.estimate(p.sex, p.heightCm, f, s)
         }
 
+    /** Объёмная модель по силуэтам этих фото: анфас обязателен, профиль даёт настоящую глубину. */
+    val shape: BodyShape?
+        get() {
+            val f = (front as? SlotState.Measured)?.measure ?: return null
+            val s = (side as? SlotState.Measured)?.measure
+            val p = data.value.profile ?: return null
+            return BodyShape.build(p.heightCm, f.profile, s?.profile?.takeIf { it.isNotEmpty() })
+        }
+
     fun calculate() {
         error = null
         result = null
@@ -198,6 +208,7 @@ class BodyViewModel(private val container: AppContainer) : ViewModel() {
                 finalPercent = r.estimate.percent,
                 photoPath = frontShot?.overlay?.absolutePath,
                 comment = r.photo?.let(::photoSummary),
+                shape = shape?.encode(),
             ),
         )
         // В истории остаётся только разметка анфас; исходники и второй снимок больше не нужны.
