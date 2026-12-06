@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.util.Log
@@ -82,7 +83,7 @@ class BodyAnalyzer(private val context: Context) {
         // MediaPipe принимает только обычный ARGB_8888 в памяти процесса.
         val bitmap = if (source.config == Bitmap.Config.ARGB_8888) source else source.copy(Bitmap.Config.ARGB_8888, false)
         val model = landmarker ?: create().also { landmarker = it }
-        val result = model.detect(BitmapImageBuilder(bitmap).build())
+        val result = model.detect(BitmapImageBuilder(alignWidth(bitmap)).build())
         val pose = result.landmarks().firstOrNull()
             ?: return BodyPhotoAnalysis(PhotoMeasure.Problem(NO_PERSON), null)
         val maskImage = result.segmentationMasks().orElse(null)?.firstOrNull()
@@ -124,6 +125,32 @@ class BodyAnalyzer(private val context: Context) {
         private const val TAG = "Porcia/Body"
         private const val RETRY_SIDE = 1024
 
+        /** Ширина кадра для модели кратна этому числу пикселей — см. [alignWidth]. */
+        private const val ALIGN = 16
+
+        /**
+         * MediaPipe отдаёт маску силуэта, только если её строки идут в памяти без выравнивающих
+         * промежутков, а это так лишь при ширине кадра, кратной 16 пикселям. Иначе — ошибка
+         * «ImageFrame must store data contiguously». Снимки камеры (1200, 1600 px) проходят, а
+         * обрезанные — нет. Дополняем кадр справа повтором крайнего столбца: масштаб не меняется,
+         * силуэт остаётся на месте, лишние столбцы просто выходят за край фото.
+         */
+        fun alignWidth(bitmap: Bitmap): Bitmap {
+            val aligned = (bitmap.width + ALIGN - 1) / ALIGN * ALIGN
+            if (aligned == bitmap.width) return bitmap
+            val out = Bitmap.createBitmap(aligned, bitmap.height, Bitmap.Config.ARGB_8888)
+            Canvas(out).apply {
+                drawBitmap(bitmap, 0f, 0f, null)
+                drawBitmap(
+                    bitmap,
+                    Rect(bitmap.width - 1, 0, bitmap.width, bitmap.height),
+                    Rect(bitmap.width, 0, aligned, bitmap.height),
+                    null,
+                )
+            }
+            return out
+        }
+
         /** Короткая техническая причина для экрана: класс ошибки и первая строка её текста. */
         fun reason(e: Throwable): String {
             val root = generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.last()
@@ -141,18 +168,21 @@ object BodyOverlay {
     private const val MEASURE = 0xFFA5472B.toInt() // терракота
     private const val HALO = 0xFFFFFFFF.toInt()
 
-    /** [font] — шрифт подписей; без него берётся системный полужирный. */
+    /**
+     * [font] — шрифт подписей; без него берётся системный полужирный. Маска может быть шире фото
+     * (кадр для модели дополнен справа), поэтому масштаб один на обе оси — по высоте.
+     */
     fun draw(photo: Bitmap, mask: Silhouette, m: PhotoMeasure.Ok, font: Typeface? = null): Bitmap {
         val out = photo.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
-        val sx = out.width.toFloat() / mask.width
         val sy = out.height.toFloat() / mask.height
+        val sx = sy
 
         val tint = IntArray(mask.width * mask.height) { i ->
             if (mask[i % mask.width, i / mask.width]) SILHOUETTE else 0
         }
         val tintBitmap = Bitmap.createBitmap(tint, mask.width, mask.height, Bitmap.Config.ARGB_8888)
-        canvas.drawBitmap(tintBitmap, null, RectF(0f, 0f, out.width.toFloat(), out.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
+        canvas.drawBitmap(tintBitmap, null, RectF(0f, 0f, mask.width * sx, out.height.toFloat()), Paint(Paint.FILTER_BITMAP_FLAG))
         tintBitmap.recycle()
 
         val unit = max(out.width, out.height) / 400f
