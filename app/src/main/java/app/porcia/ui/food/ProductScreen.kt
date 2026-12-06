@@ -1,5 +1,7 @@
 package app.porcia.ui.food
 
+import androidx.compose.material.icons.outlined.Inventory2
+import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.ScreenTitle
 import android.Manifest
 import android.content.Context
@@ -406,10 +408,10 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         m[Nutrient.SAT_FAT]?.let { KeyValueRow("Насыщенные жиры", "${fieldText(it)} г") }
                         m[Nutrient.SODIUM]?.let { KeyValueRow("Соль", "${fieldText(it * LabelParser.SALT_PER_SODIUM / 1000)} г") }
                         if (p.source == ProductSource.OPEN_FOOD_FACTS) {
-                            NoteText("Данные Open Food Facts. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
+                            NoteText("Карточку заполнили покупатели. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
                         }
                     }
-                    SectionCard(title = "Сколько съели") {
+                    SectionCard(title = "Сколько съели", icon = PlateIcons.Scale, hue = LocalHues.current.sage) {
                         NumberField("Масса", vm.grams, { vm.grams = it }, suffix = "г", decimal = false)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val presets = listOfNotNull(p.servingGrams) + listOf(50.0, 100.0, 150.0, 200.0)
@@ -456,7 +458,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         },
                         onGallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                     )
-                    SectionCard(title = "Данные с упаковки") {
+                    SectionCard(title = "Данные с упаковки", icon = Icons.Outlined.Inventory2, hue = LocalHues.current.saffron) {
                         OutlinedTextField(
                             value = vm.name,
                             onValueChange = { vm.name = it.take(120) },
@@ -534,7 +536,7 @@ private fun LabelNumber(
 /** Фото таблицы «Пищевая ценность» вместо ручного ввода. */
 @Composable
 private fun LabelCard(scan: LabelScan, permissionDenied: Boolean, onCamera: () -> Unit, onGallery: () -> Unit) {
-    SectionCard(title = "Сфотографировать этикетку") {
+    SectionCard(title = "Сфотографировать этикетку", icon = PlateIcons.Camera, hue = LocalHues.current.clay) {
         NoteText("Снимите таблицу «Пищевая ценность» — калории, белки, жиры и углеводы подставятся сами, а сомнительные цифры мы выделим.")
         Spacer(Modifier.height(12.dp))
         val busy = scan is LabelScan.Reading

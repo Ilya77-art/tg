@@ -1,0 +1,122 @@
+package app.porcia.ui.profile
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.porcia.domain.advice.NormSource
+import app.porcia.domain.food.FoodDataSource
+import app.porcia.ui.components.NoteText
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.components.SectionCard
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.ScreenTitle
+import app.porcia.ui.theme.appear
+
+/**
+ * Откуда что взято — всё в одном месте, в настройках. На рабочих экранах ссылок на источники нет,
+ * чтобы не отвлекать; здесь — полные названия, авторы и лицензии.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SourcesScreen(onBack: () -> Unit) {
+    val hues = LocalHues.current
+    val ctx = LocalContext.current
+    val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Источники данных", style = ScreenTitle) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            SectionCard(Modifier.appear(0), title = "Продукты и состав", icon = PlateIcons.Leaf, hue = hues.sage) {
+                Entry(
+                    "Блюда и распознавание по фото",
+                    "Собственный справочник приложения: калорийность и состав по средним рецептам.",
+                )
+                FoodDataSource.entries.forEach { Entry(it.short, it.credit) }
+                Entry(
+                    "Open Food Facts",
+                    "Штрихкоды и поиск в интернете — открытая база openfoodfacts.org, данные заполняют покупатели. " +
+                        "Лицензия Open Database License (ODbL).",
+                )
+                Entry("Кофеин", "Для кофе, чая, колы и шоколада оценён по типу продукта.")
+            }
+
+            SectionCard(Modifier.appear(1), title = "Нормы и советы", icon = PlateIcons.Book, hue = hues.saffron) {
+                Entry(
+                    "Витамины и минералы",
+                    "EFSA — Dietary Reference Values; соль, калий, насыщенные жиры, сахара и алкоголь — ВОЗ. " +
+                        "Нормы для взрослых; при беременности, кормлении и болезнях их назначает врач.",
+                )
+                NormSource.entries.forEach { Entry(it.short, it.full) }
+            }
+
+            SectionCard(Modifier.appear(2), title = "Распознавание", icon = PlateIcons.Camera, hue = hues.berry) {
+                Entry(
+                    "MediaPipe (Google)",
+                    "Модели AIY Food V1 и EfficientNet-Lite0 — блюда на фото; Pose Landmarker — поза и силуэт для " +
+                        "замера тела. Лицензия Apache 2.0.",
+                )
+                Entry("ML Kit (Google)", "Распознавание штрихкодов и текста этикеток.")
+                Entry("Где работает", "Всё распознавание — на телефоне, без интернета. Фото никуда не отправляются.")
+            }
+
+            SectionCard(Modifier.appear(3), title = "Ваши данные", icon = PlateIcons.Shield, hue = hues.mint) {
+                NoteText(
+                    "Дневник, взвешивания, замеры и фото хранятся только на этом телефоне. Интернет нужен лишь " +
+                        "для поиска продуктов в Open Food Facts — туда уходит только штрихкод или текст запроса.",
+                )
+            }
+
+            SectionCard(Modifier.appear(4), title = "Шрифты", icon = PlateIcons.Pencil, hue = hues.plum) {
+                Entry("Geologica и Golos Text", "SIL Open Font License 1.1.")
+            }
+
+            NoteText(
+                "Приложение не заменяет консультацию врача. При заболеваниях, беременности и кормлении грудью " +
+                    "обсудите снижение веса со специалистом." + (version?.let { "\n\nПорция $it" } ?: ""),
+                Modifier.padding(horizontal = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Entry(title: String, text: String) {
+    Column(Modifier.padding(bottom = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(2.dp))
+        NoteText(text)
+    }
+}

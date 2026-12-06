@@ -1,12 +1,21 @@
 package app.porcia.ui.nutrients
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.outlined.Diamond
+import androidx.compose.material.icons.outlined.Grain
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.WaterDrop
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.hue
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,7 +58,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
 import app.porcia.domain.NutritionCalculator
-import app.porcia.domain.food.FoodDataSource
 import app.porcia.domain.food.NormKind
 import app.porcia.domain.food.NutrientAnalysis
 import app.porcia.domain.food.NutrientGroup
@@ -168,14 +176,13 @@ fun NutrientsScreen(vm: NutrientsViewModel, onBack: () -> Unit) {
             NutrientGroup.entries.forEach { group ->
                 item(key = group.name) { GroupCard(group, r.lines.filter { it.nutrient.group == group }) }
             }
-            item { SourcesCard() }
         }
     }
 }
 
 @Composable
 private fun SummaryCard(r: NutrientReport) {
-    SectionCard(title = "Главное") {
+    SectionCard(title = "Главное", icon = PlateIcons.Leaf, hue = LocalHues.current.mint) {
         val coverage = (r.coverage * 100).roundToInt()
         CoverageNote(coverage)
         val gaps = r.gaps.take(3)
@@ -200,12 +207,24 @@ private fun SummaryCard(r: NutrientReport) {
         if (gaps.isNotEmpty()) {
             Text("Чего не хватает", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
             gaps.forEach { l ->
-                Column(Modifier.padding(top = 6.dp)) {
-                    Text(
-                        "${l.nutrient.title}: ${percent(l)} нормы",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    NutrientNorms.sourcesOf[l.nutrient]?.let { NoteText("Где взять: $it") }
+                val hue = l.nutrient.group.hue
+                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
+                    Box(
+                        Modifier
+                            .padding(top = 1.dp)
+                            .widthIn(min = 52.dp)
+                            .clip(CircleShape)
+                            .background(hue.container)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(percent(l), style = MaterialTheme.typography.labelLarge, color = hue.content)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(l.nutrient.title, style = MaterialTheme.typography.titleSmall)
+                        NutrientNorms.sourcesOf[l.nutrient]?.let { NoteText("Где взять: $it") }
+                    }
                 }
             }
         }
@@ -227,7 +246,7 @@ private fun CoverageNote(coverage: Int) {
 
 @Composable
 private fun GroupCard(group: NutrientGroup, lines: List<NutrientLine>) {
-    SectionCard(title = group.title) {
+    SectionCard(title = group.title, icon = group.icon, hue = group.hue) {
         lines.forEachIndexed { i, line ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             NutrientRow(line)
@@ -238,8 +257,7 @@ private fun GroupCard(group: NutrientGroup, lines: List<NutrientLine>) {
 @Composable
 private fun NutrientRow(l: NutrientLine) {
     var open by rememberSaveable(l.nutrient.key) { mutableStateOf(false) }
-    val cs = MaterialTheme.colorScheme
-    val color = statusColor(l.status)
+    val color = l.status.hue.accent
     Column(
         Modifier
             .fillMaxWidth()
@@ -270,12 +288,6 @@ private fun NutrientRow(l: NutrientLine) {
                 l.norm.upper?.let {
                     NoteText("Верхний безопасный уровень: ${amount(it)} ${l.nutrient.unit} в день.", Modifier.padding(top = 4.dp))
                 }
-                Text(
-                    "Источник: ${l.norm.sources}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
         }
     }
@@ -285,14 +297,13 @@ private fun NutrientRow(l: NutrientLine) {
 @Composable
 private fun StatusLabel(status: NutrientStatus) {
     if (status == NutrientStatus.NONE) return
-    val cs = MaterialTheme.colorScheme
-    val (bg, fg, icon) = when (status) {
-        NutrientStatus.GOOD -> Triple(cs.tertiaryContainer, cs.onTertiaryContainer, Icons.Outlined.Check)
-        NutrientStatus.CLOSE -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, Icons.Outlined.Info)
-        NutrientStatus.LOW -> Triple(cs.surfaceContainerHighest, cs.onSurface, Icons.Outlined.Info)
-        else -> Triple(cs.errorContainer, cs.onErrorContainer, Icons.Outlined.WarningAmber)
+    val hue = status.hue
+    val icon = when (status) {
+        NutrientStatus.GOOD -> Icons.Outlined.Check
+        NutrientStatus.CLOSE, NutrientStatus.LOW -> Icons.Outlined.Info
+        else -> Icons.Outlined.WarningAmber
     }
-    Pill(status.label, icon, bg, fg)
+    Pill(status.label, icon, hue.container, hue.content)
 }
 
 @Composable
@@ -307,34 +318,15 @@ private fun Pill(text: String, icon: ImageVector, bg: Color, fg: Color) {
     }
 }
 
-@Composable
-private fun statusColor(s: NutrientStatus): Color {
-    val cs = MaterialTheme.colorScheme
-    return when (s) {
-        NutrientStatus.GOOD -> cs.tertiary
-        NutrientStatus.CLOSE -> cs.secondary
-        NutrientStatus.LOW -> cs.outline
-        NutrientStatus.OVER, NutrientStatus.ABOVE_UPPER -> cs.error
-        NutrientStatus.NONE -> cs.outline
+/** Значок группы нутриентов. */
+private val NutrientGroup.icon: ImageVector
+    get() = when (this) {
+        NutrientGroup.CARBS -> Icons.Outlined.Grain
+        NutrientGroup.FATS -> Icons.Outlined.WaterDrop
+        NutrientGroup.MINERALS -> Icons.Outlined.Diamond
+        NutrientGroup.VITAMINS -> PlateIcons.Leaf
+        NutrientGroup.OTHER -> Icons.Outlined.LocalCafe
     }
-}
-
-@Composable
-private fun SourcesCard() {
-    SectionCard(title = "Откуда данные") {
-        NoteText(
-            "Нормы — EFSA (Европейское агентство по безопасности пищевых продуктов, Dietary Reference Values) и ВОЗ: " +
-                "соль, калий, насыщенные жиры, сахара, алкоголь. Для взрослых; при беременности, кормлении, болезнях " +
-                "нормы другие — их назначает врач.",
-        )
-        Spacer(Modifier.height(8.dp))
-        FoodDataSource.entries.forEach { NoteText("${it.short}: ${it.credit}", Modifier.padding(top = 4.dp)) }
-        NoteText(
-            "Open Food Facts: данные покупателей, лицензия ODbL. Кофеин для кофе, чая, колы и шоколада оценён по типу напитка.",
-            Modifier.padding(top = 4.dp),
-        )
-    }
-}
 
 private fun valueText(l: NutrientLine): String {
     val v = "${amount(l.value)} ${l.nutrient.unit}"

@@ -1,5 +1,8 @@
 package app.porcia.ui.progress
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoGraph
+import app.porcia.ui.theme.LocalHues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -63,6 +65,7 @@ internal fun ForecastCard(
     smoothed: List<DatedValue>,
     onCalibrate: () -> Unit,
     onReset: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val data = LocalDataColors.current
     val today = i.today
@@ -70,7 +73,7 @@ internal fun ForecastCard(
     val projection = i.projection
     val atGoal = i.plan.goal == GoalType.MAINTAIN
 
-    SectionCard(title = "Прогноз") {
+    SectionCard(modifier, title = "Прогноз", icon = Icons.Outlined.AutoGraph, hue = LocalHues.current.saffron) {
         if (!atGoal) {
             val end = minOf(projection.goalDate ?: today.plusWeeks(26), today.plusWeeks(MAX_WEEKS_AHEAD))
             val from = maxOf(today.minusWeeks(HISTORY_WEEKS), smoothed.firstOrNull()?.date ?: today)

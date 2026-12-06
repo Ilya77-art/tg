@@ -1,5 +1,15 @@
 package app.porcia.ui.onboarding
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.getValue
+import app.porcia.ui.theme.PorciaMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -20,7 +30,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -67,42 +76,59 @@ fun OnboardingScreen() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Spacer(Modifier.height(8.dp))
+                val progress by animateFloatAsState((step + 1f) / steps.size, PorciaMotion.spatial(), label = "step")
                 LinearProgressIndicator(
-                    progress = { (step + 1f) / steps.size },
+                    progress = { progress },
                     modifier = Modifier.fillMaxWidth(),
                     drawStopIndicator = {},
                 )
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    steps[step].first,
-                    style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    steps[step].second,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
 
-            Column(
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp),
-            ) {
-                when (step) {
-                    0 -> BodyBasicsFields(state)
-                    1 -> WeightFields(state)
-                    2 -> ActivityPicker(state)
-                    else -> {
-                        PacePicker(state)
-                        Spacer(Modifier.height(16.dp))
-                        state.plan()?.let { plan -> SectionCard { PlanSummary(plan) } }
+            // Шаги сменяются общим горизонтальным сдвигом: вперёд — новый приезжает справа,
+            // назад — слева. Заголовок и поля едут вместе, как одна страница.
+            AnimatedContent(
+                targetState = step,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { dir * it / 5 } +
+                        fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60))) togetherWith
+                        (slideOutHorizontally(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedAccelerate)) { -dir * it / 8 } +
+                            fadeOut(tween(PorciaMotion.SHORT)))
+                },
+                label = "onboardingStep",
+            ) { s ->
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp),
+                ) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        steps[s].first,
+                        style = MaterialTheme.typography.headlineMedium,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        steps[s].second,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    when (s) {
+                        0 -> BodyBasicsFields(state)
+                        1 -> WeightFields(state)
+                        2 -> ActivityPicker(state)
+                        else -> {
+                            PacePicker(state)
+                            Spacer(Modifier.height(16.dp))
+                            state.plan()?.let { plan -> SectionCard { PlanSummary(plan) } }
+                        }
                     }
+                    Spacer(Modifier.height(24.dp))
                 }
-                Spacer(Modifier.height(24.dp))
             }
 
             Row(Modifier.fillMaxWidth().padding(20.dp)) {

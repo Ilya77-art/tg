@@ -84,7 +84,6 @@ fun CatalogSearchSheet(
                         supportingContent = {
                             Text(
                                 listOfNotNull(
-                                    food.source?.short,
                                     "${fmtKcal(food.kcal100)} на 100 г",
                                     "порция ${fmtInt(food.portionGrams)} г",
                                 ).joinToString(" · "),

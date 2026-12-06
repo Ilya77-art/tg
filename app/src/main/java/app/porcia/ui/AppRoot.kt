@@ -1,5 +1,19 @@
 package app.porcia.ui
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.navigation.NavBackStackEntry
+import app.porcia.ui.theme.Hue
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,6 +77,7 @@ import app.porcia.ui.photo.PhotoScreen
 import app.porcia.ui.photo.PhotoViewModel
 import app.porcia.ui.profile.ProfileScreen
 import app.porcia.ui.profile.ProfileViewModel
+import app.porcia.ui.profile.SourcesScreen
 import app.porcia.ui.progress.ProgressScreen
 import app.porcia.ui.progress.ProgressViewModel
 import app.porcia.ui.scan.ScanScreen
@@ -129,12 +144,25 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
     PROFILE("profile", "Профиль", PlateIcons.Profile),
 }
 
+/** У каждого раздела свой оттенок капсулы — так панель подсказывает, где вы, ещё до подписи. */
+private val Tab.hue: Hue
+    @Composable get() = LocalHues.current.let {
+        when (this) {
+            Tab.DIARY -> it.clay
+            Tab.PROGRESS -> it.berry
+            Tab.BODY -> it.sage
+            Tab.ADVICE -> it.saffron
+            Tab.PROFILE -> it.plum
+        }
+    }
+
 internal object Routes {
     const val PHOTO = "photo/{day}/{meal}"
     const val SCAN = "scan/{day}/{meal}"
     const val SEARCH = "search/{day}/{meal}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val NUTRIENTS = "nutrients/{day}"
+    const val SOURCES = "sources"
 
     fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
     fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
@@ -171,10 +199,27 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                 ) {
                     Tab.entries.forEach { tab ->
                         val selected = route == tab.route
+                        val hue = tab.hue
+                        // Иконка выбранного раздела слегка «подпрыгивает» — подтверждение, что нажатие принято.
+                        val lift by animateFloatAsState(
+                            if (selected) 1f else 0f,
+                            spring(dampingRatio = 0.55f, stiffness = 600f),
+                            label = "tabLift",
+                        )
                         NavigationBarItem(
                             selected = selected,
                             onClick = { nav.switchTab(tab.route) },
-                            icon = { Icon(tab.icon, contentDescription = null) },
+                            icon = {
+                                Icon(
+                                    tab.icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.graphicsLayer {
+                                        val s = 1f + 0.08f * lift
+                                        scaleX = s
+                                        scaleY = s
+                                    },
+                                )
+                            },
                             label = {
                                 Text(
                                     tab.title,
@@ -183,9 +228,9 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                                 )
                             },
                             colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = cs.onPrimaryContainer,
+                                selectedIconColor = hue.content,
                                 selectedTextColor = cs.onSurface,
-                                indicatorColor = cs.primaryContainer,
+                                indicatorColor = hue.container,
                                 unselectedIconColor = cs.onSurfaceVariant,
                                 unselectedTextColor = cs.onSurfaceVariant,
                             ),
@@ -195,7 +240,42 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
             }
         },
     ) { padding ->
-        NavHost(nav, startDestination = Tab.DIARY.route, modifier = Modifier.padding(padding)) {
+        val tabs = remember { Tab.entries.map { it.route }.toSet() }
+        fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
+            initialState.destination.route in tabs && targetState.destination.route in tabs
+        NavHost(
+            nav,
+            startDestination = Tab.DIARY.route,
+            modifier = Modifier.padding(padding),
+            // Между вкладками — «проявление»: старый экран быстро гаснет, новый проступает с лёгким
+            // увеличением. Вглубь — общий горизонтальный сдвиг: новый экран приезжает справа,
+            // назад — уезжает вправо, туда же, откуда пришёл.
+            enterTransition = {
+                if (isTabSwitch()) {
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate)) +
+                        scaleIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate), initialScale = 0.97f)
+                } else {
+                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { it / 4 } +
+                        fadeIn(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate))
+                }
+            },
+            exitTransition = {
+                if (isTabSwitch()) {
+                    fadeOut(tween(90, easing = PorciaMotion.EmphasizedAccelerate))
+                } else {
+                    slideOutHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
+                        fadeOut(tween(PorciaMotion.SHORT))
+                }
+            },
+            popEnterTransition = {
+                slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
+                    fadeIn(tween(PorciaMotion.MEDIUM))
+            },
+            popExitTransition = {
+                slideOutHorizontally(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedAccelerate)) { it / 4 } +
+                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+            },
+        ) {
             composable(Tab.DIARY.route) {
                 val vm = viewModel { DiaryViewModel(container) }
                 DiaryScreen(vm, onNutrients = { nav.navigate(Routes.nutrients(it)) }) { method, day, meal ->
@@ -222,7 +302,10 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                     )
                 }
             }
-            composable(Tab.PROFILE.route) { ProfileScreen(viewModel { ProfileViewModel(container) }) }
+            composable(Tab.PROFILE.route) {
+                ProfileScreen(viewModel { ProfileViewModel(container) }, onSources = { nav.navigate(Routes.SOURCES) })
+            }
+            composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }
 
             composable(Routes.PHOTO, arguments = dayMealArgs) { e ->
                 val (day, meal) = e.dayMeal()

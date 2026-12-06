@@ -1,6 +1,13 @@
 package app.porcia.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipRect
+import app.porcia.ui.theme.LocalReducedMotion
+import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -67,6 +74,8 @@ data class ChartSeries(
     val color: Color,
     val points: List<DatedValue>,
     val style: SeriesStyle,
+    /** Заливка под линией — только для главной линии графика. */
+    val fill: Boolean = false,
 )
 
 /** Опорная линия (цель, норма) — не серия данных, рисуется цветом текста. */
@@ -120,6 +129,10 @@ fun TimeSeriesChart(
 ) {
     val dates = remember(series) { series.flatMap { s -> s.points.map { it.date } }.distinct().sorted() }
     var selected by remember(series) { mutableStateOf<LocalDate?>(null) }
+    // Линии прорисовываются слева направо при первом показе и при смене периода.
+    val reduced = LocalReducedMotion.current
+    val reveal = remember(series.map { it.points.size }, from, to) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(900, easing = PorciaMotion.Emphasized)) }
     val shownDate = selected ?: dates.lastOrNull()
 
     Column(modifier.fillMaxWidth()) {
@@ -189,6 +202,7 @@ fun TimeSeriesChart(
                 drawLine(crosshairColor, Offset(x(d), top), Offset(x(d), bottom), strokeWidth = 1.dp.toPx())
             }
 
+            clipRect(right = left + (right - left) * reveal.value + 8.dp.toPx()) {
             for (s in series) {
                 val pts = s.points.sortedBy { it.date }
                 when (s.style) {
@@ -197,6 +211,16 @@ fun TimeSeriesChart(
                             val path = Path()
                             pts.forEachIndexed { i, p ->
                                 if (i == 0) path.moveTo(x(p.date), y(p.value)) else path.lineTo(x(p.date), y(p.value))
+                            }
+                            if (s.fill) {
+                                // Мягкая заливка под линией — тот же цвет, к оси сходит на нет.
+                                val area = Path().apply {
+                                    addPath(path)
+                                    lineTo(x(pts.last().date), bottom)
+                                    lineTo(x(pts.first().date), bottom)
+                                    close()
+                                }
+                                drawPath(area, Brush.verticalGradient(listOf(s.color.copy(alpha = 0.18f), s.color.copy(alpha = 0f)), startY = top, endY = bottom))
                             }
                             drawPath(
                                 path,
@@ -228,6 +252,7 @@ fun TimeSeriesChart(
                     drawMarker(Offset(x(it.date), y(it.value)), s.color, data.surface, radius = 5.dp.toPx())
                 }
             }
+            }
         }
 
         if (series.size >= 2) {
@@ -253,6 +278,10 @@ fun BarChart(
 ) {
     var selected by remember(bars) { mutableStateOf<Int?>(null) }
     val shown = selected ?: bars.indexOfLast { it.value > 0 }.takeIf { it >= 0 }
+    // Столбцы вырастают волной слева направо.
+    val reduced = LocalReducedMotion.current
+    val grow = remember(bars.size, bars.firstOrNull()?.date) { Animatable(if (reduced) 1f else 0f) }
+    LaunchedEffect(grow) { grow.animateTo(1f, tween(900, easing = PorciaMotion.Emphasized)) }
 
     Column(modifier.fillMaxWidth()) {
         Readout(
@@ -297,7 +326,9 @@ fun BarChart(
             bars.forEachIndexed { i, b ->
                 if (b.value <= 0) return@forEachIndexed
                 val cx = left + slot * (i + 0.5f)
-                val yTop = y(b.value)
+                val wave = ((grow.value * 1.6f - i.toFloat() / max(1, bars.size) * 0.6f)).coerceIn(0f, 1f)
+                if (wave <= 0f) return@forEachIndexed
+                val yTop = bottom - (bottom - y(b.value)) * wave
                 val alpha = if (selected == null || selected == i) 1f else 0.45f
                 val path = Path().apply {
                     addRoundRect(

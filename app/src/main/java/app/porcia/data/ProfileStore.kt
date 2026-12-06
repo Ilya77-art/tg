@@ -31,6 +31,13 @@ data class StoredProfile(
     val calibratedEpochDay: Long = 0L,
 )
 
+/** Оформление: «Авто» — как в системе, или всегда светлое, или всегда тёмное. */
+enum class ThemeMode(val title: String) {
+    SYSTEM("Авто"),
+    LIGHT("Светлая"),
+    DARK("Тёмная"),
+}
+
 class ProfileStore(private val context: Context) {
 
     private object Keys {
@@ -44,6 +51,15 @@ class ProfileStore(private val context: Context) {
         val startDay = longPreferencesKey("start_day")
         val calibration = doublePreferencesKey("tdee_calibration")
         val calibratedDay = longPreferencesKey("calibrated_day")
+        val theme = stringPreferencesKey("theme")
+    }
+
+    val themeMode: Flow<ThemeMode> = context.dataStore.data.map { p ->
+        p[Keys.theme]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() } ?: ThemeMode.SYSTEM
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.dataStore.edit { it[Keys.theme] = mode.name }
     }
 
     /** null — анкета ещё не заполнена. */
@@ -87,8 +103,12 @@ class ProfileStore(private val context: Context) {
         }
     }
 
-    /** Стереть анкету — приложение снова покажет знакомство. */
+    /** Стереть анкету — приложение снова покажет знакомство. Оформление остаётся. */
     suspend fun clear() {
-        context.dataStore.edit { it.clear() }
+        context.dataStore.edit { p ->
+            val theme = p[Keys.theme]
+            p.clear()
+            theme?.let { p[Keys.theme] = it }
+        }
     }
 }

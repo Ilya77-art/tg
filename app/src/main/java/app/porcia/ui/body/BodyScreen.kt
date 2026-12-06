@@ -1,5 +1,15 @@
 package app.porcia.ui.body
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Straighten
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.AnimatedNumber
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalReducedMotion
+import app.porcia.ui.theme.appear
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.ui.window.DialogProperties
 
@@ -33,7 +43,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -149,7 +158,7 @@ fun BodyScreen(vm: BodyViewModel) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            data.measurements.lastOrNull()?.let { LatestCard(it, profile.sex) }
+            data.measurements.lastOrNull()?.let { LatestCard(it, profile.sex, Modifier.appear(0)) }
             val saved = data.measurements.mapNotNull { m -> BodyShape.decode(m.shape)?.let { m to it } }
             saved.lastOrNull()?.let { (m, latest) ->
                 val before = saved.getOrNull(saved.size - 2)
@@ -158,10 +167,11 @@ fun BodyScreen(vm: BodyViewModel) {
                     shape = latest,
                     previous = before?.second,
                     previousLabel = before?.first?.let { fmtShortDate(LocalDate.ofEpochDay(it.epochDay)) },
+                    modifier = Modifier.appear(1),
                 )
             }
 
-            SectionCard(title = "Новый замер") {
+            SectionCard(Modifier.appear(2), title = "Новый замер", icon = PlateIcons.Scale, hue = LocalHues.current.berry) {
                 NumberField("Вес сегодня", vm.weight, { vm.weight = it }, suffix = "кг")
                 NoteText("Дальше — фото, сантиметровая лента или и то и другое. Чем больше данных, тем точнее оценка.")
             }
@@ -216,16 +226,16 @@ fun BodyScreen(vm: BodyViewModel) {
 }
 
 @Composable
-private fun LatestCard(last: BodyMeasurementEntity, sex: Sex) {
+private fun LatestCard(last: BodyMeasurementEntity, sex: Sex, modifier: Modifier = Modifier) {
     val cat = BodyFatCalculator.category(sex, last.finalPercent)
-    SectionCard {
+    SectionCard(modifier) {
         Text(
             "Последний замер · ${fmtDate(LocalDate.ofEpochDay(last.epochDay))}",
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Row(verticalAlignment = Alignment.Bottom) {
-            Text("${fmt1(last.finalPercent)} %", style = MaterialTheme.typography.displayMedium)
+            AnimatedNumber(last.finalPercent, { "${fmt1(it)} %" }, style = MaterialTheme.typography.displayMedium)
             Spacer(Modifier.width(12.dp))
             Text(
                 cat.title.lowercase() + " уровень",
@@ -253,14 +263,21 @@ private fun LatestCard(last: BodyMeasurementEntity, sex: Sex) {
 private fun FatScale(sex: Sex, percent: Double) {
     val bounds = if (sex == Sex.MALE) listOf(2.0, 6.0, 14.0, 18.0, 25.0, 40.0) else listOf(10.0, 14.0, 21.0, 25.0, 32.0, 47.0)
     val names = listOf("минимальный", "спортивный", "подтянутый", "средний", "повышенный")
-    val primary = MaterialTheme.colorScheme.primary
-    val track = MaterialTheme.colorScheme.outlineVariant
+    // Каждая категория — свой оттенок; текущая залита полностью, остальные — бледно.
+    val h = LocalHues.current
+    val zoneColors = listOf(h.berry.accent, h.mint.accent, h.sage.accent, h.saffron.accent, h.clay.accent)
     val marker = MaterialTheme.colorScheme.onSurface
+    val reduced = LocalReducedMotion.current
     val gap = MaterialTheme.colorScheme.surfaceContainerLow
     val labelStyle = MaterialTheme.typography.labelSmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val measurer = rememberTextMeasurer()
     val v = percent.coerceIn(bounds.first(), bounds.last())
     val current = (0 until 5).firstOrNull { v < bounds[it + 1] } ?: 4
+    // Метка «въезжает» на своё место по шкале.
+    val slide = remember { Animatable(if (reduced) v.toFloat() else bounds.first().toFloat()) }
+    LaunchedEffect(v) {
+        if (reduced) slide.snapTo(v.toFloat()) else slide.animateTo(v.toFloat(), spring(dampingRatio = 0.8f, stiffness = 90f))
+    }
     Canvas(
         Modifier
             .fillMaxWidth()
@@ -275,7 +292,7 @@ private fun FatScale(sex: Sex, percent: Double) {
             val x0 = x(bounds[i])
             val x1 = x(bounds[i + 1])
             drawRoundRect(
-                color = if (i == current) primary else track,
+                color = if (i == current) zoneColors[i] else zoneColors[i].copy(alpha = 0.28f),
                 topLeft = Offset(x0, barTop),
                 size = Size(x1 - x0, barH),
                 cornerRadius = CornerRadius(barH / 2),
@@ -286,7 +303,7 @@ private fun FatScale(sex: Sex, percent: Double) {
                 drawText(label, topLeft = Offset(x0 - label.size.width / 2f, barTop + barH + 3.dp.toPx()))
             }
         }
-        val mx = x(v)
+        val mx = x(slide.value.toDouble())
         val t = 6.dp.toPx()
         drawPath(
             Path().apply {
@@ -309,7 +326,7 @@ private fun PhotoCard(
 ) {
     var guide by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<File?>(null) }
-    SectionCard(title = "По фото") {
+    SectionCard(title = "По фото", icon = PlateIcons.Camera, hue = LocalHues.current.clay) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BodySlot.entries.forEach { slot ->
                 PhotoSlot(
@@ -571,7 +588,7 @@ private fun ClearButton(slot: BodySlot, onClear: () -> Unit, modifier: Modifier)
 @Composable
 private fun TapeCard(vm: BodyViewModel, female: Boolean) {
     var guide by remember { mutableStateOf(false) }
-    SectionCard(title = "Сантиметровой лентой") {
+    SectionCard(title = "Сантиметровой лентой", icon = Icons.Outlined.Straighten, hue = LocalHues.current.saffron) {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 NumberField("Шея", vm.neck, { vm.neck = it }, Modifier.weight(1f), suffix = "см")
@@ -604,7 +621,7 @@ private fun TapeCard(vm: BodyViewModel, female: Boolean) {
 @Composable
 private fun ResultCard(r: BodyResult, sex: Sex) {
     val e = r.estimate
-    SectionCard(title = "Результат") {
+    SectionCard(title = "Результат", icon = PlateIcons.Body, hue = LocalHues.current.sage) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text("${fmt1(e.percent)} %", style = MaterialTheme.typography.displayMedium)
             Spacer(Modifier.width(12.dp))
@@ -642,7 +659,7 @@ private fun ResultCard(r: BodyResult, sex: Sex) {
 
 @Composable
 private fun History(measurements: List<BodyMeasurementEntity>, onDelete: (BodyMeasurementEntity) -> Unit) {
-    SectionCard(title = "История") {
+    SectionCard(title = "История", icon = Icons.Outlined.History, hue = LocalHues.current.plum) {
         measurements.reversed().forEachIndexed { i, m ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {

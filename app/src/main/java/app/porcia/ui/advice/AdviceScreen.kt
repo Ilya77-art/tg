@@ -1,5 +1,21 @@
 package app.porcia.ui.advice
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
+import androidx.compose.material.icons.outlined.Bedtime
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.porcia.domain.advice.AdviceArea
+import app.porcia.ui.components.HueBadge
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.appear
+import app.porcia.ui.theme.hue
+import app.porcia.ui.theme.pressScale
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,7 +51,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -132,11 +147,11 @@ fun AdviceScreen(vm: AdviceViewModel, onNavigate: (AdviceDestination) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             NoteText(
-                "Советы по нормам ВОЗ, EFSA, NICE и спортивной медицины — с учётом ваших взвешиваний, " +
-                    "замеров и дневника. Обновляются сами, когда появляются новые записи.",
+                "Советы по международным нормам с учётом ваших взвешиваний, замеров и дневника. " +
+                    "Обновляются сами, когда появляются новые записи. Откуда нормы — в «Профиль → Источники данных».",
             )
 
-            IndicatorsCard(i.report.indicators)
+            IndicatorsCard(i.report.indicators, Modifier.appear(0))
 
             val groups = i.report.advice.groupBy { it.priority }
             Priority.entries.forEach { p ->
@@ -149,24 +164,10 @@ fun AdviceScreen(vm: AdviceViewModel, onNavigate: (AdviceDestination) -> Unit) {
                         Priority.LOW -> "Поддерживать"
                     },
                 )
-                list.forEach { AdviceCard(it, onAction = ::act) }
+                list.forEachIndexed { n, a -> AdviceCard(a, onAction = ::act, modifier = Modifier.appear(n + 1)) }
             }
 
             RoutineCard(i.report.routine, i.today)
-
-            SectionCard {
-                Disclosure("Откуда нормы") {
-                    val used = (i.report.advice.map { it.source } + i.report.indicators.map { it.source }).toSet()
-                    NormSource.entries.filter { it in used }.forEach { s ->
-                        Text(
-                            s.full,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
-                    }
-                }
-            }
 
             NoteText(
                 "Это общие рекомендации для здоровых взрослых, а не медицинский совет. При хронических болезнях, " +
@@ -187,8 +188,8 @@ private fun GroupTitle(text: String) {
 }
 
 @Composable
-private fun IndicatorsCard(indicators: List<Indicator>) {
-    SectionCard(title = "Ваши показатели") {
+private fun IndicatorsCard(indicators: List<Indicator>, modifier: Modifier = Modifier) {
+    SectionCard(modifier, title = "Ваши показатели", icon = PlateIcons.Body, hue = LocalHues.current.berry) {
         indicators.forEachIndexed { index, ind ->
             if (index > 0) HorizontalDivider(Modifier.padding(vertical = 10.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +201,7 @@ private fun IndicatorsCard(indicators: List<Indicator>) {
             }
             Text(ind.verdict, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             Text(
-                "Норма: ${ind.norm} · ${ind.source.short}",
+                "Норма: ${ind.norm}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -212,9 +213,10 @@ private fun IndicatorsCard(indicators: List<Indicator>) {
 @Composable
 fun LevelPill(level: Level, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
+    val h = LocalHues.current
     val (bg, fg) = when (level) {
-        Level.GOOD -> cs.tertiaryContainer to cs.onTertiaryContainer
-        Level.WATCH -> cs.secondaryContainer to cs.onSecondaryContainer
+        Level.GOOD -> h.sage.container to h.sage.content
+        Level.WATCH -> h.saffron.container to h.saffron.content
         Level.RISK -> cs.errorContainer to cs.onErrorContainer
         Level.HIGH_RISK -> cs.error to cs.onError
     }
@@ -239,13 +241,16 @@ private fun Pill(text: String, icon: androidx.compose.ui.graphics.vector.ImageVe
 }
 
 @Composable
-private fun AdviceCard(advice: Advice, onAction: (AdviceAction) -> Unit) {
-    SectionCard {
+private fun AdviceCard(advice: Advice, onAction: (AdviceAction) -> Unit, modifier: Modifier = Modifier) {
+    val hue = advice.area.hue
+    SectionCard(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            HueBadge(advice.area.icon, hue, size = 32.dp)
+            Spacer(Modifier.width(10.dp))
             Text(
                 advice.area.title,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
+                color = hue.content,
                 modifier = Modifier.weight(1f),
             )
             if (advice.priority == Priority.HIGH) {
@@ -256,21 +261,21 @@ private fun AdviceCard(advice: Advice, onAction: (AdviceAction) -> Unit) {
         Text(advice.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 6.dp))
         advice.howOften?.let {
             Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Icon(Icons.Outlined.Schedule, contentDescription = null, tint = hue.content, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Как часто: ", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(it, style = MaterialTheme.typography.titleSmall)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "Источник: ${advice.source.short}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f),
-            )
-            advice.action?.let { a ->
-                FilledTonalButton(onClick = { onAction(a) }) { Text(a.label) }
+        advice.action?.let { a ->
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.End) {
+                val source = remember { MutableInteractionSource() }
+                FilledTonalButton(
+                    onClick = { onAction(a) },
+                    interactionSource = source,
+                    modifier = Modifier.pressScale(source),
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = hue.container, contentColor = hue.content),
+                ) { Text(a.label) }
             }
         }
     }
@@ -278,7 +283,7 @@ private fun AdviceCard(advice: Advice, onAction: (AdviceAction) -> Unit) {
 
 @Composable
 private fun RoutineCard(items: List<RoutineItem>, today: LocalDate) {
-    SectionCard(title = "Режим: что и как часто") {
+    SectionCard(title = "Режим: что и как часто", icon = Icons.Outlined.Schedule, hue = LocalHues.current.mint) {
         items.forEachIndexed { index, item ->
             if (index > 0) HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -326,3 +331,13 @@ private fun plural(n: Int, one: String, few: String, many: String): String {
         else -> many
     }
 }
+
+/** Значок темы совета. */
+private val AdviceArea.icon: ImageVector
+    get() = when (this) {
+        AdviceArea.HEALTH -> Icons.Outlined.FavoriteBorder
+        AdviceArea.FOOD -> Icons.Outlined.Restaurant
+        AdviceArea.MOVE -> Icons.AutoMirrored.Outlined.DirectionsWalk
+        AdviceArea.TRACK -> Icons.Outlined.Straighten
+        AdviceArea.REST -> Icons.Outlined.Bedtime
+    }

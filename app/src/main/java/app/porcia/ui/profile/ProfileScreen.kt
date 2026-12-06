@@ -34,7 +34,13 @@ import app.porcia.AppContainer
 import app.porcia.data.StoredProfile
 import app.porcia.ui.components.Disclosure
 import app.porcia.ui.components.NoteText
-import app.porcia.domain.food.FoodDataSource
+import app.porcia.data.ThemeMode
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.components.SegmentedChoice
+import app.porcia.ui.components.SettingsRow
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalPlateColors
+import app.porcia.ui.theme.appear
 import app.porcia.ui.components.SectionCard
 import app.porcia.ui.fmtKg
 import kotlinx.coroutines.flow.SharingStarted
@@ -58,6 +64,11 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
     ) { p, w, m -> ProfileUi(true, p, w?.weightKg, m?.finalPercent) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUi())
 
+    val theme: StateFlow<ThemeMode> = container.profileStore.themeMode
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
+
+    fun setTheme(mode: ThemeMode) = viewModelScope.launch { container.profileStore.setThemeMode(mode) }
+
     suspend fun save(state: ProfileFormState): Boolean {
         val stored = state.toStored(ui.value.stored) ?: return false
         container.profileStore.save(stored)
@@ -67,8 +78,9 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: ProfileViewModel) {
+fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val theme by vm.theme.collectAsStateWithLifecycle()
     if (!ui.loaded || ui.stored == null) return
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -91,9 +103,9 @@ fun ProfileScreen(vm: ProfileViewModel) {
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            form.plan()?.let { plan -> SectionCard { PlanSummary(plan) } }
+            form.plan()?.let { plan -> SectionCard(Modifier.appear(0)) { PlanSummary(plan) } }
 
-            SectionCard {
+            SectionCard(Modifier.appear(1)) {
                 Disclosure("Как считается норма") {
                     NoteText(
                         "1. Обмен в покое — сколько энергии тело тратит без движения. Если вы сделали замер процента жира, " +
@@ -109,7 +121,7 @@ fun ProfileScreen(vm: ProfileViewModel) {
                 }
             }
 
-            SectionCard(title = "Параметры") {
+            SectionCard(Modifier.appear(2), title = "Параметры") {
                 BodyBasicsFields(form)
                 Spacer(Modifier.height(12.dp))
                 NoteText(
@@ -136,29 +148,24 @@ fun ProfileScreen(vm: ProfileViewModel) {
                 ) { Text("Сохранить") }
             }
 
-            SectionCard(title = "Источники данных") {
-                NoteText(
-                    "Распознавание еды и замер тела по фото работают на телефоне, без интернета: MediaPipe (Google), " +
-                        "модели AIY Food V1 и EfficientNet-Lite0 для блюд и Pose Landmarker для позы и силуэта " +
-                        "(лицензия Apache 2.0). Чтение этикеток — ML Kit Text Recognition (Google), тоже на телефоне. " +
-                        "Калорийность блюд — собственный справочник приложения по средним рецептам. " +
-                        "Штрихкоды — открытая база Open Food Facts (openfoodfacts.org, лицензия ODbL), нужен интернет. " +
-                        "Шрифты Geologica и Golos Text — лицензия SIL Open Font License 1.1. " +
-                        "Дневник, замеры и фото хранятся только на этом телефоне.",
-                )
+            SectionCard(Modifier.appear(3), title = "Настройки") {
+                Text("Оформление", style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
-                NoteText("Справочник продуктов, витамины и минералы:")
-                FoodDataSource.entries.forEach { NoteText("${it.short}: ${it.credit}", Modifier.padding(top = 4.dp)) }
-                NoteText(
-                    "Нормы витаминов и минералов — EFSA (Dietary Reference Values) и ВОЗ.",
-                    Modifier.padding(top = 4.dp),
-                )
-                HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                NoteText(
-                    "Приложение не заменяет консультацию врача. При заболеваниях, беременности и кормлении грудью " +
-                        "обсудите снижение веса со специалистом.",
+                SegmentedChoice(ThemeMode.entries, theme, { it.title }, vm::setTheme)
+                Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsRow(
+                    PlateIcons.Book,
+                    LocalHues.current.saffron,
+                    "Источники данных",
+                    "Базы продуктов, нормы, распознавание, лицензии",
+                    onClick = onSources,
                 )
             }
+            NoteText(
+                "Приложение не заменяет консультацию врача.",
+                Modifier.padding(horizontal = 8.dp),
+            )
         }
     }
 }

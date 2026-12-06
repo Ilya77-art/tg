@@ -16,8 +16,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.5"
+        versionCode = 10
+        versionName = "1.6"
 
         ndk {
             // Модели MediaPipe тянут нативные библиотеки; оставляем архитектуры реальных телефонов.

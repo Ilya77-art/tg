@@ -28,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -59,6 +60,20 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
         settle()
         shot("01_diary")
+
+        // Смахивание записи: палец ещё на экране — видна подложка удаления.
+        compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput {
+            down(centerRight - Offset(20f, 0f))
+            moveBy(Offset(-width * 0.25f, 0f))
+            moveBy(Offset(-width * 0.25f, 0f))
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().captureRoboImage("build/screens/$folder/01b_diary_swipe.png")
+        compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput {
+            moveBy(Offset(width * 0.5f, 0f))
+            up()
+        }
+        settle()
 
         tapText("Кофе с молоком")
         screen("02b_entry_sheet")
@@ -123,6 +138,11 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("11_profile")
         scroll()
         shot("12_profile_scrolled")
+        scroll()
+        tapText("Источники данных")
+        shot("19_sources")
+        scroll()
+        shot("19b_sources_scrolled")
     }
 
     /** Первый запуск: профиля нет — показывается знакомство. */

@@ -1,5 +1,12 @@
 package app.porcia.ui.profile
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
+import app.porcia.ui.theme.AnimatedNumber
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -201,7 +208,7 @@ fun PlanSummary(plan: NutritionPlan) {
     Column {
         Text("Ваша норма", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(fmtInt(plan.targetKcal), style = MaterialTheme.typography.displayMedium)
+            AnimatedNumber(plan.targetKcal.toDouble(), { fmtInt(it) }, style = MaterialTheme.typography.displayMedium)
             Spacer(Modifier.width(8.dp))
             Text(
                 "ккал в день",
@@ -212,9 +219,11 @@ fun PlanSummary(plan: NutritionPlan) {
         }
         Text(plan.goal.title, style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(12.dp))
-        MacroTarget("Белки", plan.proteinG, c.protein)
-        MacroTarget("Жиры", plan.fatG, c.fat)
-        MacroTarget("Углеводы", plan.carbsG, c.carbs)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            MacroTile("Белки", plan.proteinG, c.protein, Modifier.weight(1f))
+            MacroTile("Жиры", plan.fatG, c.fat, Modifier.weight(1f))
+            MacroTile("Углеводы", plan.carbsG, c.carbs, Modifier.weight(1f))
+        }
         Spacer(Modifier.height(12.dp))
         KeyValueRow("Обмен в покое", fmtKcal(plan.bmr), hint = plan.bmrMethod.title + ". " + plan.bmrMethod.description)
         KeyValueRow("Расход с активностью", fmtKcal(plan.tdee))
@@ -242,5 +251,25 @@ fun PlanSummary(plan: NutritionPlan) {
             Spacer(Modifier.height(8.dp))
             NoteText("• $note")
         }
+    }
+}
+
+/** Цель по макронутриенту плиткой: цветная полоска сверху, граммы крупно, название под ними. */
+@Composable
+private fun MacroTile(name: String, grams: Int, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier
+            .clip(MaterialTheme.shapes.medium)
+            .background(color.copy(alpha = 0.12f))
+            .semantics(mergeDescendants = true) {}
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+        Box(Modifier.width(20.dp).height(4.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            AnimatedNumber(grams.toDouble(), { fmtInt(it) }, style = MaterialTheme.typography.headlineSmall)
+            Text(" г", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp))
+        }
+        Text(name, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

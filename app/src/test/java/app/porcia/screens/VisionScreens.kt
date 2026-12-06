@@ -104,7 +104,7 @@ abstract class VisionTour(private val dark: Boolean) {
         settle()
         compose.onNode(hasText("По фото")).performScrollTo()
         shot("22_body_photo")
-        compose.onNode(hasText("Поворачивайте модель пальцем.")).performScrollTo()
+        compose.onNode(hasText("Крутите модель пальцем — после взмаха она докрутится сама.")).performScrollTo()
         shot("22b_body_3d_photo")
         vm.calculate()
         settle()

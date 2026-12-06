@@ -152,6 +152,8 @@ data class PlateColors(
     val meterTrack: Color,
     /** Разделители строк внутри карточек — тише рамки карточки. */
     val rowDivider: Color,
+    /** Начало градиента кольца калорий — абрикос; конец — терракота. */
+    val ringStart: Color,
 )
 
 private val LightPlate = PlateColors(
@@ -160,6 +162,7 @@ private val LightPlate = PlateColors(
     plateRim = Color(0xFFDCCFB8),
     meterTrack = Color(0xFFE6DDCC),
     rowDivider = Color(0xFFEFE7D8),
+    ringStart = Color(0xFFE0973A),
 )
 
 private val DarkPlate = PlateColors(
@@ -168,9 +171,52 @@ private val DarkPlate = PlateColors(
     plateRim = Color(0xFF3E352D),
     meterTrack = Color(0xFF3A332C),
     rowDivider = Color(0xFF2F2924),
+    ringStart = Color(0xFFF0B45C),
 )
 
 val LocalPlateColors = staticCompositionLocalOf { LightPlate }
+
+/**
+ * Оттенок «кухни»: заливка для полос и меток ([accent], ≥3:1 к дорожке), светлая плашка
+ * ([container]) и текст или иконка на ней ([content], ≥5,5:1 и к плашке, и к карточке).
+ */
+@Immutable
+data class Hue(val accent: Color, val container: Color, val content: Color)
+
+/**
+ * Палитра вокруг терракоты — продукты на тарелке: шафран, шалфей, слива, мята, черника, глина.
+ * Каждый приём пищи, группа нутриентов и раздел приложения получает свой оттенок, чтобы экраны
+ * различались с первого взгляда. Цвет нигде не единственный носитель смысла: рядом всегда подпись.
+ */
+@Immutable
+data class Hues(
+    val clay: Hue,
+    val saffron: Hue,
+    val sage: Hue,
+    val mint: Hue,
+    val berry: Hue,
+    val plum: Hue,
+)
+
+private val LightHues = Hues(
+    clay = Hue(Color(0xFFC4603D), Color(0xFFF6DFD3), Color(0xFF8E3B22)),
+    saffron = Hue(Color(0xFFA86C00), Color(0xFFFBE9C8), Color(0xFF7A4A00)),
+    sage = Hue(Color(0xFF4C833A), Color(0xFFDFEBD3), Color(0xFF33622A)),
+    mint = Hue(Color(0xFF23806F), Color(0xFFD3ECE6), Color(0xFF145F55)),
+    berry = Hue(Color(0xFF2F6FA8), Color(0xFFDCE8F2), Color(0xFF0F4C75)),
+    plum = Hue(Color(0xFFA0548F), Color(0xFFF1DEEC), Color(0xFF6E3462)),
+)
+
+private val DarkHues = Hues(
+    clay = Hue(Color(0xFFE0896A), Color(0xFF43261C), Color(0xFFF2B49C)),
+    saffron = Hue(Color(0xFFE3A53C), Color(0xFF3A2C12), Color(0xFFF4C46E)),
+    sage = Hue(Color(0xFF7DB463), Color(0xFF22301B), Color(0xFFA8D28F)),
+    mint = Hue(Color(0xFF4DB3A2), Color(0xFF163330), Color(0xFF8FD6C7)),
+    berry = Hue(Color(0xFF5B9BD5), Color(0xFF1D3446), Color(0xFFA9CDEE)),
+    plum = Hue(Color(0xFFC87AB6), Color(0xFF382133), Color(0xFFE7B2DB)),
+)
+
+val LocalHues = staticCompositionLocalOf { LightHues }
 
 /*
  * Шрифты (оба — SIL Open Font License, тексты лицензий в assets/licenses):
@@ -256,6 +302,8 @@ fun PorciaTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable
     CompositionLocalProvider(
         LocalDataColors provides if (darkTheme) DarkData else LightData,
         LocalPlateColors provides if (darkTheme) DarkPlate else LightPlate,
+        LocalHues provides if (darkTheme) DarkHues else LightHues,
+        LocalReducedMotion provides rememberReducedMotion(),
     ) {
         MaterialTheme(colorScheme = colors, typography = AppTypography, shapes = AppShapes, content = content)
     }

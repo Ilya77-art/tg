@@ -1,9 +1,26 @@
 package app.porcia.ui.body
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.FloatExponentialDecaySpec
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import app.porcia.ui.components.Disclosure
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.Job
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,7 +42,6 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -62,39 +78,70 @@ fun BodyModelCard(
     previousLabel: String?,
     modifier: Modifier = Modifier,
 ) {
-    val yaw = remember { Animatable(ModelView.HALF.yaw) }
+    // Поворот: пока палец на модели — ровно за пальцем; отпустили — модель докручивается по
+    // инерции со скоростью пальца и плавно тормозит. Вращение можно поймать на ходу.
+    var yaw by rememberSaveable { mutableFloatStateOf(ModelView.HALF.yaw) }
     val scope = rememberCoroutineScope()
+    val reduced = LocalReducedMotion.current
+    val spin = remember { arrayOfNulls<Job>(1) }
+    var spinning by remember { mutableStateOf(false) }
+    var width by remember { mutableFloatStateOf(1f) }
+    val drag = rememberDraggableState { dx -> yaw += dx / width * PI.toFloat() }
     val zones = BodyZone.entries.mapNotNull { z -> shape.circumference(z)?.let { Triple(z, it, previous?.circumference(z)) } }
     val description = "Объёмная модель тела по фото. " + zones.joinToString(", ") { (z, v, _) -> "${z.title.lowercase()} ${fmtInt(v)} см" }
 
-    SectionCard(modifier = modifier, title = title) {
+    SectionCard(modifier = modifier, title = title, icon = Icons.Outlined.ViewInAr, hue = LocalHues.current.sage) {
         val cs = MaterialTheme.colorScheme
-        val fill = cs.secondaryContainer
-        val edge = cs.outline
-        val ring = cs.onSurfaceVariant.copy(alpha = 0.28f)
+        val hues = LocalHues.current
+        val fill = hues.clay.container
+        val edge = lerp(hues.clay.accent, cs.outline, 0.5f)
+        val ring = hues.clay.content.copy(alpha = 0.25f)
         val accent = cs.primary
-        val ghost = cs.tertiary
+        val ghost = hues.berry.accent
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(340.dp)
                 .semantics { contentDescription = description }
-                .pointerInput(Unit) {
-                    detectHorizontalDragGestures { change, dx ->
-                        change.consume()
-                        scope.launch { yaw.snapTo(yaw.value + dx / size.width * PI.toFloat()) }
-                    }
-                },
+                .onSizeChanged { width = it.width.coerceAtLeast(1).toFloat() }
+                .draggable(
+                    drag,
+                    Orientation.Horizontal,
+                    // Сразу ловим касание, только пока модель крутится по инерции; в покое вертикальный
+                    // жест остаётся прокрутке страницы.
+                    startDragImmediately = spinning,
+                    onDragStarted = {
+                        spin[0]?.cancel()
+                        spinning = false
+                    },
+                    onDragStopped = { velocity ->
+                        if (reduced) return@draggable
+                        spinning = true
+                        spin[0] = scope.launch {
+                            try {
+                                // Скорость пальца в пикселях → угловая скорость; торможение — экспоненциальное.
+                                animateDecay(yaw, velocity / width * PI.toFloat(), FloatExponentialDecaySpec(frictionMultiplier = 2.2f)) { v, _ -> yaw = v }
+                            } finally {
+                                spinning = false
+                            }
+                        }
+                    },
+                ),
         ) {
             val geo = Geometry(this, shape)
-            previous?.let { drawOutline(Geometry(this, it, geo.scale), it, yaw.value.toDouble(), ghost) }
-            drawBody(geo, shape, yaw.value.toDouble(), fill, edge, ring, accent)
+            previous?.let { drawOutline(Geometry(this, it, geo.scale), it, yaw.toDouble(), ghost) }
+            drawBody(geo, shape, yaw.toDouble(), fill, edge, ring, accent)
         }
-        val current = ModelView.entries.minBy { v -> angleDistance(v.yaw, yaw.value) }
+        val current by remember { derivedStateOf { ModelView.entries.minBy { v -> angleDistance(v.yaw, yaw) } } }
         SegmentedChoice(ModelView.entries, current, { it.title }, { v ->
-            scope.launch { yaw.animateTo(nearestEquivalent(v.yaw, yaw.value), tween(450)) }
+            spin[0]?.cancel()
+            spin[0] = scope.launch {
+                // Кнопка — без отскока: силы не было, модель просто встаёт в ракурс.
+                val target = nearestEquivalent(v.yaw, yaw)
+                if (reduced) yaw = target else animate(yaw, target, animationSpec = spring(dampingRatio = 1f, stiffness = 140f)) { x, _ -> yaw = x }
+            }
         }, Modifier.padding(top = 8.dp))
-        NoteText("Поворачивайте модель пальцем.", Modifier.padding(top = 6.dp))
+        NoteText("Крутите модель пальцем — после взмаха она докрутится сама.", Modifier.padding(top = 6.dp))
         if (previous != null && previousLabel != null) {
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 LegendLine(cs.outline, dashed = false)
@@ -121,16 +168,17 @@ fun BodyModelCard(
                 }
             }
         }
-        NoteText(
-            buildString {
-                append("Модель собрана по контуру тела на фото")
-                append(if (shape.hasSide) " анфас и в профиль" else " анфас")
-                append(". Это не скан глубины, как Face ID: обхваты приблизительные (±3–5 см), руки не учитываются. ")
-                if (!shape.hasSide) append("Без фото в профиль глубина тела взята по типичным пропорциям. ")
-                append("Изменения от замера к замеру видны надёжнее, если снимать в той же одежде, позе и с того же места.")
-            },
-            Modifier.padding(top = 8.dp),
-        )
+        Disclosure("Насколько это точно", Modifier.padding(top = 4.dp)) {
+            NoteText(
+                buildString {
+                    append("Модель собрана по контуру тела на фото")
+                    append(if (shape.hasSide) " анфас и в профиль" else " анфас")
+                    append(". Это не скан глубины, как Face ID: обхваты приблизительные (±3–5 см), руки не учитываются. ")
+                    if (!shape.hasSide) append("Без фото в профиль глубина тела взята по типичным пропорциям. ")
+                    append("Изменения от замера к замеру видны надёжнее, если снимать в той же одежде, позе и с того же места.")
+                },
+            )
+        }
     }
 }
 

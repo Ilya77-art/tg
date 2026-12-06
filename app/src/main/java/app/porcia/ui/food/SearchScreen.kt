@@ -1,5 +1,7 @@
 package app.porcia.ui.food
 
+import androidx.compose.material3.ButtonDefaults
+import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.width
 
@@ -220,12 +222,22 @@ fun SearchScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onNewProduct, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    FilledTonalButton(
+                        onClick = onNewProduct,
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = LocalHues.current.sage.container, contentColor = LocalHues.current.sage.content),
+                    ) {
                         Icon(Icons.Outlined.Add, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("Новый продукт", maxLines = 1)
                     }
-                    FilledTonalButton(onClick = { quick = true }, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                    FilledTonalButton(
+                        onClick = { quick = true },
+                        modifier = Modifier.weight(1f).height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = LocalHues.current.saffron.container, contentColor = LocalHues.current.saffron.content),
+                    ) {
                         Icon(Icons.Outlined.Bolt, contentDescription = null)
                         Spacer(Modifier.width(4.dp))
                         Text("Только калории", maxLines = 1)
@@ -271,7 +283,6 @@ fun SearchScreen(
                             supportingContent = {
                                 Text(
                                     listOfNotNull(
-                                        f.source?.short,
                                         "${fmtKcal(f.kcal100)} на 100 г",
                                         "порция ${fmtInt(f.portionGrams)} г".takeIf { f.portionGrams != 100.0 },
                                         "витамины".takeIf { f.micros.contains("vc=") },
@@ -282,7 +293,7 @@ fun SearchScreen(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
 
-                    item { ListHeader("В интернете · Open Food Facts") }
+                    item { ListHeader("В интернете") }
                     val known = results.map { it.id }.toSet()
                     when (val o = online) {
                         OnlineState.Idle -> if (query.trim().length < 3) {
@@ -321,7 +332,7 @@ fun SearchScreen(
                             if (fresh.isEmpty()) {
                                 item {
                                     NoteText(
-                                        "В Open Food Facts не нашлось. Попробуйте короче или другими словами, либо отсканируйте штрихкод.",
+                                        "В интернете не нашлось. Попробуйте короче или другими словами, либо отсканируйте штрихкод.",
                                         Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                     )
                                 }
@@ -338,7 +349,7 @@ fun SearchScreen(
                             if (fresh.isNotEmpty()) {
                                 item {
                                     NoteText(
-                                        "Карточки Open Food Facts заполняют покупатели — сверяйте цифры с упаковкой.",
+                                        "Карточки из интернета заполняют покупатели — сверяйте цифры с упаковкой.",
                                         Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                     )
                                 }

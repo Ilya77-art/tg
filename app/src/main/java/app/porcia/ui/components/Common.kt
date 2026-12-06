@@ -14,7 +14,6 @@ import androidx.compose.runtime.getValue
 
 import androidx.compose.material.icons.outlined.ExpandMore
 
-import androidx.compose.material.icons.outlined.ExpandLess
 
 import androidx.compose.foundation.layout.heightIn
 
@@ -22,7 +21,27 @@ import androidx.compose.foundation.clickable
 
 import androidx.compose.animation.AnimatedVisibility
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.porcia.ui.theme.Hue
+import app.porcia.ui.theme.hue
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalReducedMotion
+import app.porcia.ui.theme.PorciaMotion
+import app.porcia.ui.theme.springClickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,18 +80,25 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.porcia.data.db.Meal
 import app.porcia.ui.fmtInt
 import app.porcia.ui.theme.LocalDataColors
 import app.porcia.ui.theme.LocalPlateColors
 
-/** Карточка-раздел «Тарелки»: светлая поверхность, тонкая тёплая рамка, радиус 24, без теней. */
+/**
+ * Карточка-раздел «Тарелки»: светлая поверхность, тонкая тёплая рамка, радиус 24, без теней.
+ * С [icon] у заголовка появляется круглый значок в оттенке [hue] — по нему разделы узнаются
+ * раньше, чем прочитан заголовок.
+ */
 @Composable
 fun SectionCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     trailing: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
+    hue: Hue? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
@@ -87,6 +113,10 @@ fun SectionCard(
                     Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (icon != null) {
+                        HueBadge(icon, hue ?: LocalHues.current.clay, size = 36.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
                     if (title != null) {
                         Text(
                             title,
@@ -99,6 +129,49 @@ fun SectionCard(
             }
             content()
         }
+    }
+}
+
+/** Круглый значок: светлая плашка оттенка и линейная иконка его цветом. */
+@Composable
+fun HueBadge(icon: ImageVector, hue: Hue, modifier: Modifier = Modifier, size: Dp = 40.dp) {
+    Box(
+        modifier.size(size).clip(CircleShape).background(hue.container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = hue.content, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+/** Плитка с цветной подложкой оттенка — для коротких показателей. */
+@Composable
+fun HueTile(hue: Hue, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = modifier, shape = MaterialTheme.shapes.large, color = hue.container, contentColor = MaterialTheme.colorScheme.onSurface) {
+        Column(Modifier.padding(16.dp), content = content)
+    }
+}
+
+/** Строка меню настроек: значок, название, пояснение и стрелка. Вся строка — одна кнопка. */
+@Composable
+fun SettingsRow(icon: ImageVector, hue: Hue, title: String, subtitle: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .springClickable(pressed = 0.98f, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HueBadge(icon, hue)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Icon(PlateIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -162,13 +235,21 @@ fun <T> SegmentedChoice(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    /** Оттенок выбранного сегмента — например, цвет приёма пищи. */
+    hueOf: (@Composable (T) -> Hue)? = null,
 ) {
     SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
         options.forEachIndexed { i, option ->
+            val hue = hueOf?.invoke(option)
             SegmentedButton(
                 selected = option == selected,
                 onClick = { onSelect(option) },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
+                colors = if (hue != null) {
+                    SegmentedButtonDefaults.colors(activeContainerColor = hue.container, activeContentColor = hue.content)
+                } else {
+                    SegmentedButtonDefaults.colors()
+                },
                 icon = {},
                 label = {
                     Text(
@@ -185,10 +266,13 @@ fun <T> SegmentedChoice(
 
 @Composable
 fun MealChoice(selected: Meal, onSelect: (Meal) -> Unit, modifier: Modifier = Modifier) {
-    SegmentedChoice(Meal.entries, selected, { it.title }, onSelect, modifier)
+    SegmentedChoice(Meal.entries, selected, { it.title }, onSelect, modifier, hueOf = { it.hue })
 }
 
-/** Полоса прогресса: тёплая дорожка «Тарелки» и заливка цветом данных. */
+/**
+ * Полоса прогресса: тёплая дорожка «Тарелки» и заливка цветом данных. Заливка доезжает до
+ * значения пружиной — при первом показе от нуля, дальше от прежнего значения.
+ */
 @Composable
 fun Meter(
     fraction: Float,
@@ -196,22 +280,18 @@ fun Meter(
     modifier: Modifier = Modifier,
     height: Dp = 6.dp,
 ) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(height)
-            .clip(RoundedCornerShape(50))
-            .background(LocalPlateColors.current.meterTrack),
-    ) {
-        if (fraction > 0f) {
-            Box(
-                Modifier
-                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .height(height)
-                    .clip(RoundedCornerShape(50))
-                    .background(color),
-            )
-        }
+    val target = fraction.coerceIn(0f, 1f)
+    val reduced = LocalReducedMotion.current
+    val anim = remember { Animatable(if (reduced) target else 0f) }
+    LaunchedEffect(target) {
+        if (reduced) anim.snapTo(target) else anim.animateTo(target, tween(650, easing = PorciaMotion.Emphasized))
+    }
+    val track = LocalPlateColors.current.meterTrack
+    Canvas(modifier.fillMaxWidth().height(height)) {
+        val r = CornerRadius(size.height / 2)
+        drawRoundRect(track, cornerRadius = r)
+        val w = size.width * anim.value
+        if (w > 0f) drawRoundRect(color, size = Size(maxOf(w, size.height), size.height), cornerRadius = r)
     }
 }
 
@@ -319,8 +399,13 @@ fun Disclosure(title: String, modifier: Modifier = Modifier, content: @Composabl
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+            val turn by animateFloatAsState(if (open) 180f else 0f, PorciaMotion.spatial(), label = "chevron")
+            Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
-        AnimatedVisibility(open) { Column(content = content) }
+        AnimatedVisibility(
+            open,
+            enter = expandVertically(PorciaMotion.spatial<IntSize>()) + fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60)),
+            exit = shrinkVertically(PorciaMotion.spatial<IntSize>()) + fadeOut(tween(PorciaMotion.SHORT)),
+        ) { Column(content = content) }
     }
 }

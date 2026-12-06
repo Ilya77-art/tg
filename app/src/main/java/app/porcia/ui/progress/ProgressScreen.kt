@@ -1,5 +1,17 @@
 package app.porcia.ui.progress
 
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.ui.semantics.semantics
+import app.porcia.ui.components.HueTile
+import app.porcia.ui.theme.Hue
+import app.porcia.ui.theme.pressScale
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.LocalFireDepartment
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.appear
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.width
 
@@ -7,7 +19,6 @@ import androidx.compose.foundation.layout.size
 
 import androidx.compose.foundation.clickable
 
-import androidx.compose.material3.ButtonDefaults
 
 import androidx.compose.material3.FilledTonalButton
 
@@ -173,7 +184,14 @@ fun ProgressScreen(vm: ProgressViewModel) {
             TopAppBar(
                 title = { Text("Прогресс", style = ScreenTitle) },
                 actions = {
-                    FilledTonalButton(onClick = { fromList = false; weightDay = LocalDate.now() }, modifier = Modifier.padding(end = 8.dp)) {
+                    val h = LocalHues.current.berry
+                    val press = remember { MutableInteractionSource() }
+                    FilledTonalButton(
+                        onClick = { fromList = false; weightDay = LocalDate.now() },
+                        modifier = Modifier.padding(end = 8.dp).pressScale(press),
+                        interactionSource = press,
+                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = h.container, contentColor = h.content),
+                    ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
                         Text("Взвеситься")
@@ -193,7 +211,15 @@ fun ProgressScreen(vm: ProgressViewModel) {
             // Один ряд фильтров над всеми графиками — период действует на всё ниже.
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Range.entries.forEach { r ->
-                    FilterChip(selected = ui.range == r, onClick = { vm.range.value = r }, label = { Text(r.title) })
+                    FilterChip(
+                        selected = ui.range == r,
+                        onClick = { vm.range.value = r },
+                        label = { Text(r.title) },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = LocalHues.current.berry.container,
+                            selectedLabelColor = LocalHues.current.berry.content,
+                        ),
+                    )
                 }
             }
 
@@ -204,7 +230,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
 
             StatsGrid(ui, current, trend.kgPerWeek, insights)
 
-            SectionCard(title = "Вес") {
+            SectionCard(Modifier.appear(2), title = "Вес", icon = PlateIcons.Scale, hue = LocalHues.current.berry) {
                 val inRange = trend.smoothed.filter { !it.date.isBefore(ui.from) }
                 val raw = points.filter { !it.date.isBefore(ui.from) }
                 if (raw.isEmpty()) {
@@ -213,7 +239,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
                     TimeSeriesChart(
                         series = listOf(
                             ChartSeries("Взвешивания", data.series2, raw, SeriesStyle.DOTS),
-                            ChartSeries("Среднее за 7 дней", data.series1, inRange, SeriesStyle.LINE),
+                            ChartSeries("Среднее за 7 дней", data.series1, inRange, SeriesStyle.LINE, fill = true),
                         ),
                         from = ui.from,
                         to = ui.to,
@@ -229,10 +255,10 @@ fun ProgressScreen(vm: ProgressViewModel) {
             }
 
             insights?.let { i ->
-                ForecastCard(i, trend.smoothed, onCalibrate = { vm.calibrate(i) }, onReset = vm::resetCalibration)
+                ForecastCard(i, trend.smoothed, onCalibrate = { vm.calibrate(i) }, onReset = vm::resetCalibration, modifier = Modifier.appear(3))
             }
 
-            SectionCard(title = "Калории") {
+            SectionCard(Modifier.appear(4), title = "Калории", icon = Icons.Outlined.LocalFireDepartment, hue = LocalHues.current.clay) {
                 val plan = ui.plan
                 val bars = calorieBars(ui)
                 if (bars.none { it.value > 0 }) {
@@ -264,7 +290,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
             val fatPoints = ui.measurements.map { DatedValue(LocalDate.ofEpochDay(it.epochDay), it.finalPercent) }
                 .groupBy { it.date }.map { (d, v) -> DatedValue(d, v.last().value) }
             if (fatPoints.size >= 2) {
-                SectionCard(title = "Процент жира") {
+                SectionCard(title = "Процент жира", icon = PlateIcons.Body, hue = LocalHues.current.sage) {
                     TimeSeriesChart(
                         series = listOf(ChartSeries("% жира", data.series3, fatPoints, SeriesStyle.LINE)),
                         from = ui.from,
@@ -278,7 +304,7 @@ fun ProgressScreen(vm: ProgressViewModel) {
             }
 
             if (ui.allWeights.isNotEmpty()) {
-                SectionCard(title = "Взвешивания") {
+                SectionCard(title = "Взвешивания", icon = Icons.Outlined.History, hue = LocalHues.current.plum) {
                     val list = ui.allWeights.reversed()
                     val shown = if (showAll) list else list.take(5)
                     shown.forEachIndexed { i, w ->
@@ -366,21 +392,25 @@ private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?, insi
     val today = LocalDate.now()
     val forecast = insights?.trend?.date?.takeIf { it.isAfter(today) }
         ?: current?.let { ProgressMath.forecast(it, profile.targetWeightKg, kgPerWeek, today) }
+    val h = LocalHues.current
+    val lost = current?.let { it - profile.startWeightKg }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatTile("Сейчас", current?.let { fmtKg(it) } ?: "—", "цель ${fmtKg(profile.targetWeightKg)}", Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.appear(0)) {
+            StatTile("Сейчас", current?.let { fmtKg(it) } ?: "—", "цель ${fmtKg(profile.targetWeightKg)}", h.berry, Modifier.weight(1f))
             StatTile(
                 "С начала",
-                current?.let { fmtSigned(it - profile.startWeightKg, "кг") } ?: "—",
+                lost?.let { fmtSigned(it, "кг") } ?: "—",
                 "с ${fmtShortDate(LocalDate.ofEpochDay(profile.startEpochDay))}",
+                if (lost != null && lost < 0) h.sage else h.saffron,
                 Modifier.weight(1f),
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.appear(1)) {
             StatTile(
                 "Темп",
                 kgPerWeek?.let { fmtSigned(it, "кг/нед") } ?: "—",
                 if (kgPerWeek == null) "нужно 2+ взвешивания" else "за 4 недели",
+                h.mint,
                 Modifier.weight(1f),
             )
             StatTile(
@@ -391,6 +421,7 @@ private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?, insi
                     ui.plan?.goalDate != null -> "по плану"
                     else -> "цель достигнута"
                 },
+                h.plum,
                 Modifier.weight(1f),
             )
         }
@@ -398,11 +429,11 @@ private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?, insi
 }
 
 @Composable
-private fun StatTile(label: String, value: String, sub: String, modifier: Modifier = Modifier) {
-    SectionCard(modifier) {
-        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(value, style = MaterialTheme.typography.headlineSmall)
-        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+private fun StatTile(label: String, value: String, sub: String, hue: Hue, modifier: Modifier = Modifier) {
+    HueTile(hue, modifier.semantics(mergeDescendants = true) {}) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = hue.content)
+        Text(value, style = MaterialTheme.typography.headlineSmall, maxLines = 1)
+        Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, minLines = 2)
     }
 }
 
