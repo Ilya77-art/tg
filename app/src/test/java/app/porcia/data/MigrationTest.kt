@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Обновление с 1.4: база версии 1 переходит на 2 и 3 без потери дневника, продуктов и замеров. */
+/** Обновление с 1.4: база версии 1 переходит на 2, 3 и 4 без потери дневника, продуктов и замеров. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MigrationTest {
@@ -30,13 +30,13 @@ class MigrationTest {
     private val name = "migration-test.db"
 
     @Test
-    fun migrate1To3KeepsData() {
+    fun migrate1To4KeepsData() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ctx.deleteDatabase(name)
         createVersion1(ctx)
 
         val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
         runBlocking {
@@ -47,6 +47,10 @@ class MigrationTest {
             val product = db.productDao().byId("4600000000001")!!
             assertEquals("Кефир 1%", product.name)
             assertNull(product.micros)
+            assertNull(product.composition)
+            // 2.0: состав продукта сохраняется
+            db.productDao().setComposition("4600000000001", "{\"nova\":1}")
+            assertEquals("{\"nova\":1}", db.productDao().byId("4600000000001")!!.composition)
             val m = db.bodyDao().measurements().first()
             assertEquals(1, m.size)
             assertNull(m[0].shape)

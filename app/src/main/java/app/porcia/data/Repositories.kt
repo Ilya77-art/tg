@@ -10,12 +10,14 @@ import app.porcia.data.db.PhotoMemoryDao
 import app.porcia.data.db.PhotoMemoryEntity
 import app.porcia.data.db.ProductDao
 import app.porcia.data.db.ProductEntity
+import app.porcia.data.db.ProductSource
 import app.porcia.data.db.WeightEntity
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
 import app.porcia.domain.food.PhotoMemory
+import app.porcia.domain.food.ProductComposition
 import app.porcia.domain.food.RememberedPhoto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -138,6 +140,31 @@ class DiaryRepository(
     }
 
     suspend fun product(id: String): ProductEntity? = productDao.byId(id)
+
+    /**
+     * Состав продукта. У продуктов, сохранённых до версии 2.0, и у найденных поиском его ещё нет —
+     * подгружаем карточку по штрихкоду один раз. Пустой состав запоминаем как «{}», чтобы не спрашивать снова.
+     * null — нет связи или это свой продукт без штрихкода.
+     */
+    suspend fun composition(product: ProductEntity, refresh: Boolean = false): ProductComposition? {
+        if (!refresh) ProductComposition.decode(product.composition)?.let { return it }
+        val code = product.barcode?.takeIf { it.all(Char::isDigit) } ?: return null
+        if (product.source != ProductSource.OPEN_FOOD_FACTS && !refresh) return null
+        return when (val remote = off.lookup(code)) {
+            is BarcodeLookup.Found -> {
+                val c = ProductComposition.decode(remote.product.composition) ?: ProductComposition()
+                if (productDao.byId(product.id) != null) productDao.setComposition(product.id, c.encode())
+                c
+            }
+            BarcodeLookup.NotFound -> ProductComposition().also {
+                if (productDao.byId(product.id) != null) productDao.setComposition(product.id, it.encode())
+            }
+            is BarcodeLookup.Failed -> null
+        }
+    }
+
+    suspend fun setComposition(id: String, composition: ProductComposition?) =
+        productDao.setComposition(id, composition?.takeUnless { it.isEmpty }?.encode())
 
     suspend fun touchProduct(id: String) = productDao.touch(id)
 

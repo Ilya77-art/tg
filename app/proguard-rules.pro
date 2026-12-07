@@ -8,6 +8,16 @@
 # LiteRT (распознавание еды): нативный код создаёт объекты Kotlin-обёртки по именам классов.
 -keep class com.google.ai.edge.litert.** { *; }
 -keep class org.tensorflow.lite.** { *; }
+# ML Kit (штрихкоды, этикетки) создаёт свои компоненты по имени класса через конструктор без
+# аргументов. Правило из самой библиотеки сохраняет класс, но не конструктор, и в «полном» режиме R8
+# конструктор удалялся: распознавание не создавалось, и сканер сообщал «Камера не запустилась».
+-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); *; }
+-keep class com.google.mlkit.** { *; }
+-keep class com.google.android.gms.internal.mlkit_** { *; }
+-keep class com.google.android.libraries.barhopper.** { *; }
+-keep class com.google.barhopper.** { *; }
+-keep class com.google.photos.vision.** { *; }
+-keep class com.google.android.libraries.vision.** { *; }
 # Flogger (логи MediaPipe) выбирает бэкенд по имени класса.
 -keep class com.google.common.flogger.** { *; }
 

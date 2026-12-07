@@ -69,4 +69,35 @@ class OpenFoodFactsParseTest {
         assertEquals(1.5, m[app.porcia.domain.food.Nutrient.VIT_D]!!, 0.01)
         assertNull(m[app.porcia.domain.food.Nutrient.CAFFEINE])
     }
+
+    @Test
+    fun parsesComposition() {
+        val body = """
+            {"status":1,"product":{"product_name_ru":"Газированный напиток",
+              "ingredients_text_ru":"Вода,  сахар, краситель сахарный колер IV, регулятор кислотности ортофосфорная кислота",
+              "ingredients_text_en":"Water, sugar",
+              "additives_tags":["en:e150d","en:e338"],
+              "nova_group":4,
+              "nova_groups_markers":{"4":[["additives","en:e150d"],["ingredients","en:flavouring"]]},
+              "nutriscore_grade":"e","nutriscore_score":14,
+              "allergens_tags":[],"traces_tags":["en:milk"],
+              "ingredients_analysis_tags":["en:palm-oil-free","en:vegan"],
+              "categories_tags":["en:beverages","en:sodas"],
+              "nutriments":{"energy-kcal_100g":42,"sugars_100g":10.6,
+                "fruits-vegetables-legumes-estimate-from-ingredients_100g":0}}}
+        """.trimIndent()
+        val p = OpenFoodFactsClient.parse("5449000000996", body)!!
+        val c = app.porcia.domain.food.ProductComposition.decode(p.composition)!!
+        assertEquals("Вода, сахар, краситель сахарный колер IV, регулятор кислотности ортофосфорная кислота", c.ingredients)
+        assertEquals(listOf("en:e150d", "en:e338"), c.additives)
+        assertEquals(4, c.nova)
+        assertEquals(listOf("en:e150d", "en:flavouring"), c.novaMarkers)
+        assertEquals("e", c.nutriScore)
+        assertEquals(14, c.nutriScoreValue)
+        assertEquals(listOf("en:milk"), c.traces)
+        assertEquals(listOf("en:beverages", "en:sodas"), c.categories)
+        assertEquals(0.0, c.fruitsVeg!!, 0.0)
+        // Без полей состава (выдача поиска) — состава нет, а не пустой
+        assertNull(OpenFoodFactsClient.parse("1", """{"status":1,"product":{"product_name":"Хлеб","nutriments":{"energy-kcal_100g":250}}}""")!!.composition)
+    }
 }

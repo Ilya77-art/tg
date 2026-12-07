@@ -70,7 +70,7 @@ class ScanFlowTest {
         settle()
         val today = LocalDate.now()
         compose.runOnUiThread { nav.navigate(Routes.scan(today, Meal.SNACK)) }
-        waitForText("Ввести цифры вручную")
+        waitForText("Ввести цифры")
 
         compose.runOnUiThread { nav.openScannedProduct(today, Meal.SNACK, code) }
         waitForText("Добавить в дневник")
@@ -88,12 +88,12 @@ class ScanFlowTest {
         assertEquals(code, added.barcode)
     }
 
-    /** Камера разрешена, но запустить её нельзя (в Robolectric камер нет): вместо падения — понятный текст. */
+    /** Камера разрешена, но запустить её нельзя (в Robolectric камер нет): вместо падения — запасные пути. */
     @Test
     fun scannerSurvivesCameraFailure() {
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         compose.setContent { PorciaTheme(darkTheme = false) { ScanScreen(onBack = {}, onCode = {}) } }
-        waitForText("Камера не запустилась", timeoutMs = 30_000)
+        waitForText("Сфотографировать штрихкод", timeoutMs = 30_000)
         shot("31_scan_camera_failed")
     }
 

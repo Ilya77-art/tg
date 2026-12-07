@@ -4,6 +4,7 @@ import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
 import app.porcia.domain.food.Nutrient
 import app.porcia.domain.food.Nutrients
+import app.porcia.domain.food.ProductComposition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -45,7 +46,7 @@ class OpenFoodFactsClient(
 ) {
     suspend fun lookup(barcode: String): BarcodeLookup = withContext(Dispatchers.IO) {
         val request = Request.Builder()
-            .url("https://world.openfoodfacts.org/api/v2/product/$barcode?fields=$FIELDS")
+            .url("https://world.openfoodfacts.org/api/v2/product/$barcode?fields=$FIELDS,$COMPOSITION_FIELDS")
             .header("User-Agent", USER_AGENT)
             .build()
         try {
@@ -121,10 +122,16 @@ class OpenFoodFactsClient(
     }
 
     companion object {
-        private const val USER_AGENT = "Porcia-Android/1.4"
+        private const val USER_AGENT = "Porcia-Android/2.0"
         private const val PAGE_SIZE = 24
         private const val FIELDS =
             "code,product_name,product_name_ru,product_name_en,generic_name,brands,nutriments,serving_quantity"
+
+        /** Состав и всё для оценки вредности — только для карточки по штрихкоду (в поиске лишнее). */
+        private const val COMPOSITION_FIELDS =
+            "ingredients_text,ingredients_text_ru,ingredients_text_en,additives_tags,nova_group,nova_groups_markers," +
+                "nutriscore_grade,nutriscore_score,allergens_tags,traces_tags,ingredients_analysis_tags,categories_tags," +
+                "ingredients_tags,labels_tags"
 
         private val json = Json { ignoreUnknownKeys = true }
 
@@ -164,6 +171,7 @@ class OpenFoodFactsClient(
                 .firstNotNullOfOrNull { key -> product[key].localized()?.takeIf { it.isNotBlank() } }
                 .orEmpty()
             return ProductEntity(
+                composition = composition(product, n)?.encode(),
                 id = code,
                 name = name.trim().replace(Regex("\\s+"), " "),
                 brand = product["brands"].firstText()?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
@@ -214,6 +222,38 @@ class OpenFoodFactsClient(
                 Nutrient.CAFFEINE to mg("caffeine"),
                 Nutrient.ALCOHOL to n["alcohol_100g"].number()?.takeIf { it > 0 }?.let { it * 0.789 },
             )
+        }
+
+        /**
+         * Состав и метки из карточки. null — в ответе нет ничего о составе (например, выдача поиска,
+         * где эти поля не запрашиваются).
+         */
+        internal fun composition(product: JsonObject, n: JsonObject): ProductComposition? {
+            fun tags(key: String): List<String> =
+                (product[key] as? JsonArray)?.mapNotNull { it.text()?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+            val text = listOf("ingredients_text_ru", "ingredients_text", "ingredients_text_en")
+                .firstNotNullOfOrNull { product[it].localized()?.trim()?.takeIf(String::isNotEmpty) }
+            val markers = (product["nova_groups_markers"] as? JsonObject)?.get("4") as? JsonArray
+            val c = ProductComposition(
+                ingredients = text?.replace(Regex("\\s+"), " "),
+                additives = tags("additives_tags"),
+                nova = product["nova_group"].number()?.toInt()?.takeIf { it in 1..4 },
+                novaMarkers = markers?.mapNotNull { (it as? JsonArray)?.getOrNull(1).text() }.orEmpty(),
+                nutriScore = product["nutriscore_grade"].text()?.lowercase()?.takeIf { it.length == 1 && it[0] in 'a'..'e' },
+                nutriScoreValue = product["nutriscore_score"].number()?.toInt(),
+                allergens = tags("allergens_tags"),
+                traces = tags("traces_tags"),
+                analysis = tags("ingredients_analysis_tags"),
+                categories = tags("categories_tags"),
+                ingredientTags = tags("ingredients_tags"),
+                fruitsVeg = (
+                    n["fruits-vegetables-legumes-estimate-from-ingredients_100g"]
+                        ?: n["fruits-vegetables-nuts-estimate-from-ingredients_100g"]
+                    ).number(),
+                transFat = n["trans-fat_100g"].number()?.takeIf { it >= 0 },
+                labels = tags("labels_tags"),
+            )
+            return c.takeUnless { it.isEmpty }
         }
 
         /** Строка или словарь по языкам ({"ru": …, "en": …}) — берём русский, потом основной. */

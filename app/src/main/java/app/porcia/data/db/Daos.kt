@@ -65,6 +65,9 @@ interface ProductDao {
 
     @Query("UPDATE products SET lastUsedAt = :time WHERE id = :id")
     suspend fun touch(id: String, time: Long = System.currentTimeMillis())
+
+    @Query("UPDATE products SET composition = :composition WHERE id = :id")
+    suspend fun setComposition(id: String, composition: String?)
 }
 
 @Dao

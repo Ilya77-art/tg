@@ -1,5 +1,9 @@
 package app.porcia
 
+import androidx.camera.camera2.Camera2Config
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.CameraXConfig
+import android.util.Log
 import android.app.Application
 import android.content.ComponentCallbacks2
 import android.content.Context
@@ -23,6 +27,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import app.porcia.domain.food.AdditiveBook
 import app.porcia.notify.EveningSummary
 import app.porcia.widget.PlateWidget
 
@@ -51,6 +56,11 @@ class AppContainer(private val context: Context) {
 
     suspend fun fullCatalog(): FoodCatalog = fullCatalogLoad.value.await()
 
+    /** Справочник пищевых добавок (assets/additives.json): ≈700 добавок с оценкой риска и пояснениями. */
+    val additives: AdditiveBook by lazy {
+        AdditiveBook.parse(context.assets.open(ADDITIVES).bufferedReader().use { it.readText() })
+    }
+
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
     val labelReader = LabelReader()
 
@@ -75,6 +85,9 @@ class AppContainer(private val context: Context) {
 /** Большая база продуктов в assets. */
 const val FOOD_DATABASE = "fooddb.tsv"
 
+/** Справочник добавок в assets. */
+const val ADDITIVES = "additives.json"
+
 fun StoredProfile.toUser(currentWeight: Double?, bodyFat: Double?) = UserProfile(
     sex = sex,
     age = age,
@@ -87,7 +100,18 @@ fun StoredProfile.toUser(currentWeight: Double?, bodyFat: Double?) = UserProfile
     tdeeCalibration = tdeeCalibration,
 )
 
-class PorciaApp : Application() {
+/**
+ * CameraX проверяет при запуске все камеры телефона; на некоторых моделях фронтальная или
+ * дополнительная камера отвечает с ошибкой, и тогда не запускается вообще ничего. Сканеру нужна
+ * только задняя — её одну и проверяем (заодно камера открывается быстрее).
+ */
+class PorciaApp : Application(), CameraXConfig.Provider {
+    override fun getCameraXConfig(): CameraXConfig =
+        CameraXConfig.Builder.fromConfig(Camera2Config.defaultConfig())
+            .setAvailableCamerasLimiter(CameraSelector.DEFAULT_BACK_CAMERA)
+            .setMinimumLoggingLevel(Log.WARN)
+            .build()
+
     lateinit var container: AppContainer
         private set
 

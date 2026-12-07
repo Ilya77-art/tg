@@ -1,6 +1,5 @@
 package app.porcia.ui.scan
 
-import app.porcia.ui.theme.ScreenTitle
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -8,6 +7,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
@@ -16,23 +16,31 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,9 +56,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,40 +74,107 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import app.porcia.data.ImageTools
+import app.porcia.data.vision.BarcodeReader
+import app.porcia.data.vision.isProductBarcode
+import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.NoteText
+import app.porcia.ui.components.ScanSweep
+import app.porcia.ui.theme.ScreenTitle
 import com.google.mlkit.common.sdkinternal.MlKitContext
 import com.google.mlkit.vision.barcode.BarcodeScanner
-import com.google.mlkit.vision.barcode.BarcodeScannerOptions
-import com.google.mlkit.vision.barcode.BarcodeScanning
-import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** Коды товаров: EAN-13/8 (Россия и Европа), UPC-A/E (США). */
-fun isProductBarcode(code: String): Boolean = code.all { it.isDigit() } && code.length in setOf(8, 12, 13, 14)
+/** Почему живой сканер не заработал: [detail] — техническая причина, её можно переслать разработчику. */
+private data class ScanFailure(val camera: Boolean, val detail: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var granted by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED,
         )
     }
     var asked by remember { mutableStateOf(false) }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        granted = it
-        asked = true
-    }
-    LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+    var photoAfterPermission by remember { mutableStateOf(false) }
 
     var torch by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
-    var cameraFailed by remember { mutableStateOf(false) }
+    var failure by remember { mutableStateOf<ScanFailure?>(null) }
+    // Камеру иногда ещё держит система (только что закрытая камера, звонок): один повтор без вопросов.
+    var attempt by remember { mutableIntStateOf(0) }
+    var autoRetried by remember { mutableStateOf(false) }
+    var retryPending by remember { mutableStateOf(false) }
     val handled = remember { AtomicBoolean(false) }
+
+    var photoBusy by remember { mutableStateOf(false) }
+    var photoError by remember { mutableStateOf<String?>(null) }
+    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
+
+    val deliver: (String) -> Unit = { code -> if (handled.compareAndSet(false, true)) onCode(code) }
+
+    fun readPhoto(uri: Uri) {
+        photoBusy = true
+        photoError = null
+        scope.launch {
+            val result = runCatching {
+                val bitmap = ImageTools.decode(context, uri, maxSide = 2400)
+                BarcodeReader.read(bitmap)
+            }
+            photoBusy = false
+            result.onSuccess { code ->
+                if (code != null) deliver(code) else photoError = "На снимке не нашли штрихкод. Снимите ближе, ровно и без бликов."
+            }.onFailure { e ->
+                photoError = "Не удалось прочитать снимок (${BarcodeReader.describe(e)}). Введите цифры вручную."
+            }
+        }
+    }
+
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val uri = cameraUri
+        if (ok && uri != null) readPhoto(uri)
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) readPhoto(uri)
+    }
+    val shoot: () -> Unit = {
+        val uri = ImageTools.newCameraUri(context)
+        cameraUri = uri
+        runCatching { takePicture.launch(uri) }.onFailure { photoError = "На телефоне не нашлось приложения камеры." }
+        Unit
+    }
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        granted = it
+        asked = true
+        if (it && photoAfterPermission) shoot()
+        photoAfterPermission = false
+    }
+    val photo: () -> Unit = {
+        if (granted) {
+            shoot()
+        } else {
+            photoAfterPermission = true
+            permission.launch(Manifest.permission.CAMERA)
+        }
+    }
+    val gallery: () -> Unit = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    LaunchedEffect(Unit) { if (!granted) permission.launch(Manifest.permission.CAMERA) }
+    LaunchedEffect(retryPending) {
+        if (retryPending) {
+            delay(800)
+            attempt++
+            retryPending = false
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -107,7 +186,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                     }
                 },
                 actions = {
-                    if (granted && !cameraFailed) {
+                    if (granted && failure == null) {
                         IconButton(onClick = { torch = !torch }) {
                             Icon(
                                 if (torch) Icons.Outlined.FlashlightOff else Icons.Outlined.FlashlightOn,
@@ -121,33 +200,47 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (granted && cameraFailed) {
-                    Column(
-                        Modifier.padding(24.dp),
+                val f = failure
+                when {
+                    photoBusy -> Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Text("Камера не запустилась", style = MaterialTheme.typography.titleMedium)
-                        NoteText(
-                            "Возможно, её занимает другое приложение. Закройте его и откройте сканер снова " +
-                                "или введите цифры под штрихкодом вручную.",
+                        CircularProgressIndicator()
+                        NoteText("Ищем штрихкод на снимке…")
+                    }
+                    granted && f != null -> FailurePanel(
+                        failure = f,
+                        onPhoto = photo,
+                        onGallery = gallery,
+                        onRetry = {
+                            failure = null
+                            attempt++
+                        },
+                    )
+                    granted -> {
+                        key(attempt) {
+                            CameraPreview(
+                                torch = torch,
+                                onCode = deliver,
+                                onFailure = { camera, detail ->
+                                    if (camera && !autoRetried) {
+                                        autoRetried = true
+                                        retryPending = true
+                                    } else {
+                                        failure = ScanFailure(camera, detail)
+                                    }
+                                },
+                            )
+                        }
+                        // Рамка-подсказка: куда навести код.
+                        ScanSweep(
+                            Modifier
+                                .fillMaxWidth(0.8f)
+                                .height(170.dp),
                         )
                     }
-                } else if (granted) {
-                    CameraPreview(
-                        torch = torch,
-                        onCode = { code -> if (handled.compareAndSet(false, true)) onCode(code) },
-                        onFailure = { cameraFailed = true },
-                    )
-                    // Рамка-подсказка: куда навести код.
-                    Box(
-                        Modifier
-                            .fillMaxWidth(0.8f)
-                            .height(160.dp)
-                            .border(BorderStroke(2.dp, Color.White.copy(alpha = 0.9f)), MaterialTheme.shapes.medium),
-                    )
-                } else {
-                    Column(
+                    else -> Column(
                         Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -163,15 +256,33 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                         } else {
                             Button(onClick = { permission.launch(Manifest.permission.CAMERA) }) { Text("Разрешить") }
                         }
+                        TextButton(onClick = gallery) { Text("Выбрать фото штрихкода") }
                     }
                 }
             }
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    NoteText("Наведите камеру на штрихкод на упаковке — продукт найдётся сам.")
-                    Spacer(Modifier.height(12.dp))
-                    OutlinedButton(onClick = { manual = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("Ввести цифры вручную")
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    photoError?.let { ErrorMessage(it) }
+                    NoteText(
+                        if (failure == null) {
+                            "Наведите камеру на штрихкод на упаковке — продукт найдётся сам. Не читается — снимите код фото."
+                        } else {
+                            "Цифры под штрихкодом можно ввести и вручную."
+                        },
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedButton(onClick = { manual = true }, modifier = Modifier.weight(1f).height(52.dp)) {
+                            Icon(Icons.Outlined.Keyboard, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Ввести цифры")
+                        }
+                        if (failure == null) {
+                            OutlinedButton(onClick = photo, modifier = Modifier.weight(1f).height(52.dp)) {
+                                Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("По фото")
+                            }
+                        }
                     }
                 }
             }
@@ -198,7 +309,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
             confirmButton = {
                 TextButton(enabled = valid, onClick = {
                     manual = false
-                    if (handled.compareAndSet(false, true)) onCode(code)
+                    deliver(code)
                 }) { Text("Найти") }
             },
             dismissButton = { TextButton(onClick = { manual = false }) { Text("Отмена") } },
@@ -206,13 +317,54 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     }
 }
 
+@Composable
+private fun FailurePanel(failure: ScanFailure, onPhoto: () -> Unit, onGallery: () -> Unit, onRetry: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            if (failure.camera) "Камера не запустилась" else "Сканер не запустился",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        NoteText(
+            if (failure.camera) {
+                "Живой сканер не смог открыть камеру. Снимите штрихкод обычной камерой телефона — код прочитаем со снимка."
+            } else {
+                "Распознавание штрихкодов не запустилось на этом телефоне. Попробуйте снять код фото или ввести цифры."
+            },
+        )
+        Button(onClick = onPhoto, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Сфотографировать штрихкод")
+        }
+        OutlinedButton(onClick = onGallery, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Выбрать фото")
+        }
+        TextButton(onClick = onRetry) {
+            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Запустить сканер снова")
+        }
+        NoteText("Причина: ${failure.detail}")
+    }
+}
+
 /**
  * Превью камеры и чтение кодов. Всё, что может не получиться на конкретном телефоне
  * (запуск ML Kit, запуск камеры, привязка к экрану), ловится и превращается в onFailure,
  * а не в падение приложения. Кадры после ухода с экрана не обрабатываются.
+ * onFailure(camera, detail): camera — не открылась камера (а не распознавание).
  */
 @Composable
-private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: () -> Unit) {
+private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (Boolean, String) -> Unit) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
@@ -229,19 +381,14 @@ private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (
 
         val scanner: BarcodeScanner? = try {
             MlKitContext.initializeIfNeeded(appContext)
-            BarcodeScanning.getClient(
-                BarcodeScannerOptions.Builder()
-                    .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
-                    .build(),
-            )
-        } catch (e: Exception) {
+            BarcodeReader.client()
+        } catch (e: Throwable) {
             Log.e(TAG, "Не удалось запустить распознавание штрихкодов", e)
+            currentOnFailure(false, BarcodeReader.describe(e))
             null
         }
 
-        if (scanner == null) {
-            currentOnFailure()
-        } else {
+        if (scanner != null) {
             val providerFuture = ProcessCameraProvider.getInstance(appContext)
             providerFuture.addListener({
                 if (closed.get()) return@addListener
@@ -250,6 +397,10 @@ private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (
                     provider = p
                     // Экран могли закрыть, пока камера запускалась: к уничтоженному экрану не привязываемся.
                     if (lifecycleOwner.lifecycle.currentState == Lifecycle.State.DESTROYED) return@addListener
+                    if (!p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+                        currentOnFailure(true, "задняя камера недоступна")
+                        return@addListener
+                    }
                     val preview = Preview.Builder().build().also { it.surfaceProvider = previewView.surfaceProvider }
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -257,9 +408,9 @@ private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (
                     analysis.setAnalyzer(executor) { proxy -> analyze(proxy, scanner, closed, main) { currentOnCode(it) } }
                     p.unbindAll()
                     camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-                } catch (e: Exception) {
+                } catch (e: Throwable) {
                     Log.e(TAG, "Камера не запустилась", e)
-                    if (!closed.get()) currentOnFailure()
+                    if (!closed.get()) currentOnFailure(true, BarcodeReader.describe(e))
                 }
             }, main)
         }

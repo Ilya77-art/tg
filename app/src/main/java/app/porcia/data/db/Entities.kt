@@ -49,6 +49,8 @@ data class ProductEntity(
     val lastUsedAt: Long = System.currentTimeMillis(),
     /** Нутриенты на 100 г ([app.porcia.domain.food.Nutrients]); null — нет данных. */
     val micros: String? = null,
+    /** Состав, добавки, NOVA, Nutri-Score ([app.porcia.domain.food.ProductComposition]); null — не знаем. */
+    val composition: String? = null,
 ) {
     val barcode: String? get() = id.takeUnless { it.startsWith(CUSTOM_PREFIX) }
 
