@@ -158,7 +158,7 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     }
 
     suspend fun quickAdd(name: String, kcal: Double, protein: Double, fat: Double, carbs: Double) {
-        container.diary.add(
+        container.diary.log(
             FoodEntryEntity(
                 epochDay = day.toEpochDay(),
                 meal = meal,

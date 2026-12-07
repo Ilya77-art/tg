@@ -58,12 +58,16 @@ import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.theme.ScreenTitle
-import app.porcia.ui.advice.AdviceDestination
-import app.porcia.ui.advice.AdviceScreen
-import app.porcia.ui.advice.AdviceViewModel
 import app.porcia.ui.body.BodyScreen
 import app.porcia.ui.body.BodyViewModel
 import app.porcia.ui.diary.AddMethod
+import app.porcia.ui.diary.defaultMeal
+import app.porcia.notify.rememberEnableEveningSummary
+import app.porcia.domain.advice.AdviceAction
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.ViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import app.porcia.ui.diary.DiaryScreen
 import app.porcia.ui.diary.DiaryViewModel
 import app.porcia.ui.food.ProductScreen
@@ -140,8 +144,12 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
     DIARY("diary", "Дневник", PlateIcons.Diary),
     PROGRESS("progress", "Прогресс", PlateIcons.Progress),
     BODY("body", "Тело", PlateIcons.Body),
-    ADVICE("advice", "Советы", PlateIcons.Advice),
     PROFILE("profile", "Профиль", PlateIcons.Profile),
+}
+
+/** Состояние на всё приложение: выбранный в дневнике день нужен и кнопке «+» на панели. */
+class MainNavViewModel : ViewModel() {
+    val diaryDay = MutableStateFlow(LocalDate.now())
 }
 
 /** У каждого раздела свой оттенок капсулы — так панель подсказывает, где вы, ещё до подписи. */
@@ -151,7 +159,6 @@ private val Tab.hue: Hue
             Tab.DIARY -> it.clay
             Tab.PROGRESS -> it.berry
             Tab.BODY -> it.sage
-            Tab.ADVICE -> it.saffron
             Tab.PROFILE -> it.plum
         }
     }
@@ -182,14 +189,51 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tabRoutes = Tab.entries.map { it.route }
+    val shared: MainNavViewModel = viewModel()
+    val dial = rememberAddDialState()
+    var layerOrigin by remember { mutableStateOf(Offset.Zero) }
+    val hues = LocalHues.current
+    val addOptions = listOf(
+        AddOption(AddMethod.BARCODE, "Штрихкод", PlateIcons.Barcode, hues.berry),
+        AddOption(AddMethod.PHOTO, "Фото еды", PlateIcons.Camera, null),
+        AddOption(AddMethod.MANUAL, "Вручную", PlateIcons.Pencil, hues.sage),
+    )
+    val enableSummary = rememberEnableEveningSummary()
 
+    /** «+» добавляет в открытый в дневнике день; с других вкладок — в сегодня, и дневник переходит на сегодня. */
+    fun addFood(method: AddMethod) {
+        val today = LocalDate.now()
+        val day = if (route == Tab.DIARY.route) shared.diaryDay.value else today.also { shared.diaryDay.value = it }
+        val meal = if (day == today) defaultMeal() else Meal.LUNCH
+        nav.navigate(
+            when (method) {
+                AddMethod.PHOTO -> Routes.photo(day, meal)
+                AddMethod.BARCODE -> Routes.scan(day, meal)
+                AddMethod.MANUAL -> Routes.search(day, meal)
+            },
+        )
+    }
+
+    fun act(action: AdviceAction) = nav.switchTab(
+        when (action) {
+            AdviceAction.LOG_FOOD -> Tab.DIARY
+            AdviceAction.MEASURE -> Tab.BODY
+            AdviceAction.PROFILE -> Tab.PROFILE
+            AdviceAction.WEIGH, AdviceAction.CALIBRATE -> Tab.PROGRESS
+        }.route,
+    )
+
+    // Ушли с вкладок (например, в сканер) — веер закрывается.
+    LaunchedEffect(route) { if (route !in tabRoutes) dial.close() }
+
+    Box(Modifier.fillMaxSize()) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         bottomBar = {
             if (route in tabRoutes) {
                 val cs = MaterialTheme.colorScheme
-                // Панель «Тарелки»: тёплая подложка, тонкая линия сверху, выбранный раздел —
-                // светлая терракотовая капсула под иконкой и более плотная подпись.
+                // Панель «Тарелки»: тёплая подложка, тонкая линия сверху, выбранный раздел — капсула
+                // своего оттенка. В центре — место под «+»: добавить еду можно с любой вкладки.
                 NavigationBar(
                     containerColor = cs.surfaceContainer,
                     tonalElevation = 0.dp,
@@ -197,7 +241,8 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                         drawLine(cs.outlineVariant, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
                     },
                 ) {
-                    Tab.entries.forEach { tab ->
+                    Tab.entries.forEachIndexed { index, tab ->
+                        if (index == 2) AddSlot(dial, layerOrigin = { layerOrigin }, modifier = Modifier.weight(1f).height(80.dp))
                         val selected = route == tab.route
                         val hue = tab.hue
                         // Иконка выбранного раздела слегка «подпрыгивает» — подтверждение, что нажатие принято.
@@ -277,8 +322,12 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
             },
         ) {
             composable(Tab.DIARY.route) {
-                val vm = viewModel { DiaryViewModel(container) }
-                DiaryScreen(vm, onNutrients = { nav.navigate(Routes.nutrients(it)) }) { method, day, meal ->
+                val vm = viewModel { DiaryViewModel(container, shared.diaryDay) }
+                DiaryScreen(
+                    vm,
+                    onNutrients = { nav.navigate(Routes.nutrients(it)) },
+                    onEnableSummary = enableSummary,
+                ) { method, day, meal ->
                     nav.navigate(
                         when (method) {
                             AddMethod.PHOTO -> Routes.photo(day, meal)
@@ -288,20 +337,8 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                     )
                 }
             }
-            composable(Tab.PROGRESS.route) { ProgressScreen(viewModel { ProgressViewModel(container) }) }
-            composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }) }
-            composable(Tab.ADVICE.route) {
-                AdviceScreen(viewModel { AdviceViewModel(container) }) { to ->
-                    nav.switchTab(
-                        when (to) {
-                            AdviceDestination.DIARY -> Tab.DIARY
-                            AdviceDestination.PROGRESS -> Tab.PROGRESS
-                            AdviceDestination.BODY -> Tab.BODY
-                            AdviceDestination.PROFILE -> Tab.PROFILE
-                        }.route,
-                    )
-                }
-            }
+            composable(Tab.PROGRESS.route) { ProgressScreen(viewModel { ProgressViewModel(container) }, onAction = ::act) }
+            composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }, onAction = ::act) }
             composable(Tab.PROFILE.route) {
                 ProfileScreen(viewModel { ProfileViewModel(container) }, onSources = { nav.navigate(Routes.SOURCES) })
             }
@@ -356,6 +393,14 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                 )
             }
         }
+    }
+    AddDialLayer(
+        state = dial,
+        options = addOptions,
+        showButton = route in tabRoutes,
+        onPick = ::addFood,
+        onOrigin = { layerOrigin = it },
+    )
     }
 }
 

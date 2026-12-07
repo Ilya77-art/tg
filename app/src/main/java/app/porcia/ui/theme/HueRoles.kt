@@ -3,7 +3,6 @@ package app.porcia.ui.theme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import app.porcia.data.db.Meal
-import app.porcia.domain.advice.AdviceArea
 import app.porcia.domain.food.NutrientGroup
 import app.porcia.domain.food.NutrientStatus
 
@@ -28,18 +27,6 @@ val NutrientGroup.hue: Hue
             NutrientGroup.MINERALS -> it.mint
             NutrientGroup.VITAMINS -> it.clay
             NutrientGroup.OTHER -> it.plum
-        }
-    }
-
-val AdviceArea.hue: Hue
-    @Composable @ReadOnlyComposable
-    get() = LocalHues.current.let {
-        when (this) {
-            AdviceArea.HEALTH -> it.clay
-            AdviceArea.FOOD -> it.sage
-            AdviceArea.MOVE -> it.berry
-            AdviceArea.TRACK -> it.saffron
-            AdviceArea.REST -> it.plum
         }
     }
 

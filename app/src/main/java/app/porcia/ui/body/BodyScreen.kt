@@ -1,5 +1,8 @@
 package app.porcia.ui.body
 
+import app.porcia.domain.advice.AdviceAction
+import app.porcia.domain.advice.AdvicePlace
+import app.porcia.ui.components.NudgeCard
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.Icons
@@ -117,8 +120,9 @@ import java.time.LocalDate
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BodyScreen(vm: BodyViewModel) {
+fun BodyScreen(vm: BodyViewModel, onAction: (AdviceAction) -> Unit = {}) {
     val data by vm.data.collectAsStateWithLifecycle()
+    val insights by vm.insights.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -171,7 +175,20 @@ fun BodyScreen(vm: BodyViewModel) {
                 )
             }
 
-            SectionCard(Modifier.appear(2), title = "Новый замер", icon = PlateIcons.Scale, hue = LocalHues.current.berry) {
+            insights?.let { i ->
+                // Процент жира уже на карточке замера выше — здесь ИМТ и талия.
+                IndicatorsCard(i.report.indicators.filter { it.name != "Процент жира" }, Modifier.appear(2))
+                i.report.at(AdvicePlace.BODY).forEachIndexed { n, a ->
+                    // Замер делается здесь же, ниже, — кнопка «Сделать замер» не нужна.
+                    NudgeCard(
+                        a,
+                        Modifier.appear(3 + n),
+                        onAction = onAction.takeIf { a.action != AdviceAction.MEASURE },
+                    )
+                }
+            }
+
+            SectionCard(Modifier.appear(3), title = "Новый замер", icon = PlateIcons.Scale, hue = LocalHues.current.berry) {
                 NumberField("Вес сегодня", vm.weight, { vm.weight = it }, suffix = "кг")
                 NoteText("Дальше — фото, сантиметровая лента или и то и другое. Чем больше данных, тем точнее оценка.")
             }

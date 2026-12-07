@@ -9,6 +9,8 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
+import app.porcia.data.Insights
+import app.porcia.data.insights
 import app.porcia.data.ImageTools
 import app.porcia.data.StoredProfile
 import app.porcia.data.db.BodyMeasurementEntity
@@ -67,6 +69,10 @@ class BodyViewModel(private val container: AppContainer) : ViewModel() {
         container.body.measurements,
     ) { p, w, m -> BodyData(p, w?.weightKg, m) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BodyData())
+
+    /** ИМТ, талия и советы про тело — только когда к ним есть повод. */
+    val insights: StateFlow<Insights?> = container.insights()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var weight by mutableStateOf("")
     var neck by mutableStateOf("")

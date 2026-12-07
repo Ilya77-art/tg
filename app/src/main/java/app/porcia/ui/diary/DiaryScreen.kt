@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.Brush
@@ -117,6 +118,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
+import app.porcia.data.insights
+import app.porcia.data.dayNutrients
+import app.porcia.data.dayReview
+import app.porcia.data.tipAfterLogging
+import app.porcia.domain.advice.AdvicePlace
+import app.porcia.domain.advice.DayReview
+import app.porcia.domain.advice.Tip
+import kotlinx.coroutines.flow.first
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.Meal
 import app.porcia.domain.food.Nutrients
@@ -134,11 +143,8 @@ import app.porcia.ui.parseNumber
 import app.porcia.ui.theme.ItemTitle
 import app.porcia.ui.theme.LocalDataColors
 import app.porcia.ui.theme.LocalPlateColors
-import app.porcia.domain.food.NutrientAnalysis
-import app.porcia.domain.food.NutrientIntake
-import app.porcia.domain.food.NutrientNorms
 import app.porcia.domain.food.NutrientReport
-import app.porcia.domain.Sex
+import app.porcia.domain.food.NutrientAnalysis
 import app.porcia.ui.nutrients.diaryNutrientsLine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -163,6 +169,8 @@ data class DiaryUi(
     val plan: NutritionPlan? = null,
     /** Витамины и минералы за день — для короткой строки под приёмами пищи. */
     val nutrients: NutrientReport? = null,
+    /** Итог дня: вечером за сегодня, для прошедших дней — всегда. */
+    val review: DayReview? = null,
 ) {
     val kcal get() = entries.sumOf { it.kcal }
     val protein get() = entries.sumOf { it.protein }
@@ -170,28 +178,82 @@ data class DiaryUi(
     val carbs get() = entries.sumOf { it.carbs }
 }
 
+/** Подсказка после записи: к каким строкам дневника она относится и за какой день. */
+data class ShownTip(val tip: Tip, val ids: Set<Long>, val about: String, val day: LocalDate)
+
+/** С этого часа за сегодня показывается итог дня. */
+const val REVIEW_HOUR = 19
+
 @OptIn(ExperimentalCoroutinesApi::class)
-class DiaryViewModel(private val container: AppContainer) : ViewModel() {
-    val day = MutableStateFlow(LocalDate.now())
+class DiaryViewModel(
+    private val container: AppContainer,
+    /** Выбранный день — общий с кнопкой «+» на панели: она добавляет в тот день, что открыт. */
+    val day: MutableStateFlow<LocalDate> = MutableStateFlow(LocalDate.now()),
+) : ViewModel() {
+    private val weekly = container.insights().map { i -> i?.report?.at(AdvicePlace.DIARY).orEmpty() }
 
     val ui: StateFlow<DiaryUi> = combine(
         day,
         day.flatMapLatest { container.diary.entries(it) },
         container.userProfile,
-    ) { d, all, profile ->
+        weekly,
+    ) { d, all, profile, week ->
         val entries = all.filter { it.epochDay == d.toEpochDay() }
         val plan = profile?.let { NutritionCalculator.plan(it) }
-        val report = if (entries.isEmpty()) {
-            null
-        } else {
-            NutrientAnalysis.report(
-                entries.map { NutrientIntake(it.epochDay, it.kcal, it.micros) },
-                NutrientNorms.forPerson(profile?.sex ?: Sex.FEMALE, profile?.age ?: 30, plan?.targetKcal?.toDouble() ?: 2000.0),
-            )
-        }
-        DiaryUi(d, entries, plan, report)
+        val report = dayNutrients(entries, profile, plan)
+        val today = LocalDate.now()
+        val evening = d.isBefore(today) || (d == today && LocalTime.now().hour >= REVIEW_HOUR)
+        val review = if (evening && plan != null) dayReview(entries, plan, report, week, isToday = d == today) else null
+        DiaryUi(d, entries, plan, report, review)
     }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DiaryUi())
+
+    val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    private val lastTip = MutableStateFlow<ShownTip?>(null)
+
+    /** Подсказка видна, пока открыт её день и в дневнике есть запись, к которой она относится. */
+    val tip: StateFlow<ShownTip?> = combine(lastTip, ui) { t, u ->
+        t?.takeIf { u.day == it.day && u.entries.any { e -> e.id in it.ids } }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val shownToday = mutableSetOf<String>()
+    private var shownDay: LocalDate? = null
+
+    init {
+        viewModelScope.launch {
+            // Только то, что записано, пока дневник открыт в этой сессии: старое не всплывает заново.
+            var lastSeq = container.diary.lastLogged.value?.seq ?: 0L
+            container.diary.lastLogged.collect { logged ->
+                if (logged == null || logged.seq <= lastSeq) return@collect
+                lastSeq = logged.seq
+                val today = LocalDate.now()
+                if (logged.entries.any { it.epochDay != today.toEpochDay() }) return@collect
+                val profile = container.userProfile.first() ?: return@collect
+                val plan = NutritionCalculator.plan(profile)
+                val dayEntries = container.diary.entries(today).first().filter { it.epochDay == today.toEpochDay() }
+                if (shownDay != today) {
+                    shownToday.clear()
+                    shownDay = today
+                }
+                val tip = tipAfterLogging(logged, dayEntries, plan, LocalTime.now(), shownToday)
+                if (tip == null) {
+                    lastTip.value = null
+                    return@collect
+                }
+                shownToday += tip.id
+                val about = logged.entries.singleOrNull()?.name?.let { "К записи «$it»" } ?: "К записи с фото"
+                lastTip.value = ShownTip(tip, logged.ids, about, today)
+            }
+        }
+    }
+
+    fun dismissTip() {
+        lastTip.value = null
+    }
+
+    fun setEveningSummary(on: Boolean) = viewModelScope.launch { container.profileStore.setEveningSummary(on) }
 
     fun setDay(d: LocalDate) {
         day.value = d
@@ -223,17 +285,19 @@ enum class AddMethod { PHOTO, BARCODE, MANUAL }
 fun DiaryScreen(
     vm: DiaryViewModel,
     onNutrients: (LocalDate) -> Unit = {},
+    /** Включить итог дня в 21:00: спросить разрешение на уведомления и запланировать. */
+    onEnableSummary: () -> Unit = {},
     onAdd: (AddMethod, LocalDate, Meal) -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val day by vm.day.collectAsStateWithLifecycle()
+    val tip by vm.tip.collectAsStateWithLifecycle()
+    val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var sheetMeal by remember { mutableStateOf<Meal?>(null) }
     var editing by remember { mutableStateOf<FoodEntryEntity?>(null) }
     val today = LocalDate.now()
-    val defaultMeal = if (day == today) defaultMeal() else Meal.LUNCH
-    val hues = LocalHues.current
 
     /** Удалить и предложить вернуть: и из листа записи, и после смахивания. */
     fun deleteWithUndo(entry: FoodEntryEntity) {
@@ -264,17 +328,29 @@ fun DiaryScreen(
                 }
             }
             item(key = "summary") { ui.plan?.let { PlateSummary(ui, it) } }
-            item(key = "actions") {
-                Row(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AddAction("Фото еды", PlateIcons.Camera, hue = null, Modifier.weight(1f)) {
-                        onAdd(AddMethod.PHOTO, day, defaultMeal)
+            item(key = "tip") {
+                // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
+                // раскрывается и схлопывается вместе с ней.
+                var last by remember { mutableStateOf(tip) }
+                if (tip != null) last = tip
+                AnimatedVisibility(
+                    visible = tip != null,
+                    enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
+                        fadeIn(tween(PorciaMotion.MEDIUM)),
+                    exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
+                ) {
+                    last?.let { t ->
+                        TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
                     }
-                    AddAction("Штрихкод", PlateIcons.Barcode, hue = hues.berry, Modifier.weight(1f)) {
-                        onAdd(AddMethod.BARCODE, day, defaultMeal)
-                    }
-                    AddAction("Вручную", PlateIcons.Pencil, hue = hues.sage, Modifier.weight(1f)) {
-                        onAdd(AddMethod.MANUAL, day, defaultMeal)
-                    }
+                }
+            }
+            ui.review?.let { review ->
+                item(key = "review") {
+                    DayReviewCard(
+                        review,
+                        onNotify = if (summaryOn) null else onEnableSummary,
+                        modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    )
                 }
             }
             Meal.entries.forEach { meal ->
@@ -456,205 +532,6 @@ private fun DayCell(label: String, d: LocalDate, selected: Boolean, isToday: Boo
                 color = ink,
             )
         }
-    }
-}
-
-/**
- * Сводка дня: кольцо-тарелка с остатком калорий, рядом — сколько съедено; ниже полосы БЖУ.
- * Кольцо заливается градиентом шафран → терракота и доезжает до значения пружиной; числа
- * досчитывают. При смене дня всё перетекает от прежних значений к новым.
- */
-@Composable
-private fun PlateSummary(ui: DiaryUi, plan: NutritionPlan) {
-    val plate = LocalPlateColors.current
-    val hues = LocalHues.current
-    val cs = MaterialTheme.colorScheme
-    val c = LocalDataColors.current
-    val reduced = LocalReducedMotion.current
-    val eaten = ui.kcal
-    val remaining = plan.targetKcal - eaten
-    val over = remaining < 0
-    val target = if (plan.targetKcal > 0) (eaten / plan.targetKcal).toFloat().coerceIn(0f, 1f) else 0f
-    val sweep = remember { Animatable(if (reduced) target else 0f) }
-    LaunchedEffect(target) {
-        if (reduced) sweep.snapTo(target) else sweep.animateTo(target, spring(dampingRatio = 0.9f, stiffness = 60f))
-    }
-    val ringStart = plate.ringStart
-    val ringEnd = cs.primary
-    Column {
-        Row(
-            Modifier
-                .padding(start = 16.dp, end = 16.dp, top = 8.dp)
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
-                .background(Brush.linearGradient(listOf(plate.oat, hues.clay.container)))
-                .padding(20.dp)
-                .clearAndSetSemantics {
-                    contentDescription = (if (over) "Сверх нормы ${fmtInt(-remaining)} ккал" else "Осталось ${fmtInt(remaining)} ккал") +
-                        ", съедено ${fmtInt(eaten)} из ${fmtKcal(plan.targetKcal)}"
-                },
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(164.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.size(164.dp)) {
-                    val ring = 12.dp.toPx()
-                    val r = 70.dp.toPx()
-                    drawCircle(plate.ringTrack, radius = r, style = Stroke(ring))
-                    val f = sweep.value
-                    if (f > 0.001f) {
-                        // Градиент растягивается на длину дуги: начало всегда шафран, конец — терракота.
-                        rotate(-90f) {
-                            drawArc(
-                                Brush.sweepGradient(0f to ringStart, f.coerceAtLeast(0.05f) to ringEnd, 1f to ringEnd),
-                                startAngle = 0f,
-                                sweepAngle = 360f * f,
-                                useCenter = false,
-                                topLeft = Offset(center.x - r, center.y - r),
-                                size = Size(2 * r, 2 * r),
-                                style = Stroke(ring, cap = StrokeCap.Butt),
-                            )
-                        }
-                        // Скруглённые концы рисуем сами — иначе начальный конец берёт цвет конца градиента.
-                        drawCircle(ringStart, radius = ring / 2, center = Offset(center.x, center.y - r))
-                        val a = Math.toRadians((360.0 * f) - 90.0)
-                        drawCircle(ringEnd, radius = ring / 2, center = Offset(center.x + r * cos(a).toFloat(), center.y + r * sin(a).toFloat()))
-                    }
-                    drawCircle(cs.background, radius = 56.dp.toPx())
-                    drawCircle(plate.plateRim, radius = 56.dp.toPx(), style = Stroke(1.dp.toPx()))
-                }
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    val big = if (over) -remaining else remaining
-                    AnimatedNumber(
-                        big,
-                        { (if (over) "+" else "") + fmtInt(it) },
-                        style = if (fmtInt(big).length >= 5) MaterialTheme.typography.displaySmall else MaterialTheme.typography.displayMedium,
-                        from = plan.targetKcal.toDouble(),
-                    )
-                    Text(
-                        if (over) "ккал сверх\nнормы" else "ккал осталось",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.width(104.dp),
-                    )
-                }
-            }
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Съедено", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-                AnimatedNumber(eaten, { fmtInt(it) }, style = MaterialTheme.typography.headlineMedium)
-                Text("из ${fmtKcal(plan.targetKcal)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-            }
-        }
-        AnimatedVisibility(over, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            NoteText(
-                "Один такой день не страшен — ориентируйтесь на среднее за неделю.",
-                Modifier.padding(start = 24.dp, end = 24.dp, top = 8.dp),
-            )
-        }
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, top = 16.dp)) {
-            MacroLine("Белки", ui.protein, plan.proteinG, c.protein)
-            MacroLine("Жиры", ui.fat, plan.fatG, c.fat)
-            MacroLine("Углеводы", ui.carbs, plan.carbsG, c.carbs)
-        }
-    }
-}
-
-/** «Белки ━━━━━━━━──── 78 / 107 г». Перебор — заштрихованный хвост полосы и метка «+1». */
-@Composable
-private fun MacroLine(name: String, eaten: Double, target: Int, color: Color) {
-    val density = LocalDensity.current
-    // Колонки растут вместе с системным размером шрифта, чтобы полосы оставались на одной линии.
-    val labelW = with(density) { 76.sp.toDp() }
-    val valueW = with(density) { 112.sp.toDp() }
-    val overBy = (eaten - target).takeIf { target > 0 && it >= 0.5 }
-    val cs = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 36.dp)
-            .clearAndSetSemantics {
-                contentDescription = "$name: ${fmtInt(eaten)} из $target г" + (overBy?.let { ", на ${fmtInt(it)} г больше" } ?: "")
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text(name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, modifier = Modifier.width(labelW), maxLines = 1)
-        MacroBar(eaten, target, color, Modifier.weight(1f))
-        Row(Modifier.width(valueW), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-            AnimatedVisibility(overBy != null, enter = fadeIn() + scaleIn(initialScale = 0.6f), exit = fadeOut()) {
-                Text(
-                    "+${fmtInt(overBy ?: 0.0)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier
-                        .padding(end = 6.dp)
-                        .border(BorderStroke(1.dp, cs.onSurfaceVariant), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 5.dp),
-                )
-            }
-            AnimatedNumber(eaten, { "${fmtInt(it)} / $target г" }, style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun MacroBar(eaten: Double, target: Int, color: Color, modifier: Modifier) {
-    val track = LocalPlateColors.current.meterTrack
-    val reduced = LocalReducedMotion.current
-    val shown = remember { Animatable(if (reduced) eaten.toFloat() else 0f) }
-    LaunchedEffect(eaten) {
-        if (reduced) shown.snapTo(eaten.toFloat()) else shown.animateTo(eaten.toFloat(), tween(700, easing = PorciaMotion.Emphasized))
-    }
-    Canvas(modifier.height(8.dp)) {
-        val value = shown.value.toDouble()
-        val radius = CornerRadius(size.height / 2)
-        val shape = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, radius)) }
-        clipPath(shape) {
-            drawRect(track)
-            if (target <= 0 || value <= 0) return@clipPath
-            if (value <= target) {
-                drawRoundRect(color, size = Size(size.width * (value / target).toFloat(), size.height), cornerRadius = radius)
-            } else {
-                // Норма — сплошная заливка, перебор — штриховка (видна и без различения цвета).
-                val solid = (size.width * (target / value).toFloat()).coerceAtMost(size.width - 12.dp.toPx())
-                drawRect(color, size = Size(solid, size.height))
-                clipRect(left = solid) {
-                    val step = 4.dp.toPx() * sqrt(2f)
-                    var x = solid - size.height
-                    while (x < size.width) {
-                        drawLine(color, Offset(x, size.height), Offset(x + size.height, 0f), strokeWidth = 2.dp.toPx())
-                        x += step
-                    }
-                }
-            }
-        }
-    }
-}
-
-/** Способ добавить еду: круглая кнопка 56 dp и подпись под ней. Фото — главный способ, залит терракотой. */
-@Composable
-private fun AddAction(text: String, icon: ImageVector, hue: Hue?, modifier: Modifier, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier
-            .heightIn(min = 88.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .springClickable(pressed = 0.92f, onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .clip(CircleShape)
-                .background(hue?.container ?: cs.primary),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(icon, contentDescription = null, tint = hue?.content ?: cs.onPrimary)
-        }
-        Spacer(Modifier.height(8.dp))
-        Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1, textAlign = TextAlign.Center)
     }
 }
 

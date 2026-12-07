@@ -207,3 +207,93 @@ fun SwipeToDelete(
         ) { content() }
     }
 }
+
+/**
+ * Смахнуть в сторону, чтобы скрыть (подсказку, уведомление). Те же правила, что у [SwipeToDelete]:
+ * ведение 1:1, решение по расстоянию или скорости, пружина со скоростью пальца, перехват на полпути.
+ * Работает в обе стороны и без подложки — карточка просто уходит и тает.
+ */
+@Composable
+fun SwipeToDismiss(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    actionLabel: String = "Скрыть",
+    content: @Composable () -> Unit,
+) {
+    val reduced = LocalReducedMotion.current
+    val scope = rememberCoroutineScope()
+    val fling = with(LocalDensity.current) { 900.dp.toPx() }
+    var offset by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableFloatStateOf(0f) }
+    var gone by remember { mutableStateOf(false) }
+    val settle = remember { arrayOfNulls<Job>(1) }
+    var settling by remember { mutableStateOf(false) }
+    fun launchSettle(block: suspend () -> Unit) {
+        settle[0]?.cancel()
+        settling = true
+        settle[0] = scope.launch {
+            try {
+                block()
+            } finally {
+                settling = false
+            }
+        }
+    }
+    fun dismiss(velocity: Float) {
+        if (gone) return
+        gone = true
+        val dir = when {
+            velocity != 0f -> kotlin.math.sign(velocity)
+            offset != 0f -> kotlin.math.sign(offset)
+            else -> 1f
+        }
+        launchSettle {
+            if (!reduced) {
+                animate(
+                    offset, dir * width * 1.05f, initialVelocity = velocity,
+                    animationSpec = spring(dampingRatio = 1f, stiffness = 500f),
+                ) { v, _ -> offset = v }
+            }
+            onDismiss()
+        }
+    }
+    val drag = rememberDraggableState { delta -> offset = (offset + delta).coerceIn(-width, width) }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .onSizeChanged { width = it.width.toFloat() }
+            .semantics { customActions = listOf(CustomAccessibilityAction(actionLabel) { dismiss(0f); true }) }
+            .graphicsLayer {
+                translationX = offset
+                alpha = if (width > 0f) 1f - (abs(offset) / width).coerceIn(0f, 1f) * 0.8f else 1f
+            }
+            .draggable(
+                drag,
+                Orientation.Horizontal,
+                enabled = !gone,
+                startDragImmediately = settling,
+                onDragStarted = {
+                    settle[0]?.cancel()
+                    settling = false
+                },
+                onDragStopped = { velocity ->
+                    val out = abs(velocity) > fling && kotlin.math.sign(velocity) == kotlin.math.sign(offset) ||
+                        abs(offset) > width * DISMISS_FRACTION
+                    if (out) {
+                        dismiss(velocity)
+                    } else {
+                        launchSettle {
+                            if (reduced || abs(offset) < 1f) {
+                                offset = 0f
+                            } else {
+                                animate(
+                                    offset, 0f, initialVelocity = velocity,
+                                    animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f),
+                                ) { v, _ -> offset = v }
+                            }
+                        }
+                    }
+                },
+            ),
+    ) { content() }
+}

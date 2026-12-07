@@ -4,7 +4,12 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -57,6 +62,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
     @Test
     fun tour() {
         seed()
+        val app = ApplicationProvider.getApplicationContext<PorciaApp>()
         compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
         settle()
         shot("01_diary")
@@ -79,18 +85,53 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         screen("02b_entry_sheet")
         tapText("Сохранить")
 
+        // «+» в центре панели: нажатие раскрывает веер способов добавить еду.
+        compose.onNodeWithContentDescription("Добавить еду").performClick()
+        shot("01c_add_dial")
         tapText("Фото еды")
         shot("03_photo")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
 
-        tapText("Вручную")
+        // Одним движением: нажать «+», провести к «Вручную» (справа вверху) и отпустить.
+        compose.onNodeWithContentDescription("Добавить еду").performTouchInput {
+            down(center)
+            val step = Offset(120.dp.toPx() * 0.819f, -120.dp.toPx() * 0.574f - 20.dp.toPx()) / 6f
+            repeat(6) {
+                moveBy(step)
+                advanceEventTime(16)
+            }
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().captureRoboImage("build/screens/$folder/01d_add_dial_drag.png")
+        compose.onNodeWithContentDescription("Закрыть").performTouchInput { up() }
         shot("04_search")
         compose.onNode(hasSetTextAction()).performTextInput("суп")
         settle()
         shot("04b_search_query")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
+
+        // Подсказка к только что записанной еде: сладкий напиток.
+        runBlocking {
+            app.container.diary.log(
+                entry(LocalDate.now().toEpochDay(), Meal.SNACK, "Кола", 330.0, 139.0, 0.0, 0.0, 35.0).copy(micros = "sug=35;na=30;caf=32"),
+            )
+        }
+        shot("01e_diary_tip")
+
+        // Прошлый день: листаем неделю назад — там итог дня.
+        val stripY = compose.onNode(hasContentDescription("сегодня", substring = true)).fetchSemanticsNode().boundsInRoot.center.y
+        compose.onRoot().performTouchInput {
+            swipe(Offset(width * 0.12f, stripY), Offset(width * 0.92f, stripY), durationMillis = 250)
+        }
+        shot("01f_past_day")
+        scroll(0.7f)
+        shot("01g_past_day_review")
+        repeat(2) { compose.onRoot().performTouchInput { swipeDown() } }
+        settle()
+        tapText("Сегодня")
+
         scroll()
         shot("02_diary_scrolled")
         scroll()
@@ -123,16 +164,8 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         scroll()
         shot("10_body_scrolled2")
 
-        tab("Советы")
-        shot("13_advice")
-        scroll(0.6f)
-        shot("14_advice_scrolled")
-        scroll(0.6f)
-        shot("15_advice_scrolled2")
-        scroll(0.6f)
-        shot("16_advice_scrolled3")
-        scroll(0.6f)
-        shot("17_advice_scrolled4")
+        scroll()
+        shot("10b_body_scrolled3")
 
         tab("Профиль")
         shot("11_profile")

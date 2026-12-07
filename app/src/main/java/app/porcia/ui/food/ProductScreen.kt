@@ -280,7 +280,7 @@ class ProductViewModel(
         val p = (state as? ProductState.Ready)?.product ?: return@launch
         val g = parseNumber(grams)?.takeIf { it > 0 } ?: return@launch
         val f = g / 100.0
-        container.diary.add(
+        container.diary.log(
             FoodEntryEntity(
                 epochDay = day.toEpochDay(),
                 meal = meal,

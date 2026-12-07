@@ -38,6 +38,10 @@ import app.porcia.data.ThemeMode
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.components.SegmentedChoice
 import app.porcia.ui.components.SettingsRow
+import app.porcia.ui.components.SettingsSwitch
+import app.porcia.notify.disableEveningSummary
+import app.porcia.notify.rememberEnableEveningSummary
+import androidx.compose.ui.platform.LocalContext
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalPlateColors
 import app.porcia.ui.theme.appear
@@ -69,6 +73,9 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { container.profileStore.setThemeMode(mode) }
 
+    val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     suspend fun save(state: ProfileFormState): Boolean {
         val stored = state.toStored(ui.value.stored) ?: return false
         container.profileStore.save(stored)
@@ -81,6 +88,9 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
+    val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
+    val enableSummary = rememberEnableEveningSummary()
+    val context = LocalContext.current
     if (!ui.loaded || ui.stored == null) return
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -153,6 +163,15 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
                 Spacer(Modifier.height(8.dp))
                 SegmentedChoice(ThemeMode.entries, theme, { it.title }, vm::setTheme)
                 Spacer(Modifier.height(8.dp))
+                HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsSwitch(
+                    PlateIcons.Dinner,
+                    LocalHues.current.plum,
+                    "Итог дня в 21:00",
+                    "Уведомление: как прошёл день и что сделать завтра",
+                    checked = summaryOn,
+                    onChange = { on -> if (on) enableSummary() else scope.launch { disableEveningSummary(context) } },
+                )
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                 SettingsRow(
                     PlateIcons.Book,

@@ -19,6 +19,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import app.porcia.notify.EveningSummary
 
 class AppContainer(private val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -84,6 +87,12 @@ class PorciaApp : Application() {
         super.onCreate()
         CrashLog.install(this)
         container = AppContainer(this)
+        // Итог дня в 21:00: если включён, убедиться, что следующий запланирован (после обновления, сбоя).
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            if (container.profileStore.eveningSummary.first()) {
+                runCatching { EveningSummary.schedule(this@PorciaApp, fresh = false) }
+            }
+        }
     }
 }
 

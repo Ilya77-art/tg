@@ -1,5 +1,8 @@
 package app.porcia.ui.progress
 
+import app.porcia.domain.advice.AdviceAction
+import app.porcia.domain.advice.AdvicePlace
+import app.porcia.ui.components.NudgeCard
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChipDefaults
@@ -153,7 +156,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProgressUi())
 
-    /** Прогнозы, реальный расход и вехи — общие с разделом «Советы». */
+    /** Прогнозы, реальный расход, вехи и советы про темп. */
     val insights: StateFlow<Insights?> = container.insights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -169,7 +172,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressScreen(vm: ProgressViewModel) {
+fun ProgressScreen(vm: ProgressViewModel, onAction: (AdviceAction) -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val insights by vm.insights.collectAsStateWithLifecycle()
     // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
@@ -229,6 +232,25 @@ fun ProgressScreen(vm: ProgressViewModel) {
             val profile = ui.profile
 
             StatsGrid(ui, current, trend.kgPerWeek, insights)
+
+            // Советы про темп и взвешивания — только когда к ним есть повод. Уточнение нормы
+            // по реальному расходу — в карточке прогноза ниже, здесь его не дублируем.
+            insights?.let { i ->
+                i.report.at(AdvicePlace.PROGRESS).filter { it.id != "calibrate" }.forEach { a ->
+                    val canAct = a.action != AdviceAction.CALIBRATE || i.expenditure != null
+                    NudgeCard(
+                        a,
+                        Modifier.appear(2),
+                        onAction = if (!canAct) null else { action: AdviceAction ->
+                            when (action) {
+                                AdviceAction.WEIGH -> { fromList = false; weightDay = LocalDate.now() }
+                                AdviceAction.CALIBRATE -> vm.calibrate(i)
+                                else -> onAction(action)
+                            }
+                        },
+                    )
+                }
+            }
 
             SectionCard(Modifier.appear(2), title = "Вес", icon = PlateIcons.Scale, hue = LocalHues.current.berry) {
                 val inRange = trend.smoothed.filter { !it.date.isBefore(ui.from) }

@@ -1,5 +1,8 @@
 package app.porcia.ui.components
 
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.stateDescription
 
 import androidx.compose.ui.semantics.Role
@@ -172,6 +175,35 @@ fun SettingsRow(icon: ImageVector, hue: Hue, title: String, subtitle: String?, o
             }
         }
         Icon(PlateIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Строка настроек с переключателем: нажатие по всей строке переключает. */
+@Composable
+fun SettingsSwitch(icon: ImageVector, hue: Hue, title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 64.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HueBadge(icon, hue)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(checkedTrackColor = hue.accent, checkedThumbColor = MaterialTheme.colorScheme.surface),
+        )
     }
 }
 

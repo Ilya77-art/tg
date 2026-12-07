@@ -34,7 +34,7 @@ interface FoodDao {
     suspend fun insert(entry: FoodEntryEntity): Long
 
     @Insert
-    suspend fun insertAll(entries: List<FoodEntryEntity>)
+    suspend fun insertAll(entries: List<FoodEntryEntity>): List<Long>
 
     @Update
     suspend fun update(entry: FoodEntryEntity)

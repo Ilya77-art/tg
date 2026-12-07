@@ -14,9 +14,15 @@ import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import java.io.File
 import java.time.LocalDate
+
+/** Записанная еда: [ids] — номера новых строк дневника, [seq] растёт с каждой записью. */
+data class LoggedFood(val seq: Long, val entries: List<FoodEntryEntity>, val ids: Set<Long>, val at: Long)
 
 class DiaryRepository(
     private val foodDao: FoodDao,
@@ -51,11 +57,28 @@ class DiaryRepository(
         labels.forEach { label -> foodIds.forEach { id -> dao.record(label, id) } }
     }
 
+    /** Добавить без подсказки — например, вернуть удалённую запись. */
     suspend fun add(entry: FoodEntryEntity) {
         foodDao.insert(entry)
     }
 
-    suspend fun addAll(entries: List<FoodEntryEntity>) = foodDao.insertAll(entries)
+    suspend fun addAll(entries: List<FoodEntryEntity>) {
+        foodDao.insertAll(entries)
+    }
+
+    private val logged = MutableStateFlow<LoggedFood?>(null)
+
+    /** Последнее, что записали как съеденное, — повод для подсказки в дневнике. */
+    val lastLogged: StateFlow<LoggedFood?> = logged.asStateFlow()
+
+    /** Записать съеденное: одно блюдо или несколько с одного фото. После этого дневник может подсказать. */
+    suspend fun log(entries: List<FoodEntryEntity>) {
+        if (entries.isEmpty()) return
+        val ids = foodDao.insertAll(entries)
+        logged.value = LoggedFood((logged.value?.seq ?: 0) + 1, entries, ids.toSet(), System.currentTimeMillis())
+    }
+
+    suspend fun log(entry: FoodEntryEntity) = log(listOf(entry))
 
     suspend fun update(entry: FoodEntryEntity) = foodDao.update(entry)
 

@@ -92,17 +92,18 @@ class RecommendationsTest {
     }
 
     @Test
-    fun `obesity without records puts health, weighing and movement first`() {
+    fun `obesity without records puts health and weighing first, each in its place`() {
         val r = Recommendations.build(input(man(108.0)))
         val ids = r.advice.map { it.id }
-        listOf("health_obesity", "weigh_now", "move_aerobic", "measure_waist", "move_strength", "sleep").forEach {
-            assertTrue("$it in $ids", it in ids)
-        }
+        listOf("health_obesity", "weigh_now", "measure_waist").forEach { assertTrue("$it in $ids", it in ids) }
         assertTrue(r.advice.zipWithNext().all { (a, b) -> a.priority <= b.priority })
         val obesity = r.advice.first { it.id == "health_obesity" }
         assertTrue(obesity.text, "102,6 кг" in obesity.text) // −5% от 108
         assertEquals(NormSource.NICE_WEIGHT, obesity.source)
-        assertEquals("5 дней в неделю по 30–60 минут", r.advice.first { it.id == "move_aerobic" }.howOften)
+        assertEquals(listOf("health_obesity", "measure_waist"), r.at(AdvicePlace.BODY).map { it.id }.filter { it != "health_doctor" })
+        assertEquals("weigh_now", r.at(AdvicePlace.PROGRESS).single().id)
+        // Общих советов «на всякий случай» больше нет — только с поводом в данных.
+        assertTrue(ids.none { it.startsWith("move_") || it == "sleep" || it == "water" || it == "diet_quality" })
     }
 
     @Test
@@ -138,8 +139,6 @@ class RecommendationsTest {
         val r = Recommendations.build(input(p, weights, food, waist = 70.0))
         assertTrue(r.advice.map { it.id }.toString(), r.advice.none { it.priority == Priority.HIGH })
         assertTrue(r.indicators.all { it.level == Level.GOOD })
-        // Вчера записано, сегодня ещё нет — пункт «Записи еды» ждёт отметки, взвешивание сегодня уже было.
-        assertEquals(true, r.routine.first { it.title == "Записи еды" }.due)
-        assertEquals(false, r.routine.first { it.title == "Взвешивание" }.due)
+        assertTrue(r.at(AdvicePlace.DIARY).isEmpty())
     }
 }

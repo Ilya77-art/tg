@@ -3,6 +3,7 @@ package app.porcia.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -52,6 +53,14 @@ class ProfileStore(private val context: Context) {
         val calibration = doublePreferencesKey("tdee_calibration")
         val calibratedDay = longPreferencesKey("calibrated_day")
         val theme = stringPreferencesKey("theme")
+        val eveningSummary = booleanPreferencesKey("evening_summary")
+    }
+
+    /** Присылать итог дня уведомлением в 21:00. По умолчанию выключено: уведомления — только по согласию. */
+    val eveningSummary: Flow<Boolean> = context.dataStore.data.map { it[Keys.eveningSummary] ?: false }
+
+    suspend fun setEveningSummary(on: Boolean) {
+        context.dataStore.edit { it[Keys.eveningSummary] = on }
     }
 
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { p ->

@@ -185,7 +185,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
                 micros = it.food.nutrients100().scaled(it.g / 100).encode(),
             )
         }
-        container.diary.addAll(entries)
+        container.diary.log(entries)
         // Учим распознавание: какие блюда человек оставил на тарелке при этих ответах моделей.
         (state as? PhotoState.Result)?.recognition?.topLabels?.let { labels ->
             container.diary.rememberPhotoChoice(labels, items.filter { it.g > 0 }.map { it.food.id })

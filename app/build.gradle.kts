@@ -16,8 +16,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.6"
+        versionCode = 11
+        versionName = "1.7"
 
         ndk {
             // Модели MediaPipe тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
@@ -102,6 +102,7 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
+    implementation(libs.work.runtime)
 
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
