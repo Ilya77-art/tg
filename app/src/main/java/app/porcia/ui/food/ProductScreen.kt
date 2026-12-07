@@ -33,6 +33,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Surface
+import app.porcia.ui.theme.LocalPlateColors
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -70,6 +74,14 @@ import app.porcia.data.db.Meal
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
 import app.porcia.domain.food.Nutrients
+import app.porcia.domain.food.Additive
+import app.porcia.domain.food.AdditiveBook
+import app.porcia.domain.food.HarmInput
+import app.porcia.domain.food.HarmScore
+import app.porcia.domain.food.HarmScoring
+import app.porcia.domain.food.ProductComposition
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.KeyValueRow
@@ -85,6 +97,18 @@ import app.porcia.ui.parseNumber
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
+
+/** Оценка вредности продукта: считается после загрузки карточки, состав может подгружаться из сети. */
+sealed interface ProductAnalysis {
+    data object Loading : ProductAnalysis
+    data class Ready(
+        val composition: ProductComposition?,
+        val harm: HarmScore,
+        val book: AdditiveBook,
+        /** Состав должен быть в Open Food Facts, но сеть не ответила. */
+        val offline: Boolean,
+    ) : ProductAnalysis
+}
 
 sealed interface ProductState {
     data object Loading : ProductState
@@ -127,6 +151,19 @@ class ProductViewModel(
     var labelScan by mutableStateOf<LabelScan>(LabelScan.Idle)
         private set
 
+    var analysis by mutableStateOf<ProductAnalysis>(ProductAnalysis.Loading)
+        private set
+
+    /** Открытая карточка добавки. */
+    var openAdditive by mutableStateOf<Additive?>(null)
+
+    /** Текст состава в форме. */
+    var ingredients by mutableStateOf("")
+
+    /** Продукт и состав до правки: оценку Open Food Facts оставляем, если цифры не меняли. */
+    private var baseProduct: ProductEntity? = null
+    private var baseComposition: ProductComposition? = null
+
     /** Нутриенты продукта до правки (витамины из Open Food Facts не теряем при исправлении БЖУ). */
     private var baseMicros: Nutrients = Nutrients.EMPTY
 
@@ -159,6 +196,24 @@ class ProductViewModel(
     private fun ready(p: ProductEntity) {
         grams = fmtInt(p.servingGrams ?: 100.0).replace(" ", "")
         state = ProductState.Ready(p)
+        analyze(p)
+    }
+
+    /** Состав (из базы или Open Food Facts) и оценка вредности. */
+    private fun analyze(p: ProductEntity, refresh: Boolean = false) = viewModelScope.launch {
+        analysis = ProductAnalysis.Loading
+        val book = container.additiveBook()
+        val c = container.diary.composition(p, refresh)?.takeUnless { it.isEmpty }
+        val offline = c == null && p.composition == null && p.source == ProductSource.OPEN_FOOD_FACTS &&
+            p.barcode?.all(Char::isDigit) == true
+        val harm = withContext(Dispatchers.Default) {
+            HarmScoring.score(HarmInput(p.name, p.kcal100, p.protein100, p.fat100, p.carbs100, Nutrients.decode(p.micros), c), book)
+        }
+        analysis = ProductAnalysis.Ready(c, harm, book, offline)
+    }
+
+    fun retryComposition() {
+        (state as? ProductState.Ready)?.product?.let { analyze(it, refresh = true) }
     }
 
     fun edit() {
@@ -172,6 +227,9 @@ class ProductViewModel(
         serving = p.servingGrams?.let { fmt1(it) }.orEmpty()
         val m = Nutrients.decode(p.micros)
         baseMicros = m
+        baseProduct = p
+        baseComposition = (analysis as? ProductAnalysis.Ready)?.composition ?: ProductComposition.decode(p.composition)
+        ingredients = baseComposition?.ingredients.orEmpty()
         sugar = m[Nutrient.SUGARS]?.let(::fieldText).orEmpty()
         fiber = m[Nutrient.FIBER]?.let(::fieldText).orEmpty()
         satFat = m[Nutrient.SAT_FAT]?.let(::fieldText).orEmpty()
@@ -249,7 +307,7 @@ class ProductViewModel(
             showErrors = true
             return@launch
         }
-        val p = ProductEntity(
+        val p0 = ProductEntity(
             id = form.id,
             name = name.trim(),
             brand = brand.trim().ifEmpty { null },
@@ -266,11 +324,38 @@ class ProductViewModel(
                 Nutrient.SODIUM to parseNumber(salt)?.let { it * 1000 / LabelParser.SALT_PER_SODIUM },
             ).encode(),
         )
+        val p = p0.copy(composition = editedComposition(p0)?.encode())
         container.diary.saveProduct(p)
         showErrors = false
         doubts = emptyMap()
         labelScan = LabelScan.Idle
         ready(p)
+    }
+
+    /**
+     * Состав после правки. Текст не меняли — оставляем всё из Open Food Facts; меняли цифры — свою букву
+     * Nutri-Score пересчитаем сами; меняли текст — добавки и NOVA ищем заново по новому тексту.
+     */
+    private fun editedComposition(p: ProductEntity): ProductComposition? {
+        val text = ingredients.trim().replace(Regex("\\s+"), " ")
+        val base = baseComposition
+        val old = baseProduct
+        val sameNumbers = old != null && old.kcal100 == p.kcal100 && old.protein100 == p.protein100 &&
+            old.fat100 == p.fat100 && old.carbs100 == p.carbs100 && old.micros == p.micros
+        val c = when {
+            base == null -> ProductComposition(ingredients = text.ifEmpty { null })
+            text == base.ingredients.orEmpty() -> base
+            else -> base.copy(
+                ingredients = text.ifEmpty { null },
+                additives = emptyList(),
+                nova = null,
+                novaMarkers = emptyList(),
+                ingredientTags = emptyList(),
+                analysis = emptyList(),
+            )
+        }
+        val result = if (sameNumbers) c else c.copy(nutriScore = null, nutriScoreValue = null)
+        return result.takeUnless { it.isEmpty }
     }
 
     /**
@@ -324,7 +409,7 @@ internal fun fieldText(v: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit) {
+fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit, onAdditives: (() -> Unit)? = null) {
     val context = LocalContext.current
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -370,12 +455,16 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                 },
             )
         },
+        bottomBar = {
+            (vm.state as? ProductState.Ready)?.let { s -> AddBar(vm, s.product, onAdded) }
+        },
     ) { padding ->
+        val bar = vm.state is ProductState.Ready
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .imePadding()
+                .then(if (bar) Modifier else Modifier.imePadding())
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -412,6 +501,10 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                             NoteText("Карточку заполнили покупатели. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
                         }
                     }
+                    when (val a = vm.analysis) {
+                        ProductAnalysis.Loading -> SkeletonCard(label = "Считаем вредность")
+                        is ProductAnalysis.Ready -> HarmSummaryCard(a.harm)
+                    }
                     SectionCard(title = "Сколько съели", icon = PlateIcons.Scale, hue = LocalHues.current.sage) {
                         NumberField("Масса", vm.grams, { vm.grams = it }, suffix = "г", decimal = false)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -435,11 +528,15 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                         Spacer(Modifier.height(6.dp))
                         MealChoice(vm.meal, { vm.meal = it })
                     }
-                    Button(
-                        onClick = { vm.addToDiary(onAdded) },
-                        enabled = (parseNumber(vm.grams) ?: 0.0) > 0,
-                        modifier = Modifier.fillMaxWidth().height(52.dp),
-                    ) { Text("Добавить в дневник") }
+                    (vm.analysis as? ProductAnalysis.Ready)?.let { a ->
+                        HarmBreakdownCard(a.harm, onAdditive = { vm.openAdditive = it }, offline = a.offline, onRetry = vm::retryComposition)
+                        CompositionCard(a.composition, a.book, onAdditive = { vm.openAdditive = it }, onEdit = vm::edit)
+                        AdditivesCard(a.harm.additives, onAdditive = { vm.openAdditive = it })
+                        NoteText(
+                            "Состав, добавки и группа NOVA — из Open Food Facts (ODbL) или с упаковки; оценки добавок — EFSA, МАИР, ВОЗ.",
+                            Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
                 }
 
                 is ProductState.Form -> {
@@ -504,6 +601,19 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
                             helper = "Масса упаковки или обычной порции",
                         )
                     }
+                    SectionCard(title = "Состав", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
+                        NoteText("Перепишите состав с упаковки: найдём добавки, оценим обработку и вредность продукта.")
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = vm.ingredients,
+                            onValueChange = { vm.ingredients = it.take(3000) },
+                            label = { Text("Состав (необязательно)") },
+                            placeholder = { Text("Например: молоко, сахар, загуститель E407…") },
+                            minLines = 3,
+                            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                     Button(onClick = { vm.saveForm() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Text("Сохранить продукт")
                     }
@@ -511,6 +621,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
             }
         }
     }
+    vm.openAdditive?.let { a -> AdditiveSheet(a, onDismiss = { vm.openAdditive = null }, onOpenBook = onAdditives) }
 }
 
 /** Поле формы, связанное с этикеткой: сомнительное значение выделено, правка снимает выделение. */
@@ -572,6 +683,27 @@ private fun LabelCard(scan: LabelScan, permissionDenied: Boolean, onCamera: () -
                 scan.notes.forEach { NoteText(it, Modifier.padding(top = 4.dp)) }
             }
             is LabelScan.Failed -> ErrorMessage(scan.message, Modifier.padding(top = 12.dp))
+        }
+    }
+}
+
+/**
+ * Главное действие закреплено внизу: оценка вредности и состав сдвигают кнопку за край экрана,
+ * а добавить продукт нужно в любой момент. Поднимается над клавиатурой, пока вводят массу.
+ */
+@Composable
+private fun AddBar(vm: ProductViewModel, p: ProductEntity, onAdded: () -> Unit) {
+    val grams = parseNumber(vm.grams) ?: 0.0
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.imePadding().navigationBarsPadding()) {
+            HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+            Button(
+                onClick = { vm.addToDiary(onAdded) },
+                enabled = grams > 0,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
+            ) {
+                Text(if (grams > 0) "Добавить в дневник · ${fmtKcal(p.kcal100 * grams / 100.0)}" else "Добавить в дневник")
+            }
         }
     }
 }

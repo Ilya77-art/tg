@@ -74,6 +74,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import app.porcia.ui.diary.DiaryScreen
 import app.porcia.ui.diary.DiaryViewModel
 import app.porcia.ui.food.ProductScreen
+import app.porcia.ui.food.AdditivesScreen
+import app.porcia.domain.food.AdditiveBook
+import androidx.compose.runtime.produceState
 import app.porcia.ui.food.ProductViewModel
 import app.porcia.ui.food.SearchScreen
 import app.porcia.ui.food.SearchViewModel
@@ -182,6 +185,7 @@ internal object Routes {
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val NUTRIENTS = "nutrients/{day}"
     const val SOURCES = "sources"
+    const val ADDITIVES = "additives"
 
     fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
     fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
@@ -391,9 +395,17 @@ internal fun MainNav(
             }
             composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }, onAction = ::act) }
             composable(Tab.PROFILE.route) {
-                ProfileScreen(viewModel { ProfileViewModel(container) }, onSources = { nav.navigate(Routes.SOURCES) })
+                ProfileScreen(
+                    viewModel { ProfileViewModel(container) },
+                    onSources = { nav.navigate(Routes.SOURCES) },
+                    onAdditives = { nav.navigate(Routes.ADDITIVES) },
+                )
             }
             composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }
+            composable(Routes.ADDITIVES) {
+                val book by produceState<AdditiveBook?>(null) { value = container.additiveBook() }
+                book?.let { AdditivesScreen(it, onBack = { nav.popBackStack() }) }
+            }
 
             composable(Routes.PHOTO, arguments = dayMealArgs) { e ->
                 val (day, meal) = e.dayMeal()
@@ -441,6 +453,7 @@ internal fun MainNav(
                     vm,
                     onBack = { nav.popBackStack() },
                     onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
+                    onAdditives = { nav.navigate(Routes.ADDITIVES) },
                 )
             }
         }

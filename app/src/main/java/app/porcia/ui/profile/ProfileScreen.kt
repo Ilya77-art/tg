@@ -86,7 +86,7 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
+fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives: () -> Unit = {}) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
@@ -190,6 +190,13 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
                     },
                 )
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsRow(
+                    PlateIcons.Shield,
+                    LocalHues.current.clay,
+                    "Справочник добавок",
+                    "Пищевые добавки E: риск, описание, оценки EFSA",
+                    onClick = onAdditives,
+                )
                 SettingsRow(
                     PlateIcons.Book,
                     LocalHues.current.saffron,

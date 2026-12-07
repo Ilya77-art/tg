@@ -372,7 +372,7 @@ object HarmScoring {
     ): List<HarmFactor> {
         if (kind == NutriKind.WATER) return listOf(HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Вода", "Без калорий, сахара и соли."))
         val drink = kind == NutriKind.BEVERAGE
-        val per = if (drink) "100 мл" else "100 г"
+        val per = if (drink) "100\u00A0мл" else "100\u00A0г"
         val out = ArrayList<HarmFactor>()
         fun level(v: Double, low: Double, high: Double) = when {
             v > high -> FactorKind.BAD
@@ -385,39 +385,39 @@ object HarmScoring {
             if (k != FactorKind.INFO) {
                 out += HarmFactor(
                     HarmPart.NUTRITION, k, if (k == FactorKind.BAD) "Много сахара" else "Мало сахара",
-                    "${g(s)} г на $per" + if (k == FactorKind.BAD) " — ${pct(s, 50.0)}% дневного предела ВОЗ (50 г)." else ".",
+                    "${g(s)}\u00A0г на $per" + if (k == FactorKind.BAD) " — ${pct(s, 50.0)}% дневного предела ВОЗ (50\u00A0г)." else ".",
                 )
             } else if (s > (if (drink) 5.0 else 12.5)) {
-                out += HarmFactor(HarmPart.NUTRITION, FactorKind.INFO, "Заметно сахара", "${g(s)} г на $per — ${pct(s, 50.0)}% дневного предела ВОЗ (50 г).")
+                out += HarmFactor(HarmPart.NUTRITION, FactorKind.INFO, "Заметно сахара", "${g(s)}\u00A0г на $per — ${pct(s, 50.0)}% дневного предела ВОЗ (50\u00A0г).")
             }
         }
         satFat?.let { s ->
             val k = level(s, if (drink) 0.75 else 1.5, if (drink) 2.5 else 5.0)
             if (k == FactorKind.BAD) {
-                out += HarmFactor(HarmPart.NUTRITION, k, "Много насыщенных жиров", "${g(s)} г на $per — ${pct(s, 22.0)}% дневного предела ВОЗ (около 22 г).")
+                out += HarmFactor(HarmPart.NUTRITION, k, "Много насыщенных жиров", "${g(s)}\u00A0г на $per — ${pct(s, 22.0)}% дневного предела ВОЗ (около 22\u00A0г).")
             } else if (k == FactorKind.GOOD && input.fat > 3) {
-                out += HarmFactor(HarmPart.NUTRITION, k, "Мало насыщенных жиров", "${g(s)} г на $per.")
+                out += HarmFactor(HarmPart.NUTRITION, k, "Мало насыщенных жиров", "${g(s)}\u00A0г на $per.")
             }
         }
         salt?.let { s ->
             val k = level(s, 0.3, if (drink) 0.75 else 1.5)
             if (k == FactorKind.BAD) {
-                out += HarmFactor(HarmPart.NUTRITION, k, "Много соли", "${g(s)} г на $per — ${pct(s, 5.0)}% дневного предела ВОЗ (5 г).")
+                out += HarmFactor(HarmPart.NUTRITION, k, "Много соли", "${g(s)}\u00A0г на $per — ${pct(s, 5.0)}% дневного предела ВОЗ (5\u00A0г).")
             } else if (k == FactorKind.GOOD && !drink) {
-                out += HarmFactor(HarmPart.NUTRITION, k, "Мало соли", "${g(s)} г на $per.")
+                out += HarmFactor(HarmPart.NUTRITION, k, "Мало соли", "${g(s)}\u00A0г на $per.")
             }
         }
         if (!drink && input.kcal > 400) {
-            out += HarmFactor(HarmPart.NUTRITION, FactorKind.INFO, "Калорийный", "${input.kcal.roundToInt()} ккал на 100 г.")
+            out += HarmFactor(HarmPart.NUTRITION, FactorKind.INFO, "Калорийный", "${input.kcal.roundToInt()}\u00A0ккал на 100\u00A0г.")
         }
         fiber?.let { f ->
-            if (f >= 6) out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Много клетчатки", "${g(f)} г на $per: «высокое содержание» по нормам ЕС — от 6 г.")
-            else if (f >= 3) out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Есть клетчатка", "${g(f)} г на $per: «источник клетчатки» по нормам ЕС — от 3 г.")
+            if (f >= 6) out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Много клетчатки", "${g(f)}\u00A0г на $per: «высокое содержание» по нормам ЕС — от 6\u00A0г.")
+            else if (f >= 3) out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Есть клетчатка", "${g(f)}\u00A0г на $per: «источник клетчатки» по нормам ЕС — от 3\u00A0г.")
         }
         if (input.kcal > 0) {
             val share = input.protein * 4 / input.kcal
             if (share >= 0.2 && input.protein >= 5) {
-                out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Много белка", "${g(input.protein)} г на $per — ${(share * 100).roundToInt()}% калорий.")
+                out += HarmFactor(HarmPart.NUTRITION, FactorKind.GOOD, "Много белка", "${g(input.protein)}\u00A0г на $per — ${(share * 100).roundToInt()}% калорий.")
             }
         }
         return out

@@ -61,6 +61,9 @@ class AppContainer(private val context: Context) {
         AdditiveBook.parse(context.assets.open(ADDITIVES).bufferedReader().use { it.readText() })
     }
 
+    /** Справочник без задержки главного потока: первый разбор файла — в фоне. */
+    suspend fun additiveBook(): AdditiveBook = kotlinx.coroutines.withContext(Dispatchers.Default) { additives }
+
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
     val labelReader = LabelReader()
 

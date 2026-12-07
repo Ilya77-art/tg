@@ -57,7 +57,7 @@ class ScanFlowTest {
         seed()
         runBlocking {
             app.container.diary.saveProduct(
-                ProductEntity(code, "Творог 5%", "Простоквашино", 120.0, 17.0, 5.0, 1.8, 180.0, ProductSource.OPEN_FOOD_FACTS),
+                ProductEntity(code, "Творог 5%", "Простоквашино", 120.0, 17.0, 5.0, 1.8, 180.0, ProductSource.OPEN_FOOD_FACTS, composition = "{}"),
             )
         }
         lateinit var nav: NavHostController
@@ -73,14 +73,14 @@ class ScanFlowTest {
         waitForText("Ввести цифры")
 
         compose.runOnUiThread { nav.openScannedProduct(today, Meal.SNACK, code) }
-        waitForText("Добавить в дневник")
+        waitForText("Добавить в дневник", substring = true)
         shot("30_scan_product")
         assertTrue(
             "сканер должен уйти из истории переходов",
             nav.currentBackStack.value.none { it.destination.route == Routes.SCAN },
         )
 
-        compose.onAllNodes(hasText("Добавить в дневник"))[0].performClick()
+        compose.onAllNodes(hasText("Добавить в дневник", substring = true))[0].performClick()
         waitForText("Сегодня, ", substring = true)
         val entries = runBlocking { app.container.diary.entries(today).first() }
         val added = entries.single { it.name == "Творог 5%" }
