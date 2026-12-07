@@ -43,8 +43,9 @@ fun CatalogSearchSheet(
     isAdded: (CatalogFood) -> Boolean,
     onPick: (CatalogFood) -> Unit,
     onDismiss: () -> Unit,
+    initial: String = "",
 ) {
-    var query by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf(initial) }
     var results by remember { mutableStateOf(emptyList<CatalogFood>()) }
     // Поиск по 15 тысячам записей — в фоне и после короткой паузы ввода.
     LaunchedEffect(query) {

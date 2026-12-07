@@ -13,6 +13,16 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 
 import android.Manifest
+import android.graphics.Bitmap
+import app.porcia.data.vision.NanoDownload
+import app.porcia.data.vision.NanoException
+import app.porcia.data.vision.NanoStatus
+import app.porcia.domain.food.NanoPick
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.withTimeout
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,6 +116,9 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** Ответ Nano на фото обычно приходит за секунды; дольше минуты — что-то не так. */
+private const val NANO_TIMEOUT = 60_000L
+
 /** Блюдо на тарелке: запись справочника и масса, которую можно поправить. */
 @Stable
 class PlateItem(val food: CatalogFood, grams: Double = food.portionGrams) {
@@ -125,11 +138,29 @@ sealed interface PhotoState {
     data class Failed(val file: File?, val message: String) : PhotoState
 }
 
+/** Второе мнение Gemini Nano о том же снимке. */
+sealed interface NanoUi {
+    /** Фото нет — спрашивать не о чем. */
+    data object Hidden : NanoUi
+    data object Checking : NanoUi
+    /** Можно спросить; [needsDownload] — модель сначала скачает система. */
+    data class Offer(val needsDownload: Boolean) : NanoUi
+    data class Downloading(val bytes: Long, val total: Long?) : NanoUi
+    data object Thinking : NanoUi
+    data class Answer(val picks: List<NanoPick>, val millis: Long, val notFood: Boolean) : NanoUi
+    data class Failed(val message: String) : NanoUi
+    data class Unavailable(val reason: String) : NanoUi
+}
+
 class PhotoViewModel(private val container: AppContainer, private val day: LocalDate, meal: Meal) : ViewModel() {
     var state by mutableStateOf<PhotoState>(PhotoState.Pick)
         private set
     var meal by mutableStateOf(meal)
     val items = mutableStateListOf<PlateItem>()
+    var nano by mutableStateOf<NanoUi>(NanoUi.Hidden)
+        private set
+    private var photo: Bitmap? = null
+    private var nanoJob: Job? = null
 
     init {
         // Модель большая: начинаем грузить её, пока человек наводит камеру.
@@ -145,12 +176,14 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
             return@launch
         }
         state = PhotoState.Working(photo.file)
+        this@PhotoViewModel.photo = photo.bitmap
         try {
             val start = System.currentTimeMillis()
             val recognition = container.foodRecognizer.recognize(photo.bitmap)
-            show(photo.file, recognition, System.currentTimeMillis() - start, looking = !recognition.notFood)
+            show(photo.file, recognition, System.currentTimeMillis() - start, looking = !recognition.notFood, bitmap = photo.bitmap)
         } catch (e: VisionException) {
-            state = PhotoState.Failed(photo.file, e.message.orEmpty() + " Добавьте блюдо через поиск.")
+            state = PhotoState.Failed(photo.file, e.message.orEmpty() + " Добавьте блюдо через поиск или спросите Gemini Nano.")
+            checkNano()
             return@launch
         }
         // Второй проход по частям кадра — ответ уже на экране, «ещё на тарелке» появится следом.
@@ -167,10 +200,90 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
     }
 
     @VisibleForTesting
-    internal fun show(file: File, recognition: FoodRecognition, millis: Long, looking: Boolean = false) {
+    internal fun show(file: File, recognition: FoodRecognition, millis: Long, looking: Boolean = false, bitmap: Bitmap? = photo) {
         items.clear()
         if (recognition.confident) items += PlateItem(recognition.candidates.first().food)
         state = PhotoState.Result(file, recognition, millis, looking)
+        photo = bitmap
+        checkNano()
+    }
+
+    /** Есть ли на телефоне Gemini Nano: от этого зависит, предлагать ли второе мнение. */
+    private fun checkNano() {
+        nanoJob?.cancel()
+        if (photo == null) {
+            nano = NanoUi.Hidden
+            return
+        }
+        nano = NanoUi.Checking
+        nanoJob = viewModelScope.launch {
+            when (val s = container.foodAssistant.status()) {
+                NanoStatus.Available -> nano = NanoUi.Offer(needsDownload = false)
+                NanoStatus.Downloadable -> nano = NanoUi.Offer(needsDownload = true)
+                // Система уже качает модель (например, для другого приложения) — покажем ход.
+                NanoStatus.Downloading -> if (download()) nano = NanoUi.Offer(needsDownload = false)
+                is NanoStatus.Unavailable -> nano = NanoUi.Unavailable(s.reason)
+            }
+        }
+    }
+
+    /**
+     * Спросить Gemini Nano о том же снимке. Её ответ сопоставляется со справочником; при равных
+     * совпадениях выигрывает блюдо, которое и основная модель считала вероятным.
+     */
+    fun askNano() {
+        val bitmap = photo ?: return
+        nanoJob?.cancel()
+        nanoJob = viewModelScope.launch {
+            if ((nano as? NanoUi.Offer)?.needsDownload == true && !download()) return@launch
+            nano = NanoUi.Thinking
+            val start = System.currentTimeMillis()
+            nano = try {
+                val answer = withTimeout(NANO_TIMEOUT) { container.foodAssistant.lookAt(bitmap) }
+                val recognition = (state as? PhotoState.Result)?.recognition
+                val prior = recognition?.let { r -> (r.candidates + r.extras).associate { it.food.id to it.probability } }.orEmpty()
+                val picks = withContext(Dispatchers.Default) { container.nanoMatcher().match(answer, prior) }
+                NanoUi.Answer(picks, System.currentTimeMillis() - start, notFood = answer.notFood || answer.items.isEmpty())
+            } catch (e: TimeoutCancellationException) {
+                NanoUi.Failed("Gemini Nano думает слишком долго. Попробуйте ещё раз.")
+            } catch (e: NanoException) {
+                NanoUi.Failed(e.message.orEmpty())
+            }
+        }
+    }
+
+    /** Скачать модель через AICore, показывая ход. true — модель готова. */
+    private suspend fun download(): Boolean {
+        nano = NanoUi.Downloading(0, null)
+        val end = container.foodAssistant.download()
+            .onEach { if (it is NanoDownload.Progress) nano = NanoUi.Downloading(it.bytes, it.total) }
+            .firstOrNull { it !is NanoDownload.Progress }
+        return when (end) {
+            is NanoDownload.Failed -> {
+                nano = NanoUi.Failed(end.message)
+                false
+            }
+            NanoDownload.Done -> true
+            // Поток закончился без итога — спросим систему напрямую.
+            else -> (container.foodAssistant.status() == NanoStatus.Available).also { ready ->
+                if (!ready) nano = NanoUi.Failed("Модель Gemini Nano не скачалась. Попробуйте позже.")
+            }
+        }
+    }
+
+    fun isOnPlate(pick: NanoPick) = pick.food?.let { f -> items.any { it.food.id == f.id } } == true
+
+    /** Положить блюдо из ответа Nano на тарелку с её оценкой граммов (или убрать). */
+    fun toggle(pick: NanoPick) {
+        val food = pick.food ?: return
+        val existing = items.firstOrNull { it.food.id == food.id }
+        if (existing != null) items.remove(existing) else items += PlateItem(food, pick.grams)
+    }
+
+    /** Заменить тарелку ответом Nano целиком. */
+    fun takeAll(picks: List<NanoPick>) {
+        items.clear()
+        picks.filter { it.food != null }.forEach { items += PlateItem(it.food!!, it.grams) }
     }
 
     fun isOnPlate(food: CatalogFood) = items.any { it.food.id == food.id }
@@ -192,12 +305,19 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         withContext(Dispatchers.Default) { container.fullCatalog().search(query) }
 
     fun reset() {
+        nanoJob?.cancel()
         items.clear()
+        photo = null
+        nano = NanoUi.Hidden
         state = PhotoState.Pick
     }
 
     suspend fun save() {
-        val file = (state as? PhotoState.Result)?.file
+        val file = when (val st = state) {
+            is PhotoState.Result -> st.file
+            is PhotoState.Failed -> st.file
+            else -> null
+        }
         val entries = items.filter { it.g > 0 }.map {
             FoodEntryEntity(
                 epochDay = day.toEpochDay(),
@@ -229,7 +349,8 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
+    // null — поиск закрыт; иначе — с чего начать (ответ Gemini Nano, которого нет в справочнике).
+    var searching by remember { mutableStateOf<String?>(null) }
 
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
@@ -299,20 +420,39 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 is PhotoState.Failed -> {
                     s.file?.let { PhotoPreview(it) }
                     ErrorMessage(s.message)
-                    Button(onClick = { searching = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Icon(Icons.Outlined.Search, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Найти блюдо")
+                    if (vm.items.isEmpty()) {
+                        Button(onClick = { searching = "" }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                            Icon(Icons.Outlined.Search, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Найти блюдо")
+                        }
+                    } else {
+                        OutlinedButton(onClick = { searching = "" }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                            Icon(Icons.Outlined.Search, contentDescription = null)
+                            Spacer(Modifier.width(8.dp))
+                            Text("Найти ещё блюдо")
+                        }
                     }
                     OutlinedButton(onClick = vm::reset, modifier = Modifier.fillMaxWidth().height(52.dp)) {
                         Text("Другое фото")
                     }
+                    NanoCard(
+                        vm.nano,
+                        isOnPlate = vm::isOnPlate,
+                        onAsk = vm::askNano,
+                        onToggle = vm::toggle,
+                        onTakeAll = vm::takeAll,
+                        onSearch = { searching = it },
+                        plateEmpty = vm.items.isEmpty(),
+                    )
+                    vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
+                    if (vm.items.isNotEmpty()) PlateTotal(vm, onSave = { scope.launch { vm.save(); onDone() } })
                 }
 
                 is PhotoState.Result -> ResultContent(
                     vm,
                     s,
-                    onSearch = { searching = true },
+                    onSearch = { searching = it },
                     onRetake = vm::reset,
                     onSave = {
                         scope.launch {
@@ -325,16 +465,17 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
         }
     }
 
-    if (searching) {
+    searching?.let { initial ->
         CatalogSearchSheet(
             search = vm::search,
             isAdded = vm::isOnPlate,
             onPick = { food ->
-                if (vm.state !is PhotoState.Result) vm.reset()
+                if (vm.state !is PhotoState.Result && vm.state !is PhotoState.Failed) vm.reset()
                 vm.add(food)
-                searching = false
+                searching = null
             },
-            onDismiss = { searching = false },
+            onDismiss = { searching = null },
+            initial = initial,
         )
     }
 }
@@ -417,7 +558,7 @@ private fun PhotoPreview(file: File, modifier: Modifier = Modifier) {
 private fun ResultContent(
     vm: PhotoViewModel,
     s: PhotoState.Result,
-    onSearch: () -> Unit,
+    onSearch: (String) -> Unit,
     onRetake: () -> Unit,
     onSave: () -> Unit,
 ) {
@@ -454,7 +595,7 @@ private fun ResultContent(
         ExtrasRow(vm, recognition.extras, looking = s.looking)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+            OutlinedButton(onClick = { onSearch("") }, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
                 Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Найти блюдо")
@@ -467,9 +608,26 @@ private fun ResultContent(
         }
     }
 
+    NanoCard(
+        vm.nano,
+        isOnPlate = vm::isOnPlate,
+        onAsk = vm::askNano,
+        onToggle = vm::toggle,
+        onTakeAll = vm::takeAll,
+        onSearch = onSearch,
+        plateEmpty = vm.items.isEmpty(),
+    )
+
     vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
 
-    if (vm.items.isNotEmpty()) {
+    if (vm.items.isNotEmpty()) PlateTotal(vm, onSave)
+    OnDeviceNote("Распознано за ${fmt1(s.millis / 1000.0)} с. Массу порции модель не видит — проверьте граммы.")
+}
+
+/** Итог тарелки, приём пищи и кнопка записи. */
+@Composable
+private fun PlateTotal(vm: PhotoViewModel, onSave: () -> Unit) {
+    run {
         val total = vm.items
         SectionCard {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -488,7 +646,6 @@ private fun ResultContent(
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text("Добавить в дневник") }
     }
-    OnDeviceNote("Распознано за ${fmt1(s.millis / 1000.0)} с. Массу порции модель не видит — проверьте граммы.")
 }
 
 /** «Ещё на снимке»: блюда, найденные в частях кадра. Пока ищем — тихая строка, а не крутилка. */

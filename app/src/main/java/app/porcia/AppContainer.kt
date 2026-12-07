@@ -28,6 +28,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import app.porcia.domain.food.AdditiveBook
+import app.porcia.domain.food.NanoMatcher
+import app.porcia.data.vision.FoodAssistant
+import app.porcia.data.vision.GeminiNano
 import app.porcia.notify.EveningSummary
 import app.porcia.widget.PlateWidget
 
@@ -75,6 +78,18 @@ class AppContainer(private val context: Context) {
     )
     val bodyAnalyzer = BodyAnalyzer(context)
 
+    /** Второе мнение о фото еды — Gemini Nano, если она есть на телефоне. В тестах подменяется. */
+    var foodAssistant: FoodAssistant = GeminiNano()
+
+    private val nanoPhrases by lazy {
+        NanoMatcher.parsePhrases(context.assets.open(FOOD_PROMPTS).bufferedReader().use { it.readText() })
+    }
+    private var nanoMatcher: NanoMatcher? = null
+
+    /** Сопоставление ответов Gemini Nano со справочником (английские описания блюд + весь справочник). */
+    suspend fun nanoMatcher(): NanoMatcher = nanoMatcher
+        ?: kotlinx.coroutines.withContext(Dispatchers.Default) { NanoMatcher(nanoPhrases, fullCatalog()) }.also { nanoMatcher = it }
+
     /** Профиль + текущий вес и % жира из журнала. null — анкета не заполнена. */
     val userProfile: Flow<UserProfile?> = combine(
         profileStore.profile,
@@ -87,6 +102,9 @@ class AppContainer(private val context: Context) {
 
 /** Большая база продуктов в assets. */
 const val FOOD_DATABASE = "fooddb.tsv"
+
+/** Как выглядят блюда на фото — английские описания (tools/vision/photo_prompts.tsv). */
+const val FOOD_PROMPTS = "models/food_prompts.tsv"
 
 /** Справочник добавок в assets. */
 const val ADDITIVES = "additives.json"

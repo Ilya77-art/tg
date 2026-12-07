@@ -19,7 +19,17 @@ import app.porcia.data.ImageTools
 import app.porcia.data.StoredProfile
 import app.porcia.data.db.Meal
 import app.porcia.data.vision.BodyOverlay
+import app.porcia.data.vision.FoodAssistant
 import app.porcia.data.vision.FoodRecognition
+import app.porcia.data.vision.GeminiNano
+import app.porcia.data.vision.NanoDownload
+import app.porcia.data.vision.NanoStatus
+import app.porcia.domain.food.NanoFood
+import app.porcia.ui.photo.NanoUi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import app.porcia.domain.ActivityLevel
 import app.porcia.domain.Sex
 import app.porcia.domain.body.BodyKeypoints
@@ -77,6 +87,53 @@ abstract class VisionTour(private val dark: Boolean) {
         shot("20_photo_result")
         scroll()
         shot("21_photo_result_scrolled")
+    }
+
+    /** Основная модель колеблется между щами и борщом — спрашиваем Gemini Nano (здесь — заготовленный ответ). */
+    @Test
+    fun foodNano() {
+        app.container.foodAssistant = object : FoodAssistant {
+            override suspend fun status() = NanoStatus.Available
+            override fun download(): Flow<NanoDownload> = emptyFlow()
+            override suspend fun lookAt(bitmap: Bitmap) = NanoFood.parse(
+                "borscht | борщ | 350 g\nrye bread | ржаной хлеб | about 60 g\nsour cream | сметана | 20 g\nmicrogreens | микрозелень | 5 g",
+            )
+        }
+        val file = runBlocking { ImageTools.save(app, plate(), "food") }
+        val probabilities = mapOf("shchi" to 0.31f, "borscht" to 0.27f, "gen_soup" to 0.4f, "kharcho" to 0.1f)
+        val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
+        vm.show(file, FoodRecognition(FoodRanking.rank(probabilities, app.container.catalog)), 410, bitmap = plate())
+        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        settle()
+        compose.onNode(hasText("Попробовать с Gemini Nano")).performScrollTo()
+        shot("20c_photo_nano_offer")
+        vm.askNano()
+        repeat(60) { if (vm.nano !is NanoUi.Answer) { Thread.sleep(250); compose.mainClock.advanceTimeBy(250); compose.waitForIdle() } }
+        val answer = vm.nano as NanoUi.Answer
+        assertEquals("borscht", answer.picks.first().food?.id)
+        assertEquals(350.0, answer.picks.first().grams, 0.0)
+        compose.onNode(hasText("Ещё раз")).performScrollTo()
+        shot("20d_photo_nano_answer")
+        vm.takeAll(answer.picks)
+        settle()
+        assertTrue(vm.items.any { it.food.id == "borscht" && it.g == 350.0 })
+    }
+
+    @Test
+    fun foodNanoUnavailable() {
+        app.container.foodAssistant = object : FoodAssistant {
+            override suspend fun status() = NanoStatus.Unavailable(GeminiNano.UNSUPPORTED)
+            override fun download(): Flow<NanoDownload> = emptyFlow()
+            override suspend fun lookAt(bitmap: Bitmap) = error("недоступна")
+        }
+        val file = runBlocking { ImageTools.save(app, plate(), "food") }
+        val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
+        vm.show(file, FoodRecognition(FoodRanking.rank(mapOf("borscht" to 0.62f, "shchi" to 0.08f), app.container.catalog)), 380, bitmap = plate())
+        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        settle()
+        assertTrue(vm.nano is NanoUi.Unavailable)
+        compose.onNode(hasText("Gemini Nano на этом телефоне", substring = true)).performScrollTo()
+        shot("20e_photo_nano_unavailable")
     }
 
     @Test
