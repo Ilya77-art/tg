@@ -14,8 +14,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WeightEntity::class,
         BodyMeasurementEntity::class,
         PhotoChoiceEntity::class,
+        PhotoMemoryEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -23,6 +24,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun productDao(): ProductDao
     abstract fun bodyDao(): BodyDao
     abstract fun photoChoiceDao(): PhotoChoiceDao
+    abstract fun photoMemoryDao(): PhotoMemoryDao
 
     companion object {
         /** 1.5: витамины и минералы у записей и продуктов, форма тела у замеров, выборы по фото. */
@@ -38,9 +40,19 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.9: память распознавания — векторы прошлых фото еды. */
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `photo_memory` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                        "`embedding` BLOB NOT NULL, `foodIds` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",
+                )
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "porcia.db")
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

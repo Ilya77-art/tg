@@ -84,12 +84,21 @@ fun SourcesScreen(onBack: () -> Unit) {
 
             SectionCard(Modifier.appear(2), title = "Распознавание", icon = PlateIcons.Camera, hue = hues.berry) {
                 Entry(
+                    "SigLIP 2 (Google)",
+                    "Модель «картинка — текст» узнаёт блюда на фото, сравнивая снимок с описаниями блюд справочника. " +
+                        "Работает через LiteRT (Google). Лицензия Apache 2.0.",
+                )
+                Entry(
                     "MediaPipe (Google)",
-                    "Модели AIY Food V1 и EfficientNet-Lite0 — блюда на фото; Pose Landmarker — поза и силуэт для " +
-                        "замера тела. Лицензия Apache 2.0.",
+                    "Pose Landmarker — поза и силуэт для замера тела. Лицензия Apache 2.0.",
                 )
                 Entry("ML Kit (Google)", "Распознавание штрихкодов и текста этикеток.")
-                Entry("Где работает", "Всё распознавание — на телефоне, без интернета. Фото никуда не отправляются.")
+                Entry(
+                    "Где работает",
+                    "Всё распознавание — на телефоне, без интернета. Фото никуда не отправляются. Чтобы лучше " +
+                        "узнавать ваши блюда, приложение помнит числовые «отпечатки» записанных фото — они тоже " +
+                        "хранятся только на телефоне.",
+                )
             }
 
             SectionCard(Modifier.appear(3), title = "Ваши данные", icon = PlateIcons.Shield, hue = hues.mint) {

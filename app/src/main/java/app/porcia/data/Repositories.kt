@@ -6,6 +6,8 @@ import app.porcia.data.db.DayTotal
 import app.porcia.data.db.FoodDao
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.PhotoChoiceDao
+import app.porcia.data.db.PhotoMemoryDao
+import app.porcia.data.db.PhotoMemoryEntity
 import app.porcia.data.db.ProductDao
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.WeightEntity
@@ -13,6 +15,8 @@ import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
+import app.porcia.domain.food.PhotoMemory
+import app.porcia.domain.food.RememberedPhoto
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +33,7 @@ class DiaryRepository(
     private val productDao: ProductDao,
     private val off: OpenFoodFactsClient,
     private val photoChoices: PhotoChoiceDao? = null,
+    private val photoMemory: PhotoMemoryDao? = null,
 ) {
     fun entries(day: LocalDate): Flow<List<FoodEntryEntity>> = foodDao.entriesForDay(day.toEpochDay())
 
@@ -42,6 +47,20 @@ class DiaryRepository(
 
     fun entriesBetween(from: LocalDate, to: LocalDate): Flow<List<FoodEntryEntity>> =
         foodDao.entriesBetween(from.toEpochDay(), to.toEpochDay())
+
+    /** Похожие прошлые фото: векторы снимков и блюда, которые с них записали. */
+    suspend fun photoMemory(): List<RememberedPhoto> =
+        photoMemory?.recent(PhotoMemory.KEEP).orEmpty().map {
+            RememberedPhoto(PhotoMemory.decode(it.embedding), it.foodIds.split(',').filter { id -> id.isNotBlank() })
+        }
+
+    /** Запомнить фото (только вектор снимка) и что с него записали — для следующих похожих фото. */
+    suspend fun rememberPhoto(embedding: FloatArray, foodIds: List<String>) {
+        val dao = photoMemory ?: return
+        if (foodIds.isEmpty()) return
+        dao.insert(PhotoMemoryEntity(embedding = PhotoMemory.encode(embedding), foodIds = foodIds.distinct().joinToString(",")))
+        dao.trim(PhotoMemory.KEEP)
+    }
 
     /** Что человек раньше выбирал, когда модель видела эти метки: метка → (блюдо → сколько раз). */
     suspend fun photoChoices(labels: List<String>): Map<String, Map<String, Int>> {

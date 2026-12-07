@@ -11,8 +11,6 @@ data class CatalogFood(
     val fat100: Double,
     val carbs100: Double,
     val portionGrams: Double,
-    /** Классы моделей: «f:Borscht» (AIY food), «i:banana» (ImageNet). */
-    val labels: List<String> = emptyList(),
     val keywords: String = "",
     /** Исходное название в базе (USDA, BLS) — для поиска латиницей и подсказки. */
     val nameEn: String = "",
@@ -65,17 +63,11 @@ enum class FoodDataSource(val short: String, val credit: String) {
 class FoodCatalog(val foods: List<CatalogFood>) {
 
     private val byId = foods.associateBy { it.id }
-    private val byLabel: Map<String, CatalogFood> = buildMap {
-        foods.forEach { f -> f.labels.forEach { putIfAbsent(it, f) } }
-    }
 
     /** Слова для поиска считаем один раз: на 15 тысяч записей нормализация на каждый символ запроса заметна. */
     private val index: List<Indexed> by lazy { foods.map { Indexed.of(it) } }
 
     operator fun get(id: String): CatalogFood? = byId[id]
-
-    /** Блюдо по метке модели, например «f:Borscht» или «i:banana». */
-    fun forLabel(key: String): CatalogFood? = byLabel[key]
 
     /** Тот же справочник плюс другие записи (подобранные блюда идут первыми, повторы id отбрасываются). */
     fun plus(other: List<CatalogFood>): FoodCatalog = FoodCatalog(foods + other.filter { it.id !in byId })
@@ -158,9 +150,8 @@ class FoodCatalog(val foods: List<CatalogFood>) {
                         fat100 = c[4].trim().toDouble(),
                         carbs100 = c[5].trim().toDouble(),
                         portionGrams = c[6].trim().toDouble(),
-                        labels = c.getOrNull(7).orEmpty().split(';').map { it.trim() }.filter { it.isNotEmpty() },
-                        keywords = c.getOrNull(8).orEmpty().trim(),
-                        micros = c.getOrNull(9).orEmpty().trim(),
+                        keywords = c.getOrNull(7).orEmpty().trim(),
+                        micros = c.getOrNull(8).orEmpty().trim(),
                     )
                 }
                 .toList()

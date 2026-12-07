@@ -28,7 +28,6 @@ import app.porcia.domain.body.PhotoMeasure
 import app.porcia.domain.body.Pt
 import app.porcia.domain.body.Silhouette
 import app.porcia.domain.food.FoodRanking
-import app.porcia.domain.food.LabelScore
 import app.porcia.ui.body.BodyScreen
 import app.porcia.ui.body.BodySlot
 import app.porcia.ui.body.BodyViewModel
@@ -68,12 +67,12 @@ abstract class VisionTour(private val dark: Boolean) {
     @Test
     fun foodResult() {
         val file = runBlocking { ImageTools.save(app, plate(), "food") }
-        val scores = listOf(
-            LabelScore("f:Borscht", 0.58f), LabelScore("f:Shchi", 0.11f), LabelScore("f:Tomato soup", 0.06f),
-            LabelScore("f:Rye bread", 0.05f), LabelScore("i:consomme", 0.21f), LabelScore("i:soup bowl", 0.3f),
-        )
+        // Вероятности — как у модели на настоящем фото борща: суп выделяется, хлеб виден в углу кадра.
+        val probabilities = mapOf("borscht" to 0.62f, "shchi" to 0.08f, "gen_soup" to 0.4f, "kharcho" to 0.012f)
+        val catalog = app.container.catalog
+        val extras = FoodRanking.rank(mapOf("rye_bread" to 0.4f), catalog)
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
-        vm.show(file, FoodRecognition(FoodRanking.rank(scores, app.container.catalog)), 380)
+        vm.show(file, FoodRecognition(FoodRanking.rank(probabilities, catalog), extras = extras), 420)
         compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
         shot("20_photo_result")
         scroll()

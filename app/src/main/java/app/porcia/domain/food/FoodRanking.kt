@@ -1,150 +1,112 @@
 package app.porcia.domain.food
 
-/** Ответ одной модели: метка («f:Borscht», «i:banana») и вероятность 0..1. */
-data class LabelScore(val key: String, val score: Float)
-
 /**
- * Кандидат «что на фото»: блюдо справочника, общая уверенность и класс модели, по которому оно найдено
- * (для общей категории — исходное название блюда, например «Miso soup»).
- */
-data class FoodCandidate(val food: CatalogFood, val score: Float, val modelLabel: String, val personal: Boolean = false)
-
-/**
- * Сведение ответов по нескольким видам одного снимка. Кадр и зеркальная копия усредняются
- * (случайный всплеск одной метки гасится), центр берётся по максимуму, четверти — с понижением:
- * они нужны, чтобы второе блюдо на тарелке попало в кандидаты, а не чтобы перебить главное.
- */
-object FoodViews {
-    private const val PART_FACTOR = 0.8f
-
-    fun combine(full: List<LabelScore>, mirrored: List<LabelScore>, center: List<LabelScore>, parts: List<LabelScore>): List<LabelScore> {
-        fun best(list: List<LabelScore>) = list.groupBy { it.key }.mapValues { (_, v) -> v.maxOf { it.score } }
-        val f = best(full)
-        val m = best(mirrored)
-        val c = best(center)
-        val p = best(parts)
-        val keys = f.keys + m.keys + c.keys + p.keys
-        return keys.map { k ->
-            val main = ((f[k] ?: 0f) + (m[k] ?: 0f)) / 2
-            LabelScore(k, maxOf(main, c[k] ?: 0f, (p[k] ?: 0f) * PART_FACTOR))
-        }
-    }
-}
-
-/**
- * Сводит ответы двух моделей в список блюд справочника.
+ * Кандидат «что на фото».
  *
- * - AIY food_V1 знает ~2000 готовых блюд, ImageNet — фрукты, овощи, напитки и немного фастфуда.
- * - Несколько классов могут вести к одному блюду (Hamburger и Veggie burger → «Бургер»): их вероятности
- *   складываются внутри модели. Между моделями берётся максимум — шкалы у них разные.
- * - Класс AIY без записи в справочнике относится к общей категории по названию («… soup» → «Суп»)
- *   с понижающим коэффициентом: конкретное блюдо полезнее категории.
+ * [score] — доля среди всех блюд справочника (0..1, в сумме ≈ 1): её и показываем в процентах.
+ * [probability] — насколько снимок вообще похож на это блюдо по мнению модели (0..1, независимо от
+ * других блюд). У незнакомого блюда или не еды все вероятности маленькие, даже если доля большая.
+ * [personal] — кандидат поднят памятью: похожее фото или прошлые исправления.
+ */
+data class FoodCandidate(
+    val food: CatalogFood,
+    val score: Float,
+    val probability: Float = score,
+    val personal: Boolean = false,
+)
+
+/**
+ * Сводит вероятности модели «картинка — текст» в список блюд справочника.
+ *
+ * - Общие категории («Суп», «Мясное блюдо») похожи на любое блюдо своего рода, поэтому их вероятность
+ *   занижена: они выходят вперёд, только если ничего конкретного не подошло.
+ * - Доля блюда — отношение его шансов p/(1−p) к сумме шансов всех блюд. Так видно, насколько ответ
+ *   выделяется среди остальных: на проверке это различает верные и ошибочные ответы лучше, чем сама p.
+ * - Личное: блюда с похожих прошлых фото ([memory]) и исправления ([choices]: что человек выбирал,
+ *   когда первым ответом было блюдо X) поднимаются выше.
+ *
+ * Пороги подобраны на фото Food-101 с блюдами из справочника: уверенный ответ дают ≈82% снимков,
+ * и первое блюдо в нём верно в 95–97% случаев (проверено и на фото, не участвовавших в подборе).
  */
 object FoodRanking {
 
-    /** Ниже этого порога кандидата не показываем. */
-    const val MIN_SCORE = 0.04f
+    /** Общая категория весит в пять раз меньше конкретного блюда. */
+    const val GENERIC_FACTOR = 0.2f
 
-    /** Если лучший кандидат ниже — честно говорим, что не узнали. */
-    const val CONFIDENT_SCORE = 0.12f
+    /** Служебная группа описаний «не еда». */
+    const val NONFOOD = "_nonfood"
 
-    private const val GENERIC_FACTOR = 0.7f
+    /** Ниже этой вероятности блюдо не показываем вовсе: на фото его, скорее всего, нет. */
+    const val MIN_PROBABILITY = 0.001f
 
-    /** Посуда без еды узнаётся моделью уверенно, но говорит о содержимом мало. */
-    private val weakImageNet = mapOf("i:cup" to 0.5f, "i:coffee mug" to 0.5f)
+    /** Совсем маловероятные кандидаты только отвлекают. */
+    const val MIN_SHARE = 0.01f
+
+    /** Уверенный ответ: блюдо заметно выделяется среди прочих… */
+    const val CONFIDENT_SHARE = 0.6f
+
+    /** …и снимок действительно на него похож. */
+    const val CONFIDENT_PROBABILITY = 0.01f
+
+    private const val MAX_PROBABILITY = 0.999f
+
+    /** Ключ, под которым запоминаем выбор человека: первый ответ модели. */
+    fun choiceKey(topId: String) = "z:$topId"
 
     /**
-     * [personal] — что человек раньше выбирал при этих метках: метка → (id блюда → сколько раз).
-     * Выбор поднимает блюдо до уровня уверенности метки: после двух-трёх исправлений оно выходит первым.
+     * [probabilities] — id блюда → вероятность (см. [FoodTextIndex.probabilities]).
+     * [choices] — ключ [choiceKey] → (id блюда → сколько раз выбрано).
+     * [memory] — id блюда → вероятность по похожим прошлым фото ([PhotoMemory.boosts]).
      */
     fun rank(
-        scores: List<LabelScore>,
+        probabilities: Map<String, Float>,
         catalog: FoodCatalog,
         limit: Int = 6,
-        personal: Map<String, Map<String, Int>> = emptyMap(),
+        choices: Map<String, Map<String, Int>> = emptyMap(),
+        memory: Map<String, Float> = emptyMap(),
     ): List<FoodCandidate> {
-        // model → foodId → (сумма, лучшая метка)
-        val perModel = HashMap<Char, HashMap<String, Pair<Float, LabelScore>>>()
-        for (s in scores) {
-            if (s.key.length < 3 || s.score <= 0f) continue
-            val model = s.key[0]
-            val (food, factor) = resolve(s.key, catalog) ?: continue
-            val weighted = s.score * factor * (weakImageNet[s.key] ?: 1f)
-            val bucket = perModel.getOrPut(model) { HashMap() }
-            val prev = bucket[food.id]
-            bucket[food.id] = if (prev == null) {
-                weighted to s
-            } else {
-                (prev.first + weighted) to (if (s.score > prev.second.score) s else prev.second)
+        val p = HashMap<String, Float>()
+        for ((id, value) in probabilities) {
+            if (id.startsWith("_")) continue
+            val food = catalog[id] ?: continue
+            p[id] = if (food.isGeneric) value * GENERIC_FACTOR else value
+        }
+        val personal = HashSet<String>()
+        fun lift(id: String, value: Float) {
+            if (catalog[id] == null) return
+            val v = value.coerceAtMost(MAX_PROBABILITY)
+            if (v > (p[id] ?: 0f)) {
+                p[id] = v
+                personal += id
             }
         }
-        val merged = HashMap<String, FoodCandidate>()
-        for ((_, foods) in perModel) {
-            for ((id, pair) in foods) {
-                val food = catalog[id] ?: continue
-                val score = pair.first.coerceAtMost(1f)
-                val label = pair.second.key.substringAfter(':')
-                val prev = merged[id]
-                if (prev == null || score > prev.score) merged[id] = FoodCandidate(food, score, label)
-            }
+        for ((id, value) in memory) lift(id, value)
+        // Исправления: если при первом ответе X человек выбирал Y, Y поднимается до уровня X —
+        // после двух-трёх одинаковых исправлений Y выходит первым, одна случайная правка не перебивает.
+        for ((key, foods) in choices) {
+            val base = p[key.removePrefix("z:")] ?: continue
+            for ((id, count) in foods) lift(id, base * minOf(1.1f, 0.7f + 0.15f * count))
         }
-        if (personal.isNotEmpty()) {
-            val byKey = scores.groupBy { it.key }.mapValues { (_, v) -> v.maxOf { it.score } }
-            for ((label, foods) in personal) {
-                val labelScore = byKey[label] ?: continue
-                for ((id, count) in foods) {
-                    val food = catalog[id] ?: continue
-                    val boost = (labelScore * minOf(1.1f, 0.7f + 0.15f * count)).coerceAtMost(1f)
-                    val prev = merged[id]
-                    if (prev == null || boost > prev.score) {
-                        merged[id] = FoodCandidate(food, boost, prev?.modelLabel ?: label.substringAfter(':'), personal = true)
-                    }
-                }
-            }
-        }
-        return merged.values
-            .filter { it.score >= MIN_SCORE }
+        if (p.isEmpty()) return emptyList()
+        val odds = p.mapValues { (_, v) -> v.coerceIn(0f, MAX_PROBABILITY).let { it / (1 - it) } }
+        val total = odds.values.sum().takeIf { it > 0f } ?: return emptyList()
+        return p.entries
+            .map { (id, v) -> FoodCandidate(catalog[id]!!, odds.getValue(id) / total, v, personal = id in personal) }
+            .filter { it.score >= MIN_SHARE && it.probability >= MIN_PROBABILITY }
             .sortedByDescending { it.score }
             .take(limit)
     }
 
-    private fun resolve(key: String, catalog: FoodCatalog): Pair<CatalogFood, Float>? {
-        catalog.forLabel(key)?.let { return it to 1f }
-        if (!key.startsWith("f:")) return null // классы ImageNet вне справочника — не еда
-        val name = key.substring(2)
-        if (name.startsWith("/") || name == "__background__") return null
-        val id = genericFor(name) ?: return null
-        return catalog[id]?.let { it to GENERIC_FACTOR }
+    /** Первое блюдо можно сразу положить на тарелку. */
+    fun isConfident(candidates: List<FoodCandidate>): Boolean {
+        val top = candidates.firstOrNull() ?: return false
+        return top.score >= CONFIDENT_SHARE && top.probability >= CONFIDENT_PROBABILITY
     }
 
-    private val rules: List<Pair<Regex, String>> = listOf(
-        "curry|masala|korma|vindaloo" to "gen_curry",
-        "soup|chowder|broth|bisque|consomm|potage|zuppa|sopa|caldo|chorba|ciorb|(^|[\\s-])(tang|guk)$|jjigae|ramen|pho\\b" to "gen_soup",
-        "stew|ragout|goulash|tajine|tagine|casserole|chili|hot pot|nabe|jeongol|cassoulet" to "gen_stew",
-        "salad|slaw" to "gen_salad",
-        "burger" to "burger",
-        "sandwich|po' boy|\\bsub\\b|panini|torta\\b|bocadillo" to "sandwich",
-        "pizza" to "pizza",
-        "hot dog|\\bdog\\b|wiener" to "hot_dog",
-        "dumpling|jiaozi|wonton|manti|pierogi|gyoza|\\bbao\\b|baozi|momo|knödel|knedl|halušky|gnocchi|ravioli" to "gen_dumpling",
-        "noodle|ramen|udon|soba|\\bmein\\b|pasta|spaghetti|macaroni|lasagn|fettuc|penne|tagliat|vermicelli|\\bmi\\b|\\bmee\\b|mie\\b" to "gen_pasta",
-        "rice|biryani|pilaf|pilau|risotto|paella|congee|\\bbap\\b|nasi\\b|arroz" to "gen_rice",
-        "ice cream|sundae|gelato|sorbet|kulfi|shave ice|shaved ice|frozen" to "ice_cream",
-        "cake|torte|gateau|gâteau|brownie|cheesecake" to "gen_cake",
-        "cookie|biscuit|macaron|wafer" to "cookies",
-        "pudding|custard|flan|mousse|panna cotta|crème|creme|jelly|parfait|trifle|halwa|kheer" to "pudding",
-        "pancake|crêpe|crepe|waffle|fritter|blin" to "oladi",
-        "bread|loaf|\\broti\\b|naan|paratha|flatbread|\\bpita\\b|tortilla|bun\\b|roll\\b|bagel|pretzel" to "gen_bread",
-        "pie\\b|tart\\b|pastry|strudel|börek|burek|croissant|danish|scone|muffin|pasty|empanada" to "gen_bakery",
-        "candy|sweet|toffee|fudge|caramel|chocolate|halva|nougat|marzipan|praline" to "candy",
-        "chicken|duck|turkey|\\bhen\\b|goose|quail|squab|pigeon" to "gen_poultry",
-        "fish|salmon|tuna|\\bcod\\b|shrimp|prawn|crab|lobster|squid|octopus|oyster|clam|mussel|scallop|seafood|\\beel\\b|haddock|herring|anchov|sardine|cuttlefish|roe" to "gen_fish",
-        "beef|pork|lamb|mutton|steak|kebab|kabob|meat|sausage|\\bham\\b|bacon|veal|ribs?\\b|brisket|\\box|bulgogi|galbi|goat|venison|rabbit|liver|tripe" to "gen_meat",
-        "egg|omelet" to "gen_egg",
-        "tofu|doufu|dōfu|dofu" to "gen_tofu",
-        "potato|fries|chips|hash brown" to "gen_potato",
-    ).map { (pattern, id) -> Regex(pattern, RegexOption.IGNORE_CASE) to id }
-
-    /** Общая категория по английскому названию блюда; «Блюдо», если ничего не подошло. */
-    fun genericFor(name: String): String = rules.firstOrNull { it.first.containsMatchIn(name) }?.second ?: "gen_dish"
+    /** Снимок больше похож на что-то несъедобное (кот, экран, документ), чем на любое блюдо. */
+    fun looksLikeNotFood(probabilities: Map<String, Float>): Boolean {
+        val other = probabilities[NONFOOD] ?: return false
+        val food = probabilities.entries.filter { !it.key.startsWith("_") }.maxOfOrNull { it.value } ?: 0f
+        return other > food && food < CONFIDENT_PROBABILITY
+    }
 }

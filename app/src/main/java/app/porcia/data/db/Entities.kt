@@ -84,7 +84,8 @@ data class BodyMeasurementEntity(
 
 /**
  * Что человек выбрал, когда модель видела на фото [label]: так распознавание учится на исправлениях.
- * [label] — метка модели («f:Borscht»), [foodId] — блюдо справочника.
+ * [label] — первый ответ модели («z:borscht»; метки «f:…» и «i:…» остались от моделей версий до 1.9),
+ * [foodId] — блюдо справочника.
  */
 @Entity(tableName = "photo_choices", primaryKeys = ["label", "foodId"])
 data class PhotoChoiceEntity(
@@ -92,6 +93,18 @@ data class PhotoChoiceEntity(
     val foodId: String,
     val count: Int,
     val updatedAt: Long = System.currentTimeMillis(),
+)
+
+/**
+ * Прошлое фото еды для личной памяти распознавания ([app.porcia.domain.food.PhotoMemory]):
+ * вектор снимка (float16, не само фото) и блюда, которые с него записали (id через запятую).
+ */
+@Entity(tableName = "photo_memory")
+class PhotoMemoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val embedding: ByteArray,
+    val foodIds: String,
+    val createdAt: Long = System.currentTimeMillis(),
 )
 
 /** Сумма за день — для графика калорий. */

@@ -3,6 +3,13 @@ package app.porcia.ui.photo
 import androidx.compose.foundation.layout.Box
 import app.porcia.ui.components.ScanSweep
 import app.porcia.ui.theme.ScreenTitle
+import app.porcia.ui.theme.PorciaMotion
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.PaddingValues
 
 import android.Manifest
@@ -30,6 +37,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -112,7 +120,8 @@ class PlateItem(val food: CatalogFood, grams: Double = food.portionGrams) {
 sealed interface PhotoState {
     data object Pick : PhotoState
     data class Working(val file: File?) : PhotoState
-    data class Result(val file: File, val recognition: FoodRecognition, val millis: Long) : PhotoState
+    /** [looking] — идёт второй проход: ищем, что ещё есть на тарелке. */
+    data class Result(val file: File, val recognition: FoodRecognition, val millis: Long, val looking: Boolean = false) : PhotoState
     data class Failed(val file: File?, val message: String) : PhotoState
 }
 
@@ -121,6 +130,11 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         private set
     var meal by mutableStateOf(meal)
     val items = mutableStateListOf<PlateItem>()
+
+    init {
+        // Модель большая: начинаем грузить её, пока человек наводит камеру.
+        container.foodRecognizer.warmUp()
+    }
 
     fun onPhoto(context: Context, uri: Uri) = viewModelScope.launch {
         state = PhotoState.Working(null)
@@ -134,17 +148,29 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         try {
             val start = System.currentTimeMillis()
             val recognition = container.foodRecognizer.recognize(photo.bitmap)
-            show(photo.file, recognition, System.currentTimeMillis() - start)
+            show(photo.file, recognition, System.currentTimeMillis() - start, looking = !recognition.notFood)
         } catch (e: VisionException) {
             state = PhotoState.Failed(photo.file, e.message.orEmpty() + " Добавьте блюдо через поиск.")
+            return@launch
+        }
+        // Второй проход по частям кадра — ответ уже на экране, «ещё на тарелке» появится следом.
+        val shown = state as? PhotoState.Result ?: return@launch
+        val extras = try {
+            container.foodRecognizer.lookCloser(photo.bitmap, shown.recognition)
+        } catch (e: VisionException) {
+            emptyList()
+        }
+        val now = state
+        if (now is PhotoState.Result && now.file == shown.file) {
+            state = now.copy(recognition = now.recognition.withExtras(extras), looking = false)
         }
     }
 
     @VisibleForTesting
-    internal fun show(file: File, recognition: FoodRecognition, millis: Long) {
+    internal fun show(file: File, recognition: FoodRecognition, millis: Long, looking: Boolean = false) {
         items.clear()
         if (recognition.confident) items += PlateItem(recognition.candidates.first().food)
-        state = PhotoState.Result(file, recognition, millis)
+        state = PhotoState.Result(file, recognition, millis, looking)
     }
 
     fun isOnPlate(food: CatalogFood) = items.any { it.food.id == food.id }
@@ -188,10 +214,11 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
             )
         }
         container.diary.log(entries)
-        // Учим распознавание: какие блюда человек оставил на тарелке при этих ответах моделей.
-        (state as? PhotoState.Result)?.recognition?.topLabels?.let { labels ->
-            container.diary.rememberPhotoChoice(labels, items.filter { it.g > 0 }.map { it.food.id })
-        }
+        // Учим распознавание: что человек оставил на тарелке при этом ответе модели и этом снимке.
+        val recognition = (state as? PhotoState.Result)?.recognition ?: return
+        val ids = items.filter { it.g > 0 }.map { it.food.id }
+        recognition.choiceKey?.let { container.diary.rememberPhotoChoice(listOf(it), ids) }
+        recognition.embedding?.let { container.diary.rememberPhoto(it, ids) }
     }
 }
 
@@ -317,8 +344,8 @@ private fun PickContent(camera: () -> Unit, gallery: () -> Unit, permissionDenie
     SectionCard {
         Text("Как снять, чтобы узнать точнее", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(8.dp))
-        Tip("1", "Одно блюдо крупно, сверху или под небольшим углом.")
-        Tip("2", "Если блюд несколько — снимите главное, остальные добавите из справочника.")
+        Tip("1", "Блюдо крупно, сверху или под небольшим углом.")
+        Tip("2", "Несколько блюд — снимите тарелку целиком: поищем и второе.")
         Tip("3", "Дневной свет без вспышки.")
         Spacer(Modifier.height(16.dp))
         Button(onClick = camera, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -396,12 +423,14 @@ private fun ResultContent(
 ) {
     PhotoPreview(s.file)
 
-    val candidates = s.recognition.candidates
+    val recognition = s.recognition
+    val candidates = if (recognition.notFood) emptyList() else recognition.candidates
     SectionCard {
         Text(
             when {
+                recognition.notFood -> "Еды на фото не видно"
                 candidates.isEmpty() -> "Еду не узнали"
-                s.recognition.confident -> "Похоже на"
+                recognition.confident -> "Похоже на"
                 else -> "Не уверены — может быть"
             },
             style = MaterialTheme.typography.titleMedium,
@@ -409,18 +438,20 @@ private fun ResultContent(
         Spacer(Modifier.height(4.dp))
         NoteText(
             when {
+                recognition.notFood -> "Снимите тарелку крупнее или найдите блюдо в справочнике."
                 candidates.isEmpty() -> "Найдите блюдо в справочнике или снимите крупнее."
                 candidates.any { it.personal } ->
-                    "Отметьте всё, что есть на тарелке. Процент — уверенность; учтены ваши прошлые исправления."
-                else -> "Отметьте всё, что есть на тарелке. Процент — уверенность модели."
+                    "Отметьте всё, что есть на тарелке. Учтены ваши прошлые фото и исправления."
+                else -> "Отметьте всё, что есть на тарелке. Процент — насколько ответ выделяется среди других блюд."
             },
         )
         if (candidates.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 candidates.forEach { c -> CandidateChip(c, selected = vm.isOnPlate(c.food)) { vm.toggle(c.food) } }
             }
         }
+        ExtrasRow(vm, recognition.extras, looking = s.looking)
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onSearch, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
@@ -460,25 +491,79 @@ private fun ResultContent(
     OnDeviceNote("Распознано за ${fmt1(s.millis / 1000.0)} с. Массу порции модель не видит — проверьте граммы.")
 }
 
+/** «Ещё на снимке»: блюда, найденные в частях кадра. Пока ищем — тихая строка, а не крутилка. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CandidateChip(c: FoodCandidate, selected: Boolean, onClick: () -> Unit) {
+private fun ExtrasRow(vm: PhotoViewModel, extras: List<FoodCandidate>, looking: Boolean) {
+    val phase = when {
+        looking -> ExtrasPhase.Looking
+        extras.isNotEmpty() -> ExtrasPhase.Found
+        else -> ExtrasPhase.None
+    }
+    AnimatedContent(
+        targetState = phase,
+        transitionSpec = {
+            (fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60)) togetherWith fadeOut(tween(PorciaMotion.SHORT)))
+                .using(SizeTransform(clip = false))
+        },
+        label = "extras",
+    ) { p ->
+        Column {
+            when (p) {
+                ExtrasPhase.Looking -> {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        NoteText("Смотрим, что ещё на тарелке…")
+                    }
+                }
+                ExtrasPhase.Found -> {
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        "Ещё на снимке",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        extras.forEach { c -> CandidateChip(c, selected = vm.isOnPlate(c.food), showScore = false) { vm.toggle(c.food) } }
+                    }
+                }
+                ExtrasPhase.None -> Unit
+            }
+        }
+    }
+}
+
+private enum class ExtrasPhase { Looking, Found, None }
+
+@Composable
+private fun CandidateChip(c: FoodCandidate, selected: Boolean, showScore: Boolean = true, onClick: () -> Unit) {
     FilterChip(
         selected = selected,
         onClick = onClick,
         modifier = Modifier.height(40.dp),
-        leadingIcon = if (selected) {
-            { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
-        } else {
-            null
+        leadingIcon = when {
+            selected -> {
+                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            }
+            // Подсказка «ещё на снимке» без процента: плюс показывает, что её можно положить на тарелку.
+            !showScore -> {
+                { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            }
+            else -> null
         },
         label = {
             Text(c.food.name)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${(c.score * 100).roundToInt()}%",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (showScore) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${(c.score * 100).roundToInt().coerceAtLeast(1)}%",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         },
         colors = FilterChipDefaults.filterChipColors(
             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,

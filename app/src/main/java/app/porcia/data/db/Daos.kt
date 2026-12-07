@@ -111,3 +111,18 @@ interface PhotoChoiceDao {
         if (increment(label, foodId, time) == 0) insert(PhotoChoiceEntity(label, foodId, 1, time))
     }
 }
+
+@Dao
+interface PhotoMemoryDao {
+    @Query("SELECT * FROM photo_memory ORDER BY createdAt DESC LIMIT :limit")
+    suspend fun recent(limit: Int): List<PhotoMemoryEntity>
+
+    @Insert
+    suspend fun insert(photo: PhotoMemoryEntity): Long
+
+    @Query("DELETE FROM photo_memory WHERE id NOT IN (SELECT id FROM photo_memory ORDER BY createdAt DESC LIMIT :keep)")
+    suspend fun trim(keep: Int)
+
+    @Query("DELETE FROM photo_memory")
+    suspend fun clear()
+}

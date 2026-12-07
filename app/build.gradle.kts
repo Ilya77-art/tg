@@ -1,3 +1,26 @@
+/**
+ * Модель распознавания еды больше 100 МБ, а GitHub не принимает такие файлы: в репозитории она лежит
+ * частями (app/models/food_vision.tflite.partNN, см. tools/vision/export_model.py), а в APK — целиком.
+ */
+abstract class JoinFoodModel : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val parts: ConfigurableFileCollection
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun join() {
+        val files = parts.files.sortedBy { it.name }
+        check(files.isNotEmpty()) { "Нет частей модели в app/models" }
+        val dir = outputDir.get().asFile.resolve("models").apply { mkdirs() }
+        dir.resolve("food_vision.tflite").outputStream().buffered().use { out ->
+            files.forEach { part -> part.inputStream().use { it.copyTo(out) } }
+        }
+    }
+}
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -16,11 +39,11 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.8"
+        versionCode = 13
+        versionName = "1.9"
 
         ndk {
-            // Модели MediaPipe тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
+            // MediaPipe и LiteRT тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }
     }
@@ -46,7 +69,7 @@ android {
     }
 
     androidResources {
-        // MediaPipe читает модели из assets напрямую, их нельзя сжимать.
+        // MediaPipe и LiteRT читают модели из assets напрямую (mmap), их нельзя сжимать.
         noCompress += listOf("tflite", "task")
     }
 
@@ -70,6 +93,16 @@ android {
                 "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
             )
         }
+    }
+}
+
+val joinFoodModel = tasks.register<JoinFoodModel>("joinFoodModel") {
+    parts.from(fileTree("models") { include("food_vision.tflite.part*") })
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(joinFoodModel, JoinFoodModel::outputDir)
     }
 }
 
@@ -112,6 +145,8 @@ dependencies {
     implementation(libs.mlkit.text)
 
     implementation(libs.mediapipe.tasks.vision)
+    implementation(libs.litert)
+    implementation(libs.litert.gpu)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

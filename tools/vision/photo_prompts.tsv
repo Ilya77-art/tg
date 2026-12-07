@@ -1,0 +1,407 @@
+# Как выглядит каждое блюдо справочника на фото — по-английски, для модели «картинка — текст».
+# id<TAB>описание|описание|… Описаний несколько: блюдо получает оценку лучшего из них.
+# --- Супы
+borscht	borscht, red beetroot soup with a dollop of sour cream|a bowl of borscht|Ukrainian red beet soup
+shchi	shchi, Russian cabbage soup|cabbage soup with potatoes and carrots in a bowl
+solyanka	solyanka, thick meat soup with sausage, pickles, olives and a lemon slice|Russian solyanka soup
+rassolnik	rassolnik, soup with pickled cucumbers and pearl barley|pickle soup in a bowl
+ukha	ukha, clear fish soup with chunks of fish and potatoes|Russian fish soup
+okroshka	okroshka, cold kefir soup with chopped vegetables, egg and herbs|cold white soup with diced cucumber and radish
+chicken_soup	chicken noodle soup|clear chicken soup with noodles and carrots
+broth	clear broth in a bowl|chicken bouillon, consomme
+pea_soup	split pea soup|thick yellow pea soup with smoked meat
+cream_soup	creamy vegetable soup puree|smooth cream soup in a bowl, pumpkin or broccoli soup
+kharcho	kharcho, Georgian beef and rice soup with tomato and walnuts|spicy red Georgian soup
+lagman	lagman, hand-pulled noodle soup with beef and vegetables|Central Asian noodle soup
+minestrone	minestrone, Italian vegetable soup with beans and pasta
+gazpacho	gazpacho, cold red tomato soup
+miso	miso soup with tofu cubes and seaweed|Japanese miso soup in a bowl
+ramen	ramen, Japanese noodle soup with egg and pork slices|a bowl of ramen
+pho	pho, Vietnamese beef noodle soup with herbs|a bowl of pho
+tom_yum	tom yum, spicy Thai soup with shrimp|Thai hot and sour soup
+onion_soup	French onion soup with melted cheese on bread
+chowder	clam chowder, creamy seafood soup|lobster bisque|creamy white soup with seafood
+goulash_soup	goulash soup, Hungarian beef and paprika soup|red beef soup with potatoes
+# --- Горячее: мясо и птица
+pilaf	plov, Uzbek pilaf with rice, carrots and lamb|rice pilaf with meat and yellow carrots
+biryani	biryani, spiced Indian rice with meat|chicken biryani
+pelmeni	pelmeni, Russian meat dumplings with sour cream|boiled dumplings on a plate|dumplings
+vareniki	vareniki, Ukrainian dumplings with potato filling|pierogi with fried onions
+manti	manti, large steamed meat dumplings|Central Asian steamed dumplings
+khinkali	khinkali, Georgian dumplings with twisted top
+bao	steamed buns, baozi|fluffy white steamed bun with meat filling
+dimsum	dim sum, steamed dumplings in a bamboo basket|gyoza, pan-fried dumplings|shumai
+golubtsy	golubtsy, cabbage rolls stuffed with meat and rice in tomato sauce|stuffed cabbage rolls
+dolma	dolma, stuffed grape leaves|rolled vine leaves stuffed with rice
+kotleta	kotleta, fried meat cutlet|pan-fried meat patties|Russian meat cutlets
+kotleta_chicken	chicken cutlet, minced chicken patty|fried chicken patties
+otbivnaya	breaded pork chop, schnitzel|fried breaded cutlet
+teftely	meatballs in tomato sauce|meatballs in gravy
+stroganoff	beef stroganoff, beef strips in creamy sauce|beef stroganoff with mashed potatoes
+goulash	beef goulash stew with gravy|meat stew in paprika sauce
+chicken_paprika	chicken stewed in sauce|chicken paprikash|braised chicken in creamy sauce
+shashlik	shashlik, grilled meat skewers|shish kebab on skewers|barbecue pork chunks
+lula	lula kebab, grilled minced meat kebab|kofta kebab
+shawarma	shawarma wrap, doner kebab in flatbread|gyro wrap
+wrap	tortilla wrap with chicken and vegetables|burrito|lavash roll
+fried_chicken	fried chicken pieces with crispy skin|chicken drumsticks fried
+wings	chicken wings|buffalo wings with sauce
+nuggets	chicken nuggets
+baked_chicken	roast chicken|baked chicken legs|whole roasted chicken
+chicken_breast	sliced boiled chicken breast|plain cooked chicken breast fillet
+chicken_curry	chicken curry with rice|chicken tikka masala
+steak	grilled beef steak|ribeye steak|filet mignon|prime rib
+pork_roast	roast pork|baked pork loin slices|pork ribs
+rulka	roasted pork knuckle|crispy pork hock
+sausages	grilled sausages|fried sausages|frankfurters
+kolbasa	slices of bologna sausage|boiled sausage slices, mortadella
+salami	salami slices|dry cured sausage slices
+ham	sliced ham
+hot_dog	hot dog, sausage in a bun with mustard
+burger	hamburger|burger with beef patty, lettuce and tomato|pulled pork sandwich
+cheeseburger	cheeseburger with melted cheese
+meatloaf	meatloaf slices
+chili	chili con carne, beans and minced beef in red sauce
+liver	fried liver with onions|beef liver slices
+kholodets	kholodets, meat jelly aspic|meat in clear jelly
+salo	salo, cured pork fat slices on bread|slices of pork lard
+beshbarmak	beshbarmak, boiled meat on wide flat noodles
+satsivi	satsivi, chicken in creamy walnut sauce
+# --- Рыба
+fried_fish	fried fish fillet|fish and chips|battered fried fish
+baked_fish	baked fish fillet|grilled salmon fillet|roasted whole fish
+salmon	lightly salted salmon slices|smoked salmon|salmon gravlax
+herring	salted herring with onions|pickled herring fillets
+fish_cakes	fish cakes|fried fish patties|crab cakes
+shrimp	boiled shrimp|prawns|garlic shrimp
+fried_shrimp	breaded fried shrimp|tempura shrimp
+squid	fried calamari rings|squid
+sushi	sushi rolls|nigiri sushi|sashimi|maki rolls on a plate
+onigiri	onigiri, Japanese rice ball wrapped in seaweed
+poke	poke bowl with raw fish, rice and avocado
+# --- Гарниры и крупы
+rice	plain boiled white rice
+fried_rice	fried rice with vegetables and egg
+risotto	risotto, creamy Italian rice
+paella	paella, Spanish rice with seafood in a pan
+buckwheat	boiled buckwheat groats, kasha|brown buckwheat porridge
+oatmeal	oatmeal porridge with milk|bowl of oat porridge
+rice_porridge	sweet rice porridge with milk
+semolina	semolina porridge, smooth white cream of wheat
+millet	millet porridge, yellow grain porridge
+pasta	plain boiled pasta|macaroni without sauce
+spaghetti	spaghetti with tomato sauce|spaghetti bolognese
+carbonara	spaghetti carbonara with bacon and egg sauce
+mac_cheese	macaroni and cheese
+navy_pasta	makaroni po-flotski, pasta with fried minced meat|pasta with ground beef
+lasagna	lasagna
+moussaka	moussaka, baked eggplant and meat casserole
+noodles	stir-fried noodles with vegetables, wok noodles|lo mein
+pad_thai	pad thai, Thai fried rice noodles with peanuts
+udon	udon, thick Japanese noodles
+couscous	couscous
+mashed_potato	mashed potatoes
+fried_potato	pan-fried potato slices|fried potatoes with onions
+potato_wedges	baked potato wedges with skin
+fries	french fries|poutine
+boiled_potato	boiled potatoes with dill|whole boiled potatoes
+draniki	draniki, potato pancakes|potato fritters
+gratin	potato gratin|baked potato casserole with cheese
+veg_stew	vegetable stew|ratatouille|stewed vegetables
+stuffed_pepper	stuffed bell peppers with meat and rice
+lobio	lobio, Georgian red bean stew
+dal	dal, Indian lentil curry
+veg_curry	vegetable curry
+# --- Яйца и молочное
+omelette	omelette|folded omelet on a plate
+fried_eggs	fried eggs sunny side up|eggs benedict
+scrambled	scrambled eggs with tomatoes|shakshuka
+boiled_egg	boiled eggs cut in half|hard-boiled egg
+deviled_egg	deviled eggs|stuffed egg halves
+syrniki	syrniki, fried cottage cheese pancakes|quark fritters with sour cream
+tvorog	cottage cheese, tvorog in a bowl|farmer cheese
+tvorog_casserole	cottage cheese casserole slice|baked curd pudding
+yogurt	plain yogurt in a bowl|natural yogurt
+kefir	kefir in a glass|glass of fermented milk drink
+milk	glass of milk
+cheese	slices of hard cheese|cheese plate
+fried_cheese	fried cheese|breaded fried cheese sticks|halloumi
+muesli	muesli with yogurt and berries|granola bowl
+blini	blini, thin Russian crepes|stack of crepes
+oladi	oladi, small thick pancakes|stack of pancakes
+waffles	waffles
+toast	french toast|fried bread croutons|toast
+# --- Салаты и закуски
+olivier	olivier salad, Russian potato salad with mayonnaise, peas and sausage
+vinegret	vinegret, beetroot salad with potatoes, carrots and pickles|beet salad
+shuba	herring under a fur coat, layered beet salad with herring
+greek_salad	greek salad with feta, tomatoes, cucumbers and olives
+caesar	caesar salad with chicken and croutons
+crab_salad	crab stick salad with rice, corn and mayonnaise
+veg_salad	fresh vegetable salad with tomatoes and cucumbers
+caprese	caprese salad, tomato and mozzarella slices with basil
+coleslaw	coleslaw, cabbage salad
+potato_salad	potato salad
+nicoise	salad nicoise with tuna, eggs and green beans
+eggplant_caviar	eggplant caviar, baba ganoush|vegetable spread
+hummus	hummus
+guacamole	guacamole
+pickles	pickled cucumbers and tomatoes|marinated vegetables
+kimchi	kimchi
+falafel	falafel balls
+spring_rolls	spring rolls|fried egg rolls
+onion_rings	onion rings
+tacos	tacos
+quesadilla	quesadilla
+nachos	nachos with cheese
+pizza	pizza
+sandwich	sandwich|open-faced sandwich on bread|club sandwich|bruschetta|grilled cheese sandwich
+# --- Хлеб и выпечка
+bread	slices of white bread|wheat bread loaf|garlic bread
+rye_bread	slices of dark rye bread
+lavash	flatbread|lavash|pita bread|naan
+bagel	bagel
+bun	sweet bun|brioche roll
+cinnamon_roll	cinnamon roll with icing
+croissant	croissant
+vatrushka	vatrushka, round bun with cottage cheese filling
+pirozhki	pirozhki, baked stuffed buns|small Russian pies
+pie_meat	meat pie|savory pie slice
+samsa	samsa, triangular puff pastry with meat|samosa
+burek	burek, cheese puff pastry|flaky pastry with cheese
+khachapuri	khachapuri, Georgian cheese bread with egg yolk
+fruit_pie	apple pie|fruit pie slice|fruit tart
+medovik	medovik, layered honey cake
+napoleon	napoleon cake, mille-feuille with cream layers
+cheesecake	cheesecake slice
+choco_cake	chocolate cake slice
+brownie	chocolate brownie
+cake	sponge cake with cream|layer cake slice|tiramisu|red velvet cake|strawberry shortcake
+cupcake	cupcake|muffin
+kulich	kulich, tall Easter bread with white icing
+ice_cream	ice cream scoops|frozen yogurt
+donut	glazed donut|beignets
+cookies	cookies|macarons
+pudding	panna cotta|chocolate mousse|creme brulee|pudding
+kissel	kissel, thick fruit drink|fruit jelly drink in a glass
+kompot	kompot, fruit compote drink in a glass
+halva	halva
+baklava	baklava
+churchkhela	churchkhela, walnut candle sweet
+candy	chocolates and candies|chocolate bar
+# --- Фрукты и овощи
+apple	apple|sliced apples
+banana	banana|bananas
+orange	orange|orange slices
+lemon	lemon
+strawberry	strawberries
+pineapple	pineapple slices
+pomegranate	pomegranate seeds|pomegranate
+fig	figs
+broccoli	broccoli florets
+cauliflower	cauliflower
+cucumber	cucumbers
+zucchini	zucchini|fried zucchini slices
+pepper	bell peppers
+mushroom	button mushrooms|fried mushrooms
+corn	corn on the cob
+cabbage	white cabbage|shredded cabbage
+pumpkin	pumpkin|baked pumpkin pieces
+tomato	tomatoes
+avocado	avocado|sliced avocado
+nuts	mixed nuts
+# --- Напитки
+coffee	black coffee|espresso|americano
+latte	coffee with milk
+tea	cup of tea
+wine	glass of red wine
+beer	glass of beer
+juice	glass of orange juice
+# --- Общие категории
+gen_soup	a bowl of soup
+gen_stew	stew|braised meat and vegetables
+gen_curry	curry
+gen_salad	salad
+gen_pasta	pasta dish|noodles
+gen_rice	rice dish
+gen_dumpling	dumplings|ravioli|gnocchi
+gen_cake	cake|dessert
+gen_bakery	pastry|baked goods
+gen_bread	bread
+gen_poultry	poultry dish|chicken dish
+gen_meat	meat dish|grilled meat
+gen_fish	seafood|fish dish
+gen_egg	egg dish
+gen_tofu	tofu dish
+gen_potato	potato dish
+gen_dish	a plate of food|cooked meal
+# --- Продукты
+p_buckwheat_dry	dry buckwheat groats
+p_rice_dry	uncooked white rice grains
+p_rice_brown	cooked brown rice
+p_oats_dry	dry rolled oats
+p_oatmeal_water	oatmeal porridge cooked with water
+p_buckwheat_milk	buckwheat porridge with milk
+p_millet_dry	dry millet grains
+p_bulgur	cooked bulgur
+p_bulgur_dry	dry bulgur
+p_quinoa	cooked quinoa
+p_barley	cooked pearl barley
+p_semolina_dry	dry semolina
+p_couscous_dry	dry couscous
+p_pasta_dry	uncooked dry pasta
+p_noodles_instant	instant noodles|cup noodles
+p_flour	wheat flour
+p_baton	sliced white loaf
+p_borodinsky	borodinsky bread, dark rye bread with coriander seeds
+p_crispbread	whole grain crispbread
+p_sushki	sushki, small dry bread rings
+p_cornflakes	corn flakes cereal
+p_granola	granola
+p_muesli_dry	dry muesli
+p_lentils_dry	dry lentils
+p_lentils	cooked lentils
+p_chickpeas	cooked chickpeas
+p_beans	cooked beans
+p_beans_canned	canned beans in sauce
+p_peas_canned	canned green peas
+p_corn_canned	canned sweet corn kernels
+p_tofu	tofu block
+p_milk_15	glass of low-fat milk
+p_milk_32	glass of whole milk
+p_kefir_1	glass of low-fat kefir
+p_kefir_32	glass of kefir
+p_ryazhenka	ryazhenka, baked fermented milk in a glass
+p_ayran	ayran, salty yogurt drink
+p_sour_cream_15	sour cream in a bowl
+p_sour_cream_20	thick sour cream
+p_cream_10	pouring cream
+p_cream_33	whipped cream
+p_cottage_0	fat-free cottage cheese
+p_cottage_2	low-fat cottage cheese
+p_cottage_9	cottage cheese
+p_cottage_grain	granular cottage cheese in cream
+p_syrok	glazed curd cheese bar
+p_greek_yogurt	greek yogurt
+p_yogurt_drink	drinking yogurt bottle
+p_mozzarella	mozzarella balls
+p_processed_cheese	processed cheese
+p_brynza	brynza, white brine cheese
+p_feta	feta cheese cubes
+p_cream_cheese	cream cheese
+p_adyghe	adyghe cheese, white fresh cheese
+p_parmesan	parmesan cheese
+p_suluguni	suluguni cheese
+p_butter	butter
+p_condensed_milk	condensed milk
+p_egg_raw	raw chicken eggs
+p_egg_white	egg whites
+p_egg_yolk	egg yolks
+p_quail_egg	quail eggs
+p_chicken_breast_raw	raw chicken breast fillet
+p_chicken_thigh_raw	raw chicken thighs
+p_chicken_thigh_roast	roasted chicken thighs with skin
+p_chicken_whole	whole raw chicken
+p_turkey_breast	raw turkey breast fillet
+p_beef_lean	raw lean beef
+p_beef_boiled	boiled beef slices
+p_beef_mince	raw ground beef
+p_mixed_mince	raw minced meat
+p_pork_lean	raw pork
+p_lamb	raw lamb meat
+p_beef_liver	raw beef liver
+p_chicken_liver	chicken livers
+p_chicken_hearts	chicken hearts
+p_bacon	bacon strips
+p_doktorskaya	doktorskaya sausage slices
+p_tushenka	canned stewed beef
+p_salmon_raw	raw salmon fillet
+p_pink_salmon	pink salmon fillet
+p_cod	cod fillet
+p_pollock	pollock fish
+p_hake	hake fish
+p_tilapia	tilapia fillet
+p_mackerel	mackerel fish|smoked mackerel
+p_tuna_canned	canned tuna
+p_sardines	sardines in oil
+p_sprats	sprats in oil
+p_red_caviar	red caviar|salmon roe on bread
+p_crab_sticks	crab sticks, surimi
+p_mussels	mussels
+p_carrot	carrots
+p_beet	beetroot
+p_onion	onions
+p_garlic	garlic
+p_potato_raw	raw potatoes
+p_sweet_potato	sweet potato
+p_chinese_cabbage	napa cabbage
+p_sauerkraut	sauerkraut
+p_eggplant	eggplant
+p_spinach	spinach leaves
+p_lettuce	lettuce leaves
+p_arugula	arugula
+p_green_beans	green beans
+p_radish	radishes
+p_celery	celery stalks
+p_cherry_tomato	cherry tomatoes
+p_olives	olives
+p_herbs	fresh dill and parsley
+p_porcini	porcini mushrooms
+p_pear	pear
+p_tangerine	tangerines, mandarins
+p_grapefruit	grapefruit
+p_kiwi	kiwi fruit
+p_grapes	grapes
+p_peach	peach
+p_apricot	apricots
+p_plum	plums
+p_sweet_cherry	sweet cherries
+p_cherry	sour cherries
+p_watermelon	watermelon slice
+p_melon	melon slices
+p_persimmon	persimmon
+p_mango	mango
+p_blueberry	blueberries
+p_raspberry	raspberries
+p_currant	blackcurrants
+p_cranberry	cranberries
+p_dates	dates
+p_dried_apricot	dried apricots
+p_raisins	raisins
+p_prunes	prunes
+p_walnut	walnuts
+p_almond	almonds
+p_hazelnut	hazelnuts
+p_cashew	cashews
+p_peanut	peanuts
+p_pistachio	pistachios
+p_sunflower_seeds	sunflower seeds
+p_pumpkin_seeds	pumpkin seeds
+p_chia	chia seeds|chia pudding
+p_sesame	sesame seeds
+p_peanut_butter	peanut butter
+p_honey	honey
+p_jam	jam|fruit preserve
+p_dark_chocolate	dark chocolate
+p_milk_chocolate	milk chocolate bar
+p_marshmallow	zefir, Russian marshmallow
+p_marmalade	fruit jelly candies, marmalade
+p_gingerbread	pryaniki, Russian gingerbread cookies
+p_oat_cookies	oatmeal cookies
+p_crackers	crackers
+p_chips	potato chips
+p_protein_bar	protein bar
+p_tea_sugar	cup of tea with sugar
+p_cappuccino	cappuccino with milk foam
+p_latte	latte in a glass
+p_cocoa	cup of hot cocoa
+p_cola	glass of cola
+p_cola_zero	can of diet cola
+p_apple_juice	glass of apple juice
+p_mors	mors, red berry drink
+p_kvass	kvass, brown bread drink
+p_energy	energy drink can
+p_white_wine	glass of white wine
+p_cheburek	cheburek, fried half-moon pastry with meat
+# --- Не еда: если снимок больше похож на это, чем на любое блюдо, честно говорим, что еды не видно.
+_nonfood	a cat|a dog|a person|a selfie|a group of people|a landscape|a city street|a room interior|a car|a computer screen|a screenshot of a phone|a document with text|a book|a hand|an empty plate|an empty table|a blurry dark photo|a flower|a toy

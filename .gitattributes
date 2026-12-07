@@ -1,0 +1,4 @@
+# Части модели распознавания еды (см. tools/vision/export_model.py): двоичные, без диффов.
+app/models/*.part* binary
+*.tflite binary
+*.task binary

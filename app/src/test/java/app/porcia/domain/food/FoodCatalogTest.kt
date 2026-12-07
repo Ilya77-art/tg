@@ -4,31 +4,33 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.util.zip.ZipFile
 import kotlin.math.abs
 
 class FoodCatalogTest {
 
     private val catalog = FoodCatalog.parse(File("src/main/assets/foods.tsv").readText())
 
-    /** Метки зашиты в сами файлы моделей (TFLite metadata — zip в конце файла). */
-    private fun modelLabels(model: String, entry: String): Set<String> =
-        ZipFile(File("src/main/assets/models/$model")).use { z ->
-            z.getInputStream(z.getEntry(entry)).bufferedReader().readLines().map { it.trim() }.toSet()
-        }
+    /** Описания блюд для фото (tools/vision/photo_prompts.tsv): id → описания. */
+    private val prompts: Map<String, List<String>> = File("../tools/vision/photo_prompts.tsv").readLines()
+        .filter { it.isNotBlank() && !it.startsWith("#") }
+        .associate { line -> line.substringBefore('\t') to line.substringAfter('\t').split('|').map { it.trim() } }
 
     @Test
-    fun `every label exists in the model it refers to`() {
-        val food = modelLabels("aiy_food_v1.tflite", "probability-labels-en.txt")
-        val imagenet = modelLabels("efficientnet_lite0.tflite", "labels_without_background.txt")
-        val missing = catalog.foods.flatMap { f -> f.labels.map { f.id to it } }.filter { (_, l) ->
-            when {
-                l.startsWith("f:") -> l.substring(2) !in food
-                l.startsWith("i:") -> l.substring(2) !in imagenet
-                else -> true
-            }
-        }
-        assertTrue("Нет в моделях: $missing", missing.isEmpty())
+    fun `every dish can be found on a photo`() {
+        val unknown = prompts.keys.filter { catalog[it] == null && !it.startsWith("_") }
+        assertTrue("Нет в справочнике: $unknown", unknown.isEmpty())
+        // Блюда (не продукты) — все с описаниями; без описаний только то, что на фото не отличить.
+        val dishes = catalog.foods.filter { !it.id.startsWith("p_") }.map { it.id }
+        assertTrue("Без описаний: ${dishes - prompts.keys}", (dishes - prompts.keys).isEmpty())
+        prompts.values.flatten().forEach { assertTrue(it.isNotBlank()) }
+    }
+
+    @Test
+    fun `text vectors are rebuilt after every prompt change`() {
+        val index = FoodTextIndex.read(File("src/main/assets/models/food_text.bin").readBytes())
+        // Строк столько же, сколько описаний, в том же порядке: иначе забыли запустить build_embeddings.py.
+        assertEquals(prompts.flatMap { (id, d) -> d.map { id } }, index.rowIds)
+        assertTrue(index.scale > 50f && index.bias < 0f)
     }
 
     @Test
@@ -46,18 +48,6 @@ class FoodCatalogTest {
                 abs(fromMacros - f.kcal100) <= maxOf(25.0, f.kcal100 * 0.2),
             )
         }
-        catalog.foods.filter { it.isGeneric }.forEach { assertTrue(it.labels.isEmpty()) }
-    }
-
-    @Test
-    fun `every generic rule points to a catalog entry`() {
-        val names = listOf("Palóc soup", "Galbi-tang", "Irish stew", "Chicken curry x", "Kung Pao chicken", "Spotted dick")
-        names.forEach { assertTrue(it, catalog[FoodRanking.genericFor(it)] != null) }
-        assertEquals("gen_soup", FoodRanking.genericFor("Palóc soup"))
-        assertEquals("gen_soup", FoodRanking.genericFor("Galbi-tang"))
-        assertEquals("gen_poultry", FoodRanking.genericFor("Kung Pao chicken"))
-        assertEquals("gen_dish", FoodRanking.genericFor("Tanghulu"))
-        assertEquals("gen_dish", FoodRanking.genericFor("Spotted dick"))
     }
 
     @Test
@@ -74,50 +64,6 @@ class FoodCatalogTest {
         assertTrue(catalog.foods.count { it.id.startsWith("p_") } >= 150)
         assertTrue(catalog.search("ёлка-палка").isEmpty())
         assertTrue(catalog.search("  ").isEmpty())
-    }
-
-    // Ниже — реальные ответы моделей на тестовые фото (проверено в MediaPipe на компьютере).
-
-    @Test
-    fun `burger photo ranks burgers first`() {
-        val scores = listOf(
-            LabelScore("f:Hamburger", 0.582f), LabelScore("f:Cheeseburger", 0.25f), LabelScore("f:Veggie burger", 0.07f),
-            LabelScore("f:Patty", 0.02f), LabelScore("f:BLT", 0.016f),
-            LabelScore("i:cheeseburger", 0.953f), LabelScore("i:mushroom", 0.012f),
-        )
-        val ranked = FoodRanking.rank(scores, catalog)
-        assertEquals(listOf("cheeseburger", "burger"), ranked.take(2).map { it.food.id })
-        assertEquals(0.652f, ranked[1].score, 0.001f) // Hamburger + Veggie burger
-        assertEquals("Hamburger", ranked[1].modelLabel)
-        assertTrue(ranked.none { it.food.id == "mushroom" }) // ниже порога
-    }
-
-    @Test
-    fun `coffee photo trusts the general model`() {
-        val scores = listOf(
-            LabelScore("f:Caramel", 0.387f), LabelScore("f:Dulce de leche", 0.062f), LabelScore("f:Bisque", 0.023f),
-            LabelScore("i:espresso", 0.859f), LabelScore("i:cup", 0.086f), LabelScore("i:coffee mug", 0.027f),
-        )
-        val ranked = FoodRanking.rank(scores, catalog)
-        assertEquals("coffee", ranked.first().food.id)
-        assertTrue(ranked.first().score >= FoodRanking.CONFIDENT_SCORE)
-    }
-
-    @Test
-    fun `unknown dish falls back to a category and cat photo finds nothing`() {
-        val soup = FoodRanking.rank(listOf(LabelScore("f:Palóc soup", 0.5f)), catalog)
-        assertEquals("gen_soup", soup.single().food.id)
-        assertEquals(0.35f, soup.single().score, 0.001f)
-        assertEquals("Palóc soup", soup.single().modelLabel)
-
-        val cat = FoodRanking.rank(
-            listOf(
-                LabelScore("f:/m/05tdq1", 0.051f), LabelScore("f:__background__", 0.04f),
-                LabelScore("i:Egyptian cat", 0.277f), LabelScore("i:tabby", 0.035f),
-            ),
-            catalog,
-        )
-        assertTrue(cat.isEmpty())
     }
 
     @Test

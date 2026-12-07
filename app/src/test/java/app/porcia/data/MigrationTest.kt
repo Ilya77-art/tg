@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import app.porcia.data.db.AppDatabase
+import app.porcia.data.db.PhotoMemoryEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -21,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Обновление с 1.4: база версии 1 переходит на 2 без потери дневника, продуктов и замеров. */
+/** Обновление с 1.4: база версии 1 переходит на 2 и 3 без потери дневника, продуктов и замеров. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MigrationTest {
@@ -29,13 +30,13 @@ class MigrationTest {
     private val name = "migration-test.db"
 
     @Test
-    fun migrate1To2KeepsData() {
+    fun migrate1To3KeepsData() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ctx.deleteDatabase(name)
         createVersion1(ctx)
 
         val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3)
             .allowMainThreadQueries()
             .build()
         runBlocking {
@@ -57,6 +58,14 @@ class MigrationTest {
             choices.record("f:Borscht", "shchi")
             val saved = choices.forLabels(listOf("f:Borscht")).associate { it.foodId to it.count }
             assertEquals(mapOf("borscht" to 2, "shchi" to 1), saved)
+
+            // 1.9: память фото — хранит последние снимки, старые вытесняются
+            val memory = db.photoMemoryDao()
+            repeat(4) { i ->
+                memory.insert(PhotoMemoryEntity(embedding = byteArrayOf(i.toByte(), 0), foodIds = "borscht", createdAt = i.toLong()))
+            }
+            memory.trim(keep = 2)
+            assertEquals(listOf(3, 2), memory.recent(10).map { it.embedding[0].toInt() })
         }
         db.close()
         ctx.deleteDatabase(name)

@@ -1,226 +1,226 @@
 # Справочник блюд для распознавания по фото и офлайн-поиска.
-# Колонки: id, название, ккал, белки, жиры, углеводы (на 100 г), порция (г), метки моделей, синонимы для поиска, нутриенты на 100 г.
-# Метки: f:<класс модели AIY food_V1>, i:<класс ImageNet (EfficientNet-Lite0)>. Значения — типичные, по справочникам состава блюд.
+# Колонки: id, название, ккал, белки, жиры, углеводы (на 100 г), порция (г), синонимы для поиска, нутриенты на 100 г.
+# Значения — типичные, по справочникам состава блюд. Как блюдо выглядит на фото — tools/vision/photo_prompts.tsv.
 # Нутриенты (витамины, минералы, жирные кислоты) взяты из близкой записи USDA SR Legacy или BLS 4.0 (см. fooddb.tsv).
 # --- Супы
-borscht	Борщ со сметаной	55	2.8	2.9	4.6	300	f:Borscht	борщ
-shchi	Щи	40	1.8	2.2	3.4	300	f:Shchi;f:Cabbage soup	щи капустные
-solyanka	Солянка мясная	70	4.6	4.5	2.6	300	f:Solyanka	солянка
-rassolnik	Рассольник	45	1.8	2.3	4.5	300	f:Rassolnik	рассольник
-ukha	Уха	46	5.0	1.6	3.0	300	f:Ukha;f:Fisherman's soup;f:Psarosoupa;f:Caldeirada	рыбный суп
-okroshka	Окрошка на кефире	60	3.3	3.2	4.5	300	f:Okroshka;f:Tarator	окрошка
-chicken_soup	Куриный суп с лапшой	40	2.9	1.4	4.0	300	f:Caldo de pollo;f:Samgye-tang;f:Macaroni soup;f:Chikhirtma	куриный суп лапша бульон	fib=0.8;sug=1.12;sfa=0.18;mufa=0.4;pufa=0.18;chol=8;na=161;k=317;ca=12;mg=8;p=36;fe=0.34;zn=0.47;vc=0.5
-broth	Бульон	15	2.0	0.6	0.3	300	f:Consommé;i:consomme	бульон
-pea_soup	Гороховый суп	66	4.4	2.0	7.7	300	f:Pea soup;f:Fasolada;f:Senate bean soup	гороховый суп	fib=3;sug=1.4;sfa=0.7;mufa=1.25;pufa=0.56;na=200
-cream_soup	Крем-суп овощной	60	1.8	3.8	4.8	300	f:Vichyssoise;f:Leek soup;f:Sweet potato soup;f:Cucumber soup	суп-пюре крем-суп грибной тыквенный	fib=0.7;sug=1.62;sfa=2.5;mufa=1.12;pufa=0.144;na=180
-kharcho	Харчо	70	4.0	3.5	5.5	300	f:Kharcho	харчо
-lagman	Лагман	95	5.0	3.6	10.5	350	f:Lamian;f:Beef noodle soup	лагман
-minestrone	Минестроне	40	1.6	1.2	5.6	300	f:Minestrone;f:Ribollita	овощной суп
-gazpacho	Гаспачо	30	0.9	1.2	4.0	250	f:Gazpacho;f:Salmorejo	томатный суп
-miso	Мисо-суп	25	2.0	0.9	2.4	250	f:Miso soup	мисо
-ramen	Рамен	90	5.0	3.5	10.0	400	f:Ramen;f:Champon;f:Wonton noodles	рамен лапша суп
-pho	Фо бо	50	3.6	1.0	6.6	400	f:Pho;f:Bún bò Huế	фо
-tom_yum	Том ям	45	4.0	2.2	2.4	300	f:Tom yum;f:Tom kha kai	том ям
-onion_soup	Луковый суп	55	2.3	2.8	5.0	300	f:French onion soup	луковый суп
-chowder	Сливочный суп с морепродуктами	80	3.5	4.5	6.5	300	f:Clam chowder;f:Chowder;f:Corn chowder;f:Bisque;f:Cullen skink	чаудер
-goulash_soup	Суп-гуляш	75	5.5	3.6	5.2	300	f:Gulyásleves;f:Bob chorba;f:Chorba	гуляш суп	fib=0.2;sug=1.1;sfa=1.3;mufa=2.2;pufa=0.8;na=269;alc=0.26
+borscht	Борщ со сметаной	55	2.8	2.9	4.6	300	борщ
+shchi	Щи	40	1.8	2.2	3.4	300	щи капустные
+solyanka	Солянка мясная	70	4.6	4.5	2.6	300	солянка
+rassolnik	Рассольник	45	1.8	2.3	4.5	300	рассольник
+ukha	Уха	46	5.0	1.6	3.0	300	рыбный суп
+okroshka	Окрошка на кефире	60	3.3	3.2	4.5	300	окрошка
+chicken_soup	Куриный суп с лапшой	40	2.9	1.4	4.0	300	куриный суп лапша бульон	fib=0.8;sug=1.12;sfa=0.18;mufa=0.4;pufa=0.18;chol=8;na=161;k=317;ca=12;mg=8;p=36;fe=0.34;zn=0.47;vc=0.5
+broth	Бульон	15	2.0	0.6	0.3	300	бульон
+pea_soup	Гороховый суп	66	4.4	2.0	7.7	300	гороховый суп	fib=3;sug=1.4;sfa=0.7;mufa=1.25;pufa=0.56;na=200
+cream_soup	Крем-суп овощной	60	1.8	3.8	4.8	300	суп-пюре крем-суп грибной тыквенный	fib=0.7;sug=1.62;sfa=2.5;mufa=1.12;pufa=0.144;na=180
+kharcho	Харчо	70	4.0	3.5	5.5	300	харчо
+lagman	Лагман	95	5.0	3.6	10.5	350	лагман
+minestrone	Минестроне	40	1.6	1.2	5.6	300	овощной суп
+gazpacho	Гаспачо	30	0.9	1.2	4.0	250	томатный суп
+miso	Мисо-суп	25	2.0	0.9	2.4	250	мисо
+ramen	Рамен	90	5.0	3.5	10.0	400	рамен лапша суп
+pho	Фо бо	50	3.6	1.0	6.6	400	фо
+tom_yum	Том ям	45	4.0	2.2	2.4	300	том ям
+onion_soup	Луковый суп	55	2.3	2.8	5.0	300	луковый суп
+chowder	Сливочный суп с морепродуктами	80	3.5	4.5	6.5	300	чаудер
+goulash_soup	Суп-гуляш	75	5.5	3.6	5.2	300	гуляш суп	fib=0.2;sug=1.1;sfa=1.3;mufa=2.2;pufa=0.8;na=269;alc=0.26
 # --- Горячее: мясо и птица
-pilaf	Плов	180	6.8	7.5	21.5	300	f:Pilaf	плов
-biryani	Бирьяни	170	7.0	6.0	22.0	300	f:Hyderabadi biryani;f:Majboos;f:Mandi;f:Maqluba	бирьяни
-pelmeni	Пельмени	245	11.9	12.4	22.0	250	f:Dumpling;f:Jiaozi;f:Chuchvara;f:Kalduny;f:Maultasche	пельмени
-vareniki	Вареники с картофелем	200	4.5	5.3	33.5	250	f:Pierogi;f:Kopytka	вареники
-manti	Манты	220	10.0	11.0	20.0	250	f:Manti	манты
-khinkali	Хинкали	230	10.5	10.6	23.0	250	f:Khinkali	хинкали
-bao	Паровые булочки с мясом	230	8.0	8.0	32.0	150	f:Baozi;f:Cha siu bao;f:Bánh bao;f:Nikuman	баоцзы пянсе
-dimsum	Димсамы	200	9.0	8.0	23.0	150	f:Dim sum;f:Har gow;f:Shumai;f:Xiaolongbao;f:Wonton	димсамы
-golubtsy	Голубцы	105	6.2	5.8	7.4	250	f:Cabbage roll;f:Gołąbki;f:Sarma	голубцы
-dolma	Долма	150	7.0	10.0	8.0	200	f:Dolma	долма
-kotleta	Котлета мясная	230	15.0	15.0	9.0	120	f:Patty;f:Salisbury steak;f:Wallenbergare;f:Pljeskavica;f:Zrazy;f:Frikadeller	котлета зразы
-kotleta_chicken	Котлета куриная	190	18.0	10.0	7.0	110	f:Pozharsky cutlet	куриная котлета пожарская
-otbivnaya	Отбивная в панировке	260	20.0	15.0	11.0	150	f:Schnitzel;f:Kotlet schabowy;f:Escalope;f:Tonkatsu;f:Cordon bleu;f:Karađorđeva šnicla;f:Chicken fried steak	шницель отбивная
-teftely	Тефтели в соусе	150	9.5	9.0	7.5	200	f:Meatball;f:Köttbullar;f:Kofta;f:Smyrna meatballs;f:Steamed meatball;f:Beef ball	тефтели фрикадельки	fib=0.4;sug=0.75;sfa=4.2;mufa=3.46;pufa=0.71;na=331
-stroganoff	Бефстроганов	200	14.0	15.0	3.0	200	f:Beef Stroganoff;f:Sausage Stroganoff;f:Zürcher Geschnetzeltes	бефстроганов
-goulash	Гуляш	150	13.0	9.5	3.5	200	f:Goulash;f:American goulash;f:Ragout;f:Carbonade flamande;f:Beef bourguignon;f:Hachee	гуляш тушёная говядина
-chicken_paprika	Курица тушёная в соусе	140	14.0	8.0	3.0	250	f:Chicken paprikash;f:Chakapuli;f:Coq au vin;f:Chicken à la King;f:Fricasse	курица тушёная фрикасе
-shashlik	Шашлык	230	20.0	16.0	1.0	200	f:Shashlik;f:Souvlaki;f:Satay;f:Yakitori;f:Arrosticini;f:Shish taouk;f:Jujeh kabab;f:Spiedie;f:Pincho;f:Frigărui;f:Espetada;f:Sosatie;f:Kushikatsu	шашлык
-lula	Люля-кебаб	260	16.0	20.0	3.0	150	f:Ćevapi;f:Mititei;f:Shami kebab	люля кебаб
-shawarma	Шаурма	220	10.0	11.0	20.0	300	f:Shawarma;f:Gyro;f:Tantuni	шаурма шаверма
-wrap	Ролл в лаваше	200	9.0	8.0	23.0	250	f:Wrap;f:Burrito;f:Breakfast burrito;f:Mission burrito;f:Chimichanga;i:burrito	ролл буррито лаваш
-fried_chicken	Курица жареная	250	23.0	15.0	6.0	200	f:Fried chicken;f:Crispy fried chicken;f:Ayam goreng;f:Hot chicken;f:Chicken fingers;f:Orange chicken;f:Sesame chicken	курица жареная	fib=0;sug=0;sfa=1.27;mufa=1.54;pufa=0.98;chol=85;na=77;k=247;ca=15;mg=27;p=216;fe=1.06;zn=1.23;cu=0.05;mn=0.017;se=24.4;va=9;vd=0.1;ve=0.27;vk=0.3;vc=0;b1=0.065;b2=0.116;b3=12.4;b5=0.972;b6=0.6;b9=4;b12=0.34;cho=84
-wings	Куриные крылышки	280	22.0	20.0	3.0	200	f:Buffalo wing;f:Swiss wing	крылья крылышки
-nuggets	Наггетсы	290	15.0	18.0	17.0	150	f:Chicken nugget	наггетсы
-baked_chicken	Курица запечённая	190	25.0	10.0	0.5	200	f:White cut chicken;f:Tandoori chicken;f:Kai yang;f:Cornish game hen;f:Soy sauce chicken;f:Wenchang chicken;f:Chicken Maryland;f:Hainanese chicken rice	курица запеченная окорочок
-chicken_breast	Куриная грудка отварная	137	29.8	1.8	0.5	150		грудка курица филе
-chicken_curry	Курица карри	150	13.0	8.0	6.0	250	f:Chicken curry;f:Butter chicken;f:Chicken karahi;f:Murgh musallam;f:Japanese curry;f:Red curry;f:Green curry;f:Massaman curry	карри
-steak	Стейк говяжий	230	26.0	14.0	0.0	200	f:Delmonico steak;f:London broil;f:Steak Diane;f:Churrasco;f:Carne asada;f:Bistek;f:Bife a cavalo;f:Surf and turf;f:Roast beef;f:Steak de Burgo;f:Swiss steak	стейк говядина ростбиф	fib=0;sug=0;sfa=5.35;mufa=7.5;pufa=0.553;chol=84;na=89;k=361;ca=7;mg=26;p=226;fe=3.16;zn=9.99;cu=0.159;se=35.6;va=7;vd=0.2;vk=1.6;vc=0;b1=0.074;b2=0.26;b3=3.92;b6=0.396;b9=6;b12=2.77
-pork_roast	Свинина запечённая	260	24.0	18.0	0.0	200	f:Flæskesteg;f:Siu yuk;f:Char siu;f:Suckling pig;f:Babi panggang;f:Red braised pork belly;f:Twice-cooked pork	свинина буженина
-rulka	Рулька свиная	290	22.0	22.0	0.0	250	f:Schweinshaxe;f:Jokbal	рулька
-sausages	Сосиски / колбаски	260	11.0	23.9	1.6	100	f:Bratwurst;f:Kielbasa;f:Sausage;f:Breakfast sausage;f:Andouille;f:Boerewors;f:Debrecener;f:Falukorv;f:Chorizo;f:Merguez;f:Cudighi	сосиски колбаски сардельки
-kolbasa	Колбаса варёная	260	12.0	23.0	1.0	50	f:Bologna sausage;f:Mortadella;f:Lebanon bologna	колбаса докторская
-salami	Колбаса сырокопчёная	470	24.0	41.0	1.0	30	f:Salami;f:Pepperoni;f:Fuet;f:Ciauscolo	салями сервелат	fib=0.08;sug=0;sfa=15.6;mufa=18.1;pufa=4.8;na=1500
-ham	Ветчина	270	14.0	24.0	1.0	50	f:Prosciutto;f:Jamón;f:Jamón serrano;f:Jamón ibérico;f:Prosciutto di Norcia	ветчина хамон	fib=0;sug=0;sfa=7.18;mufa=9.58;pufa=2.47;chol=70;na=1245;k=311;ca=10;mg=16;p=157;fe=0.79;zn=1.9;cu=0.08;mn=0.031;se=20;va=0;vd=0.7;ve=0.27;vk=0;vc=0;b1=0.712;b2=0.19;b3=4.16;b5=0.18;b6=0.26;b9=1;b12=0.95;cho=69.4
-hot_dog	Хот-дог	270	10.0	15.0	24.0	150	f:Hot dog;f:Chili dog;f:Corn dog;f:Chicago-style hot dog;f:Coney Island hot dog;f:Michigan hot dog;f:Seattle-style hot dog;f:Italian hot dog;f:Dodger Dog;f:Cheese dog;i:hotdog	хот-дог	fib=1.7;sug=2.97;sfa=2.58;mufa=3.17;pufa=1.27;na=800
-burger	Бургер	250	13.0	12.0	22.0	220	f:Hamburger;f:Veggie burger;f:Buffalo burger;f:Afghani burger;f:Chili burger;f:Luther Burger;f:Jucy Lucy;f:Patty melt	бургер гамбургер
-cheeseburger	Чизбургер	265	14.0	13.0	23.0	220	f:Cheeseburger;f:Ciabatta Bacon Cheeseburger;i:cheeseburger	чизбургер	fib=1;sug=4.49;sfa=6.84;mufa=5.7;pufa=1.52;chol=45;na=602;k=178;ca=93;mg=24;p=143;fe=2.5;zn=2.4;cu=0.11;mn=0.29;se=24.4;ve=0.1;vk=5.7;vc=0.2;b1=0.303;b2=0.24;b3=3.4;b5=0.23;b6=0.09
-meatloaf	Мясной рулет	220	15.0	15.0	7.0	200	f:Meatloaf;f:Leberkäse;f:Meatcake;i:meat loaf	мясной рулет запеканка мясная
-chili	Чили кон карне	120	8.0	5.0	10.0	300	f:Chili con carne;f:Cincinnati chili;f:Frijoles charros	чили фасоль с мясом
-liver	Печень жареная	200	22.0	10.0	5.0	150	f:Liver and onions;f:Calf's liver and bacon	печень печёнка
-kholodets	Холодец	120	14.0	7.0	0.5	150	f:Aspic;f:Pork jelly;f:Pihtije;f:Jambon persillé	холодец студень заливное
-salo	Сало	797	2.4	89.0	0.0	30	f:Salo	сало
-beshbarmak	Бешбармак	180	11.0	8.0	16.0	300	f:Beshbarmak	бешбармак
-satsivi	Сациви	200	15.0	14.0	4.0	200	f:Satsivi	сациви
+pilaf	Плов	180	6.8	7.5	21.5	300	плов
+biryani	Бирьяни	170	7.0	6.0	22.0	300	бирьяни
+pelmeni	Пельмени	245	11.9	12.4	22.0	250	пельмени
+vareniki	Вареники с картофелем	200	4.5	5.3	33.5	250	вареники
+manti	Манты	220	10.0	11.0	20.0	250	манты
+khinkali	Хинкали	230	10.5	10.6	23.0	250	хинкали
+bao	Паровые булочки с мясом	230	8.0	8.0	32.0	150	баоцзы пянсе
+dimsum	Димсамы	200	9.0	8.0	23.0	150	димсамы
+golubtsy	Голубцы	105	6.2	5.8	7.4	250	голубцы
+dolma	Долма	150	7.0	10.0	8.0	200	долма
+kotleta	Котлета мясная	230	15.0	15.0	9.0	120	котлета зразы
+kotleta_chicken	Котлета куриная	190	18.0	10.0	7.0	110	куриная котлета пожарская
+otbivnaya	Отбивная в панировке	260	20.0	15.0	11.0	150	шницель отбивная
+teftely	Тефтели в соусе	150	9.5	9.0	7.5	200	тефтели фрикадельки	fib=0.4;sug=0.75;sfa=4.2;mufa=3.46;pufa=0.71;na=331
+stroganoff	Бефстроганов	200	14.0	15.0	3.0	200	бефстроганов
+goulash	Гуляш	150	13.0	9.5	3.5	200	гуляш тушёная говядина
+chicken_paprika	Курица тушёная в соусе	140	14.0	8.0	3.0	250	курица тушёная фрикасе
+shashlik	Шашлык	230	20.0	16.0	1.0	200	шашлык
+lula	Люля-кебаб	260	16.0	20.0	3.0	150	люля кебаб
+shawarma	Шаурма	220	10.0	11.0	20.0	300	шаурма шаверма
+wrap	Ролл в лаваше	200	9.0	8.0	23.0	250	ролл буррито лаваш
+fried_chicken	Курица жареная	250	23.0	15.0	6.0	200	курица жареная	fib=0;sug=0;sfa=1.27;mufa=1.54;pufa=0.98;chol=85;na=77;k=247;ca=15;mg=27;p=216;fe=1.06;zn=1.23;cu=0.05;mn=0.017;se=24.4;va=9;vd=0.1;ve=0.27;vk=0.3;vc=0;b1=0.065;b2=0.116;b3=12.4;b5=0.972;b6=0.6;b9=4;b12=0.34;cho=84
+wings	Куриные крылышки	280	22.0	20.0	3.0	200	крылья крылышки
+nuggets	Наггетсы	290	15.0	18.0	17.0	150	наггетсы
+baked_chicken	Курица запечённая	190	25.0	10.0	0.5	200	курица запеченная окорочок
+chicken_breast	Куриная грудка отварная	137	29.8	1.8	0.5	150	грудка курица филе
+chicken_curry	Курица карри	150	13.0	8.0	6.0	250	карри
+steak	Стейк говяжий	230	26.0	14.0	0.0	200	стейк говядина ростбиф	fib=0;sug=0;sfa=5.35;mufa=7.5;pufa=0.553;chol=84;na=89;k=361;ca=7;mg=26;p=226;fe=3.16;zn=9.99;cu=0.159;se=35.6;va=7;vd=0.2;vk=1.6;vc=0;b1=0.074;b2=0.26;b3=3.92;b6=0.396;b9=6;b12=2.77
+pork_roast	Свинина запечённая	260	24.0	18.0	0.0	200	свинина буженина
+rulka	Рулька свиная	290	22.0	22.0	0.0	250	рулька
+sausages	Сосиски / колбаски	260	11.0	23.9	1.6	100	сосиски колбаски сардельки
+kolbasa	Колбаса варёная	260	12.0	23.0	1.0	50	колбаса докторская
+salami	Колбаса сырокопчёная	470	24.0	41.0	1.0	30	салями сервелат	fib=0.08;sug=0;sfa=15.6;mufa=18.1;pufa=4.8;na=1500
+ham	Ветчина	270	14.0	24.0	1.0	50	ветчина хамон	fib=0;sug=0;sfa=7.18;mufa=9.58;pufa=2.47;chol=70;na=1245;k=311;ca=10;mg=16;p=157;fe=0.79;zn=1.9;cu=0.08;mn=0.031;se=20;va=0;vd=0.7;ve=0.27;vk=0;vc=0;b1=0.712;b2=0.19;b3=4.16;b5=0.18;b6=0.26;b9=1;b12=0.95;cho=69.4
+hot_dog	Хот-дог	270	10.0	15.0	24.0	150	хот-дог	fib=1.7;sug=2.97;sfa=2.58;mufa=3.17;pufa=1.27;na=800
+burger	Бургер	250	13.0	12.0	22.0	220	бургер гамбургер
+cheeseburger	Чизбургер	265	14.0	13.0	23.0	220	чизбургер	fib=1;sug=4.49;sfa=6.84;mufa=5.7;pufa=1.52;chol=45;na=602;k=178;ca=93;mg=24;p=143;fe=2.5;zn=2.4;cu=0.11;mn=0.29;se=24.4;ve=0.1;vk=5.7;vc=0.2;b1=0.303;b2=0.24;b3=3.4;b5=0.23;b6=0.09
+meatloaf	Мясной рулет	220	15.0	15.0	7.0	200	мясной рулет запеканка мясная
+chili	Чили кон карне	120	8.0	5.0	10.0	300	чили фасоль с мясом
+liver	Печень жареная	200	22.0	10.0	5.0	150	печень печёнка
+kholodets	Холодец	120	14.0	7.0	0.5	150	холодец студень заливное
+salo	Сало	797	2.4	89.0	0.0	30	сало
+beshbarmak	Бешбармак	180	11.0	8.0	16.0	300	бешбармак
+satsivi	Сациви	200	15.0	14.0	4.0	200	сациви
 # --- Рыба и морепродукты
-fried_fish	Рыба жареная	190	18.0	10.0	6.0	150	f:Fried fish;f:Ikan goreng;f:Finnan haddie;f:Fish slice	рыба жареная минтай треска	fib=0.4;sfa=3.48;mufa=5.32;pufa=2.92;chol=84;na=348;k=340;ca=32;mg=42;p=217;fe=0.86;zn=0.52;cu=0.065;mn=0.08;se=38.8;va=23;vc=0;b1=0.09;b2=0.13;b3=4.3;b5=0.74;b6=0.26;b9=45;b12=2.1
-baked_fish	Рыба запечённая	140	20.0	6.0	1.0	150	f:Masgouf;f:Huachinango a la Veracruzana;f:Bacalhau;f:Bacalhau com natas	рыба запеченная
-salmon	Лосось слабосолёный	200	21.0	12.5	0.0	80	f:Gravlax	лосось семга форель
-herring	Сельдь солёная	220	17.5	16.5	0.0	80	f:Rollmops;f:Kipper;f:Isterband	селёдка сельдь	fib=0;sug=0;sfa=2.81;mufa=7.65;pufa=3.65;na=4817
-fish_cakes	Рыбные котлеты	170	13.0	9.0	9.0	150	f:Fish ball;f:Crab cake;f:Brandade	рыбные котлеты
-shrimp	Креветки	100	21.0	1.5	0.0	150	f:White boiled shrimp;f:Garlic butter shrimp;f:Scampi;f:Steamed clams	креветки морепродукты
-fried_shrimp	Креветки в кляре	240	14.0	12.0	19.0	150	f:Fried shrimp;f:Prawn ball;f:Tempura	креветки темпура
-squid	Кальмары	120	18.0	3.5	3.0	150	f:Squid;f:Octopus;f:Orange cuttlefish	кальмар осьминог
-sushi	Суши и роллы	150	6.0	3.0	25.0	200	f:Sushi;f:Gimbap;f:Spam musubi	суши роллы
-onigiri	Онигири	170	4.0	1.0	36.0	120	f:Onigiri	онигири рисовый шарик
-poke	Поке	140	9.0	5.0	15.0	350	f:Poke;f:Bibimbap;f:Ogok-bap	поке боул бибимбап
+fried_fish	Рыба жареная	190	18.0	10.0	6.0	150	рыба жареная минтай треска	fib=0.4;sfa=3.48;mufa=5.32;pufa=2.92;chol=84;na=348;k=340;ca=32;mg=42;p=217;fe=0.86;zn=0.52;cu=0.065;mn=0.08;se=38.8;va=23;vc=0;b1=0.09;b2=0.13;b3=4.3;b5=0.74;b6=0.26;b9=45;b12=2.1
+baked_fish	Рыба запечённая	140	20.0	6.0	1.0	150	рыба запеченная
+salmon	Лосось слабосолёный	200	21.0	12.5	0.0	80	лосось семга форель
+herring	Сельдь солёная	220	17.5	16.5	0.0	80	селёдка сельдь	fib=0;sug=0;sfa=2.81;mufa=7.65;pufa=3.65;na=4817
+fish_cakes	Рыбные котлеты	170	13.0	9.0	9.0	150	рыбные котлеты
+shrimp	Креветки	100	21.0	1.5	0.0	150	креветки морепродукты
+fried_shrimp	Креветки в кляре	240	14.0	12.0	19.0	150	креветки темпура
+squid	Кальмары	120	18.0	3.5	3.0	150	кальмар осьминог
+sushi	Суши и роллы	150	6.0	3.0	25.0	200	суши роллы
+onigiri	Онигири	170	4.0	1.0	36.0	120	онигири рисовый шарик
+poke	Поке	140	9.0	5.0	15.0	350	поке боул бибимбап
 # --- Гарниры и каши
-rice	Рис отварной	130	2.7	0.3	28.2	180	f:White rice;f:Coconut rice	рис	fib=0.5;sug=0.12;sfa=0.092;pufa=0;na=1
-fried_rice	Рис жареный с овощами	170	4.5	6.0	25.0	250	f:Fried rice;f:Yangzhou fried rice;f:Kimchi fried rice;f:Thai fried rice;f:Arroz chaufa;f:American fried rice;f:Hokkien fried rice	жареный рис
-risotto	Ризотто	160	4.5	6.0	22.0	250	f:Risotto	ризотто	fib=0.8;sug=0.91;sfa=0.4;mufa=2.14;pufa=1.01;na=200
-paella	Паэлья	160	9.0	5.0	20.0	300	f:Paella;f:Arròs negre;f:Jambalaya;f:Arroz con pollo;f:Portuguese seafood rice	паэлья
-buckwheat	Гречка отварная	110	4.2	1.1	21.3	200		гречка гречневая каша	fib=1.41;sug=0.268;sfa=0.26;mufa=1.24;pufa=0.72;na=74.1
-oatmeal	Овсяная каша на молоке	100	3.4	3.2	14.5	250	f:Hasty pudding;f:Vispipuuro	овсянка геркулес каша
-rice_porridge	Рисовая каша на молоке	100	2.8	3.0	15.0	250	f:Congee;f:Teochew porridge;f:Rice pudding;f:Champorado	рисовая каша	fib=0.3;sug=5.55;sfa=3.23;mufa=1.44;pufa=0.31;na=51
-semolina	Манная каша на молоке	98	3.0	3.2	15.3	250		манка манная каша
-millet	Пшённая каша	110	3.5	2.5	18.0	250		пшёнка пшенная каша	fib=0.67;sug=4.2;sfa=2.37;mufa=0.93;pufa=0.34;na=45.1
-pasta	Макароны отварные	140	5.0	1.1	28.0	200		макароны паста	fib=1.49;sug=0.838;sfa=0.101;mufa=0;pufa=0.27;na=50.7
-spaghetti	Спагетти с томатным соусом	150	6.0	4.5	22.0	300	f:Spaghetti;f:Spaghetti aglio e olio;f:Spaghetti alle vongole	спагетти болоньезе паста
-carbonara	Паста карбонара	210	9.0	10.0	21.0	300	f:Carbonara;i:carbonara	карбонара
-mac_cheese	Макароны с сыром	190	8.0	8.0	21.0	250	f:Macaroni and cheese;f:Johnny Marzetti;f:American chop suey	макароны с сыром
-navy_pasta	Макароны по-флотски	190	9.0	8.0	21.0	300		макароны по-флотски
-lasagna	Лазанья	160	9.0	8.0	13.0	250	f:Lasagne;f:Pastitsio;f:Giouvetsi	лазанья	fib=1.3;sug=2.77;sfa=4.37;mufa=3.58;pufa=0.716;chol=31;na=524;k=266;ca=185;mg=24;p=176;fe=0.74;zn=1.35;cu=0.073;mn=0.155;se=20.9;va=102;ve=0.97;vc=0.8;b1=0.12;b2=0.2;b3=1.76;b5=0.47;b12=0.77
-moussaka	Мусака	140	7.0	9.0	8.0	250	f:Moussaka;f:Parmigiana;f:Karnıyarık	мусака баклажаны запеченные
-noodles	Лапша с овощами вок	150	6.0	5.0	20.0	300	f:Chow mein;f:Lo mein;f:Yakisoba;f:Chinese noodles;f:Yaki udon;f:Shanghai fried noodles;f:Char kway teow;f:Drunken noodles;f:Japchae;f:Dandan noodles;f:Zhajiangmian	лапша вок удон
-pad_thai	Пад тай	170	7.0	6.0	22.0	300	f:Pad thai	пад тай
-udon	Удон	120	4.0	2.0	22.0	300	f:Udon;f:Hōtō	удон
-couscous	Кускус	150	5.0	2.5	27.0	200	f:Couscous;f:Tabbouleh	кускус булгур	fib=2.69;sug=0.463;sfa=0.31;mufa=1.68;pufa=1.11;na=67.5
-mashed_potato	Картофельное пюре	98	2.1	4.0	13.5	200	f:Mashed potato;f:Colcannon;f:Stamppot;f:Champ;f:Aligot;i:mashed potato	пюре картофельное	fib=1.36;sug=0.88;sfa=0.59;mufa=0.94;pufa=0.36;na=88.2
-fried_potato	Картофель жареный	190	2.8	9.5	23.4	200	f:Home fries;f:Potatoes O'Brien;f:Rösti;f:Pyttipanna;f:Hangtown fry	картошка жареная	fib=2.2;sug=0.37;sfa=1.43;chol=0;na=300;k=447;ca=9;fe=0.48;vc=10.9
-potato_wedges	Картофель по-деревенски	180	3.0	8.0	24.0	150	f:Potato wedges;f:Potato skins;f:Funeral potatoes	картофельные дольки
-fries	Картофель фри	312	3.4	15.0	41.0	120	f:Cheese fries;f:Carne asada fries	фри	fib=4;sug=0.4;sfa=2.79;mufa=3.19;pufa=7.46;na=219;k=625;ca=16;mg=33;p=126;fe=0.93;zn=0.54;cu=0.159;mn=0.271;se=0.8;ve=2;vk=6.4;vc=3.8;b1=0.157;b2=0.053;b3=3.01;b5=0.63;b6=0.387;cho=33
-boiled_potato	Картофель отварной	82	2.0	0.4	17.0	200	f:Salt potatoes;f:Baked potato	картошка варёная печёная	fib=1.8;sug=0.89;sfa=0.026;mufa=0.002;pufa=0.043;chol=0;na=5;k=328;ca=8;mg=20;p=40;fe=0.31;zn=0.27;cu=0.167;mn=0.14;se=0.3;va=0;vd=0;ve=0.01;vk=2.2;vc=7.4;b1=0.098;b2=0.019;b3=1.31;b5=0.509;b6=0.269;b9=9;b12=0;cho=13.2
-draniki	Драники	190	3.5	10.0	22.0	150	f:Boxty;f:Kroppkaka	драники картофельные оладьи
-gratin	Картофельная запеканка	140	4.0	7.5	14.0	250	f:Gratin dauphinois;f:Tartiflette;f:Janssons frestelse;f:Truffade	запеканка картофельная гратен
-veg_stew	Овощное рагу	70	1.5	4.0	7.0	250	f:Ratatouille;f:Lecsó;f:Sataraš;f:Ajapsandali;f:Pisto;f:Caponata;f:Piperade;f:Escalivada;f:Matbukha	рагу овощное лечо рататуй	fib=1.9;sug=2.3;sfa=0.2;mufa=1.06;pufa=0.57;na=155
-stuffed_pepper	Перец фаршированный	100	6.0	5.0	8.0	250	f:Stuffed peppers;f:Punjena paprika;f:Chile relleno;f:Stuffed squash	перец фаршированный
-lobio	Лобио	110	6.0	4.0	13.0	200	f:Lobio;f:Pasulj;f:Rajma;f:Red beans and rice;f:Boston baked beans;f:Pork and beans;f:Gigandes plaki	фасоль лобио
-dal	Дал из чечевицы	120	6.0	4.0	15.0	250	f:Dal makhani;f:Dal bhat;f:Sambar;f:Chana masala;f:Khichdi	чечевица нут дал
-veg_curry	Овощное карри	120	4.0	6.0	12.0	250	f:Aloo gobi;f:Palak paneer;f:Shahi paneer;f:Dum Aloo;f:Sarson da saag	карри овощное
+rice	Рис отварной	130	2.7	0.3	28.2	180	рис	fib=0.5;sug=0.12;sfa=0.092;pufa=0;na=1
+fried_rice	Рис жареный с овощами	170	4.5	6.0	25.0	250	жареный рис
+risotto	Ризотто	160	4.5	6.0	22.0	250	ризотто	fib=0.8;sug=0.91;sfa=0.4;mufa=2.14;pufa=1.01;na=200
+paella	Паэлья	160	9.0	5.0	20.0	300	паэлья
+buckwheat	Гречка отварная	110	4.2	1.1	21.3	200	гречка гречневая каша	fib=1.41;sug=0.268;sfa=0.26;mufa=1.24;pufa=0.72;na=74.1
+oatmeal	Овсяная каша на молоке	100	3.4	3.2	14.5	250	овсянка геркулес каша
+rice_porridge	Рисовая каша на молоке	100	2.8	3.0	15.0	250	рисовая каша	fib=0.3;sug=5.55;sfa=3.23;mufa=1.44;pufa=0.31;na=51
+semolina	Манная каша на молоке	98	3.0	3.2	15.3	250	манка манная каша
+millet	Пшённая каша	110	3.5	2.5	18.0	250	пшёнка пшенная каша	fib=0.67;sug=4.2;sfa=2.37;mufa=0.93;pufa=0.34;na=45.1
+pasta	Макароны отварные	140	5.0	1.1	28.0	200	макароны паста	fib=1.49;sug=0.838;sfa=0.101;mufa=0;pufa=0.27;na=50.7
+spaghetti	Спагетти с томатным соусом	150	6.0	4.5	22.0	300	спагетти болоньезе паста
+carbonara	Паста карбонара	210	9.0	10.0	21.0	300	карбонара
+mac_cheese	Макароны с сыром	190	8.0	8.0	21.0	250	макароны с сыром
+navy_pasta	Макароны по-флотски	190	9.0	8.0	21.0	300	макароны по-флотски
+lasagna	Лазанья	160	9.0	8.0	13.0	250	лазанья	fib=1.3;sug=2.77;sfa=4.37;mufa=3.58;pufa=0.716;chol=31;na=524;k=266;ca=185;mg=24;p=176;fe=0.74;zn=1.35;cu=0.073;mn=0.155;se=20.9;va=102;ve=0.97;vc=0.8;b1=0.12;b2=0.2;b3=1.76;b5=0.47;b12=0.77
+moussaka	Мусака	140	7.0	9.0	8.0	250	мусака баклажаны запеченные
+noodles	Лапша с овощами вок	150	6.0	5.0	20.0	300	лапша вок удон
+pad_thai	Пад тай	170	7.0	6.0	22.0	300	пад тай
+udon	Удон	120	4.0	2.0	22.0	300	удон
+couscous	Кускус	150	5.0	2.5	27.0	200	кускус булгур	fib=2.69;sug=0.463;sfa=0.31;mufa=1.68;pufa=1.11;na=67.5
+mashed_potato	Картофельное пюре	98	2.1	4.0	13.5	200	пюре картофельное	fib=1.36;sug=0.88;sfa=0.59;mufa=0.94;pufa=0.36;na=88.2
+fried_potato	Картофель жареный	190	2.8	9.5	23.4	200	картошка жареная	fib=2.2;sug=0.37;sfa=1.43;chol=0;na=300;k=447;ca=9;fe=0.48;vc=10.9
+potato_wedges	Картофель по-деревенски	180	3.0	8.0	24.0	150	картофельные дольки
+fries	Картофель фри	312	3.4	15.0	41.0	120	фри	fib=4;sug=0.4;sfa=2.79;mufa=3.19;pufa=7.46;na=219;k=625;ca=16;mg=33;p=126;fe=0.93;zn=0.54;cu=0.159;mn=0.271;se=0.8;ve=2;vk=6.4;vc=3.8;b1=0.157;b2=0.053;b3=3.01;b5=0.63;b6=0.387;cho=33
+boiled_potato	Картофель отварной	82	2.0	0.4	17.0	200	картошка варёная печёная	fib=1.8;sug=0.89;sfa=0.026;mufa=0.002;pufa=0.043;chol=0;na=5;k=328;ca=8;mg=20;p=40;fe=0.31;zn=0.27;cu=0.167;mn=0.14;se=0.3;va=0;vd=0;ve=0.01;vk=2.2;vc=7.4;b1=0.098;b2=0.019;b3=1.31;b5=0.509;b6=0.269;b9=9;b12=0;cho=13.2
+draniki	Драники	190	3.5	10.0	22.0	150	драники картофельные оладьи
+gratin	Картофельная запеканка	140	4.0	7.5	14.0	250	запеканка картофельная гратен
+veg_stew	Овощное рагу	70	1.5	4.0	7.0	250	рагу овощное лечо рататуй	fib=1.9;sug=2.3;sfa=0.2;mufa=1.06;pufa=0.57;na=155
+stuffed_pepper	Перец фаршированный	100	6.0	5.0	8.0	250	перец фаршированный
+lobio	Лобио	110	6.0	4.0	13.0	200	фасоль лобио
+dal	Дал из чечевицы	120	6.0	4.0	15.0	250	чечевица нут дал
+veg_curry	Овощное карри	120	4.0	6.0	12.0	250	карри овощное
 # --- Яйца, молочное, завтраки
-omelette	Омлет	155	10.0	12.0	2.0	150	f:Omelette;f:Chinese steamed eggs;f:Gyeran-jjim;f:Oyster omelette;f:Omurice	омлет
-fried_eggs	Яичница	196	13.6	15.0	0.9	120	f:Huevos rancheros;f:Huevos divorciados;f:Eggs Benedict	яичница глазунья	fib=0.9;sug=0.99;sfa=2.3;mufa=6.53;pufa=2.97;na=230
-scrambled	Яичница с помидорами	110	7.0	8.0	3.0	200	f:Stir-fried tomato and scrambled eggs;f:Menemen;f:Shakshouka;f:Çılbır	шакшука яичница с помидорами
-boiled_egg	Яйцо варёное	155	12.6	10.6	1.1	55	f:Tea egg;f:Soy egg;f:Century egg	яйцо варёное	fib=0;sug=1.12;sfa=3.27;mufa=4.08;pufa=1.41;chol=373;na=124;k=126;ca=50;mg=10;p=172;fe=1.19;zn=1.05;cu=0.013;mn=0.026;se=30.8;va=149;vd=2.2;ve=1.03;vk=0.3;vc=0;b1=0.066;b2=0.513;b3=0.064;b5=1.4;b6=0.121;b9=44;b12=1.11;cho=294
-deviled_egg	Яйца фаршированные	200	11.0	16.0	2.0	100	f:Deviled egg	фаршированные яйца
-syrniki	Сырники	220	15.0	10.0	18.0	150	f:Syrniki;f:Quarkkäulchen	сырники
-tvorog	Творог 5%	121	17.2	5.0	1.8	180		творог
-tvorog_casserole	Творожная запеканка	170	12.0	6.0	17.0	150		запеканка творожная
-yogurt	Йогурт натуральный	68	5.0	3.2	3.5	150		йогурт
-kefir	Кефир 2,5%	53	2.9	2.5	4.0	250		кефир	fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
-milk	Молоко 2,5%	52	2.8	2.5	4.7	250		молоко	fib=0;sug=5.06;sfa=1.26;mufa=0.56;pufa=0.073;chol=8;na=47;k=140;ca=120;mg=11;p=92;fe=0.02;zn=0.48;cu=0.006;mn=0.014;se=2.5;ve=0.03;vk=0.2;vc=0.2;b1=0.039;b2=0.185;b3=0.092;b5=0.356;b6=0.038;b9=5;b12=0.53;cho=16.4
-cheese	Сыр твёрдый	360	24.0	29.0	0.0	30	f:Raclette	сыр
-fried_cheese	Сыр жареный	320	18.0	24.0	9.0	120	f:Smažený sýr;f:Mozzarella sticks;f:Frico	сыр жареный
-muesli	Мюсли с йогуртом	160	5.0	5.0	23.0	200	f:Muesli;f:Parfait	мюсли гранола	fib=2.3;sug=7.93;sfa=1.65;mufa=1.09;pufa=1.1;na=26;alc=0.01
-blini	Блины	230	6.0	9.0	31.0	150	f:Crêpe;f:Palatschinke;f:Pannenkoek	блины блинчики	sfa=1.99;mufa=2.32;pufa=4.16;chol=56;na=412;k=138;ca=206;mg=16;p=151;fe=1.72;zn=0.54;cu=0.055;mn=0.237;se=14;va=50;vc=2.2;b1=0.195;b2=0.272;b3=1.52;b5=0.395;b6=0.049;b9=53;b12=0.2
-oladi	Оладьи	230	6.5	8.0	33.0	150	f:Pancake;f:Racuchy;f:Poffertjes	оладьи панкейки
-waffles	Вафли	290	7.0	14.0	35.0	100	f:Waffle;f:Chicken and waffles	вафли	sfa=2.87;mufa=3.52;pufa=6.79;chol=69;na=511;k=159;ca=255;mg=19;p=190;fe=2.31;zn=0.68;cu=0.062;mn=0.265;se=46.2;va=65;vc=0.4;b1=0.263;b2=0.347;b3=2.07;b5=0.485;b6=0.056;b9=68;b12=0.25
-toast	Гренки	230	8.0	10.0	27.0	100	f:French toast;f:Milk toast;f:Kaya toast	гренки тост
+omelette	Омлет	155	10.0	12.0	2.0	150	омлет
+fried_eggs	Яичница	196	13.6	15.0	0.9	120	яичница глазунья	fib=0.9;sug=0.99;sfa=2.3;mufa=6.53;pufa=2.97;na=230
+scrambled	Яичница с помидорами	110	7.0	8.0	3.0	200	шакшука яичница с помидорами
+boiled_egg	Яйцо варёное	155	12.6	10.6	1.1	55	яйцо варёное	fib=0;sug=1.12;sfa=3.27;mufa=4.08;pufa=1.41;chol=373;na=124;k=126;ca=50;mg=10;p=172;fe=1.19;zn=1.05;cu=0.013;mn=0.026;se=30.8;va=149;vd=2.2;ve=1.03;vk=0.3;vc=0;b1=0.066;b2=0.513;b3=0.064;b5=1.4;b6=0.121;b9=44;b12=1.11;cho=294
+deviled_egg	Яйца фаршированные	200	11.0	16.0	2.0	100	фаршированные яйца
+syrniki	Сырники	220	15.0	10.0	18.0	150	сырники
+tvorog	Творог 5%	121	17.2	5.0	1.8	180	творог
+tvorog_casserole	Творожная запеканка	170	12.0	6.0	17.0	150	запеканка творожная
+yogurt	Йогурт натуральный	68	5.0	3.2	3.5	150	йогурт
+kefir	Кефир 2,5%	53	2.9	2.5	4.0	250	кефир	fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
+milk	Молоко 2,5%	52	2.8	2.5	4.7	250	молоко	fib=0;sug=5.06;sfa=1.26;mufa=0.56;pufa=0.073;chol=8;na=47;k=140;ca=120;mg=11;p=92;fe=0.02;zn=0.48;cu=0.006;mn=0.014;se=2.5;ve=0.03;vk=0.2;vc=0.2;b1=0.039;b2=0.185;b3=0.092;b5=0.356;b6=0.038;b9=5;b12=0.53;cho=16.4
+cheese	Сыр твёрдый	360	24.0	29.0	0.0	30	сыр
+fried_cheese	Сыр жареный	320	18.0	24.0	9.0	120	сыр жареный
+muesli	Мюсли с йогуртом	160	5.0	5.0	23.0	200	мюсли гранола	fib=2.3;sug=7.93;sfa=1.65;mufa=1.09;pufa=1.1;na=26;alc=0.01
+blini	Блины	230	6.0	9.0	31.0	150	блины блинчики	sfa=1.99;mufa=2.32;pufa=4.16;chol=56;na=412;k=138;ca=206;mg=16;p=151;fe=1.72;zn=0.54;cu=0.055;mn=0.237;se=14;va=50;vc=2.2;b1=0.195;b2=0.272;b3=1.52;b5=0.395;b6=0.049;b9=53;b12=0.2
+oladi	Оладьи	230	6.5	8.0	33.0	150	оладьи панкейки
+waffles	Вафли	290	7.0	14.0	35.0	100	вафли	sfa=2.87;mufa=3.52;pufa=6.79;chol=69;na=511;k=159;ca=255;mg=19;p=190;fe=2.31;zn=0.68;cu=0.062;mn=0.265;se=46.2;va=65;vc=0.4;b1=0.263;b2=0.347;b3=2.07;b5=0.485;b6=0.056;b9=68;b12=0.25
+toast	Гренки	230	8.0	10.0	27.0	100	гренки тост
 # --- Салаты и закуски
-olivier	Салат оливье	190	5.5	16.0	6.5	200	f:Salată de boeuf	оливье
-vinegret	Винегрет	100	1.7	6.5	8.5	200	f:Vinegret	винегрет
-shuba	Сельдь под шубой	190	7.0	15.0	7.0	200	f:Dressed herring	шуба
-greek_salad	Греческий салат	120	3.2	10.0	4.5	200	f:Greek salad;f:Dakos	греческий салат	fib=1;sug=2.2;sfa=2.6;mufa=3.54;pufa=1.43;na=203;alc=0.003
-caesar	Цезарь с курицей	190	11.0	13.0	7.0	200	f:Cobb salad	цезарь салат с курицей
-crab_salad	Крабовый салат	180	5.5	13.0	10.0	200		крабовый салат
-veg_salad	Салат из свежих овощей	60	1.0	4.5	4.0	200	f:Garden salad;f:Kachumbari;f:Fattoush;f:Pico de gallo;f:Kosambari;f:Lalab	салат овощной огурцы помидоры
-caprese	Капрезе	200	11.0	16.0	3.0	150	f:Caprese salad	капрезе моцарелла
-coleslaw	Салат из капусты	70	1.5	5.0	5.5	150	f:Coleslaw;f:Curtido;f:Michigan salad	капустный салат	fib=2.8;sug=4.7;sfa=1;mufa=0.6;pufa=0.2;na=320;alc=0.19
-potato_salad	Картофельный салат	150	2.5	9.0	14.0	200	f:Potato salad;f:Macaroni salad;f:Pasta salad	картофельный салат	fib=1.3;sug=4.95;sfa=1.44;mufa=2;pufa=4.98;chol=17;na=329;k=242;ca=15;mg=15;p=53;fe=0.5;zn=0.33;cu=0.041;mn=0.112;se=2.4;va=19;vd=0.1;ve=0.68;vk=14.3;vc=0.8;b1=0.032;b2=0.017;b3=0.8;b5=0.443;b6=0.115;b9=13;b12=0.07;cho=18.2
-nicoise	Салат нисуаз	120	8.0	7.0	6.0	250	f:Salade niçoise;f:Waldorf salad	нисуаз
-eggplant_caviar	Икра баклажанная	90	1.7	6.0	7.0	100	f:Baba ghanoush;f:Eggplant Salad;f:Zaalouk;f:Makdous;f:Pkhali	икра баклажанная кабачковая
-hummus	Хумус	170	8.0	9.6	14.0	60	f:Hummus;f:Ful medames;f:Fatteh	хумус	fib=6;sfa=1.44;mufa=4.04;pufa=3.61;chol=0;na=379;k=228;ca=38;mg=71;p=176;fe=2.44;zn=1.83;cu=0.527;mn=0.773;se=2.6;vd=0;vc=0;b1=0.18;b2=0.064;b3=0.582;b5=0.132;b6=0.2;b9=83;b12=0
-guacamole	Гуакамоле	160	2.0	14.7	8.5	60	i:guacamole	гуакамоле авокадо
-pickles	Овощи солёные	13	0.8	0.1	1.7	100	f:Pickled cucumber;f:Murături;f:Tsukemono;f:Pao cai;f:Dongchimi	огурцы солёные квашеная капуста
-kimchi	Кимчи	20	1.5	0.5	2.4	100	f:Kimchi;f:Baek-kimchi;f:Nabak-kimchi	кимчи
-falafel	Фалафель	330	13.0	18.0	32.0	100	f:Falafel;f:Sabich salad	фалафель	sfa=2.38;mufa=10.2;pufa=4.16;chol=0;na=294;k=585;ca=54;mg=82;p=192;fe=3.42;zn=1.5;cu=0.258;mn=0.691;se=1;va=1;vd=0;vc=1.6;b1=0.146;b2=0.166;b3=1.04;b5=0.292;b6=0.125;b9=104;b12=0
-spring_rolls	Спринг-роллы	200	6.0	9.0	24.0	150	f:Chả giò;f:Popiah;f:Gỏi cuốn	спринг-роллы
-onion_rings	Луковые кольца	330	4.5	19.0	36.0	100	f:Onion ring;f:Pakora;f:Bhaji	луковые кольца	fib=2.4;sug=4.76;sfa=3.73;mufa=4.61;pufa=10.6;na=780;k=150;ca=22;mg=20;p=92;fe=0.74;zn=0.55;cu=0.088;mn=0.397;se=5.2;va=0;ve=1.23;vk=50.6;b1=0.12;b2=0.07;b3=0.863;b5=0.38;b6=0.089
-tacos	Тако	220	10.0	11.0	20.0	150	f:Taco;f:Tostada;f:Taquito;f:Enchilada;f:Al pastor;f:Gordita	тако
-quesadilla	Кесадилья	280	13.0	14.0	26.0	200	f:Quesadilla;f:Sincronizada;f:Arizona cheese crisp	кесадилья
-nachos	Начос	340	9.0	19.0	35.0	150	f:Nachos;f:Chips and dip;f:Totopo	начос чипсы
+olivier	Салат оливье	190	5.5	16.0	6.5	200	оливье
+vinegret	Винегрет	100	1.7	6.5	8.5	200	винегрет
+shuba	Сельдь под шубой	190	7.0	15.0	7.0	200	шуба
+greek_salad	Греческий салат	120	3.2	10.0	4.5	200	греческий салат	fib=1;sug=2.2;sfa=2.6;mufa=3.54;pufa=1.43;na=203;alc=0.003
+caesar	Цезарь с курицей	190	11.0	13.0	7.0	200	цезарь салат с курицей
+crab_salad	Крабовый салат	180	5.5	13.0	10.0	200	крабовый салат
+veg_salad	Салат из свежих овощей	60	1.0	4.5	4.0	200	салат овощной огурцы помидоры
+caprese	Капрезе	200	11.0	16.0	3.0	150	капрезе моцарелла
+coleslaw	Салат из капусты	70	1.5	5.0	5.5	150	капустный салат	fib=2.8;sug=4.7;sfa=1;mufa=0.6;pufa=0.2;na=320;alc=0.19
+potato_salad	Картофельный салат	150	2.5	9.0	14.0	200	картофельный салат	fib=1.3;sug=4.95;sfa=1.44;mufa=2;pufa=4.98;chol=17;na=329;k=242;ca=15;mg=15;p=53;fe=0.5;zn=0.33;cu=0.041;mn=0.112;se=2.4;va=19;vd=0.1;ve=0.68;vk=14.3;vc=0.8;b1=0.032;b2=0.017;b3=0.8;b5=0.443;b6=0.115;b9=13;b12=0.07;cho=18.2
+nicoise	Салат нисуаз	120	8.0	7.0	6.0	250	нисуаз
+eggplant_caviar	Икра баклажанная	90	1.7	6.0	7.0	100	икра баклажанная кабачковая
+hummus	Хумус	170	8.0	9.6	14.0	60	хумус	fib=6;sfa=1.44;mufa=4.04;pufa=3.61;chol=0;na=379;k=228;ca=38;mg=71;p=176;fe=2.44;zn=1.83;cu=0.527;mn=0.773;se=2.6;vd=0;vc=0;b1=0.18;b2=0.064;b3=0.582;b5=0.132;b6=0.2;b9=83;b12=0
+guacamole	Гуакамоле	160	2.0	14.7	8.5	60	гуакамоле авокадо
+pickles	Овощи солёные	13	0.8	0.1	1.7	100	огурцы солёные квашеная капуста
+kimchi	Кимчи	20	1.5	0.5	2.4	100	кимчи
+falafel	Фалафель	330	13.0	18.0	32.0	100	фалафель	sfa=2.38;mufa=10.2;pufa=4.16;chol=0;na=294;k=585;ca=54;mg=82;p=192;fe=3.42;zn=1.5;cu=0.258;mn=0.691;se=1;va=1;vd=0;vc=1.6;b1=0.146;b2=0.166;b3=1.04;b5=0.292;b6=0.125;b9=104;b12=0
+spring_rolls	Спринг-роллы	200	6.0	9.0	24.0	150	спринг-роллы
+onion_rings	Луковые кольца	330	4.5	19.0	36.0	100	луковые кольца	fib=2.4;sug=4.76;sfa=3.73;mufa=4.61;pufa=10.6;na=780;k=150;ca=22;mg=20;p=92;fe=0.74;zn=0.55;cu=0.088;mn=0.397;se=5.2;va=0;ve=1.23;vk=50.6;b1=0.12;b2=0.07;b3=0.863;b5=0.38;b6=0.089
+tacos	Тако	220	10.0	11.0	20.0	150	тако
+quesadilla	Кесадилья	280	13.0	14.0	26.0	200	кесадилья
+nachos	Начос	340	9.0	19.0	35.0	150	начос чипсы
 # --- Пицца, бутерброды, выпечка
-pizza	Пицца	260	11.0	10.0	31.0	250	f:Neapolitan pizza;f:New York-style pizza;f:Chicago-style pizza;f:California-style pizza;f:Detroit-style pizza;f:St. Louis-style pizza;f:New Haven-style pizza;f:Quad City-style pizza;f:Pizza bagel;f:Flammekueche;f:Pissaladière;i:pizza	пицца
-sandwich	Бутерброд / сэндвич	250	10.0	11.0	27.0	150	f:Sandwich;f:Club sandwich;f:Ham and cheese sandwich;f:Cheese sandwich;f:Submarine sandwich;f:Smørrebrød;f:Tuna fish sandwich;f:BLT;f:Steak sandwich;f:Chicken sandwich;f:Breakfast sandwich;f:Roast beef sandwich;f:Reuben sandwich;f:Piadina	бутерброд сэндвич
-bread	Хлеб пшеничный	250	8.0	1.5	49.0	40	f:Cottage loaf;f:Challah;f:Pane di Altamura;f:Manchet;i:French loaf	хлеб батон	fib=4;sug=5.91;sfa=0.777;mufa=0.607;pufa=1.5;chol=0;na=508;k=177;ca=133;mg=45;p=149;fe=3.49;zn=1.19;cu=0.159;mn=1.18;se=28.8;va=0;vd=0;ve=0.19;vk=4.9;vc=0.2;b1=0.415;b2=0.253;b3=5.62;b6=0.111;b9=99;b12=0;cho=18.7
-rye_bread	Хлеб ржаной	210	6.6	1.2	41.0	40	f:Rye bread	хлеб чёрный бородинский	fib=12;sug=2.29;sfa=0.368;mufa=0.672;pufa=0.752;chol=0;na=513;k=98;ca=76;mg=22;p=78;fe=3.1;zn=0.66;cu=0.133;mn=0.453;se=27.9;va=0;vd=0;ve=0.28;vk=0.6;vc=0.4;b1=0.367;b2=0.24;b3=2.53;b5=0.297;b6=0.077;b9=83;b12=0.04;cho=14.6
-lavash	Лепёшка / лаваш	270	9.0	2.0	55.0	80	f:Khubz;f:Yufka;f:Bakarkhani;f:Laobing;f:Lahoh;f:Injera;f:Puri;f:Aloo paratha;f:Mughlai paratha	лепёшка лаваш пита
-bagel	Бублик / бейгл	260	10.0	1.5	51.0	90	f:Bagel dog;f:Kalach;i:bagel;i:pretzel	бублик баранка сушка
-bun	Булочка сдобная	330	7.5	9.0	54.0	80	f:Chelsea bun;f:Bath bun;f:Saffron bun;f:Iced bun;f:Melonpan;f:Anpan;f:Kifli;f:Pampushka;f:Buchteln;f:Zopf	булочка сдоба
-cinnamon_roll	Булочка с корицей	380	6.0	15.0	55.0	100	f:Cinnamon roll;f:Bear claw;f:Babka	синнабон булочка с корицей
-croissant	Круассан	410	8.0	21.0	46.0	60	f:Pain au chocolat;f:Kouign-amann	круассан	fib=2.6;sug=11.3;sfa=11.7;mufa=5.53;pufa=1.09;chol=67;na=467;k=118;ca=37;mg=16;p=105;fe=2.03;zn=0.75;cu=0.08;mn=0.33;se=22.7;va=206;vd=0;ve=0.84;vk=1.8;vc=0.2;b1=0.388;b2=0.241;b3=2.19;b5=0.861;b6=0.058;b9=130;b12=0.16;cho=38.8
-vatrushka	Ватрушка	300	9.0	9.0	45.0	90	f:Vatrushka	ватрушка
-pirozhki	Пирожки печёные	280	7.5	10.0	40.0	80	f:Pirozhki;f:Karelian pasty;f:Pirog	пирожки пирожок
-pie_meat	Пирог с мясом	260	9.0	12.0	29.0	150	f:Coulibiac;f:Kalakukko;f:Pot pie;f:Scotch pie;f:Natchitoches meat pie;i:potpie	пирог с мясом курник кулебяка
-samsa	Самса	300	10.0	16.0	29.0	120	f:Samosa;f:Empanada;f:Qutab;f:Bolani	самса чебурек
-burek	Пирог слоёный с сыром	330	10.0	19.0	30.0	150	f:Börek;f:Banitsa;f:Tiropita;f:Spanakopita;f:Kolokythopita;f:Zelnik	слоёный пирог с сыром бурек
-khachapuri	Хачапури	300	12.0	13.0	33.0	200	f:Khachapuri;f:Lobiani	хачапури
+pizza	Пицца	260	11.0	10.0	31.0	250	пицца
+sandwich	Бутерброд / сэндвич	250	10.0	11.0	27.0	150	бутерброд сэндвич
+bread	Хлеб пшеничный	250	8.0	1.5	49.0	40	хлеб батон	fib=4;sug=5.91;sfa=0.777;mufa=0.607;pufa=1.5;chol=0;na=508;k=177;ca=133;mg=45;p=149;fe=3.49;zn=1.19;cu=0.159;mn=1.18;se=28.8;va=0;vd=0;ve=0.19;vk=4.9;vc=0.2;b1=0.415;b2=0.253;b3=5.62;b6=0.111;b9=99;b12=0;cho=18.7
+rye_bread	Хлеб ржаной	210	6.6	1.2	41.0	40	хлеб чёрный бородинский	fib=12;sug=2.29;sfa=0.368;mufa=0.672;pufa=0.752;chol=0;na=513;k=98;ca=76;mg=22;p=78;fe=3.1;zn=0.66;cu=0.133;mn=0.453;se=27.9;va=0;vd=0;ve=0.28;vk=0.6;vc=0.4;b1=0.367;b2=0.24;b3=2.53;b5=0.297;b6=0.077;b9=83;b12=0.04;cho=14.6
+lavash	Лепёшка / лаваш	270	9.0	2.0	55.0	80	лепёшка лаваш пита
+bagel	Бублик / бейгл	260	10.0	1.5	51.0	90	бублик баранка сушка
+bun	Булочка сдобная	330	7.5	9.0	54.0	80	булочка сдоба
+cinnamon_roll	Булочка с корицей	380	6.0	15.0	55.0	100	синнабон булочка с корицей
+croissant	Круассан	410	8.0	21.0	46.0	60	круассан	fib=2.6;sug=11.3;sfa=11.7;mufa=5.53;pufa=1.09;chol=67;na=467;k=118;ca=37;mg=16;p=105;fe=2.03;zn=0.75;cu=0.08;mn=0.33;se=22.7;va=206;vd=0;ve=0.84;vk=1.8;vc=0.2;b1=0.388;b2=0.241;b3=2.19;b5=0.861;b6=0.058;b9=130;b12=0.16;cho=38.8
+vatrushka	Ватрушка	300	9.0	9.0	45.0	90	ватрушка
+pirozhki	Пирожки печёные	280	7.5	10.0	40.0	80	пирожки пирожок
+pie_meat	Пирог с мясом	260	9.0	12.0	29.0	150	пирог с мясом курник кулебяка
+samsa	Самса	300	10.0	16.0	29.0	120	самса чебурек
+burek	Пирог слоёный с сыром	330	10.0	19.0	30.0	150	слоёный пирог с сыром бурек
+khachapuri	Хачапури	300	12.0	13.0	33.0	200	хачапури
 # --- Десерты и сладкое
-fruit_pie	Пирог с фруктами	260	3.0	12.0	35.0	120	f:Apple pie;f:Cherry pie;f:Blueberry pie;f:Apple strudel;f:Strudel;f:Apple cake;f:Tarte Tatin;f:Apple crisp;f:Cobbler;f:Zwetschgenkuchen;f:Rhubarb pie;f:Blackberry pie	шарлотка пирог яблочный штрудель
-medovik	Медовик	400	6.0	18.0	53.0	100	f:Honey cake	медовик
-napoleon	Наполеон	370	5.0	22.0	38.0	100	f:Mille-feuille;f:Tompouce	наполеон
-cheesecake	Чизкейк	320	6.0	22.0	25.0	120	f:Cheesecake;f:Ostkaka;f:Paskha	чизкейк пасха творожная	fib=0.4;sug=21.8;sfa=9.92;mufa=8.63;pufa=1.6;chol=55;na=438;k=90;ca=51;mg=11;p=93;fe=0.63;zn=0.51;cu=0.02;mn=0.14;se=5.2;va=159;vd=0.5;ve=0.56;vk=4.4;vc=0.4;b1=0.028;b2=0.193;b3=0.195;b5=0.571;b6=0.052;b9=20;b12=0.17;cho=45.9
-choco_cake	Шоколадный торт	370	5.0	18.0	48.0	100	f:Devil's food cake;f:Black Forest gateau;f:Sachertorte;f:German chocolate cake;f:Kladdkaka;f:Torta caprese;f:Dobos torte;f:Esterházy torte	торт шоколадный	fib=3.06;sug=23.1;sfa=11.6;mufa=4.79;pufa=0.83;na=178
-brownie	Брауни	420	5.0	22.0	52.0	70	f:Chocolate brownie;f:Blondie;f:Dessert bar	брауни
-cake	Торт бисквитный	350	5.0	15.0	48.0	100	f:Red velvet cake;f:Pound cake;f:Coconut cake;f:Tres leches cake;f:Angel food cake;f:Chantilly cake;f:Princess cake;f:Boston cream pie;f:Ice cream cake;f:Swiss roll;f:Bundt cake;f:Gugelhupf	торт бисквит рулет
-cupcake	Кекс / маффин	380	6.0	18.0	48.0	80	f:Cupcake;f:Madeleine;f:Poppyseed muffin;f:Castella	кекс маффин	fib=1.1;sug=31.5;sfa=2.84;mufa=4.82;pufa=8.1;chol=30;na=336;k=121;ca=44;mg=10;p=146;fe=1.3;zn=0.37;cu=0.06;mn=0.449;se=8.2;va=21;vd=0.1;ve=1.63;vk=39.2;vc=0.9;b1=0.168;b2=0.163;b3=1.42;b5=0.47;b6=0.04;b9=73;b12=0.16;cho=92.5
-kulich	Кулич	340	7.5	10.0	55.0	100	f:Kulich;f:Panettone;f:Cozonac;f:Tsoureki	кулич
-ice_cream	Мороженое пломбир	230	3.5	15.0	21.0	80	f:Sundae;f:Kulfi;f:Frozen yogurt;f:Banana split;f:Knickerbocker glory;f:Fried ice cream;i:ice cream;i:ice lolly	мороженое пломбир
-donut	Пончик	400	5.0	22.0	45.0	70	f:Doughnut;f:Berliner;f:Pączki;f:Boston cream doughnut;f:Oliebol;f:Sfenj;f:Lokma;f:Churro	пончик донат	fib=1.5;sfa=5.93;mufa=12.7;pufa=2.91;chol=32;na=402;k=102;ca=60;mg=17;p=117;fe=1.06;zn=0.44;cu=0.101;mn=0.334;se=9.6;va=3;vc=0.1;b1=0.233;b2=0.198;b3=1.51;b5=0.435;b6=0.027;b9=70;b12=0.24
-cookies	Печенье	450	7.0	18.0	65.0	30	f:Chocolate chip cookie;f:Butter cookie;f:Peanut butter cookie;f:Snickerdoodle;f:Speculaas;f:Moravian spice cookies;f:Marie biscuit;f:Almond biscuit;f:Macaron	печенье пряник	fib=2.1;sug=36.6;sfa=4.24;mufa=8.96;pufa=2.26;chol=17;na=286;k=149;ca=29;mg=31;p=101;fe=2.25;zn=0.72;cu=0.224;mn=0.128;se=6.3;va=20;vd=0;ve=0.15;vk=6.5;vc=0;b1=0.255;b2=0.21;b3=1.72;b5=0.547;b6=0.035;b9=72;b12=0.07;cho=10
-pudding	Пудинг / панна-котта	160	4.0	6.0	22.0	130	f:Panna cotta;f:Crème brûlée;f:Flan;f:Crème caramel;f:Chocolate pudding;f:Tapioca pudding;f:Mango pudding;f:Pistachio pudding;f:Bavarian cream;f:Soufflé;i:trifle;f:Trifle	десерт пудинг панна-котта
-kissel	Кисель	55	0.0	0.0	14.0	200	f:Kissel;f:Rødgrød	кисель
-kompot	Компот	45	0.2	0.0	11.0	250	f:Kompot	компот	fib=2.71;sug=8.94;sfa=0.024;mufa=0.006;pufa=0.059;na=2
-halva	Халва	520	12.0	30.0	54.0	30	f:Halva	халва
-baklava	Пахлава	430	6.0	25.0	47.0	60	f:Baklava;f:Azerbaijani pakhlava;f:Kanafeh;f:Qatayef;f:Basbousa	пахлава
-churchkhela	Чурчхела	410	9.0	12.0	66.0	50	f:Churchkhela	чурчхела
-candy	Конфеты / шоколад	540	5.0	32.0	57.0	30	f:Fudge;f:Caramel;f:Krówki;f:Turrón;f:Candied almonds;f:Jelly bean	конфеты шоколад	fib=0.2;sug=59;sfa=19.4;mufa=9.1;pufa=1.01;chol=21;na=90;k=286;ca=199;mg=12;p=176;fe=0.24;zn=0.74;cu=0.06;mn=0.008;se=4.5;va=9;vd=0;ve=0.96;vk=9.1;vc=0.5;b1=0.063;b2=0.282;b3=0.745;b5=0.608;b6=0.056;b9=7;b12=0.56;cho=29.5
+fruit_pie	Пирог с фруктами	260	3.0	12.0	35.0	120	шарлотка пирог яблочный штрудель
+medovik	Медовик	400	6.0	18.0	53.0	100	медовик
+napoleon	Наполеон	370	5.0	22.0	38.0	100	наполеон
+cheesecake	Чизкейк	320	6.0	22.0	25.0	120	чизкейк пасха творожная	fib=0.4;sug=21.8;sfa=9.92;mufa=8.63;pufa=1.6;chol=55;na=438;k=90;ca=51;mg=11;p=93;fe=0.63;zn=0.51;cu=0.02;mn=0.14;se=5.2;va=159;vd=0.5;ve=0.56;vk=4.4;vc=0.4;b1=0.028;b2=0.193;b3=0.195;b5=0.571;b6=0.052;b9=20;b12=0.17;cho=45.9
+choco_cake	Шоколадный торт	370	5.0	18.0	48.0	100	торт шоколадный	fib=3.06;sug=23.1;sfa=11.6;mufa=4.79;pufa=0.83;na=178
+brownie	Брауни	420	5.0	22.0	52.0	70	брауни
+cake	Торт бисквитный	350	5.0	15.0	48.0	100	торт бисквит рулет
+cupcake	Кекс / маффин	380	6.0	18.0	48.0	80	кекс маффин	fib=1.1;sug=31.5;sfa=2.84;mufa=4.82;pufa=8.1;chol=30;na=336;k=121;ca=44;mg=10;p=146;fe=1.3;zn=0.37;cu=0.06;mn=0.449;se=8.2;va=21;vd=0.1;ve=1.63;vk=39.2;vc=0.9;b1=0.168;b2=0.163;b3=1.42;b5=0.47;b6=0.04;b9=73;b12=0.16;cho=92.5
+kulich	Кулич	340	7.5	10.0	55.0	100	кулич
+ice_cream	Мороженое пломбир	230	3.5	15.0	21.0	80	мороженое пломбир
+donut	Пончик	400	5.0	22.0	45.0	70	пончик донат	fib=1.5;sfa=5.93;mufa=12.7;pufa=2.91;chol=32;na=402;k=102;ca=60;mg=17;p=117;fe=1.06;zn=0.44;cu=0.101;mn=0.334;se=9.6;va=3;vc=0.1;b1=0.233;b2=0.198;b3=1.51;b5=0.435;b6=0.027;b9=70;b12=0.24
+cookies	Печенье	450	7.0	18.0	65.0	30	печенье пряник	fib=2.1;sug=36.6;sfa=4.24;mufa=8.96;pufa=2.26;chol=17;na=286;k=149;ca=29;mg=31;p=101;fe=2.25;zn=0.72;cu=0.224;mn=0.128;se=6.3;va=20;vd=0;ve=0.15;vk=6.5;vc=0;b1=0.255;b2=0.21;b3=1.72;b5=0.547;b6=0.035;b9=72;b12=0.07;cho=10
+pudding	Пудинг / панна-котта	160	4.0	6.0	22.0	130	десерт пудинг панна-котта
+kissel	Кисель	55	0.0	0.0	14.0	200	кисель
+kompot	Компот	45	0.2	0.0	11.0	250	компот	fib=2.71;sug=8.94;sfa=0.024;mufa=0.006;pufa=0.059;na=2
+halva	Халва	520	12.0	30.0	54.0	30	халва
+baklava	Пахлава	430	6.0	25.0	47.0	60	пахлава
+churchkhela	Чурчхела	410	9.0	12.0	66.0	50	чурчхела
+candy	Конфеты / шоколад	540	5.0	32.0	57.0	30	конфеты шоколад	fib=0.2;sug=59;sfa=19.4;mufa=9.1;pufa=1.01;chol=21;na=90;k=286;ca=199;mg=12;p=176;fe=0.24;zn=0.74;cu=0.06;mn=0.008;se=4.5;va=9;vd=0;ve=0.96;vk=9.1;vc=0.5;b1=0.063;b2=0.282;b3=0.745;b5=0.608;b6=0.056;b9=7;b12=0.56;cho=29.5
 # --- Фрукты и овощи
-apple	Яблоко	47	0.4	0.4	9.8	180	i:Granny Smith	яблоко	fib=1.3;sug=10.1;sfa=0.021;mufa=0.005;pufa=0.037;chol=0;na=0;k=90;ca=5;mg=4;p=11;fe=0.07;zn=0.05;cu=0.031;mn=0.038;se=0;va=2;vd=0;ve=0.05;vk=0.6;vc=4;b1=0.019;b2=0.028;b3=0.091;b5=0.071;b6=0.037;b9=0;b12=0;cho=3.4
-banana	Банан	96	1.5	0.5	21.0	120	i:banana;f:Frozen banana	банан	fib=2.6;sug=12.2;sfa=0.112;mufa=0.032;pufa=0.073;chol=0;na=1;k=358;ca=5;mg=27;p=22;fe=0.26;zn=0.15;cu=0.078;mn=0.27;se=1;va=3;vd=0;ve=0.1;vk=0.5;vc=8.7;b1=0.031;b2=0.073;b3=0.665;b5=0.334;b6=0.367;b9=20;b12=0;cho=9.8
-orange	Апельсин	43	0.9	0.2	8.1	180	i:orange	апельсин мандарин	fib=2.4;sug=9.14;sfa=0.025;mufa=0.039;pufa=0.042;chol=0;na=0;k=169;ca=43;mg=10;p=12;fe=0.09;zn=0.08;cu=0.039;mn=0.024;se=0.5;va=11;vd=0;ve=0.18;vk=0;vc=45;b1=0.1;b2=0.04;b3=0.4;b5=0.25;b6=0.051;b9=17;b12=0;cho=8.4
-lemon	Лимон	34	0.9	0.1	3.0	60	i:lemon	лимон	fib=2.8;sug=2.5;sfa=0.039;mufa=0.011;pufa=0.089;chol=0;na=2;k=138;ca=26;mg=8;p=16;fe=0.6;zn=0.06;cu=0.037;mn=0.03;se=0.4;va=1;vd=0;ve=0.15;vk=0;vc=53;b1=0.04;b2=0.02;b3=0.1;b5=0.19;b6=0.08;b9=11;b12=0;cho=5.1
-strawberry	Клубника	41	0.8	0.4	7.5	150	i:strawberry	клубника ягоды	fib=2;sug=4.89;sfa=0.015;mufa=0.043;pufa=0.155;chol=0;na=1;k=153;ca=16;mg=13;p=24;fe=0.41;zn=0.14;cu=0.048;mn=0.386;se=0.4;va=1;vd=0;ve=0.29;vk=2.2;vc=58.8;b1=0.024;b2=0.022;b3=0.386;b5=0.125;b6=0.047;b9=24;b12=0;cho=5.7
-pineapple	Ананас	52	0.4	0.2	11.5	150	i:pineapple	ананас	fib=1.4;sug=9.7;sfa=0.021;mufa=0.021;pufa=0.022;na=4;alc=0.006
-pomegranate	Гранат	72	0.7	0.6	14.5	200	i:pomegranate	гранат	fib=4;sug=13.7;sfa=0.12;mufa=0.093;pufa=0.079;chol=0;na=3;k=236;ca=10;mg=12;p=36;fe=0.3;zn=0.35;cu=0.158;mn=0.119;se=0.5;va=0;vd=0;ve=0.6;vk=16.4;vc=10.2;b1=0.067;b2=0.053;b3=0.293;b5=0.377;b6=0.075;b9=38;b12=0;cho=7.6
-fig	Инжир	74	0.7	0.2	13.7	60	i:fig	инжир	fib=2.9;sug=16.3;sfa=0.06;mufa=0.066;pufa=0.144;chol=0;na=1;k=232;ca=35;mg=17;p=14;fe=0.37;zn=0.15;cu=0.07;mn=0.128;se=0.2;va=7;vd=0;ve=0.11;vk=4.7;vc=2;b1=0.06;b2=0.05;b3=0.4;b5=0.3;b6=0.113;b9=6;b12=0;cho=4.7
-broccoli	Брокколи	34	2.8	0.4	5.2	150	i:broccoli	брокколи	fib=2.6;sug=1.7;sfa=0.039;mufa=0.011;pufa=0.038;chol=0;na=33;k=316;ca=47;mg=21;p=66;fe=0.73;zn=0.41;cu=0.049;mn=0.21;se=2.5;va=31;vd=0;ve=0.78;vk=102;vc=89.2;b1=0.071;b2=0.117;b3=0.639;b5=0.573;b6=0.175;b9=63;b12=0;cho=18.7
-cauliflower	Цветная капуста	30	2.5	0.3	4.2	150	i:cauliflower	цветная капуста	fib=2;sug=1.91;sfa=0.13;mufa=0.034;pufa=0.031;chol=0;na=30;k=299;ca=22;mg=15;p=44;fe=0.42;zn=0.27;cu=0.039;mn=0.155;se=0.6;va=0;vd=0;ve=0.08;vk=15.5;vc=48.2;b1=0.05;b2=0.06;b3=0.507;b5=0.667;b6=0.184;b9=57;b12=0;cho=44.3
-cucumber	Огурец	15	0.8	0.1	2.8	120	i:cucumber	огурец	fib=0.5;sug=1.67;sfa=0.037;mufa=0.005;pufa=0.032;chol=0;na=2;k=147;ca=16;mg=13;p=24;fe=0.28;zn=0.2;cu=0.041;mn=0.079;se=0.3;va=5;vd=0;ve=0.03;vk=16.4;vc=2.8;b1=0.027;b2=0.033;b3=0.098;b5=0.259;b6=0.04;b9=7;b12=0;cho=6
-zucchini	Кабачок	24	0.6	0.3	4.6	150	i:zucchini	кабачок цукини	fib=1.1;sfa=0.083;mufa=0.031;pufa=0.169;chol=0;na=3;k=459;ca=21;mg=33;p=93;fe=0.79;zn=0.83;cu=0.097;mn=0.196;se=0.3;va=25;vd=0;vc=34.1;b1=0.042;b2=0.036;b3=0.705;b5=0.367;b6=0.142;b9=20;b12=0
-pepper	Перец болгарский	27	1.3	0.1	5.3	150	i:bell pepper	перец сладкий
-mushroom	Шампиньоны	27	4.3	1.0	0.1	100	i:mushroom	грибы шампиньоны
-corn	Кукуруза варёная	123	4.1	2.3	22.5	150	i:corn;i:ear;f:Elote	кукуруза	fib=2.2;sug=0.412;sfa=0.178;mufa=0.319;pufa=0.469;na=1
-cabbage	Капуста белокочанная	28	1.8	0.1	4.7	150	i:head cabbage	капуста
-pumpkin	Тыква	26	1.0	0.1	6.5	150	i:butternut squash;i:acorn squash;i:spaghetti squash;f:Mashed pumpkin	тыква	fib=0.5;sug=2.76;sfa=0.052;mufa=0.013;pufa=0.005;chol=0;na=1;k=340;ca=21;mg=12;p=44;fe=0.8;zn=0.32;cu=0.127;mn=0.125;se=0.3;va=426;vd=0;ve=1.06;vk=1.1;vc=9;b1=0.05;b2=0.11;b3=0.6;b5=0.298;b6=0.061;b9=16;b12=0;cho=8.2
-tomato	Помидор	20	0.6	0.2	4.2	120		помидор томат	fib=1.9;sug=3.93;sfa=0.139;mufa=0.155;pufa=0.417;chol=0;na=1;k=268;ca=7;mg=20;p=39;fe=0.62;zn=0.22;cu=0.079;mn=0.153;se=0.5;va=6;vd=0;ve=0.38;vk=10.1;vc=11.7;b1=0.044;b2=0.035;b3=1.85;b5=0.15;b6=0.056;b9=7;b12=0;cho=7.6
-avocado	Авокадо	160	2.0	14.7	8.5	100		авокадо	fib=6.8;sug=0.3;sfa=2.13;mufa=9.8;pufa=1.82;chol=0;na=8;k=507;ca=13;mg=29;p=54;fe=0.61;zn=0.68;cu=0.17;mn=0.149;se=0.4;va=7;vd=0;ve=1.97;vk=21;vc=8.8;b1=0.075;b2=0.143;b3=1.91;b5=1.46;b6=0.287;b9=89;b12=0;cho=14.2
-nuts	Орехи	610	16.0	55.0	14.0	30		орехи грецкий миндаль
+apple	Яблоко	47	0.4	0.4	9.8	180	яблоко	fib=1.3;sug=10.1;sfa=0.021;mufa=0.005;pufa=0.037;chol=0;na=0;k=90;ca=5;mg=4;p=11;fe=0.07;zn=0.05;cu=0.031;mn=0.038;se=0;va=2;vd=0;ve=0.05;vk=0.6;vc=4;b1=0.019;b2=0.028;b3=0.091;b5=0.071;b6=0.037;b9=0;b12=0;cho=3.4
+banana	Банан	96	1.5	0.5	21.0	120	банан	fib=2.6;sug=12.2;sfa=0.112;mufa=0.032;pufa=0.073;chol=0;na=1;k=358;ca=5;mg=27;p=22;fe=0.26;zn=0.15;cu=0.078;mn=0.27;se=1;va=3;vd=0;ve=0.1;vk=0.5;vc=8.7;b1=0.031;b2=0.073;b3=0.665;b5=0.334;b6=0.367;b9=20;b12=0;cho=9.8
+orange	Апельсин	43	0.9	0.2	8.1	180	апельсин мандарин	fib=2.4;sug=9.14;sfa=0.025;mufa=0.039;pufa=0.042;chol=0;na=0;k=169;ca=43;mg=10;p=12;fe=0.09;zn=0.08;cu=0.039;mn=0.024;se=0.5;va=11;vd=0;ve=0.18;vk=0;vc=45;b1=0.1;b2=0.04;b3=0.4;b5=0.25;b6=0.051;b9=17;b12=0;cho=8.4
+lemon	Лимон	34	0.9	0.1	3.0	60	лимон	fib=2.8;sug=2.5;sfa=0.039;mufa=0.011;pufa=0.089;chol=0;na=2;k=138;ca=26;mg=8;p=16;fe=0.6;zn=0.06;cu=0.037;mn=0.03;se=0.4;va=1;vd=0;ve=0.15;vk=0;vc=53;b1=0.04;b2=0.02;b3=0.1;b5=0.19;b6=0.08;b9=11;b12=0;cho=5.1
+strawberry	Клубника	41	0.8	0.4	7.5	150	клубника ягоды	fib=2;sug=4.89;sfa=0.015;mufa=0.043;pufa=0.155;chol=0;na=1;k=153;ca=16;mg=13;p=24;fe=0.41;zn=0.14;cu=0.048;mn=0.386;se=0.4;va=1;vd=0;ve=0.29;vk=2.2;vc=58.8;b1=0.024;b2=0.022;b3=0.386;b5=0.125;b6=0.047;b9=24;b12=0;cho=5.7
+pineapple	Ананас	52	0.4	0.2	11.5	150	ананас	fib=1.4;sug=9.7;sfa=0.021;mufa=0.021;pufa=0.022;na=4;alc=0.006
+pomegranate	Гранат	72	0.7	0.6	14.5	200	гранат	fib=4;sug=13.7;sfa=0.12;mufa=0.093;pufa=0.079;chol=0;na=3;k=236;ca=10;mg=12;p=36;fe=0.3;zn=0.35;cu=0.158;mn=0.119;se=0.5;va=0;vd=0;ve=0.6;vk=16.4;vc=10.2;b1=0.067;b2=0.053;b3=0.293;b5=0.377;b6=0.075;b9=38;b12=0;cho=7.6
+fig	Инжир	74	0.7	0.2	13.7	60	инжир	fib=2.9;sug=16.3;sfa=0.06;mufa=0.066;pufa=0.144;chol=0;na=1;k=232;ca=35;mg=17;p=14;fe=0.37;zn=0.15;cu=0.07;mn=0.128;se=0.2;va=7;vd=0;ve=0.11;vk=4.7;vc=2;b1=0.06;b2=0.05;b3=0.4;b5=0.3;b6=0.113;b9=6;b12=0;cho=4.7
+broccoli	Брокколи	34	2.8	0.4	5.2	150	брокколи	fib=2.6;sug=1.7;sfa=0.039;mufa=0.011;pufa=0.038;chol=0;na=33;k=316;ca=47;mg=21;p=66;fe=0.73;zn=0.41;cu=0.049;mn=0.21;se=2.5;va=31;vd=0;ve=0.78;vk=102;vc=89.2;b1=0.071;b2=0.117;b3=0.639;b5=0.573;b6=0.175;b9=63;b12=0;cho=18.7
+cauliflower	Цветная капуста	30	2.5	0.3	4.2	150	цветная капуста	fib=2;sug=1.91;sfa=0.13;mufa=0.034;pufa=0.031;chol=0;na=30;k=299;ca=22;mg=15;p=44;fe=0.42;zn=0.27;cu=0.039;mn=0.155;se=0.6;va=0;vd=0;ve=0.08;vk=15.5;vc=48.2;b1=0.05;b2=0.06;b3=0.507;b5=0.667;b6=0.184;b9=57;b12=0;cho=44.3
+cucumber	Огурец	15	0.8	0.1	2.8	120	огурец	fib=0.5;sug=1.67;sfa=0.037;mufa=0.005;pufa=0.032;chol=0;na=2;k=147;ca=16;mg=13;p=24;fe=0.28;zn=0.2;cu=0.041;mn=0.079;se=0.3;va=5;vd=0;ve=0.03;vk=16.4;vc=2.8;b1=0.027;b2=0.033;b3=0.098;b5=0.259;b6=0.04;b9=7;b12=0;cho=6
+zucchini	Кабачок	24	0.6	0.3	4.6	150	кабачок цукини	fib=1.1;sfa=0.083;mufa=0.031;pufa=0.169;chol=0;na=3;k=459;ca=21;mg=33;p=93;fe=0.79;zn=0.83;cu=0.097;mn=0.196;se=0.3;va=25;vd=0;vc=34.1;b1=0.042;b2=0.036;b3=0.705;b5=0.367;b6=0.142;b9=20;b12=0
+pepper	Перец болгарский	27	1.3	0.1	5.3	150	перец сладкий
+mushroom	Шампиньоны	27	4.3	1.0	0.1	100	грибы шампиньоны
+corn	Кукуруза варёная	123	4.1	2.3	22.5	150	кукуруза	fib=2.2;sug=0.412;sfa=0.178;mufa=0.319;pufa=0.469;na=1
+cabbage	Капуста белокочанная	28	1.8	0.1	4.7	150	капуста
+pumpkin	Тыква	26	1.0	0.1	6.5	150	тыква	fib=0.5;sug=2.76;sfa=0.052;mufa=0.013;pufa=0.005;chol=0;na=1;k=340;ca=21;mg=12;p=44;fe=0.8;zn=0.32;cu=0.127;mn=0.125;se=0.3;va=426;vd=0;ve=1.06;vk=1.1;vc=9;b1=0.05;b2=0.11;b3=0.6;b5=0.298;b6=0.061;b9=16;b12=0;cho=8.2
+tomato	Помидор	20	0.6	0.2	4.2	120	помидор томат	fib=1.9;sug=3.93;sfa=0.139;mufa=0.155;pufa=0.417;chol=0;na=1;k=268;ca=7;mg=20;p=39;fe=0.62;zn=0.22;cu=0.079;mn=0.153;se=0.5;va=6;vd=0;ve=0.38;vk=10.1;vc=11.7;b1=0.044;b2=0.035;b3=1.85;b5=0.15;b6=0.056;b9=7;b12=0;cho=7.6
+avocado	Авокадо	160	2.0	14.7	8.5	100	авокадо	fib=6.8;sug=0.3;sfa=2.13;mufa=9.8;pufa=1.82;chol=0;na=8;k=507;ca=13;mg=29;p=54;fe=0.61;zn=0.68;cu=0.17;mn=0.149;se=0.4;va=7;vd=0;ve=1.97;vk=21;vc=8.8;b1=0.075;b2=0.143;b3=1.91;b5=1.46;b6=0.287;b9=89;b12=0;cho=14.2
+nuts	Орехи	610	16.0	55.0	14.0	30	орехи грецкий миндаль
 # --- Напитки
-coffee	Кофе чёрный	2	0.2	0.0	0.3	150	i:espresso	кофе эспрессо американо	caf=40
-latte	Кофе с молоком	40	2.0	2.0	3.3	250	i:cup;i:coffee mug	капучино латте кофе с молоком	fib=0;sug=9.23;sfa=0;mufa=0;pufa=0;chol=0;na=31;k=136;ca=52;mg=9;p=59;fe=0.09;zn=0.15;cu=0.002;mn=0.029;se=0;va=0;vd=0;ve=0;vk=0.1;vc=0;b1=0.053;b2=0.16;b3=0.513;b5=0.285;b6=0;b9=0;b12=0;cho=0;caf=25
-tea	Чай без сахара	1	0.0	0.0	0.2	250		чай	caf=20
-wine	Вино красное сухое	68	0.2	0.0	0.3	150	i:red wine	вино
-beer	Пиво светлое	43	0.3	0.0	4.6	500	i:beer glass;i:beer bottle	пиво
-juice	Сок апельсиновый	45	0.7	0.2	10.4	250		сок
-# --- Общие категории: для блюд модели, которых нет в справочнике по отдельности (подбираются по названию класса)
+coffee	Кофе чёрный	2	0.2	0.0	0.3	150	кофе эспрессо американо	caf=40
+latte	Кофе с молоком	40	2.0	2.0	3.3	250	капучино латте кофе с молоком	fib=0;sug=9.23;sfa=0;mufa=0;pufa=0;chol=0;na=31;k=136;ca=52;mg=9;p=59;fe=0.09;zn=0.15;cu=0.002;mn=0.029;se=0;va=0;vd=0;ve=0;vk=0.1;vc=0;b1=0.053;b2=0.16;b3=0.513;b5=0.285;b6=0;b9=0;b12=0;cho=0;caf=25
+tea	Чай без сахара	1	0.0	0.0	0.2	250	чай	caf=20
+wine	Вино красное сухое	68	0.2	0.0	0.3	150	вино
+beer	Пиво светлое	43	0.3	0.0	4.6	500	пиво
+juice	Сок апельсиновый	45	0.7	0.2	10.4	250	сок
+# --- Общие категории: если на фото блюдо, которого нет в справочнике по отдельности
 gen_soup	Суп	50	2.5	2.2	5.0	300
 gen_stew	Тушёное блюдо	130	9.0	7.0	7.0	250
 gen_curry	Карри	140	8.0	8.0	9.0	250
@@ -238,82 +238,82 @@ gen_egg	Блюдо из яиц	160	11.0	12.0	2.0	150
 gen_tofu	Блюдо из тофу	120	9.0	7.0	5.0	200
 gen_potato	Блюдо из картофеля	140	2.5	6.0	19.0	200
 gen_dish	Блюдо	180	7.0	9.0	17.0	250
-# --- Продукты: крупы, хлеб, бобовые (без меток моделей — только для поиска). Значения на 100 г, типичные по таблицам состава.
-p_buckwheat_dry	Гречка (сухая крупа)	313	12.6	3.3	57.1	60		гречневая крупа ядрица
-p_rice_dry	Рис белый (сухой)	344	6.7	0.7	78.9	60		крупа рисовая	fib=1.8;sug=0.33;sfa=0.294;mufa=0.258;pufa=0.322;chol=0;na=2;k=174;ca=71;mg=27;p=153;fe=0.74;zn=1.02;cu=0.284;mn=1.03;se=19.9;vd=0;ve=0.03;vk=0.1;vc=0;b1=0.224;b2=0.05;b3=5.05;b5=0.672;b6=0.452;b9=8;b12=0
-p_rice_brown	Рис бурый отварной	112	2.6	0.9	23.5	150		коричневый нешлифованный
-p_oats_dry	Овсяные хлопья (сухие)	352	12.3	6.2	61.8	40		геркулес овсянка
-p_oatmeal_water	Овсяная каша на воде	88	3.0	1.7	15.0	250		овсянка геркулес
-p_buckwheat_milk	Гречневая каша на молоке	138	5.1	3.4	21.3	250		гречка
-p_millet_dry	Пшено (сухое)	342	11.5	3.3	66.5	60		пшённая крупа
+# --- Продукты: крупы, хлеб, бобовые. Значения на 100 г, типичные по таблицам состава.
+p_buckwheat_dry	Гречка (сухая крупа)	313	12.6	3.3	57.1	60	гречневая крупа ядрица
+p_rice_dry	Рис белый (сухой)	344	6.7	0.7	78.9	60	крупа рисовая	fib=1.8;sug=0.33;sfa=0.294;mufa=0.258;pufa=0.322;chol=0;na=2;k=174;ca=71;mg=27;p=153;fe=0.74;zn=1.02;cu=0.284;mn=1.03;se=19.9;vd=0;ve=0.03;vk=0.1;vc=0;b1=0.224;b2=0.05;b3=5.05;b5=0.672;b6=0.452;b9=8;b12=0
+p_rice_brown	Рис бурый отварной	112	2.6	0.9	23.5	150	коричневый нешлифованный
+p_oats_dry	Овсяные хлопья (сухие)	352	12.3	6.2	61.8	40	геркулес овсянка
+p_oatmeal_water	Овсяная каша на воде	88	3.0	1.7	15.0	250	овсянка геркулес
+p_buckwheat_milk	Гречневая каша на молоке	138	5.1	3.4	21.3	250	гречка
+p_millet_dry	Пшено (сухое)	342	11.5	3.3	66.5	60	пшённая крупа
 p_bulgur	Булгур отварной	83	3.1	0.2	18.6	150
-p_bulgur_dry	Булгур (сухой)	342	12.3	1.3	75.9	60			fib=12.5;sug=0.41;sfa=0.232;mufa=0.173;pufa=0.541;chol=0;na=17;k=410;ca=35;mg=164;p=300;fe=2.46;zn=1.93;cu=0.335;mn=3.05;se=2.3;va=0;vd=0;ve=0.06;vk=1.9;vc=0;b1=0.232;b2=0.115;b3=5.11;b5=1.04;b6=0.342;b9=27;b12=0;cho=28.1
+p_bulgur_dry	Булгур (сухой)	342	12.3	1.3	75.9	60		fib=12.5;sug=0.41;sfa=0.232;mufa=0.173;pufa=0.541;chol=0;na=17;k=410;ca=35;mg=164;p=300;fe=2.46;zn=1.93;cu=0.335;mn=3.05;se=2.3;va=0;vd=0;ve=0.06;vk=1.9;vc=0;b1=0.232;b2=0.115;b3=5.11;b5=1.04;b6=0.342;b9=27;b12=0;cho=28.1
 p_quinoa	Киноа отварная	120	4.4	1.9	21.3	150
-p_barley	Перловка отварная	123	2.3	0.4	28.2	150		перловая каша	fib=1.7;sug=0.626;sfa=0.119;mufa=0.056;pufa=0.283;na=2
-p_semolina_dry	Манная крупа (сухая)	333	10.3	1.0	70.6	40		манка
-p_couscous_dry	Кускус (сухой)	376	12.8	0.6	77.4	60			fib=5;sfa=0.117;mufa=0.089;pufa=0.252;chol=0;na=10;k=166;ca=24;mg=44;p=170;fe=1.08;zn=0.83;cu=0.247;mn=0.78;va=0;vd=0;vc=0;b1=0.163;b2=0.078;b3=3.49;b5=1.24;b6=0.11;b9=20;b12=0
-p_pasta_dry	Макароны (сухие)	344	10.4	1.1	71.5	80		паста спагетти рожки	fib=3.2;sug=2.67;sfa=0.277;mufa=0.171;pufa=0.564;chol=0;na=6;k=223;ca=21;mg=53;p=189;fe=3.3;zn=1.41;cu=0.289;mn=0.917;se=63.2;va=0;vd=0;ve=0.11;vk=0.1;vc=0;b1=0.891;b2=0.4;b3=7.18;b5=0.431;b6=0.142;b9=391;b12=0;cho=15.1
-p_noodles_instant	Лапша быстрого приготовления	450	9.0	20.0	58.0	90		доширак роллтон
-p_flour	Мука пшеничная	334	10.3	1.1	70.0	30			fib=6.4;sug=0.526;sfa=0.21;mufa=0.19;pufa=0.8;na=0.7
-p_baton	Батон нарезной	264	7.5	2.9	50.9	30		хлеб белый
-p_borodinsky	Хлеб бородинский	208	6.8	1.3	40.7	30		чёрный хлеб
+p_barley	Перловка отварная	123	2.3	0.4	28.2	150	перловая каша	fib=1.7;sug=0.626;sfa=0.119;mufa=0.056;pufa=0.283;na=2
+p_semolina_dry	Манная крупа (сухая)	333	10.3	1.0	70.6	40	манка
+p_couscous_dry	Кускус (сухой)	376	12.8	0.6	77.4	60		fib=5;sfa=0.117;mufa=0.089;pufa=0.252;chol=0;na=10;k=166;ca=24;mg=44;p=170;fe=1.08;zn=0.83;cu=0.247;mn=0.78;va=0;vd=0;vc=0;b1=0.163;b2=0.078;b3=3.49;b5=1.24;b6=0.11;b9=20;b12=0
+p_pasta_dry	Макароны (сухие)	344	10.4	1.1	71.5	80	паста спагетти рожки	fib=3.2;sug=2.67;sfa=0.277;mufa=0.171;pufa=0.564;chol=0;na=6;k=223;ca=21;mg=53;p=189;fe=3.3;zn=1.41;cu=0.289;mn=0.917;se=63.2;va=0;vd=0;ve=0.11;vk=0.1;vc=0;b1=0.891;b2=0.4;b3=7.18;b5=0.431;b6=0.142;b9=391;b12=0;cho=15.1
+p_noodles_instant	Лапша быстрого приготовления	450	9.0	20.0	58.0	90	доширак роллтон
+p_flour	Мука пшеничная	334	10.3	1.1	70.0	30		fib=6.4;sug=0.526;sfa=0.21;mufa=0.19;pufa=0.8;na=0.7
+p_baton	Батон нарезной	264	7.5	2.9	50.9	30	хлеб белый
+p_borodinsky	Хлеб бородинский	208	6.8	1.3	40.7	30	чёрный хлеб
 p_crispbread	Хлебцы цельнозерновые	310	11.0	2.5	57.0	10
-p_sushki	Сушки	339	11.0	1.3	72.3	20		баранки
-p_cornflakes	Кукурузные хлопья	357	7.5	0.4	84.1	30		завтрак сухой	fib=4.13;sug=0.71;sfa=0.113;mufa=0.22;pufa=0.39;na=58.9
+p_sushki	Сушки	339	11.0	1.3	72.3	20	баранки
+p_cornflakes	Кукурузные хлопья	357	7.5	0.4	84.1	30	завтрак сухой	fib=4.13;sug=0.71;sfa=0.113;mufa=0.22;pufa=0.39;na=58.9
 p_granola	Гранола	450	10.0	17.0	64.0	50
-p_muesli_dry	Мюсли (сухие)	360	9.0	6.0	64.0	50			fib=10.1;sug=17;sfa=1.8;mufa=1.63;pufa=2.2;na=21
+p_muesli_dry	Мюсли (сухие)	360	9.0	6.0	64.0	50		fib=10.1;sug=17;sfa=1.8;mufa=1.63;pufa=2.2;na=21
 p_lentils_dry	Чечевица (сухая)	295	24.0	1.5	46.3	60
-p_lentils	Чечевица отварная	116	9.0	0.4	16.9	150			fib=7.9;sug=1.8;sfa=0.053;mufa=0.064;pufa=0.175;chol=0;na=238;k=369;ca=19;mg=36;p=180;fe=3.33;zn=1.27;cu=0.251;mn=0.494;se=2.8;va=0;vd=0;ve=0.11;vk=1.7;vc=1.5;b1=0.169;b2=0.073;b3=1.06;b5=0.638;b6=0.178;b9=181;b12=0;cho=32.7
+p_lentils	Чечевица отварная	116	9.0	0.4	16.9	150		fib=7.9;sug=1.8;sfa=0.053;mufa=0.064;pufa=0.175;chol=0;na=238;k=369;ca=19;mg=36;p=180;fe=3.33;zn=1.27;cu=0.251;mn=0.494;se=2.8;va=0;vd=0;ve=0.11;vk=1.7;vc=1.5;b1=0.169;b2=0.073;b3=1.06;b5=0.638;b6=0.178;b9=181;b12=0;cho=32.7
 p_chickpeas	Нут отварной	164	8.9	2.6	27.4	150
-p_beans	Фасоль отварная	127	8.7	0.5	22.8	150		красная белая	sfa=0.124;mufa=0.044;pufa=0.256;chol=0;na=246;k=304;ca=3;mg=104;p=150;fe=3.14;zn=0.59;cu=0.164;mn=0.527;se=2.8;va=1;vd=0;vc=1;b1=0.124;b2=0.023;b3=0.668;b5=0.391;b6=0.093;b9=143;b12=0
-p_beans_canned	Фасоль консервированная	96	6.7	0.3	17.0	100		в собственном соку	sfa=1.68;mufa=1.39;pufa=0.205;chol=22;na=475;k=320;ca=45;mg=25;p=81;fe=1.6;zn=1.2;cu=0.3;mn=0.6;se=9.6;va=11;vd=0;vc=1.8;b1=0.052;b2=0.045;b3=0.94;b5=0.183;b6=0.09;b9=43;b12=0
+p_beans	Фасоль отварная	127	8.7	0.5	22.8	150	красная белая	sfa=0.124;mufa=0.044;pufa=0.256;chol=0;na=246;k=304;ca=3;mg=104;p=150;fe=3.14;zn=0.59;cu=0.164;mn=0.527;se=2.8;va=1;vd=0;vc=1;b1=0.124;b2=0.023;b3=0.668;b5=0.391;b6=0.093;b9=143;b12=0
+p_beans_canned	Фасоль консервированная	96	6.7	0.3	17.0	100	в собственном соку	sfa=1.68;mufa=1.39;pufa=0.205;chol=22;na=475;k=320;ca=45;mg=25;p=81;fe=1.6;zn=1.2;cu=0.3;mn=0.6;se=9.6;va=11;vd=0;vc=1.8;b1=0.052;b2=0.045;b3=0.94;b5=0.183;b6=0.09;b9=43;b12=0
 p_peas_canned	Горошек зелёный консервированный	60	3.6	0.2	10.0	80
-p_corn_canned	Кукуруза консервированная	66	2.2	1.2	11.6	80			fib=1.7;sug=4.15;sfa=0.077;mufa=0.144;pufa=0.234;chol=0;na=12;k=136;ca=4;mg=15;p=46;fe=0.36;zn=0.39;cu=0.028;mn=0.082;se=0.5;va=2;vd=0;ve=0.03;vk=0;vc=2.6;b1=0.015;b2=0.015;b3=0.884;b5=0.522;b6=0.037;b9=38;b12=0;cho=16.6
-p_tofu	Тофу	76	8.1	4.8	1.9	100		соевый сыр	fib=1;sug=0.71;sfa=0.919;mufa=1.32;pufa=2.66;chol=0;na=4;k=130;ca=282;mg=35;p=111;fe=2.04;zn=1.07;cu=0.2;mn=0.666;se=13;va=0;vd=0;ve=0.01;vk=2.8;vc=0;b1=0.048;b2=0.048;b3=0.241;b5=0.844;b6=0.083;b9=9;b12=0;cho=33
+p_corn_canned	Кукуруза консервированная	66	2.2	1.2	11.6	80		fib=1.7;sug=4.15;sfa=0.077;mufa=0.144;pufa=0.234;chol=0;na=12;k=136;ca=4;mg=15;p=46;fe=0.36;zn=0.39;cu=0.028;mn=0.082;se=0.5;va=2;vd=0;ve=0.03;vk=0;vc=2.6;b1=0.015;b2=0.015;b3=0.884;b5=0.522;b6=0.037;b9=38;b12=0;cho=16.6
+p_tofu	Тофу	76	8.1	4.8	1.9	100	соевый сыр	fib=1;sug=0.71;sfa=0.919;mufa=1.32;pufa=2.66;chol=0;na=4;k=130;ca=282;mg=35;p=111;fe=2.04;zn=1.07;cu=0.2;mn=0.666;se=13;va=0;vd=0;ve=0.01;vk=2.8;vc=0;b1=0.048;b2=0.048;b3=0.241;b5=0.844;b6=0.083;b9=9;b12=0;cho=33
 # --- Продукты: молочное и яйца
-p_milk_15	Молоко 1,5%	44	2.8	1.5	4.7	200			fib=0;sug=5.2;sfa=0.633;mufa=0.277;pufa=0.035;chol=5;na=44;k=150;ca=125;mg=11;p=95;fe=0.03;zn=0.42;cu=0.01;mn=0.003;se=3.3;ve=0.01;vk=0.1;vc=0;b1=0.02;b2=0.185;b3=0.093;b5=0.361;b6=0.037;b9=5;b12=0.47;cho=17.7
-p_milk_32	Молоко 3,2%	59	2.9	3.2	4.7	200			fib=0;sug=5.05;sfa=1.86;mufa=0.812;pufa=0.195;chol=10;na=43;k=132;ca=113;mg=10;p=84;fe=0.03;zn=0.37;cu=0.025;mn=0.004;se=3.7;ve=0.07;vk=0.3;vc=0;b1=0.046;b2=0.169;b3=0.089;b5=0.373;b6=0.036;b9=5;b12=0.45;cho=14.3
-p_kefir_1	Кефир 1%	40	2.8	1.0	4.0	250			fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
-p_kefir_32	Кефир 3,2%	56	2.8	3.2	4.1	250			fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
+p_milk_15	Молоко 1,5%	44	2.8	1.5	4.7	200		fib=0;sug=5.2;sfa=0.633;mufa=0.277;pufa=0.035;chol=5;na=44;k=150;ca=125;mg=11;p=95;fe=0.03;zn=0.42;cu=0.01;mn=0.003;se=3.3;ve=0.01;vk=0.1;vc=0;b1=0.02;b2=0.185;b3=0.093;b5=0.361;b6=0.037;b9=5;b12=0.47;cho=17.7
+p_milk_32	Молоко 3,2%	59	2.9	3.2	4.7	200		fib=0;sug=5.05;sfa=1.86;mufa=0.812;pufa=0.195;chol=10;na=43;k=132;ca=113;mg=10;p=84;fe=0.03;zn=0.37;cu=0.025;mn=0.004;se=3.7;ve=0.07;vk=0.3;vc=0;b1=0.046;b2=0.169;b3=0.089;b5=0.373;b6=0.036;b9=5;b12=0.45;cho=14.3
+p_kefir_1	Кефир 1%	40	2.8	1.0	4.0	250		fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
+p_kefir_32	Кефир 3,2%	56	2.8	3.2	4.1	250		fib=0;sug=4.61;sfa=0.658;mufa=0.31;pufa=0.053;chol=5;na=40;k=164;ca=130;mg=12;p=105;fe=0.04;zn=0.46;cu=0.009;mn=0.005;se=3.6;ve=0.02;vk=0.1;vc=0.2;b1=0.03;b2=0.135;b3=0.15;b5=0.385;b6=0.058;b9=13;b12=0.29;cho=15.2
 p_ryazhenka	Ряженка 4%	67	2.8	4.0	4.2	200
-p_ayran	Айран	24	1.1	1.5	1.4	250		тан
-p_sour_cream_15	Сметана 15%	158	2.6	15.0	3.0	20			fib=0;sug=4.1;sfa=5.3;mufa=3;pufa=0.4;na=40
-p_sour_cream_20	Сметана 20%	204	2.8	20.0	3.2	20			fib=0;sug=3;sfa=10.4;mufa=6;pufa=0.8;na=40
-p_cream_10	Сливки 10%	119	3.0	10.0	4.0	20			fib=0;sug=4.13;sfa=7.03;mufa=3.32;pufa=0.554;chol=35;na=61;k=132;ca=107;mg=10;p=95;fe=0.05;zn=0.39;cu=0.009;mn=0.005;se=3.2;va=97;vd=0;ve=0.25;vk=1.3;vc=0.9;b1=0.03;b2=0.194;b3=0.109;b5=0.539;b6=0.05;b9=3;b12=0.19;cho=18.7
-p_cream_33	Сливки 33%	322	2.2	33.0	3.0	20			fib=0;sug=2.96;sfa=19.3;mufa=9.09;pufa=0.884;chol=111;na=34;k=97;ca=69;mg=7;p=61;fe=0.03;zn=0.25;cu=0.007;mn=0.001;se=0.5;va=279;vd=0.6;ve=0.88;vk=2.7;vc=0.6;b1=0.024;b2=0.125;b3=0.042;b5=0.259;b6=0.028;b9=4;b12=0.2;cho=16.8
-p_cottage_0	Творог обезжиренный	71	16.5	0.0	1.3	180		творог 0%
+p_ayran	Айран	24	1.1	1.5	1.4	250	тан
+p_sour_cream_15	Сметана 15%	158	2.6	15.0	3.0	20		fib=0;sug=4.1;sfa=5.3;mufa=3;pufa=0.4;na=40
+p_sour_cream_20	Сметана 20%	204	2.8	20.0	3.2	20		fib=0;sug=3;sfa=10.4;mufa=6;pufa=0.8;na=40
+p_cream_10	Сливки 10%	119	3.0	10.0	4.0	20		fib=0;sug=4.13;sfa=7.03;mufa=3.32;pufa=0.554;chol=35;na=61;k=132;ca=107;mg=10;p=95;fe=0.05;zn=0.39;cu=0.009;mn=0.005;se=3.2;va=97;vd=0;ve=0.25;vk=1.3;vc=0.9;b1=0.03;b2=0.194;b3=0.109;b5=0.539;b6=0.05;b9=3;b12=0.19;cho=18.7
+p_cream_33	Сливки 33%	322	2.2	33.0	3.0	20		fib=0;sug=2.96;sfa=19.3;mufa=9.09;pufa=0.884;chol=111;na=34;k=97;ca=69;mg=7;p=61;fe=0.03;zn=0.25;cu=0.007;mn=0.001;se=0.5;va=279;vd=0.6;ve=0.88;vk=2.7;vc=0.6;b1=0.024;b2=0.125;b3=0.042;b5=0.259;b6=0.028;b9=4;b12=0.2;cho=16.8
+p_cottage_0	Творог обезжиренный	71	16.5	0.0	1.3	180	творог 0%
 p_cottage_2	Творог 2%	103	18.0	2.0	3.3	180
 p_cottage_9	Творог 9%	159	16.7	9.0	2.0	180
-p_cottage_grain	Творог зернёный	100	12.0	5.0	2.0	130		зерненый
-p_syrok	Сырок глазированный	407	8.5	27.8	32.0	45		творожный
-p_greek_yogurt	Йогурт греческий 2%	73	9.9	2.0	4.0	150			fib=0;sug=3.56;sfa=1.23;mufa=0.486;pufa=0.076;chol=10;na=34;k=141;ca=115;mg=11;p=137;fe=0.04;zn=0.6;cu=0.021;mn=0.007;se=12.4;va=90;vd=0;ve=0.04;vk=0.2;vc=0.8;b1=0.044;b2=0.233;b3=0.197;b5=0.47;b6=0.055;b9=12;b12=0.52;cho=15.2
+p_cottage_grain	Творог зернёный	100	12.0	5.0	2.0	130	зерненый
+p_syrok	Сырок глазированный	407	8.5	27.8	32.0	45	творожный
+p_greek_yogurt	Йогурт греческий 2%	73	9.9	2.0	4.0	150		fib=0;sug=3.56;sfa=1.23;mufa=0.486;pufa=0.076;chol=10;na=34;k=141;ca=115;mg=11;p=137;fe=0.04;zn=0.6;cu=0.021;mn=0.007;se=12.4;va=90;vd=0;ve=0.04;vk=0.2;vc=0.8;b1=0.044;b2=0.233;b3=0.197;b5=0.47;b6=0.055;b9=12;b12=0.52;cho=15.2
 p_yogurt_drink	Йогурт питьевой фруктовый	78	2.8	2.5	11.0	250
-p_mozzarella	Моцарелла	255	18.0	20.0	1.0	30		сыр
+p_mozzarella	Моцарелла	255	18.0	20.0	1.0	30	сыр
 p_processed_cheese	Сыр плавленый	240	10.0	19.0	6.0	30
 p_brynza	Брынза	260	17.9	20.1	0.0	30
-p_feta	Фета	264	14.2	21.3	4.1	30		сыр
-p_cream_cheese	Сыр творожный	250	7.0	23.0	3.5	30		филадельфия
+p_feta	Фета	264	14.2	21.3	4.1	30	сыр
+p_cream_cheese	Сыр творожный	250	7.0	23.0	3.5	30	филадельфия
 p_adyghe	Сыр адыгейский	240	18.5	14.0	1.5	30
-p_parmesan	Пармезан	392	35.8	25.8	3.2	15		сыр
-p_suluguni	Сулугуни	286	20.0	22.0	0.0	30		сыр
+p_parmesan	Пармезан	392	35.8	25.8	3.2	15	сыр
+p_suluguni	Сулугуни	286	20.0	22.0	0.0	30	сыр
 p_butter	Масло сливочное 82,5%	748	0.5	82.5	0.8	10
-p_condensed_milk	Сгущёнка	320	7.2	8.5	56.0	20		молоко сгущённое	fib=0;sug=52.9;sfa=5.2;mufa=2.33;pufa=0.337;na=112
-p_egg_raw	Яйцо куриное	157	12.7	11.5	0.7	55		яйца	fib=0;sug=0.347;sfa=2.49;mufa=3.49;pufa=1.44;na=157
+p_condensed_milk	Сгущёнка	320	7.2	8.5	56.0	20	молоко сгущённое	fib=0;sug=52.9;sfa=5.2;mufa=2.33;pufa=0.337;na=112
+p_egg_raw	Яйцо куриное	157	12.7	11.5	0.7	55	яйца	fib=0;sug=0.347;sfa=2.49;mufa=3.49;pufa=1.44;na=157
 p_egg_white	Белок яичный	44	11.1	0.0	0.0	33
 p_egg_yolk	Желток яичный	352	16.2	31.2	1.0	17
-p_quail_egg	Яйцо перепелиное	168	11.9	13.1	0.6	10			fib=0;sug=0.4;sfa=3.56;mufa=4.32;pufa=1.32;chol=844;na=141;k=132;ca=64;mg=13;p=226;fe=3.65;zn=1.47;cu=0.062;mn=0.038;se=32;va=156;vd=1.4;ve=1.08;vk=0.3;vc=0;b1=0.13;b2=0.79;b3=0.15;b5=1.76;b6=0.15;b9=66;b12=1.58;cho=263
+p_quail_egg	Яйцо перепелиное	168	11.9	13.1	0.6	10		fib=0;sug=0.4;sfa=3.56;mufa=4.32;pufa=1.32;chol=844;na=141;k=132;ca=64;mg=13;p=226;fe=3.65;zn=1.47;cu=0.062;mn=0.038;se=32;va=156;vd=1.4;ve=1.08;vk=0.3;vc=0;b1=0.13;b2=0.79;b3=0.15;b5=1.76;b6=0.15;b9=66;b12=1.58;cho=263
 # --- Продукты: мясо и птица (сырые, если не сказано иначе)
-p_chicken_breast_raw	Куриное филе (сырое)	113	23.6	1.9	0.4	150		грудка курица
-p_chicken_thigh_raw	Бедро куриное без кожи (сырое)	121	19.7	3.9	0.0	150		курица
-p_chicken_thigh_roast	Бедро куриное запечённое с кожей	229	23.3	14.7	0.0	150		курица
-p_chicken_whole	Курица с кожей (сырая)	215	18.6	15.1	0.0	200		тушка бройлер	fib=0;sug=0;sfa=4.31;mufa=6.24;pufa=3.23;chol=75;na=70;k=189;ca=11;mg=20;p=147;fe=0.9;zn=1.31;cu=0.048;mn=0.019;se=14.4;va=41;vd=0.2;ve=0.3;vk=1.5;vc=1.6;b1=0.06;b2=0.12;b3=6.8;b5=0.91;b6=0.35;b9=6;b12=0.31;cho=59.7
-p_turkey_breast	Филе индейки (сырое)	114	23.7	1.5	0.0	150		грудка
-p_beef_lean	Говядина постная (сырая)	158	22.2	7.1	0.0	150		вырезка
+p_chicken_breast_raw	Куриное филе (сырое)	113	23.6	1.9	0.4	150	грудка курица
+p_chicken_thigh_raw	Бедро куриное без кожи (сырое)	121	19.7	3.9	0.0	150	курица
+p_chicken_thigh_roast	Бедро куриное запечённое с кожей	229	23.3	14.7	0.0	150	курица
+p_chicken_whole	Курица с кожей (сырая)	215	18.6	15.1	0.0	200	тушка бройлер	fib=0;sug=0;sfa=4.31;mufa=6.24;pufa=3.23;chol=75;na=70;k=189;ca=11;mg=20;p=147;fe=0.9;zn=1.31;cu=0.048;mn=0.019;se=14.4;va=41;vd=0.2;ve=0.3;vk=1.5;vc=1.6;b1=0.06;b2=0.12;b3=6.8;b5=0.91;b6=0.35;b9=6;b12=0.31;cho=59.7
+p_turkey_breast	Филе индейки (сырое)	114	23.7	1.5	0.0	150	грудка
+p_beef_lean	Говядина постная (сырая)	158	22.2	7.1	0.0	150	вырезка
 p_beef_boiled	Говядина отварная	254	25.8	16.8	0.0	120
 p_beef_mince	Фарш говяжий	254	17.2	20.0	0.0	150
-p_mixed_mince	Фарш свино-говяжий	263	17.0	21.5	0.0	150		домашний
-p_pork_lean	Свинина постная (сырая)	142	19.4	7.1	0.0	150		вырезка
-p_lamb	Баранина (сырая)	209	15.6	16.3	0.0	150			fib=0;sug=0;sfa=8.21;mufa=7.08;pufa=0.642;na=78
+p_mixed_mince	Фарш свино-говяжий	263	17.0	21.5	0.0	150	домашний
+p_pork_lean	Свинина постная (сырая)	142	19.4	7.1	0.0	150	вырезка
+p_lamb	Баранина (сырая)	209	15.6	16.3	0.0	150		fib=0;sug=0;sfa=8.21;mufa=7.08;pufa=0.642;na=78
 p_beef_liver	Печень говяжья (сырая)	127	17.9	3.7	5.3	100
 p_chicken_liver	Печень куриная (сырая)	136	19.1	6.3	0.6	100
 p_chicken_hearts	Сердечки куриные	159	15.8	10.3	0.8	100
@@ -323,105 +323,105 @@ p_tushenka	Тушёнка говяжья	220	15.0	17.5	0.5	100
 # --- Продукты: рыба и морепродукты
 p_salmon_raw	Лосось (сёмга) сырой	208	20.4	13.4	0.0	150
 p_pink_salmon	Горбуша	140	20.5	6.5	0.0	150
-p_cod	Треска	78	17.7	0.7	0.0	150			fib=0;sug=0;sfa=0.19;mufa=0.206;pufa=0.395;na=76
+p_cod	Треска	78	17.7	0.7	0.0	150		fib=0;sug=0;sfa=0.19;mufa=0.206;pufa=0.395;na=76
 p_pollock	Минтай	72	15.9	0.9	0.0	150
-p_hake	Хек	86	16.6	2.2	0.0	150			fib=0;sug=0;sfa=0.338;mufa=0.427;pufa=0.49;na=101
+p_hake	Хек	86	16.6	2.2	0.0	150		fib=0;sug=0;sfa=0.338;mufa=0.427;pufa=0.49;na=101
 p_tilapia	Тилапия	96	20.1	1.7	0.0	150
-p_mackerel	Скумбрия	191	18.0	13.2	0.0	150			fib=0;sug=0;sfa=1.7;mufa=3.27;pufa=2.21;na=153
-p_tuna_canned	Тунец консервированный	108	24.0	1.0	0.0	100		в собственном соку	sug=0;sfa=0.158;mufa=0.061;pufa=0.161;na=360
-p_sardines	Сардины в масле	208	24.6	11.5	0.0	100		консервы
-p_sprats	Шпроты	363	17.4	32.4	0.4	50		консервы
+p_mackerel	Скумбрия	191	18.0	13.2	0.0	150		fib=0;sug=0;sfa=1.7;mufa=3.27;pufa=2.21;na=153
+p_tuna_canned	Тунец консервированный	108	24.0	1.0	0.0	100	в собственном соку	sug=0;sfa=0.158;mufa=0.061;pufa=0.161;na=360
+p_sardines	Сардины в масле	208	24.6	11.5	0.0	100	консервы
+p_sprats	Шпроты	363	17.4	32.4	0.4	50	консервы
 p_red_caviar	Икра красная	263	24.6	17.2	4.0	20
 p_crab_sticks	Крабовые палочки	73	6.0	1.0	10.0	100
 p_mussels	Мидии	77	11.5	2.0	3.3	100
 # --- Продукты: овощи, зелень, грибы
-p_carrot	Морковь	35	1.3	0.1	6.9	80			fib=2.8;sug=4.74;sfa=0.037;mufa=0.014;pufa=0.117;chol=0;na=69;k=320;ca=33;mg=12;p=35;fe=0.3;zn=0.24;cu=0.045;mn=0.143;se=0.1;va=835;vd=0;ve=0.66;vk=13.2;vc=5.9;b1=0.066;b2=0.058;b3=0.983;b5=0.273;b6=0.138;b9=19;b12=0;cho=8.8
-p_beet	Свёкла	42	1.5	0.1	8.8	100		свекла	fib=2.8;sug=6.76;sfa=0.027;mufa=0.032;pufa=0.06;chol=0;na=78;k=325;ca=16;mg=23;p=40;fe=0.8;zn=0.35;cu=0.075;mn=0.329;se=0.7;va=2;vd=0;ve=0.04;vk=0.2;vc=4.9;b1=0.031;b2=0.04;b3=0.334;b5=0.155;b6=0.067;b9=109;b12=0;cho=6
+p_carrot	Морковь	35	1.3	0.1	6.9	80		fib=2.8;sug=4.74;sfa=0.037;mufa=0.014;pufa=0.117;chol=0;na=69;k=320;ca=33;mg=12;p=35;fe=0.3;zn=0.24;cu=0.045;mn=0.143;se=0.1;va=835;vd=0;ve=0.66;vk=13.2;vc=5.9;b1=0.066;b2=0.058;b3=0.983;b5=0.273;b6=0.138;b9=19;b12=0;cho=8.8
+p_beet	Свёкла	42	1.5	0.1	8.8	100	свекла	fib=2.8;sug=6.76;sfa=0.027;mufa=0.032;pufa=0.06;chol=0;na=78;k=325;ca=16;mg=23;p=40;fe=0.8;zn=0.35;cu=0.075;mn=0.329;se=0.7;va=2;vd=0;ve=0.04;vk=0.2;vc=4.9;b1=0.031;b2=0.04;b3=0.334;b5=0.155;b6=0.067;b9=109;b12=0;cho=6
 p_onion	Лук репчатый	41	1.4	0.2	8.2	50
-p_garlic	Чеснок	143	6.5	0.5	29.9	5			fib=2.1;sug=1;sfa=0.089;mufa=0.011;pufa=0.249;chol=0;na=17;k=401;ca=181;mg=25;p=153;fe=1.7;zn=1.16;cu=0.299;mn=1.67;se=14.2;va=0;vd=0;ve=0.08;vk=1.7;vc=31.2;b1=0.2;b2=0.11;b3=0.7;b5=0.596;b6=1.24;b9=3;b12=0;cho=23.2
-p_potato_raw	Картофель (сырой)	77	2.0	0.4	16.3	150			fib=2.5;sfa=0.026;mufa=0.002;pufa=0.043;chol=0;na=10;k=413;ca=30;mg=23;p=38;fe=3.24;zn=0.35;cu=0.423;mn=0.602;se=0.3;va=0;vd=0;vc=11.4;b1=0.021;b2=0.038;b3=1.03;b5=0.302;b6=0.239;b9=17;b12=0
-p_sweet_potato	Батат	86	1.6	0.1	20.1	150		сладкий картофель	fib=2.7;sug=9.2;sfa=0;mufa=0;pufa=0;na=4
-p_chinese_cabbage	Капуста пекинская	16	1.2	0.2	2.0	100			fib=1.2;sug=1.41;sfa=0.043;mufa=0.023;pufa=0.072;chol=0;na=9;k=238;ca=77;mg=13;p=29;fe=0.31;zn=0.23;cu=0.036;mn=0.19;se=0.6;va=16;vd=0;ve=0.12;vk=42.9;vc=27;b1=0.04;b2=0.05;b3=0.4;b5=0.105;b6=0.232;b9=79;b12=0;cho=7.6
+p_garlic	Чеснок	143	6.5	0.5	29.9	5		fib=2.1;sug=1;sfa=0.089;mufa=0.011;pufa=0.249;chol=0;na=17;k=401;ca=181;mg=25;p=153;fe=1.7;zn=1.16;cu=0.299;mn=1.67;se=14.2;va=0;vd=0;ve=0.08;vk=1.7;vc=31.2;b1=0.2;b2=0.11;b3=0.7;b5=0.596;b6=1.24;b9=3;b12=0;cho=23.2
+p_potato_raw	Картофель (сырой)	77	2.0	0.4	16.3	150		fib=2.5;sfa=0.026;mufa=0.002;pufa=0.043;chol=0;na=10;k=413;ca=30;mg=23;p=38;fe=3.24;zn=0.35;cu=0.423;mn=0.602;se=0.3;va=0;vd=0;vc=11.4;b1=0.021;b2=0.038;b3=1.03;b5=0.302;b6=0.239;b9=17;b12=0
+p_sweet_potato	Батат	86	1.6	0.1	20.1	150	сладкий картофель	fib=2.7;sug=9.2;sfa=0;mufa=0;pufa=0;na=4
+p_chinese_cabbage	Капуста пекинская	16	1.2	0.2	2.0	100		fib=1.2;sug=1.41;sfa=0.043;mufa=0.023;pufa=0.072;chol=0;na=9;k=238;ca=77;mg=13;p=29;fe=0.31;zn=0.23;cu=0.036;mn=0.19;se=0.6;va=16;vd=0;ve=0.12;vk=42.9;vc=27;b1=0.04;b2=0.05;b3=0.4;b5=0.105;b6=0.232;b9=79;b12=0;cho=7.6
 p_sauerkraut	Капуста квашеная	23	1.8	0.1	3.0	100
-p_eggplant	Баклажан	24	1.2	0.1	4.5	150			fib=3;sug=3.53;sfa=0.034;mufa=0.016;pufa=0.076;chol=0;na=2;k=229;ca=9;mg=14;p=24;fe=0.23;zn=0.16;cu=0.081;mn=0.232;se=0.3;va=1;vd=0;ve=0.3;vk=3.5;vc=2.2;b1=0.039;b2=0.037;b3=0.649;b5=0.281;b6=0.084;b9=22;b12=0;cho=6.9
-p_spinach	Шпинат	23	2.9	0.3	2.0	50			fib=2.2;sug=0.42;sfa=0.063;mufa=0.01;pufa=0.165;chol=0;na=79;k=558;ca=99;mg=79;p=49;fe=2.71;zn=0.53;cu=0.13;mn=0.897;se=1;va=469;vd=0;ve=2.03;vk=483;vc=28.1;b1=0.078;b2=0.189;b3=0.724;b5=0.065;b6=0.195;b9=194;b12=0;cho=19.3
-p_lettuce	Салат листовой	14	1.2	0.3	1.3	50		айсберг романо	fib=0.9;sug=0.48;sfa=0.017;mufa=0.005;pufa=0.072;chol=0;na=25;k=187;ca=33;mg=12;p=28;fe=1.2;zn=0.2;cu=0.028;mn=0.203;se=1.5;va=375;vd=0;ve=0.15;vk=140;vc=3.7;b1=0.064;b2=0.077;b3=0.321;b5=0.144;b6=0.1;b9=36;b12=0;cho=11.8
-p_arugula	Руккола	25	2.6	0.7	2.1	30			fib=1.6;sug=2.05;sfa=0.086;mufa=0.049;pufa=0.319;chol=0;na=27;k=369;ca=160;mg=47;p=52;fe=1.46;zn=0.47;cu=0.076;mn=0.321;se=0.3;va=119;vd=0;ve=0.43;vk=109;vc=15;b1=0.044;b2=0.086;b3=0.305;b5=0.437;b6=0.073;b9=97;b12=0;cho=15.3
+p_eggplant	Баклажан	24	1.2	0.1	4.5	150		fib=3;sug=3.53;sfa=0.034;mufa=0.016;pufa=0.076;chol=0;na=2;k=229;ca=9;mg=14;p=24;fe=0.23;zn=0.16;cu=0.081;mn=0.232;se=0.3;va=1;vd=0;ve=0.3;vk=3.5;vc=2.2;b1=0.039;b2=0.037;b3=0.649;b5=0.281;b6=0.084;b9=22;b12=0;cho=6.9
+p_spinach	Шпинат	23	2.9	0.3	2.0	50		fib=2.2;sug=0.42;sfa=0.063;mufa=0.01;pufa=0.165;chol=0;na=79;k=558;ca=99;mg=79;p=49;fe=2.71;zn=0.53;cu=0.13;mn=0.897;se=1;va=469;vd=0;ve=2.03;vk=483;vc=28.1;b1=0.078;b2=0.189;b3=0.724;b5=0.065;b6=0.195;b9=194;b12=0;cho=19.3
+p_lettuce	Салат листовой	14	1.2	0.3	1.3	50	айсберг романо	fib=0.9;sug=0.48;sfa=0.017;mufa=0.005;pufa=0.072;chol=0;na=25;k=187;ca=33;mg=12;p=28;fe=1.2;zn=0.2;cu=0.028;mn=0.203;se=1.5;va=375;vd=0;ve=0.15;vk=140;vc=3.7;b1=0.064;b2=0.077;b3=0.321;b5=0.144;b6=0.1;b9=36;b12=0;cho=11.8
+p_arugula	Руккола	25	2.6	0.7	2.1	30		fib=1.6;sug=2.05;sfa=0.086;mufa=0.049;pufa=0.319;chol=0;na=27;k=369;ca=160;mg=47;p=52;fe=1.46;zn=0.47;cu=0.076;mn=0.321;se=0.3;va=119;vd=0;ve=0.43;vk=109;vc=15;b1=0.044;b2=0.086;b3=0.305;b5=0.437;b6=0.073;b9=97;b12=0;cho=15.3
 p_green_beans	Фасоль стручковая	24	2.0	0.2	3.6	100
-p_radish	Редис	20	1.2	0.1	3.4	50			fib=1.6;sug=1.86;sfa=0.032;mufa=0.017;pufa=0.048;chol=0;na=39;k=233;ca=25;mg=10;p=20;fe=0.34;zn=0.28;cu=0.05;mn=0.069;se=0.6;va=0;vd=0;ve=0;vk=1.3;vc=14.8;b1=0.012;b2=0.039;b3=0.254;b5=0.165;b6=0.071;b9=25;b12=0;cho=6.5
+p_radish	Редис	20	1.2	0.1	3.4	50		fib=1.6;sug=1.86;sfa=0.032;mufa=0.017;pufa=0.048;chol=0;na=39;k=233;ca=25;mg=10;p=20;fe=0.34;zn=0.28;cu=0.05;mn=0.069;se=0.6;va=0;vd=0;ve=0;vk=1.3;vc=14.8;b1=0.012;b2=0.039;b3=0.254;b5=0.165;b6=0.071;b9=25;b12=0;cho=6.5
 p_celery	Сельдерей (стебель)	13	0.9	0.1	2.1	50
-p_cherry_tomato	Помидоры черри	20	1.1	0.2	3.7	100		томаты
+p_cherry_tomato	Помидоры черри	20	1.1	0.2	3.7	100	томаты
 p_olives	Оливки и маслины	145	1.0	15.3	3.8	30
 p_herbs	Зелень (укроп, петрушка)	40	2.5	0.5	6.3	10
-p_porcini	Грибы белые	34	3.7	1.7	1.1	100			fib=1.8;sug=0;sfa=0.04;mufa=0;pufa=0.16;chol=0;na=12;k=396;ca=4;mg=11;p=105;fe=0.25;zn=0.57;cu=0.291;mn=0.047;se=13.9;va=0;vd=0.2;ve=0;vk=0;vc=0;b1=0.096;b2=0.463;b3=3.99;b5=1.45;b6=0.042;b9=20;b12=0;cho=21.9
+p_porcini	Грибы белые	34	3.7	1.7	1.1	100		fib=1.8;sug=0;sfa=0.04;mufa=0;pufa=0.16;chol=0;na=12;k=396;ca=4;mg=11;p=105;fe=0.25;zn=0.57;cu=0.291;mn=0.047;se=13.9;va=0;vd=0.2;ve=0;vk=0;vc=0;b1=0.096;b2=0.463;b3=3.99;b5=1.45;b6=0.042;b9=20;b12=0;cho=21.9
 # --- Продукты: фрукты, ягоды, сухофрукты
-p_pear	Груша	47	0.4	0.3	10.3	150			fib=2.8;sug=10.1;sfa=0.039;mufa=0.065;pufa=0.127;na=0.778;alc=0.019
-p_tangerine	Мандарин	38	0.8	0.2	7.5	80			fib=1.12;sug=10.1;sfa=0.042;mufa=0.083;pufa=0.114;na=2.9;alc=0.021
-p_grapefruit	Грейпфрут	35	0.7	0.2	6.5	200			fib=0.6;sug=6.5;sfa=0.034;mufa=0.029;pufa=0.056;na=1;alc=0.021
-p_kiwi	Киви	47	0.8	0.4	8.1	75			fib=3;sug=8.99;sfa=0.029;mufa=0.047;pufa=0.287;chol=0;na=3;k=312;ca=34;mg=17;p=34;fe=0.31;zn=0.14;cu=0.13;mn=0.098;se=0.2;va=4;vd=0;ve=1.46;vk=40.3;vc=92.7;b1=0.027;b2=0.025;b3=0.341;b5=0.183;b6=0.063;b9=25;b12=0;cho=7.8
-p_grapes	Виноград	72	0.6	0.6	15.4	100			fib=3.9;na=1;k=203;ca=37;mg=14;p=24;fe=0.26;zn=0.11;cu=0.119;mn=1.97;va=3;vc=6.5;b2=1.5
-p_peach	Персик	45	0.9	0.1	9.5	120		нектарин	fib=1.5;sug=8.39;sfa=0.019;mufa=0.067;pufa=0.086;chol=0;na=0;k=190;ca=6;mg=9;p=20;fe=0.25;zn=0.17;cu=0.068;mn=0.061;se=0.1;va=16;vd=0;ve=0.73;vk=2.6;vc=6.6;b1=0.024;b2=0.031;b3=0.806;b5=0.153;b6=0.025;b9=4;b12=0;cho=6.1
-p_apricot	Абрикос	44	0.9	0.1	9.0	30			fib=2;sug=9.24;sfa=0.027;mufa=0.17;pufa=0.077;chol=0;na=1;k=259;ca=13;mg=10;p=23;fe=0.39;zn=0.2;cu=0.078;mn=0.077;se=0.1;va=96;vd=0;ve=0.89;vk=3.3;vc=10;b1=0.03;b2=0.04;b3=0.6;b5=0.24;b6=0.054;b9=9;b12=0;cho=2.8
-p_plum	Слива	49	0.8	0.3	9.6	30			fib=1.7;sug=8.1;sfa=0.022;mufa=0.052;pufa=0.078;na=0.8
+p_pear	Груша	47	0.4	0.3	10.3	150		fib=2.8;sug=10.1;sfa=0.039;mufa=0.065;pufa=0.127;na=0.778;alc=0.019
+p_tangerine	Мандарин	38	0.8	0.2	7.5	80		fib=1.12;sug=10.1;sfa=0.042;mufa=0.083;pufa=0.114;na=2.9;alc=0.021
+p_grapefruit	Грейпфрут	35	0.7	0.2	6.5	200		fib=0.6;sug=6.5;sfa=0.034;mufa=0.029;pufa=0.056;na=1;alc=0.021
+p_kiwi	Киви	47	0.8	0.4	8.1	75		fib=3;sug=8.99;sfa=0.029;mufa=0.047;pufa=0.287;chol=0;na=3;k=312;ca=34;mg=17;p=34;fe=0.31;zn=0.14;cu=0.13;mn=0.098;se=0.2;va=4;vd=0;ve=1.46;vk=40.3;vc=92.7;b1=0.027;b2=0.025;b3=0.341;b5=0.183;b6=0.063;b9=25;b12=0;cho=7.8
+p_grapes	Виноград	72	0.6	0.6	15.4	100		fib=3.9;na=1;k=203;ca=37;mg=14;p=24;fe=0.26;zn=0.11;cu=0.119;mn=1.97;va=3;vc=6.5;b2=1.5
+p_peach	Персик	45	0.9	0.1	9.5	120	нектарин	fib=1.5;sug=8.39;sfa=0.019;mufa=0.067;pufa=0.086;chol=0;na=0;k=190;ca=6;mg=9;p=20;fe=0.25;zn=0.17;cu=0.068;mn=0.061;se=0.1;va=16;vd=0;ve=0.73;vk=2.6;vc=6.6;b1=0.024;b2=0.031;b3=0.806;b5=0.153;b6=0.025;b9=4;b12=0;cho=6.1
+p_apricot	Абрикос	44	0.9	0.1	9.0	30		fib=2;sug=9.24;sfa=0.027;mufa=0.17;pufa=0.077;chol=0;na=1;k=259;ca=13;mg=10;p=23;fe=0.39;zn=0.2;cu=0.078;mn=0.077;se=0.1;va=96;vd=0;ve=0.89;vk=3.3;vc=10;b1=0.03;b2=0.04;b3=0.6;b5=0.24;b6=0.054;b9=9;b12=0;cho=2.8
+p_plum	Слива	49	0.8	0.3	9.6	30		fib=1.7;sug=8.1;sfa=0.022;mufa=0.052;pufa=0.078;na=0.8
 p_sweet_cherry	Черешня	52	1.1	0.4	10.6	100
-p_cherry	Вишня	52	0.8	0.5	10.3	100			fib=2.1;sug=12.8;sfa=0.038;mufa=0.047;pufa=0.052;chol=0;na=0;k=222;ca=13;mg=11;p=21;fe=0.36;zn=0.07;cu=0.06;mn=0.07;se=0;va=3;vd=0;ve=0.07;vk=2.1;vc=7;b1=0.027;b2=0.033;b3=0.154;b5=0.199;b6=0.049;b9=4;b12=0;cho=6.1
-p_watermelon	Арбуз	27	0.6	0.1	5.8	300			fib=0.4;sug=6.2;sfa=0.016;mufa=0.037;pufa=0.05;chol=0;na=1;k=112;ca=7;mg=10;p=11;fe=0.24;zn=0.1;cu=0.042;mn=0.038;se=0.4;va=28;vd=0;ve=0.05;vk=0.1;vc=8.1;b1=0.033;b2=0.021;b3=0.178;b5=0.221;b6=0.045;b9=3;b12=0;cho=4.1
-p_melon	Дыня	35	0.6	0.3	7.4	200			fib=0.8;sug=8.12;sfa=0.038;mufa=0.003;pufa=0.059;chol=0;na=18;k=228;ca=6;mg=10;p=11;fe=0.17;zn=0.09;cu=0.024;mn=0.027;se=0.7;va=3;vd=0;ve=0.02;vk=2.9;vc=18;b1=0.038;b2=0.012;b3=0.418;b5=0.155;b6=0.088;b9=19;b12=0;cho=7.6
-p_persimmon	Хурма	67	0.5	0.4	15.3	150			fib=3.6;sug=12.5;sfa=0.02;mufa=0.037;pufa=0.043;chol=0;na=1;k=161;ca=8;mg=9;p=17;fe=0.15;zn=0.11;cu=0.113;mn=0.355;se=0.6;va=81;vd=0;ve=0.73;vk=2.6;vc=7.5;b1=0.03;b2=0.02;b3=0.1;b6=0.1;b9=8;b12=0;cho=7.6
-p_mango	Манго	60	0.8	0.4	15.0	150			fib=1.6;sug=13.7;sfa=0.092;mufa=0.14;pufa=0.071;chol=0;na=1;k=168;ca=11;mg=10;p=14;fe=0.16;zn=0.09;cu=0.111;mn=0.063;se=0.6;va=54;vd=0;ve=0.9;vk=4.2;vc=36.4;b1=0.028;b2=0.038;b3=0.669;b5=0.197;b6=0.119;b9=43;b12=0;cho=7.6
+p_cherry	Вишня	52	0.8	0.5	10.3	100		fib=2.1;sug=12.8;sfa=0.038;mufa=0.047;pufa=0.052;chol=0;na=0;k=222;ca=13;mg=11;p=21;fe=0.36;zn=0.07;cu=0.06;mn=0.07;se=0;va=3;vd=0;ve=0.07;vk=2.1;vc=7;b1=0.027;b2=0.033;b3=0.154;b5=0.199;b6=0.049;b9=4;b12=0;cho=6.1
+p_watermelon	Арбуз	27	0.6	0.1	5.8	300		fib=0.4;sug=6.2;sfa=0.016;mufa=0.037;pufa=0.05;chol=0;na=1;k=112;ca=7;mg=10;p=11;fe=0.24;zn=0.1;cu=0.042;mn=0.038;se=0.4;va=28;vd=0;ve=0.05;vk=0.1;vc=8.1;b1=0.033;b2=0.021;b3=0.178;b5=0.221;b6=0.045;b9=3;b12=0;cho=4.1
+p_melon	Дыня	35	0.6	0.3	7.4	200		fib=0.8;sug=8.12;sfa=0.038;mufa=0.003;pufa=0.059;chol=0;na=18;k=228;ca=6;mg=10;p=11;fe=0.17;zn=0.09;cu=0.024;mn=0.027;se=0.7;va=3;vd=0;ve=0.02;vk=2.9;vc=18;b1=0.038;b2=0.012;b3=0.418;b5=0.155;b6=0.088;b9=19;b12=0;cho=7.6
+p_persimmon	Хурма	67	0.5	0.4	15.3	150		fib=3.6;sug=12.5;sfa=0.02;mufa=0.037;pufa=0.043;chol=0;na=1;k=161;ca=8;mg=9;p=17;fe=0.15;zn=0.11;cu=0.113;mn=0.355;se=0.6;va=81;vd=0;ve=0.73;vk=2.6;vc=7.5;b1=0.03;b2=0.02;b3=0.1;b6=0.1;b9=8;b12=0;cho=7.6
+p_mango	Манго	60	0.8	0.4	15.0	150		fib=1.6;sug=13.7;sfa=0.092;mufa=0.14;pufa=0.071;chol=0;na=1;k=168;ca=11;mg=10;p=14;fe=0.16;zn=0.09;cu=0.111;mn=0.063;se=0.6;va=54;vd=0;ve=0.9;vk=4.2;vc=36.4;b1=0.028;b2=0.038;b3=0.669;b5=0.197;b6=0.119;b9=43;b12=0;cho=7.6
 p_blueberry	Черника / голубика	44	1.1	0.4	7.6	100
-p_raspberry	Малина	46	0.8	0.5	8.3	100			fib=6.5;sug=4.42;sfa=0.019;mufa=0.064;pufa=0.375;chol=0;na=1;k=151;ca=25;mg=22;p=29;fe=0.69;zn=0.42;cu=0.09;mn=0.67;se=0.2;va=2;vd=0;ve=0.87;vk=7.8;vc=26.2;b1=0.032;b2=0.038;b3=0.598;b5=0.329;b6=0.055;b9=21;b12=0;cho=12.3
-p_currant	Смородина чёрная	44	1.0	0.4	7.3	100			sfa=0.034;mufa=0.058;pufa=0.179;chol=0;na=2;k=322;ca=55;mg=24;p=59;fe=1.54;zn=0.27;cu=0.086;mn=0.256;va=12;ve=1;vc=181;b1=0.05;b2=0.05;b3=0.3;b5=0.398;b6=0.066;b12=0
-p_cranberry	Клюква	28	0.5	0.2	3.7	50			fib=3.6;sug=4.27;sfa=0.008;mufa=0.018;pufa=0.055;chol=0;na=2;k=80;ca=8;mg=6;p=11;fe=0.23;zn=0.09;cu=0.056;mn=0.267;se=0.1;va=3;vd=0;ve=1.32;vk=5;vc=14;b1=0.012;b2=0.02;b3=0.101;b5=0.295;b6=0.057;b9=1;b12=0;cho=5.5
-p_dates	Финики	274	2.5	0.5	69.2	30		сухофрукты	fib=8;sug=63.4;sfa=0.032;mufa=0.036;pufa=0.019;chol=0;na=2;k=656;ca=39;mg=43;p=62;fe=1.02;zn=0.29;cu=0.206;mn=0.262;se=3;va=0;vd=0;ve=0.05;vk=2.7;vc=0.4;b1=0.052;b2=0.066;b3=1.27;b5=0.589;b6=0.165;b9=19;b12=0;cho=6.3
-p_dried_apricot	Курага	232	5.2	0.3	51.0	30		сухофрукты
-p_raisins	Изюм	264	2.9	0.6	66.0	30		сухофрукты	fib=6.8;sfa=0.178;mufa=0.022;pufa=0.159;chol=0;na=28;k=825;ca=28;mg=30;p=75;fe=2.59;zn=0.18;cu=0.302;mn=0.267;se=0.6;va=0;vd=0;vc=5.4;b1=0.112;b2=0.182;b3=1.11;b5=0.045;b6=0.188;b9=3;b12=0
-p_prunes	Чернослив	231	2.3	0.7	57.5	30		сухофрукты
+p_raspberry	Малина	46	0.8	0.5	8.3	100		fib=6.5;sug=4.42;sfa=0.019;mufa=0.064;pufa=0.375;chol=0;na=1;k=151;ca=25;mg=22;p=29;fe=0.69;zn=0.42;cu=0.09;mn=0.67;se=0.2;va=2;vd=0;ve=0.87;vk=7.8;vc=26.2;b1=0.032;b2=0.038;b3=0.598;b5=0.329;b6=0.055;b9=21;b12=0;cho=12.3
+p_currant	Смородина чёрная	44	1.0	0.4	7.3	100		sfa=0.034;mufa=0.058;pufa=0.179;chol=0;na=2;k=322;ca=55;mg=24;p=59;fe=1.54;zn=0.27;cu=0.086;mn=0.256;va=12;ve=1;vc=181;b1=0.05;b2=0.05;b3=0.3;b5=0.398;b6=0.066;b12=0
+p_cranberry	Клюква	28	0.5	0.2	3.7	50		fib=3.6;sug=4.27;sfa=0.008;mufa=0.018;pufa=0.055;chol=0;na=2;k=80;ca=8;mg=6;p=11;fe=0.23;zn=0.09;cu=0.056;mn=0.267;se=0.1;va=3;vd=0;ve=1.32;vk=5;vc=14;b1=0.012;b2=0.02;b3=0.101;b5=0.295;b6=0.057;b9=1;b12=0;cho=5.5
+p_dates	Финики	274	2.5	0.5	69.2	30	сухофрукты	fib=8;sug=63.4;sfa=0.032;mufa=0.036;pufa=0.019;chol=0;na=2;k=656;ca=39;mg=43;p=62;fe=1.02;zn=0.29;cu=0.206;mn=0.262;se=3;va=0;vd=0;ve=0.05;vk=2.7;vc=0.4;b1=0.052;b2=0.066;b3=1.27;b5=0.589;b6=0.165;b9=19;b12=0;cho=6.3
+p_dried_apricot	Курага	232	5.2	0.3	51.0	30	сухофрукты
+p_raisins	Изюм	264	2.9	0.6	66.0	30	сухофрукты	fib=6.8;sfa=0.178;mufa=0.022;pufa=0.159;chol=0;na=28;k=825;ca=28;mg=30;p=75;fe=2.59;zn=0.18;cu=0.302;mn=0.267;se=0.6;va=0;vd=0;vc=5.4;b1=0.112;b2=0.182;b3=1.11;b5=0.045;b6=0.188;b9=3;b12=0
+p_prunes	Чернослив	231	2.3	0.7	57.5	30	сухофрукты
 # --- Продукты: орехи и семена
-p_walnut	Грецкий орех	654	15.2	65.2	7.0	30		орехи
-p_almond	Миндаль	609	18.6	53.7	13.0	30		орехи
-p_hazelnut	Фундук	651	15.0	61.5	9.4	30		орехи лесной
-p_cashew	Кешью	600	18.5	48.5	22.5	30		орехи
-p_peanut	Арахис	551	26.3	45.2	9.9	30		орехи
-p_pistachio	Фисташки	556	20.0	50.0	7.0	30		орехи	fib=10.6;sug=6.62;sfa=6.14;mufa=34.6;pufa=7.61;na=291
+p_walnut	Грецкий орех	654	15.2	65.2	7.0	30	орехи
+p_almond	Миндаль	609	18.6	53.7	13.0	30	орехи
+p_hazelnut	Фундук	651	15.0	61.5	9.4	30	орехи лесной
+p_cashew	Кешью	600	18.5	48.5	22.5	30	орехи
+p_peanut	Арахис	551	26.3	45.2	9.9	30	орехи
+p_pistachio	Фисташки	556	20.0	50.0	7.0	30	орехи	fib=10.6;sug=6.62;sfa=6.14;mufa=34.6;pufa=7.61;na=291
 p_sunflower_seeds	Семечки подсолнечника	578	20.7	52.9	3.4	30
 p_pumpkin_seeds	Тыквенные семечки	556	24.5	45.8	4.7	30
-p_chia	Семена чиа	486	16.5	30.7	42.1	15			fib=34.4;sfa=3.33;mufa=2.31;pufa=23.7;chol=0;na=16;k=407;ca=631;mg=335;p=860;fe=7.72;zn=4.58;cu=0.924;mn=2.72;se=55.2;ve=0.5;vc=1.6;b1=0.62;b2=0.17;b3=8.83;b12=0
+p_chia	Семена чиа	486	16.5	30.7	42.1	15		fib=34.4;sfa=3.33;mufa=2.31;pufa=23.7;chol=0;na=16;k=407;ca=631;mg=335;p=860;fe=7.72;zn=4.58;cu=0.924;mn=2.72;se=55.2;ve=0.5;vc=1.6;b1=0.62;b2=0.17;b3=8.83;b12=0
 p_sesame	Кунжут	565	19.4	48.7	12.2	10
-p_peanut_butter	Арахисовая паста	588	22.0	50.0	20.0	15		ореховая
+p_peanut_butter	Арахисовая паста	588	22.0	50.0	20.0	15	ореховая
 # --- Продукты: масла, соусы, сладкое
-p_sunflower_oil	Масло подсолнечное	899	0.0	99.9	0.0	10		растительное	fib=0;sug=0;sfa=9.01;mufa=57.3;pufa=29;chol=0;na=0;k=0;ca=0;mg=0;p=0;fe=0.03;zn=0;se=0;va=0;ve=41.1;vk=5.4;vc=0;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0.2
-p_olive_oil	Масло оливковое	898	0.0	99.8	0.0	10			fib=0;sug=0;sfa=13.8;mufa=73;pufa=10.5;chol=0;na=2;k=1;ca=1;mg=0;p=0;fe=0.56;zn=0;cu=0;mn=0;se=0;va=0;vd=0;ve=14.3;vk=60.2;vc=0;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0.3
-p_mayonnaise	Майонез 67%	627	0.4	67.0	3.9	15		провансаль	fib=0.9;sug=1.92;sfa=5.18;mufa=35.9;pufa=17;na=413;alc=0.007
+p_sunflower_oil	Масло подсолнечное	899	0.0	99.9	0.0	10	растительное	fib=0;sug=0;sfa=9.01;mufa=57.3;pufa=29;chol=0;na=0;k=0;ca=0;mg=0;p=0;fe=0.03;zn=0;se=0;va=0;ve=41.1;vk=5.4;vc=0;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0.2
+p_olive_oil	Масло оливковое	898	0.0	99.8	0.0	10		fib=0;sug=0;sfa=13.8;mufa=73;pufa=10.5;chol=0;na=2;k=1;ca=1;mg=0;p=0;fe=0.56;zn=0;cu=0;mn=0;se=0;va=0;vd=0;ve=14.3;vk=60.2;vc=0;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0.3
+p_mayonnaise	Майонез 67%	627	0.4	67.0	3.9	15	провансаль	fib=0.9;sug=1.92;sfa=5.18;mufa=35.9;pufa=17;na=413;alc=0.007
 p_mayonnaise_light	Майонез лёгкий	300	0.6	30.0	6.0	15
-p_ketchup	Кетчуп	100	1.5	0.2	23.0	15		томатный соус
-p_soy_sauce	Соевый соус	53	8.0	0.6	5.0	10			fib=1.14;sug=4.89;sfa=0.34;mufa=0.31;pufa=0.16;na=4613;alc=1.02
-p_mustard	Горчица	162	5.7	6.4	22.0	10			fib=3.5;sug=25;sfa=0.4;mufa=3.06;pufa=1.71;na=1010
-p_honey	Мёд	329	0.8	0.0	81.5	12			fib=0.2;sug=82.1;sfa=0;mufa=0;pufa=0;chol=0;na=4;k=52;ca=6;mg=2;p=4;fe=0.42;zn=0.22;cu=0.036;mn=0.08;se=0.8;va=0;vd=0;ve=0;vk=0;vc=0.5;b1=0;b2=0.038;b3=0.121;b5=0.068;b6=0.024;b9=2;b12=0;cho=2.2
-p_sugar	Сахар	399	0.0	0.0	99.8	5		рафинад песок	sug=99.2;na=3;k=29;ca=12;mg=2;p=1;fe=0.37;zn=0.03;cu=0.009;mn=0.046
-p_jam	Варенье	265	0.3	0.2	70.0	20		джем	fib=1.1;sug=56.3;sfa=0.016;mufa=0.031;pufa=0.118;na=3;alc=0.2
-p_dark_chocolate	Шоколад горький 70%	540	9.0	40.0	33.0	20		тёмный	caf=80
-p_milk_chocolate	Шоколад молочный	550	6.9	35.7	54.4	20			caf=20
-p_marshmallow	Зефир	304	0.8	0.0	79.8	30			fib=0;sug=65.8;sfa=0.06;mufa=0;pufa=0;na=25
-p_marmalade	Мармелад	321	0.1	0.1	79.4	30			fib=0.7;sug=60;sfa=0;mufa=0;pufa=0;chol=0;na=56;k=37;ca=38;mg=2;p=4;fe=0.15;zn=0.04;cu=0.09;mn=0.02;se=0.6;va=3;vd=0;ve=0.06;vk=0;vc=4.8;b1=0.005;b2=0.025;b3=0.052;b5=0.015;b6=0.019;b9=9;b12=0;cho=3
-p_gingerbread	Пряники	364	4.8	2.8	77.7	40			fib=3.5;sug=42.3;sfa=1.72;mufa=2.46;pufa=0.9;na=24
-p_oat_cookies	Печенье овсяное	437	6.5	14.4	71.8	15			fib=2.8;sug=24.7;sfa=4.52;mufa=10;pufa=2.54;chol=0;na=383;k=142;ca=37;mg=33;p=138;fe=2.58;zn=0.79;cu=0.134;mn=0.839;se=9.8;va=5;vd=0;ve=0.26;vk=8;vc=0.5;b1=0.267;b2=0.23;b3=2.23;b5=0.386;b6=0.066;b9=95;b12=0;cho=12
-p_crackers	Крекеры	440	10.0	15.0	66.0	20			fib=10.3;sug=1.19;sfa=2.06;mufa=3.25;pufa=6.95;chol=0;na=704;k=345;ca=36;mg=110;p=331;fe=3.34;zn=2.63;cu=0.42;mn=2.15;se=10.1;va=0;vd=0;ve=1.41;vk=27.2;vc=0;b1=0.182;b2=0.021;b3=4.63;b5=0.832;b6=0.185;b9=28;b12=0;cho=27.2
+p_ketchup	Кетчуп	100	1.5	0.2	23.0	15	томатный соус
+p_soy_sauce	Соевый соус	53	8.0	0.6	5.0	10		fib=1.14;sug=4.89;sfa=0.34;mufa=0.31;pufa=0.16;na=4613;alc=1.02
+p_mustard	Горчица	162	5.7	6.4	22.0	10		fib=3.5;sug=25;sfa=0.4;mufa=3.06;pufa=1.71;na=1010
+p_honey	Мёд	329	0.8	0.0	81.5	12		fib=0.2;sug=82.1;sfa=0;mufa=0;pufa=0;chol=0;na=4;k=52;ca=6;mg=2;p=4;fe=0.42;zn=0.22;cu=0.036;mn=0.08;se=0.8;va=0;vd=0;ve=0;vk=0;vc=0.5;b1=0;b2=0.038;b3=0.121;b5=0.068;b6=0.024;b9=2;b12=0;cho=2.2
+p_sugar	Сахар	399	0.0	0.0	99.8	5	рафинад песок	sug=99.2;na=3;k=29;ca=12;mg=2;p=1;fe=0.37;zn=0.03;cu=0.009;mn=0.046
+p_jam	Варенье	265	0.3	0.2	70.0	20	джем	fib=1.1;sug=56.3;sfa=0.016;mufa=0.031;pufa=0.118;na=3;alc=0.2
+p_dark_chocolate	Шоколад горький 70%	540	9.0	40.0	33.0	20	тёмный	caf=80
+p_milk_chocolate	Шоколад молочный	550	6.9	35.7	54.4	20		caf=20
+p_marshmallow	Зефир	304	0.8	0.0	79.8	30		fib=0;sug=65.8;sfa=0.06;mufa=0;pufa=0;na=25
+p_marmalade	Мармелад	321	0.1	0.1	79.4	30		fib=0.7;sug=60;sfa=0;mufa=0;pufa=0;chol=0;na=56;k=37;ca=38;mg=2;p=4;fe=0.15;zn=0.04;cu=0.09;mn=0.02;se=0.6;va=3;vd=0;ve=0.06;vk=0;vc=4.8;b1=0.005;b2=0.025;b3=0.052;b5=0.015;b6=0.019;b9=9;b12=0;cho=3
+p_gingerbread	Пряники	364	4.8	2.8	77.7	40		fib=3.5;sug=42.3;sfa=1.72;mufa=2.46;pufa=0.9;na=24
+p_oat_cookies	Печенье овсяное	437	6.5	14.4	71.8	15		fib=2.8;sug=24.7;sfa=4.52;mufa=10;pufa=2.54;chol=0;na=383;k=142;ca=37;mg=33;p=138;fe=2.58;zn=0.79;cu=0.134;mn=0.839;se=9.8;va=5;vd=0;ve=0.26;vk=8;vc=0.5;b1=0.267;b2=0.23;b3=2.23;b5=0.386;b6=0.066;b9=95;b12=0;cho=12
+p_crackers	Крекеры	440	10.0	15.0	66.0	20		fib=10.3;sug=1.19;sfa=2.06;mufa=3.25;pufa=6.95;chol=0;na=704;k=345;ca=36;mg=110;p=331;fe=3.34;zn=2.63;cu=0.42;mn=2.15;se=10.1;va=0;vd=0;ve=1.41;vk=27.2;vc=0;b1=0.182;b2=0.021;b3=4.63;b5=0.832;b6=0.185;b9=28;b12=0;cho=27.2
 p_chips	Чипсы картофельные	536	6.6	34.6	52.9	30
 p_protein_bar	Протеиновый батончик	350	30.0	10.0	35.0	50
-p_whey	Протеин сывороточный (порошок)	380	75.0	5.0	8.0	30		протеиновый коктейль
+p_whey	Протеин сывороточный (порошок)	380	75.0	5.0	8.0	30	протеиновый коктейль
 # --- Продукты: напитки
 p_tea_sugar	Чай с сахаром	10	0.0	0.0	2.5	200
-p_cappuccino	Капучино	37	2.0	1.9	3.0	250		кофе	fib=0.084;sug=3.22;sfa=1.77;mufa=0.622;pufa=0.054;na=29;caf=35
-p_latte	Латте	42	2.2	2.0	3.7	300		кофе	fib=0.084;sug=3.22;sfa=1.77;mufa=0.622;pufa=0.054;na=29;caf=25
+p_cappuccino	Капучино	37	2.0	1.9	3.0	250	кофе	fib=0.084;sug=3.22;sfa=1.77;mufa=0.622;pufa=0.054;na=29;caf=35
+p_latte	Латте	42	2.2	2.0	3.7	300	кофе	fib=0.084;sug=3.22;sfa=1.77;mufa=0.622;pufa=0.054;na=29;caf=25
 p_cocoa	Какао на молоке	70	3.4	3.0	8.0	200
-p_cola	Кола	42	0.0	0.0	10.6	330		газировка лимонад	caf=10
-p_cola_zero	Кола без сахара	0.4	0.0	0.0	0.0	330		газировка
-p_apple_juice	Сок яблочный	46	0.5	0.1	10.1	200			fib=0.2;sug=9.62;sfa=0.022;mufa=0.006;pufa=0.039;chol=0;na=4;k=101;ca=8;mg=5;p=7;fe=0.12;zn=0.02;cu=0.012;mn=0.074;se=0.1;va=0;vd=0;ve=0.01;vk=0;vc=0.9;b1=0.021;b2=0.017;b3=0.073;b5=0.049;b6=0.018;b9=0;b12=0;cho=1.8
+p_cola	Кола	42	0.0	0.0	10.6	330	газировка лимонад	caf=10
+p_cola_zero	Кола без сахара	0.4	0.0	0.0	0.0	330	газировка
+p_apple_juice	Сок яблочный	46	0.5	0.1	10.1	200		fib=0.2;sug=9.62;sfa=0.022;mufa=0.006;pufa=0.039;chol=0;na=4;k=101;ca=8;mg=5;p=7;fe=0.12;zn=0.02;cu=0.012;mn=0.074;se=0.1;va=0;vd=0;ve=0.01;vk=0;vc=0.9;b1=0.021;b2=0.017;b3=0.073;b5=0.049;b6=0.018;b9=0;b12=0;cho=1.8
 p_mors	Морс клюквенный	41	0.1	0.0	10.7	250
 p_kvass	Квас	27	0.2	0.0	5.2	500
-p_energy	Энергетический напиток	45	0.0	0.0	11.0	250		энергетик	fib=0;sug=10.4;sfa=0;mufa=0;pufa=0;chol=0;na=10;k=4;ca=8;mg=0;p=0;fe=0;zn=0;cu=0;mn=0;se=0;va=0;vd=0;ve=0;vk=0;vc=25;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0;caf=32
+p_energy	Энергетический напиток	45	0.0	0.0	11.0	250	энергетик	fib=0;sug=10.4;sfa=0;mufa=0;pufa=0;chol=0;na=10;k=4;ca=8;mg=0;p=0;fe=0;zn=0;cu=0;mn=0;se=0;va=0;vd=0;ve=0;vk=0;vc=25;b1=0;b2=0;b3=0;b5=0;b6=0;b9=0;b12=0;cho=0;caf=32
 p_white_wine	Вино белое сухое	66	0.1	0.0	0.6	150
-p_vodka	Водка	235	0.0	0.0	0.1	50			fib=0;sug=0;sfa=0;mufa=0;pufa=0;na=1;alc=32.1
+p_vodka	Водка	235	0.0	0.0	0.1	50		fib=0;sug=0;sfa=0;mufa=0;pufa=0;na=1;alc=32.1
 # --- Продукты: готовая еда
 p_cheburek	Чебурек	270	9.0	15.0	25.0	120

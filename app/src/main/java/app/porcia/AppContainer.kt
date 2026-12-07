@@ -1,7 +1,9 @@
 package app.porcia
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import app.porcia.data.BodyRepository
 import app.porcia.data.DiaryRepository
 import app.porcia.data.ProfileStore
@@ -28,7 +30,7 @@ class AppContainer(private val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = AppDatabase.create(context)
     val profileStore = ProfileStore(context)
-    val diary = DiaryRepository(db.foodDao(), db.productDao(), OpenFoodFactsClient(), db.photoChoiceDao())
+    val diary = DiaryRepository(db.foodDao(), db.productDao(), OpenFoodFactsClient(), db.photoChoiceDao(), db.photoMemoryDao())
     val body = BodyRepository(db.bodyDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */
@@ -52,7 +54,12 @@ class AppContainer(private val context: Context) {
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
     val labelReader = LabelReader()
 
-    val foodRecognizer = FoodRecognizer(context, catalog = { fullCatalog() }, personal = { diary.photoChoices(it) })
+    val foodRecognizer = FoodRecognizer(
+        context,
+        catalog = { fullCatalog() },
+        choices = { diary.photoChoices(it) },
+        memory = { diary.photoMemory() },
+    )
     val bodyAnalyzer = BodyAnalyzer(context)
 
     /** Профиль + текущий вес и % жира из журнала. null — анкета не заполнена. */
@@ -88,6 +95,15 @@ class PorciaApp : Application() {
         super.onCreate()
         CrashLog.install(this)
         container = AppContainer(this)
+        // Модель распознавания еды занимает сотни мегабайт: в фоне отдаём память системе.
+        registerComponentCallbacks(object : ComponentCallbacks2 {
+            override fun onTrimMemory(level: Int) {
+                if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) container.foodRecognizer.trim()
+            }
+            override fun onConfigurationChanged(newConfig: Configuration) = Unit
+            @Deprecated("Deprecated in Java")
+            override fun onLowMemory() = container.foodRecognizer.trim()
+        })
         // Виджет «Тарелка дня» меняется сразу, как только что-то записали.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { PlateWidget.follow(this@PorciaApp) } }
         // Итог дня в 21:00: если включён, убедиться, что следующий запланирован (после обновления, сбоя).
