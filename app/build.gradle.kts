@@ -39,8 +39,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 13
-        versionName = "1.9"
+        versionCode = 14
+        versionName = "2.0"
 
         ndk {
             // MediaPipe и LiteRT тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
