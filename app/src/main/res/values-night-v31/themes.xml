@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Porcia" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/paper</item>
+        <item name="android:windowSplashScreenBackground">@color/paper</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_plate</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">@color/terracotta</item>
+        <item name="android:windowSplashScreenAnimationDuration">820</item>
+    </style>
+</resources>

@@ -1,5 +1,9 @@
 package app.porcia.ui.progress
 
+import app.porcia.ui.reportShortcut
+import app.porcia.QuickAction
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
 import app.porcia.domain.advice.AdviceAction
 import app.porcia.domain.advice.AdvicePlace
 import app.porcia.ui.components.NudgeCard
@@ -172,12 +176,26 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProgressScreen(vm: ProgressViewModel, onAction: (AdviceAction) -> Unit = {}) {
+fun ProgressScreen(
+    vm: ProgressViewModel,
+    onAction: (AdviceAction) -> Unit = {},
+    weighNow: Boolean = false,
+    onWeighShown: () -> Unit = {},
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val insights by vm.insights.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
     var weightDay by remember { mutableStateOf<LocalDate?>(null) }
     var fromList by remember { mutableStateOf(false) }
+    // С ярлыка «Записать вес» — окно сразу открыто.
+    LaunchedEffect(weighNow) {
+        if (weighNow) {
+            fromList = false
+            weightDay = LocalDate.now()
+            onWeighShown()
+        }
+    }
     var showAll by remember { mutableStateOf(false) }
     val data = LocalDataColors.current
 
@@ -387,7 +405,10 @@ fun ProgressScreen(vm: ProgressViewModel, onAction: (AdviceAction) -> Unit = {})
             },
             confirmButton = {
                 TextButton(enabled = value != null, onClick = {
-                    value?.let { vm.setWeight(day, it) }
+                    value?.let {
+                        vm.setWeight(day, it)
+                        if (!fromList) reportShortcut(context, QuickAction.WEIGH)
+                    }
                     weightDay = null
                 }) { Text("Сохранить") }
             },

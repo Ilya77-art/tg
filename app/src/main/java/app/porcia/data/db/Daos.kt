@@ -30,6 +30,9 @@ interface FoodDao {
     @Query("SELECT * FROM food_entries WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay, createdAt")
     fun entriesBetween(from: Long, to: Long): Flow<List<FoodEntryEntity>>
 
+    @Query("SELECT * FROM food_entries ORDER BY epochDay, createdAt")
+    suspend fun all(): List<FoodEntryEntity>
+
     @Insert
     suspend fun insert(entry: FoodEntryEntity): Long
 

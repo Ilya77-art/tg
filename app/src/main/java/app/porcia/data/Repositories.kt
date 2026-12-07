@@ -72,15 +72,19 @@ class DiaryRepository(
     val lastLogged: StateFlow<LoggedFood?> = logged.asStateFlow()
 
     /** Записать съеденное: одно блюдо или несколько с одного фото. После этого дневник может подсказать. */
-    suspend fun log(entries: List<FoodEntryEntity>) {
-        if (entries.isEmpty()) return
-        val ids = foodDao.insertAll(entries)
-        logged.value = LoggedFood((logged.value?.seq ?: 0) + 1, entries, ids.toSet(), System.currentTimeMillis())
+    suspend fun log(entries: List<FoodEntryEntity>): Set<Long> {
+        if (entries.isEmpty()) return emptySet()
+        val ids = foodDao.insertAll(entries).toSet()
+        logged.value = LoggedFood((logged.value?.seq ?: 0) + 1, entries, ids, System.currentTimeMillis())
+        return ids
     }
 
     suspend fun log(entry: FoodEntryEntity) = log(listOf(entry))
 
     suspend fun update(entry: FoodEntryEntity) = foodDao.update(entry)
+
+    /** Весь дневник — для выгрузки. */
+    suspend fun allEntries(): List<FoodEntryEntity> = foodDao.all()
 
     /** Фото не удаляем: запись можно вернуть кнопкой «Вернуть». */
     suspend fun delete(entry: FoodEntryEntity) = foodDao.delete(entry)

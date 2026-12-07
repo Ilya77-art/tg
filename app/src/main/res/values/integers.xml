@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Видимость картинки колец виджета: 0 — видно, 2 — нет. Тёмная тема меняет местами. -->
+    <integer name="widget_day_visibility">0</integer>
+    <integer name="widget_night_visibility">2</integer>
+</resources>

@@ -41,6 +41,10 @@ object PlateIcons {
     val ChevronLeft = line("ChevronLeft", "M14.5 6L8.5 12l6 6")
     val ChevronRight = line("ChevronRight", "M9.5 6l6 6-6 6")
     val Plus = line("Plus", "M12 5v14M5 12h14")
+    /** Круговая стрелка — повторить приём «как вчера». */
+    val Repeat = line("Repeat", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v3.5H16")
+    /** Стрелка из лотка — экспорт данных. */
+    val Export = line("Export", "M12 15V4.5", "M8 8l4-4 4 4", "M5 13.5v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4")
 
     /** Приёмы пищи: восход, миска, месяц, яблоко. */
     val Breakfast = line("Breakfast", "M3.5 18h17", "M7.5 18a4.5 4.5 0 0 1 9 0", "M12 8v2.5", "M5.8 11.6l1.7 1.5", "M18.2 11.6l-1.7 1.5")

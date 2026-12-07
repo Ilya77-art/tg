@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.components.SkeletonCard
 import androidx.compose.material.icons.outlined.Inventory2
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.ScreenTitle
@@ -380,14 +381,14 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit)
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val s = vm.state) {
-                ProductState.Loading -> Row(
-                    Modifier.fillMaxWidth().padding(32.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CircularProgressIndicator()
-                    Spacer(Modifier.width(16.dp))
-                    Text("Ищем продукт…")
+                ProductState.Loading -> {
+                    SkeletonCard(label = "Ищем продукт")
+                    Text(
+                        "Ищем продукт…",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                 }
 
                 is ProductState.Ready -> {

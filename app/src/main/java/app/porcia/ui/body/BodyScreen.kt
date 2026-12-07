@@ -1,5 +1,6 @@
 package app.porcia.ui.body
 
+import app.porcia.ui.components.ScanSweep
 import app.porcia.domain.advice.AdviceAction
 import app.porcia.domain.advice.AdvicePlace
 import app.porcia.ui.components.NudgeCard
@@ -493,13 +494,10 @@ private fun PhotoSlot(
 
                 is SlotState.Working -> {
                     state.file?.let { SlotImage(it, "${slot.title}: фото") }
-                    Box(
-                        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.35f))
+                    ScanSweep(
+                        Modifier.fillMaxSize()
                             .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = "${slot.title}: измеряем" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        CircularProgressIndicator(Modifier.size(28.dp), color = Color.White, strokeWidth = 3.dp)
-                    }
+                    )
                 }
 
                 is SlotState.Measured -> {

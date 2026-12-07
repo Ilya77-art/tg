@@ -31,6 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
+import androidx.core.content.pm.ShortcutManagerCompat
+import app.porcia.QuickAction
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -94,14 +97,20 @@ private sealed interface ProfileLoad {
 }
 
 @Composable
-fun AppRoot() {
+fun AppRoot(quick: QuickAction? = null, onQuickHandled: () -> Unit = {}) {
     val container = LocalContext.current.container
     val flow = remember { container.profileStore.profile.map { ProfileLoad.Loaded(it) } }
     val load by flow.collectAsState(initial = ProfileLoad.Loading)
 
     when (val l = load) {
         ProfileLoad.Loading -> Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
-        is ProfileLoad.Loaded -> if (l.profile == null) OnboardingScreen() else MainNav(container)
+        is ProfileLoad.Loaded -> if (l.profile == null) {
+            // Анкета ещё не заполнена: ярлык не выполняем, чтобы после анкеты внезапно не открылась камера.
+            LaunchedEffect(quick) { if (quick != null) onQuickHandled() }
+            OnboardingScreen()
+        } else {
+            MainNav(container, quick = quick, onQuickHandled = onQuickHandled)
+        }
     }
     CrashReportDialog()
 }
@@ -150,6 +159,9 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
 /** Состояние на всё приложение: выбранный в дневнике день нужен и кнопке «+» на панели. */
 class MainNavViewModel : ViewModel() {
     val diaryDay = MutableStateFlow(LocalDate.now())
+
+    /** Пришли с ярлыка «Записать вес»: Прогресс сразу открывает окно веса. */
+    val weighNow = MutableStateFlow(false)
 }
 
 /** У каждого раздела свой оттенок капсулы — так панель подсказывает, где вы, ещё до подписи. */
@@ -185,7 +197,12 @@ private val dayMealArgs = listOf(
 )
 
 @Composable
-internal fun MainNav(container: AppContainer, nav: NavHostController = rememberNavController()) {
+internal fun MainNav(
+    container: AppContainer,
+    nav: NavHostController = rememberNavController(),
+    quick: QuickAction? = null,
+    onQuickHandled: () -> Unit = {},
+) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val tabRoutes = Tab.entries.map { it.route }
@@ -199,12 +216,19 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
         AddOption(AddMethod.MANUAL, "Вручную", PlateIcons.Pencil, hues.sage),
     )
     val enableSummary = rememberEnableEveningSummary()
+    val context = LocalContext.current
 
     /** «+» добавляет в открытый в дневнике день; с других вкладок — в сегодня, и дневник переходит на сегодня. */
     fun addFood(method: AddMethod) {
         val today = LocalDate.now()
         val day = if (route == Tab.DIARY.route) shared.diaryDay.value else today.also { shared.diaryDay.value = it }
         val meal = if (day == today) defaultMeal() else Meal.LUNCH
+        // Лаунчер учится, чем человек пользуется чаще, и выше ставит этот ярлык.
+        when (method) {
+            AddMethod.PHOTO -> QuickAction.PHOTO
+            AddMethod.BARCODE -> QuickAction.BARCODE
+            AddMethod.MANUAL -> null
+        }?.let { reportShortcut(context, it) }
         nav.navigate(
             when (method) {
                 AddMethod.PHOTO -> Routes.photo(day, meal)
@@ -222,6 +246,25 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
             AdviceAction.WEIGH, AdviceAction.CALIBRATE -> Tab.PROGRESS
         }.route,
     )
+
+    // Ярлык на значке или кнопка виджета: в сегодняшний день, к нужному экрану.
+    LaunchedEffect(quick) {
+        val q = quick ?: return@LaunchedEffect
+        nav.currentBackStackEntryFlow.first()
+        onQuickHandled()
+        when (q) {
+            QuickAction.PHOTO, QuickAction.BARCODE -> {
+                val today = LocalDate.now()
+                shared.diaryDay.value = today
+                nav.switchTab(Tab.DIARY.route)
+                nav.navigate(if (q == QuickAction.PHOTO) Routes.photo(today, defaultMeal()) else Routes.scan(today, defaultMeal()))
+            }
+            QuickAction.WEIGH -> {
+                shared.weighNow.value = true
+                nav.switchTab(Tab.PROGRESS.route)
+            }
+        }
+    }
 
     // Ушли с вкладок (например, в сканер) — веер закрывается.
     LaunchedEffect(route) { if (route !in tabRoutes) dial.close() }
@@ -337,7 +380,15 @@ internal fun MainNav(container: AppContainer, nav: NavHostController = rememberN
                     )
                 }
             }
-            composable(Tab.PROGRESS.route) { ProgressScreen(viewModel { ProgressViewModel(container) }, onAction = ::act) }
+            composable(Tab.PROGRESS.route) {
+                val weighNow by shared.weighNow.collectAsState()
+                ProgressScreen(
+                    viewModel { ProgressViewModel(container) },
+                    onAction = ::act,
+                    weighNow = weighNow,
+                    onWeighShown = { shared.weighNow.value = false },
+                )
+            }
             composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }, onAction = ::act) }
             composable(Tab.PROFILE.route) {
                 ProfileScreen(viewModel { ProfileViewModel(container) }, onSources = { nav.navigate(Routes.SOURCES) })
@@ -415,6 +466,11 @@ internal fun NavHostController.openScannedProduct(day: LocalDate, meal: Meal, co
     navigate(Routes.product(day, meal, barcode = code)) {
         popUpTo(Routes.SCAN) { inclusive = true }
     }
+}
+
+/** Сообщить лаунчеру, что действие из ярлыка выполнено (для подсказок и порядка ярлыков). */
+internal fun reportShortcut(context: android.content.Context, action: QuickAction) {
+    runCatching { ShortcutManagerCompat.reportShortcutUsed(context, action.shortcutId) }
 }
 
 private fun NavHostController.switchTab(route: String) {

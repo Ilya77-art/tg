@@ -4,4 +4,11 @@
     <color name="paper">#F7F3EC</color>
     <color name="terracotta">#A5472B</color>
     <color name="icon_paper">#FDFBF7</color>
+
+    <!-- Виджет на главном экране: те же поверхности и чернила, что в приложении. -->
+    <color name="widget_surface">#FDFBF7</color>
+    <color name="widget_ink">#2B2521</color>
+    <color name="widget_ink_variant">#5E5349</color>
+    <color name="widget_accent">#A5472B</color>
+    <color name="widget_on_accent">#FDFBF7</color>
 </resources>

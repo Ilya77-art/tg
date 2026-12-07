@@ -67,6 +67,8 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         settle()
         shot("01_diary")
 
+        // Вечером над приёмами пищи стоит итог дня — докручиваем до записи.
+        reveal("Кофе с молоком")
         // Смахивание записи: палец ещё на экране — видна подложка удаления.
         compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput {
             down(centerRight - Offset(20f, 0f))
@@ -121,6 +123,8 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("01e_diary_tip")
 
         // Прошлый день: листаем неделю назад — там итог дня.
+        repeat(3) { compose.onRoot().performTouchInput { swipeDown() } }
+        settle()
         val stripY = compose.onNode(hasContentDescription("сегодня", substring = true)).fetchSemanticsNode().boundsInRoot.center.y
         compose.onRoot().performTouchInput {
             swipe(Offset(width * 0.12f, stripY), Offset(width * 0.92f, stripY), durationMillis = 250)
@@ -212,6 +216,17 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         settle()
     }
 
+    /** Прокрутить, пока [text] не окажется на экране выше нижней панели. */
+    private fun reveal(text: String) {
+        val height = compose.onRoot().fetchSemanticsNode().size.height
+        repeat(8) {
+            val visible = compose.onAllNodes(hasText(text)).fetchSemanticsNodes()
+                .any { it.boundsInRoot.top > 0f && it.boundsInRoot.bottom < height * 0.82f }
+            if (visible) return
+            scroll(0.4f)
+        }
+    }
+
     private fun tapText(text: String) {
         compose.onAllNodes(hasText(text))[0].performClick()
         settle()
@@ -260,6 +275,14 @@ abstract class ScreenshotTour(private val dark: Boolean) {
             val kcal = 1650.0 + 260 * sin(d * 2.3) + if (d % 6 == 0) 450 else 0
             c.diary.add(entry(day, Meal.LUNCH, "Обед", 350.0, kcal, kcal * 0.075, kcal * 0.035, kcal * 0.11))
         }
+        // Вчерашний ужин — сегодня в пустом ужине появится «Как вчера».
+        val y = today.minusDays(1).toEpochDay()
+        c.diary.addAll(
+            listOf(
+                entry(y, Meal.DINNER, "Гречка с курицей", 300.0, 420.0, 32.0, 11.0, 46.0),
+                entry(y, Meal.DINNER, "Салат из огурцов", 150.0, 60.0, 1.2, 4.5, 3.6),
+            ),
+        )
         val t = today.toEpochDay()
         c.diary.addAll(
             listOf(

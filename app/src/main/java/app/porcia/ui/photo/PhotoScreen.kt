@@ -1,5 +1,7 @@
 package app.porcia.ui.photo
 
+import androidx.compose.foundation.layout.Box
+import app.porcia.ui.components.ScanSweep
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.PaddingValues
 
@@ -246,14 +248,20 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 PhotoState.Pick -> PickContent(camera, gallery, permissionDenied)
 
                 is PhotoState.Working -> {
-                    s.file?.let { PhotoPreview(it) }
+                    // Пока телефон разбирает фото — по нему идёт «сканирование», а не крутилка в стороне.
+                    s.file?.let {
+                        Box {
+                            PhotoPreview(it)
+                            ScanSweep(Modifier.matchParentSize().clip(MaterialTheme.shapes.large))
+                        }
+                    }
                     Row(
                         Modifier.fillMaxWidth().padding(vertical = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
-                        Spacer(Modifier.width(16.dp))
+                        if (s.file == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
+                        if (s.file == null) Spacer(Modifier.width(16.dp))
                         Text(
                             if (s.file == null) "Готовим фото…" else "Распознаём на телефоне…",
                             style = MaterialTheme.typography.bodyLarge,

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Заставка при запуске (Android 12+): обод тарелки прорисовывается по кругу,
+     следом тонкая линия, затем «порция» появляется с лёгким отскоком. Меньше секунды. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <path
+                android:name="rim"
+                android:fillColor="#00000000"
+                android:strokeColor="@color/icon_paper"
+                android:strokeWidth="4"
+                android:strokeLineCap="round"
+                android:trimPathEnd="0"
+                android:pathData="M54,30a24,24 0,1 1,0 48a24,24 0,1 1,0 -48" />
+            <path
+                android:name="line"
+                android:fillColor="#00000000"
+                android:strokeColor="@color/icon_paper"
+                android:strokeWidth="2.5"
+                android:strokeLineCap="round"
+                android:trimPathEnd="0"
+                android:pathData="M70,54 A16,16 0,1 1,54 38" />
+            <group
+                android:name="portion"
+                android:pivotX="54"
+                android:pivotY="54"
+                android:scaleX="0"
+                android:scaleY="0">
+                <path
+                    android:fillColor="@color/icon_paper"
+                    android:pathData="M54,54 L54,38 A16,16 0,0 1,70 54 Z" />
+            </group>
+        </vector>
+    </aapt:attr>
+    <target android:name="rim">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="560"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="trimPathEnd"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="line">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="420"
+                android:startOffset="200"
+                android:interpolator="@android:interpolator/fast_out_slow_in"
+                android:propertyName="trimPathEnd"
+                android:valueFrom="0"
+                android:valueTo="1"
+                android:valueType="floatType" />
+        </aapt:attr>
+    </target>
+    <target android:name="portion">
+        <aapt:attr name="android:animation">
+            <set>
+                <objectAnimator
+                    android:duration="380"
+                    android:startOffset="440"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleX"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:duration="380"
+                    android:startOffset="440"
+                    android:interpolator="@android:interpolator/overshoot"
+                    android:propertyName="scaleY"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

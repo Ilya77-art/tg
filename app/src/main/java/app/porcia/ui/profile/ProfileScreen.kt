@@ -1,5 +1,6 @@
 package app.porcia.ui.profile
 
+import app.porcia.data.DataExport
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -171,6 +172,22 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}) {
                     "Уведомление: как прошёл день и что сделать завтра",
                     checked = summaryOn,
                     onChange = { on -> if (on) enableSummary() else scope.launch { disableEveningSummary(context) } },
+                )
+                HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsRow(
+                    PlateIcons.Export,
+                    LocalHues.current.sage,
+                    "Выгрузить данные",
+                    "Дневник, вес и замеры — таблицами для Excel или Google Таблиц",
+                    onClick = {
+                        scope.launch {
+                            val shared = runCatching { DataExport.share(context) }
+                            when {
+                                shared.isFailure -> snackbar.showSnackbar("Не получилось подготовить файлы")
+                                shared.getOrNull() == false -> snackbar.showSnackbar("Пока нечего выгружать — дневник пуст")
+                            }
+                        }
+                    },
                 )
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                 SettingsRow(

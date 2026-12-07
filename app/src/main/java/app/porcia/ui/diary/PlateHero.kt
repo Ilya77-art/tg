@@ -3,6 +3,22 @@ package app.porcia.ui.diary
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import java.time.LocalDate
+import kotlin.math.PI
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -89,7 +105,7 @@ private val RingGap = 3.dp
  * Под тарелкой — подписи колец в том же порядке, чтобы цвет не был единственной подсказкой.
  */
 @Composable
-internal fun PlateSummary(ui: DiaryUi, plan: NutritionPlan) {
+internal fun PlateSummary(ui: DiaryUi, plan: NutritionPlan, slide: Modifier = Modifier, justLogged: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val plate = LocalPlateColors.current
     val data = LocalDataColors.current
@@ -104,12 +120,25 @@ internal fun PlateSummary(ui: DiaryUi, plan: NutritionPlan) {
         Ring("Углеводы", ui.carbs, plan.carbsG, "г", data.carbs.lighten(dark), data.carbs, MacroStroke),
     )
 
-    Column {
+    // Параллакс: при прокрутке скатерть уезжает медленнее карточки, тарелка чуть отдаляется.
+    // Положение читаем только в слое отрисовки — прокрутка не перестраивает экран.
+    var cardY by remember { mutableFloatStateOf(Float.NaN) }
+    val restY = remember { floatArrayOf(Float.NaN) }
+    fun scrolled(): Float {
+        val y = cardY
+        if (y.isNaN()) return 0f
+        if (restY[0].isNaN() || y > restY[0]) restY[0] = y
+        return (restY[0] - y).coerceAtLeast(0f)
+    }
+    val reduced = LocalReducedMotion.current
+
+    Column(slide) {
         Box(
             Modifier
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp)
                 .fillMaxWidth()
                 .height(PlateSize + 40.dp)
+                .onGloballyPositioned { cardY = it.positionInRoot().y }
                 .clip(RoundedCornerShape(32.dp))
                 .clearAndSetSemantics {
                     contentDescription = buildString {
@@ -126,11 +155,30 @@ internal fun PlateSummary(ui: DiaryUi, plan: NutritionPlan) {
                 painterResource(R.drawable.plate_banner),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    // Запас по краям, чтобы при сдвиге не показался край картинки.
+                    scaleX = 1.18f
+                    scaleY = 1.18f
+                    if (!reduced) translationY = (scrolled() * 0.4f).coerceAtMost(size.height * 0.09f)
+                },
             )
             // В тёмной теме яркая скатерть приглушена, чтобы не слепила.
             if (dark) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.42f)))
-            Plate(rings, remaining, from = plan.targetKcal.toDouble())
+            Plate(
+                rings,
+                remaining,
+                from = plan.targetKcal.toDouble(),
+                day = ui.day,
+                justLogged = justLogged,
+                modifier = Modifier.graphicsLayer {
+                    if (reduced) return@graphicsLayer
+                    val d = scrolled()
+                    val k = (d / size.height).coerceIn(0f, 1f)
+                    scaleX = 1f - 0.1f * k
+                    scaleY = 1f - 0.1f * k
+                    translationY = (d * 0.18f).coerceAtMost(18.dp.toPx())
+                },
+            )
         }
         // Совет «не страшно» — только при заметном переборе; +5% — это и так в пределах точности.
         AnimatedVisibility(-remaining > plan.targetKcal * 0.1, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
@@ -144,7 +192,7 @@ internal fun PlateSummary(ui: DiaryUi, plan: NutritionPlan) {
 }
 
 @Composable
-private fun Plate(rings: List<Ring>, remaining: Double, from: Double) {
+private fun Plate(rings: List<Ring>, remaining: Double, from: Double, day: LocalDate, justLogged: Boolean, modifier: Modifier) {
     val cs = MaterialTheme.colorScheme
     val plate = LocalPlateColors.current
     val reduced = LocalReducedMotion.current
@@ -160,9 +208,28 @@ private fun Plate(rings: List<Ring>, remaining: Double, from: Double) {
         a
     }
     val overShade = if (dark) Color.White else Color.Black
+    // Кольцо закрылось после записи — по нему пробегает блик, кольцо на миг «вдыхает»,
+    // телефон отвечает коротким подтверждением. Смена дня и первое открытие — без этого.
+    val haptics = LocalHapticFeedback.current
+    val logged by rememberUpdatedState(justLogged)
+    val glints = rings.mapIndexed { i, r ->
+        val g = remember { Animatable(0f) }
+        val last = remember(day) { floatArrayOf(r.fraction) }
+        LaunchedEffect(r.fraction, day) {
+            val before = last[0]
+            last[0] = r.fraction
+            if (reduced || !logged || before >= 1f || r.fraction < 1f) return@LaunchedEffect
+            withTimeoutOrNull(2_500) { snapshotFlow { shown[i].value }.first { it >= 0.985f } }
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            g.snapTo(0f)
+            g.animateTo(1f, tween(1_100, easing = LinearEasing))
+            g.snapTo(0f)
+        }
+        g
+    }
 
     Box(
-        Modifier.size(PlateSize).shadow(14.dp, CircleShape, ambientColor = Color(0xFF3A2010), spotColor = Color(0xFF3A2010)),
+        modifier.size(PlateSize).shadow(14.dp, CircleShape, ambientColor = Color(0xFF3A2010), spotColor = Color(0xFF3A2010)),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.fillMaxSize()) {
@@ -175,12 +242,13 @@ private fun Plate(rings: List<Ring>, remaining: Double, from: Double) {
                 val radius = edge - stroke / 2
                 drawRing(
                     radius = radius,
-                    stroke = stroke,
+                    width = stroke,
                     fraction = shown[i].value,
                     start = r.start,
                     end = r.end,
                     track = r.end.copy(alpha = if (dark) 0.24f else 0.16f),
                     over = lerp(r.end, overShade, 0.3f),
+                    glint = glints[i].value,
                 )
                 edge = radius - stroke / 2 - RingGap.toPx()
             }
@@ -212,8 +280,19 @@ private fun Plate(rings: List<Ring>, remaining: Double, from: Double) {
  * Кольцо от 12 часов по часовой. Первый круг — градиент [start] → [end] со скруглёнными концами,
  * перебор — второй круг цветом [over]; у его конца тень, чтобы было видно, где круг закончился.
  */
-private fun DrawScope.drawRing(radius: Float, stroke: Float, fraction: Float, start: Color, end: Color, track: Color, over: Color) {
-    drawCircle(track, radius = radius, style = Stroke(stroke))
+private fun DrawScope.drawRing(
+    radius: Float,
+    width: Float,
+    fraction: Float,
+    start: Color,
+    end: Color,
+    track: Color,
+    over: Color,
+    glint: Float = 0f,
+) {
+    val pulse = if (glint > 0f) sin(PI * glint).toFloat() else 0f
+    val stroke = width * (1f + 0.22f * pulse)
+    drawCircle(track, radius = radius, style = Stroke(width))
     if (fraction <= 0.002f) return
     val topLeft = Offset(center.x - radius, center.y - radius)
     val arcSize = Size(2 * radius, 2 * radius)
@@ -248,6 +327,24 @@ private fun DrawScope.drawRing(radius: Float, stroke: Float, fraction: Float, st
         }
         drawCircle(over, radius = stroke / 2, center = pointAt(0f))
         drawCircle(over, radius = stroke / 2, center = tip)
+    }
+    if (pulse > 0f) {
+        // Блик — светлая «комета» с затухающим хвостом, обегает кольцо от 12 часов.
+        val head = 360f * glint
+        rotate(-90f) {
+            for (k in 0 until 10) {
+                val a = 0.75f * pulse * (1f - k / 10f)
+                drawArc(
+                    Color.White.copy(alpha = a),
+                    startAngle = head - (k + 1) * 5f,
+                    sweepAngle = 5.5f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(stroke * 0.55f, cap = StrokeCap.Butt),
+                )
+            }
+        }
     }
 }
 

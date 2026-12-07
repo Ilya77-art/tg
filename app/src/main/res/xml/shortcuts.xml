@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Долгое нажатие на значок: сразу к фото еды, сканеру или взвешиванию, минуя главный экран. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="photo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_photo"
+        android:shortcutShortLabel="@string/shortcut_photo"
+        android:shortcutLongLabel="@string/shortcut_photo_long">
+        <intent
+            android:action="app.porcia.action.PHOTO"
+            android:targetClass="app.porcia.MainActivity"
+            android:targetPackage="app.porcia" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="barcode"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_barcode"
+        android:shortcutShortLabel="@string/shortcut_barcode"
+        android:shortcutLongLabel="@string/shortcut_barcode_long">
+        <intent
+            android:action="app.porcia.action.BARCODE"
+            android:targetClass="app.porcia.MainActivity"
+            android:targetPackage="app.porcia" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="weigh"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_weigh"
+        android:shortcutShortLabel="@string/shortcut_weigh"
+        android:shortcutLongLabel="@string/shortcut_weigh_long">
+        <intent
+            android:action="app.porcia.action.WEIGH"
+            android:targetClass="app.porcia.MainActivity"
+            android:targetPackage="app.porcia" />
+    </shortcut>
+</shortcuts>

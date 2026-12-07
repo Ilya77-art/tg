@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Порция</string>
+
+    <string name="shortcut_photo">Фото еды</string>
+    <string name="shortcut_photo_long">Сфотографировать еду</string>
+    <string name="shortcut_barcode">Штрихкод</string>
+    <string name="shortcut_barcode_long">Сканировать штрихкод</string>
+    <string name="shortcut_weigh">Записать вес</string>
+    <string name="shortcut_weigh_long">Записать вес за сегодня</string>
+
+    <string name="widget_label">Тарелка дня</string>
+    <string name="widget_description">Сколько осталось на сегодня: калории и белки, жиры, углеводы</string>
 </resources>

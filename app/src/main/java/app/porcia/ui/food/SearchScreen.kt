@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.components.SkeletonRows
 import androidx.compose.material3.ButtonDefaults
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.ScreenTitle
@@ -305,17 +306,15 @@ fun SearchScreen(
                             }
                         }
                         OnlineState.Loading -> item {
-                            Row(
-                                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(12.dp))
+                            Column {
                                 Text(
                                     "Ищем в открытой базе продуктов…",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                                 )
+                                // Силуэты будущих строк: видно, где появятся результаты.
+                                SkeletonRows(3, label = "Ищем в открытой базе продуктов")
                             }
                         }
                         is OnlineState.Failed -> item {

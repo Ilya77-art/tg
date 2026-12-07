@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="paper">#1B1714</color>
+
+    <color name="widget_surface">#26211D</color>
+    <color name="widget_ink">#F0E9DF</color>
+    <color name="widget_ink_variant">#B8AB9C</color>
+    <color name="widget_accent">#E0896A</color>
+    <color name="widget_on_accent">#2B1208</color>
 </resources>

@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import app.porcia.notify.EveningSummary
+import app.porcia.widget.PlateWidget
 
 class AppContainer(private val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -87,6 +88,8 @@ class PorciaApp : Application() {
         super.onCreate()
         CrashLog.install(this)
         container = AppContainer(this)
+        // Виджет «Тарелка дня» меняется сразу, как только что-то записали.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { PlateWidget.follow(this@PorciaApp) } }
         // Итог дня в 21:00: если включён, убедиться, что следующий запланирован (после обновления, сбоя).
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             if (container.profileStore.eveningSummary.first()) {
