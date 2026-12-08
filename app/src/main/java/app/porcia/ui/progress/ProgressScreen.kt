@@ -72,7 +72,13 @@ import app.porcia.data.insights
 import app.porcia.data.db.BodyMeasurementEntity
 import app.porcia.data.db.DayTotal
 import app.porcia.data.db.WeightEntity
+import app.porcia.domain.ChallengeKind
+import app.porcia.domain.ChallengeProgress
+import app.porcia.domain.Challenges
 import app.porcia.domain.DatedValue
+import app.porcia.domain.Eaten
+import app.porcia.domain.food.Nutrient
+import app.porcia.domain.food.Nutrients
 import app.porcia.domain.NutritionCalculator
 import app.porcia.domain.NutritionPlan
 import app.porcia.domain.ProgressMath
@@ -164,6 +170,46 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
     val insights: StateFlow<Insights?> = container.insights()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Челленджи: записи дневника с первого дня самого раннего из них. */
+    val challenges: StateFlow<ChallengesUi> = container.profileStore.challenges.flatMapLatest { list ->
+        val today = LocalDate.now()
+        val from = list.minOfOrNull { it.startDay }?.let(LocalDate::ofEpochDay)?.coerceAtMost(today) ?: today
+        combine(
+            container.diary.entriesBetween(from, today),
+            container.userProfile.map { it?.let(NutritionCalculator::plan) },
+            container.profileStore.challengesCompleted,
+        ) { entries, plan, completed ->
+            val byDay = entries.groupBy { it.epochDay }.mapValues { (_, day) ->
+                day.map { e ->
+                    val m = Nutrients.decode(e.micros)
+                    Eaten(e.name, e.grams, e.kcal, e.protein, m[Nutrient.FIBER], m[Nutrient.SUGARS])
+                }
+            }
+            ChallengesUi(
+                active = list.sortedBy { it.startDay }.map {
+                    Challenges.progress(it, byDay, today.toEpochDay(), plan?.targetKcal, plan?.proteinG)
+                },
+                completed = completed,
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChallengesUi())
+
+    fun startChallenge(kind: ChallengeKind, days: Int) = viewModelScope.launch {
+        container.profileStore.startChallenge(newChallenge(kind, days, LocalDate.now().toEpochDay()))
+    }
+
+    fun stopChallenge(kind: ChallengeKind) = viewModelScope.launch { container.profileStore.removeChallenge(kind, completed = false) }
+
+    fun finishChallenge(p: ChallengeProgress) = viewModelScope.launch {
+        container.profileStore.removeChallenge(p.challenge.kind, completed = p.passed)
+    }
+
+    /** Ещё раз с сегодняшнего дня; законченный и засчитанный — в копилку. */
+    fun repeatChallenge(p: ChallengeProgress) = viewModelScope.launch {
+        if (p.passed) container.profileStore.removeChallenge(p.challenge.kind, completed = true)
+        container.profileStore.startChallenge(newChallenge(p.challenge.kind, p.challenge.days, LocalDate.now().toEpochDay()))
+    }
+
     fun calibrate(i: Insights) = viewModelScope.launch {
         i.expenditure?.let { container.profileStore.setCalibration(it.calibration, i.today.toEpochDay()) }
     }
@@ -184,6 +230,7 @@ fun ProgressScreen(
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val insights by vm.insights.collectAsStateWithLifecycle()
+    val challenges by vm.challenges.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
     var weightDay by remember { mutableStateOf<LocalDate?>(null) }
@@ -297,6 +344,15 @@ fun ProgressScreen(
             insights?.let { i ->
                 ForecastCard(i, trend.smoothed, onCalibrate = { vm.calibrate(i) }, onReset = vm::resetCalibration, modifier = Modifier.appear(3))
             }
+
+            ChallengesCard(
+                challenges,
+                onStart = vm::startChallenge,
+                onStop = vm::stopChallenge,
+                onFinish = vm::finishChallenge,
+                onRepeat = vm::repeatChallenge,
+                modifier = Modifier.appear(4),
+            )
 
             SectionCard(Modifier.appear(4), title = "Калории", icon = Icons.Outlined.LocalFireDepartment, hue = LocalHues.current.clay) {
                 val plan = ui.plan

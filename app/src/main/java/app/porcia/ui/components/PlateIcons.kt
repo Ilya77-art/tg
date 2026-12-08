@@ -80,6 +80,7 @@ object PlateIcons {
     )
     val Trash = line("Trash", "M5 7h14", "M9.5 7V5h5v2", "M7 7l.8 12h8.4L17 7", "M10.5 10.5v5M13.5 10.5v5")
     /** Шкала — вес. */
+    val Flag = line("Flag", "M6.5 20.5V4", "M6.5 4.5h11l-2.2 3.7 2.2 3.8h-11")
     val Scale = line(
         "Scale",
         "M5.5 4.5h13a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-13a1 1 0 0 1 1-1z",

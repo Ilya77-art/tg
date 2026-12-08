@@ -11,6 +11,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import app.porcia.domain.ActivityLevel
+import app.porcia.domain.Challenge
+import app.porcia.domain.ChallengeKind
 import app.porcia.domain.Sex
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -54,6 +56,29 @@ class ProfileStore(private val context: Context) {
         val calibratedDay = longPreferencesKey("calibrated_day")
         val theme = stringPreferencesKey("theme")
         val eveningSummary = booleanPreferencesKey("evening_summary")
+        val challenges = stringPreferencesKey("challenges")
+        val challengesDone = stringPreferencesKey("challenges_done")
+    }
+
+    /** Начатые челленджи (идущие и законченные, пока их не убрали с экрана). */
+    val challenges: Flow<List<Challenge>> = context.dataStore.data.map { Challenge.decode(it[Keys.challenges]) }
+
+    /** Сколько челленджей пройдено целиком — для строки «Пройдено: 3». */
+    val challengesCompleted: Flow<Int> = context.dataStore.data.map { it[Keys.challengesDone]?.toIntOrNull() ?: 0 }
+
+    suspend fun startChallenge(c: Challenge) {
+        context.dataStore.edit { p ->
+            val list = Challenge.decode(p[Keys.challenges]).filter { it.kind != c.kind }
+            p[Keys.challenges] = Challenge.encode(list + c)
+        }
+    }
+
+    /** Убрать челлендж; [completed] — он пройден, засчитать. */
+    suspend fun removeChallenge(kind: ChallengeKind, completed: Boolean) {
+        context.dataStore.edit { p ->
+            p[Keys.challenges] = Challenge.encode(Challenge.decode(p[Keys.challenges]).filter { it.kind != kind })
+            if (completed) p[Keys.challengesDone] = ((p[Keys.challengesDone]?.toIntOrNull() ?: 0) + 1).toString()
+        }
     }
 
     /** Присылать итог дня уведомлением в 21:00. По умолчанию выключено: уведомления — только по согласию. */

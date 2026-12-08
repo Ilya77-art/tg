@@ -25,6 +25,8 @@ import app.porcia.data.db.Meal
 import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
 import app.porcia.domain.ActivityLevel
+import app.porcia.domain.Challenge
+import app.porcia.domain.ChallengeKind
 import app.porcia.domain.Sex
 import app.porcia.domain.body.TestShapes
 import app.porcia.ui.AppRoot
@@ -304,6 +306,9 @@ abstract class ScreenshotTour(private val dark: Boolean) {
                 entry(t, Meal.SNACK, "Творог 5%", 180.0, 216.0, 30.6, 9.0, 3.2, FoodSource.BARCODE),
             ),
         )
+        // Челленджи: белок — пятый день из семи, без сладких напитков — седьмой из четырнадцати.
+        c.profileStore.startChallenge(Challenge(ChallengeKind.PROTEIN, today.minusDays(4).toEpochDay(), 7))
+        c.profileStore.startChallenge(Challenge(ChallengeKind.NO_SWEET_DRINKS, today.minusDays(6).toEpochDay(), 14))
         listOf(
             ProductEntity("4607001234567", "Творог 5%", "Простоквашино", 120.0, 17.0, 5.0, 1.8, 180.0, ProductSource.OPEN_FOOD_FACTS),
             ProductEntity("custom:1", "Гречка отварная", null, 110.0, 4.2, 1.1, 21.3, 200.0, ProductSource.USER),
