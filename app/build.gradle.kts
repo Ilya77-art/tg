@@ -42,9 +42,16 @@ android {
         versionCode = 15
         versionName = "2.1"
 
-        ndk {
-            // MediaPipe и LiteRT тянут нативные библиотеки; оставляем архитектуры реальных телефонов.
-            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+    }
+
+    splits {
+        abi {
+            // MediaPipe и LiteRT тянут нативные библиотеки. Отдельный APK на архитектуру: общий
+            // с обеими не влезает в 500 МБ. arm64-v8a — все телефоны последних лет, armeabi-v7a — старые 32-битные.
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a")
+            isUniversalApk = false
         }
     }
 
