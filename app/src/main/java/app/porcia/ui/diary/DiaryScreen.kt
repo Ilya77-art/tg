@@ -127,6 +127,14 @@ import app.porcia.domain.advice.AdvicePlace
 import app.porcia.domain.advice.DayReview
 import app.porcia.domain.advice.Tip
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.Dispatchers
+import app.porcia.domain.food.IdeaFood
+import app.porcia.domain.food.Leftover
+import app.porcia.domain.food.MealIdea
+import app.porcia.domain.food.MealIdeas
+import app.porcia.domain.food.Nutrient
+import app.porcia.domain.food.Slot
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.Meal
 import app.porcia.domain.food.Nutrients
@@ -286,6 +294,43 @@ class DiaryViewModel(
     /** Что записали последним — эти строки дневника на миг подсвечиваются. */
     val lastLogged = container.diary.lastLogged
 
+    private val catalogIdeas by lazy { MealIdeas.catalogFoods(container.catalog) }
+
+    /** «Что съесть на оставшееся» — только за сегодня, пока норма не набрана. */
+    val ideas: StateFlow<IdeasUi?> = combine(
+        ui,
+        container.diary.entriesBetween(LocalDate.now().minusDays(45), LocalDate.now().minusDays(1)),
+        container.diary.recentProducts(),
+    ) { u, history, products ->
+        val plan = u.plan ?: return@combine null
+        if (u.day != LocalDate.now()) return@combine null
+        val left = Leftover(plan.targetKcal - u.kcal, plan.proteinG - u.protein, plan.fatG - u.fat, plan.carbsG - u.carbs)
+        val fromDiary = MealIdeas.mineFromDiary(
+            history.map { MealIdeas.Logged(it.name, it.grams, it.kcal, it.protein, it.fat, it.carbs, it.meal.slot, it.micros) },
+        )
+        val known = fromDiary.map { it.name.lowercase() }.toSet()
+        val fromProducts = products.asSequence()
+            .filter { it.name.lowercase() !in known }
+            .filter { p ->
+                val g = p.servingGrams ?: 100.0
+                MealIdeas.suitable(p.name, g, p.kcal100 * g / 100, Nutrients.decode(p.micros)[Nutrient.SUGARS]?.let { it * g / 100 })
+            }
+            .take(15)
+            .map { p ->
+                IdeaFood(
+                    key = "product:" + p.id, name = p.name, kcal100 = p.kcal100, protein100 = p.protein100, fat100 = p.fat100,
+                    carbs100 = p.carbs100, portion = p.servingGrams ?: 100.0, roles = emptySet(), mine = true,
+                    slots = setOf(Slot.SNACK), micros100 = p.micros, barcode = p.barcode,
+                )
+            }.toList()
+        val ideas = MealIdeas.plan(left, LocalTime.now().hour, u.entries.map { it.meal.slot }.toSet(), catalogIdeas, fromDiary + fromProducts)
+        ideas?.takeIf { it.ideas.isNotEmpty() }?.let { IdeasUi(it, left.kcal, left.protein) }
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Записать вариант в сегодняшний дневник; вернёт номера строк для «Отменить». */
+    suspend fun addIdea(idea: MealIdea, meal: Meal): Set<Long> =
+        container.diary.log(idea.entries(LocalDate.now().toEpochDay(), meal))
+
     /** Повторить приём из недавнего дня в выбранный день; вернёт номера новых строк для «Отменить». */
     suspend fun repeat(meal: Meal, from: RepeatMeal, into: LocalDate): Set<Long> {
         val now = System.currentTimeMillis()
@@ -341,6 +386,7 @@ fun DiaryScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val tip by vm.tip.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
+    val ideas by vm.ideas.collectAsStateWithLifecycle()
     val logged by vm.lastLogged.collectAsStateWithLifecycle()
     val reduced = LocalReducedMotion.current
     // Только что записанное (последние секунды) — эти строки на миг подсвечиваются.
@@ -450,6 +496,27 @@ fun DiaryScreen(
                         modifier = Modifier
                             .padding(start = 16.dp, end = 16.dp, top = if (meal == Meal.BREAKFAST) 20.dp else 12.dp)
                             .then(daySlide),
+                    )
+                }
+            }
+            ideas?.takeIf { ui.day == today }?.let { ideasUi ->
+                item(key = "ideas") {
+                    MealIdeasCard(
+                        ideasUi,
+                        onAdd = { idea ->
+                            val meal = ideasUi.plan.slot.meal
+                            scope.launch {
+                                val ids = vm.addIdea(idea, meal)
+                                snackbar.currentSnackbarData?.dismiss()
+                                val r = snackbar.showSnackbar(
+                                    "${meal.title}: добавлено ${fmtKcal(idea.kcal)}",
+                                    actionLabel = "Отменить",
+                                    duration = SnackbarDuration.Short,
+                                )
+                                if (r == SnackbarResult.ActionPerformed) vm.undoRepeat(ids)
+                            }
+                        },
+                        modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
                     )
                 }
             }
