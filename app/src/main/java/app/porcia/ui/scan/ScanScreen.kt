@@ -265,7 +265,8 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                     photoError?.let { ErrorMessage(it) }
                     NoteText(
                         if (failure == null) {
-                            "Наведите камеру на штрихкод на упаковке — продукт найдётся сам. Не читается — снимите код фото."
+                            "Наведите камеру на штрихкод или на квадратный код «Честного знака» — продукт найдётся сам. " +
+                                "Не читается — снимите код фото."
                         } else {
                             "Цифры под штрихкодом можно ввести и вручную."
                         },
@@ -449,7 +450,7 @@ private fun analyze(
         scanner.process(image)
             .addOnSuccessListener(main) { codes ->
                 if (closed.get()) return@addOnSuccessListener
-                codes.firstNotNullOfOrNull { it.rawValue?.takeIf(::isProductBarcode) }?.let(onCode)
+                BarcodeReader.productCode(codes)?.let(onCode)
             }
             .addOnFailureListener(main) { e -> if (!closed.get()) Log.w(TAG, "Кадр не распознан", e) }
             .addOnCompleteListener(main) { proxy.close() }

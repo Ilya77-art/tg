@@ -130,6 +130,17 @@ internal fun webSearchUri(barcode: String): Uri =
     Uri.parse("https://yandex.ru/search/").buildUpon().appendQueryParameter("text", "штрихкод $barcode").build()
 
 /**
+ * Добавить продукт в Open Food Facts: страница добавления с этим кодом. Отсюда собирается офлайн-база
+ * приложения, так что добавленный продукт найдётся у всех — онлайн сразу, офлайн — со следующей версией.
+ */
+internal fun offAddUri(barcode: String): Uri =
+    Uri.parse("https://ru.openfoodfacts.org/cgi/product.pl").buildUpon()
+        .appendQueryParameter("type", "search_or_add")
+        .appendQueryParameter("action", "process")
+        .appendQueryParameter("code", barcode)
+        .build()
+
+/**
  * Карточка «Найти по названию» для кода, которого нет в базах: человек пишет, что это за продукт,
  * выбирает похожий — КБЖУ подставляются в форму, а продукт сохраняется под этим штрихкодом.
  */
@@ -202,6 +213,23 @@ internal fun FinderCard(
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
                 Text("Найти код $barcode в интернете")
+            }
+            HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
+            NoteText(
+                "Этого продукта нет в открытой базе. Добавьте его в Open Food Facts (фото упаковки и состава, " +
+                    "пара минут) — тогда он найдётся у всех, а со следующей версией и в офлайн-базе приложения.",
+            )
+            TextButton(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, offAddUri(barcode)))
+                    } catch (_: ActivityNotFoundException) {
+                    }
+                },
+            ) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Добавить в Open Food Facts")
             }
         }
     }
