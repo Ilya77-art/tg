@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
@@ -132,7 +133,9 @@ abstract class VisionTour(private val dark: Boolean) {
         compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
         settle()
         assertTrue(vm.nano is NanoUi.Unavailable)
-        compose.onNode(hasText("Gemini Nano на этом телефоне", substring = true)).performScrollTo()
+        compose.onNode(hasText("Как включить")).performScrollTo().performClick()
+        settle()
+        compose.onNode(hasText("AICore в Google Play")).performScrollTo()
         shot("20e_photo_nano_unavailable")
     }
 

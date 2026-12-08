@@ -1,6 +1,11 @@
 package app.porcia.ui.photo
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -21,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.CircularProgressIndicator
@@ -34,11 +41,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.porcia.domain.food.NanoPick
 import app.porcia.ui.components.NoteText
@@ -63,20 +77,12 @@ internal fun NanoCard(
     onTakeAll: (List<NanoPick>) -> Unit,
     onSearch: (String) -> Unit,
     plateEmpty: Boolean = true,
+    onRecheck: () -> Unit = {},
 ) {
     when (ui) {
         NanoUi.Hidden, NanoUi.Checking -> return
         is NanoUi.Unavailable -> {
-            Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(horizontal = 4.dp)) {
-                Icon(
-                    PlateIcons.Spark,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(16.dp).padding(top = 2.dp),
-                )
-                Spacer(Modifier.width(6.dp))
-                NoteText(ui.reason)
-            }
+            Unavailable(ui.reason, onRecheck)
             return
         }
         else -> Unit
@@ -108,6 +114,72 @@ internal fun NanoCard(
         }
     }
 }
+
+/**
+ * Gemini Nano не нашлась. Чаще всего дело в устаревшем AICore или выключенной настройке, а не в телефоне:
+ * даём обновить AICore и проверить снова, не перезапуская приложение.
+ */
+@Composable
+private fun Unavailable(reason: String, onRecheck: () -> Unit) {
+    val context = LocalContext.current
+    var help by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 4.dp).animateContentSize(tween(PorciaMotion.MEDIUM))) {
+        Row(verticalAlignment = Alignment.Top) {
+            Icon(
+                PlateIcons.Spark,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp).padding(top = 2.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            NoteText(reason)
+        }
+        // Кнопки — под текстом, вровень с ним (у TextButton свой отступ 12 dp).
+        Row(Modifier.padding(start = 10.dp)) {
+            TextButton(onClick = onRecheck) { Text("Проверить снова") }
+            TextButton(onClick = { help = !help }) {
+                Text("Как включить")
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    if (help) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        if (help) {
+            Column(Modifier.padding(start = 22.dp, end = 4.dp)) {
+                NoteText(
+                    "1. Обновите в Google Play «AICore» и «Private Compute Services», затем систему телефона.\n" +
+                        "2. На Pixel 8 и 8a Gemini Nano для приложений бывает выключена. Включите режим разработчика " +
+                        "(Настройки → О телефоне → 7 раз нажать «Номер сборки»), откройте Настройки → Система → " +
+                        "Для разработчиков → AICore Settings и включите on-device GenAI.\n" +
+                        "3. Модель скачивается в фоне при Wi-Fi и зарядке — это может занять до суток. Потом нажмите " +
+                        "«Проверить снова».",
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = { openAiCore(context) }, modifier = Modifier.height(44.dp)) { Text("AICore в Google Play") }
+                Spacer(Modifier.height(4.dp))
+            }
+        }
+    }
+}
+
+private fun openAiCore(context: Context) {
+    val store = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$AICORE")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        context.startActivity(store)
+    } catch (e: ActivityNotFoundException) {
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$AICORE"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
+    }
+}
+
+private const val AICORE = "com.google.android.aicore"
 
 @Composable
 private fun Offer(needsDownload: Boolean, onAsk: () -> Unit) {
@@ -174,9 +246,17 @@ private fun Answer(
     plateEmpty: Boolean,
 ) {
     if (s.notFood || s.picks.isEmpty()) {
-        Text("Gemini Nano не нашла еды на этом фото.", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(4.dp))
-        NoteText("Снимите блюдо крупнее при дневном свете или найдите его поиском.")
+        if (s.caption != null) {
+            Text("Блюд из справочника в описании Gemini Nano не нашлось.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            Caption(s.caption)
+            Spacer(Modifier.height(4.dp))
+            NoteText("Найдите блюдо поиском или снимите его крупнее.")
+        } else {
+            Text("Gemini Nano не нашла еды на этом фото.", style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(4.dp))
+            NoteText("Снимите блюдо крупнее при дневном свете или найдите его поиском.")
+        }
         Spacer(Modifier.height(8.dp))
         TextButton(onClick = onAsk, contentPadding = PaddingValues(horizontal = 0.dp)) { Text("Спросить ещё раз") }
         return
@@ -220,8 +300,13 @@ private fun Answer(
         }
     }
     Spacer(Modifier.height(10.dp))
+    if (s.caption != null) {
+        Caption(s.caption)
+        Spacer(Modifier.height(4.dp))
+    }
     NoteText(
-        "Граммы — оценка Gemini Nano на глаз, проверьте их ниже. Ответ за ${fmt1(s.millis / 1000.0)} с." +
+        (if (s.caption != null) "Блюда найдены по описанию, граммы — обычная порция" else "Граммы — оценка Gemini Nano на глаз") +
+            ", проверьте их ниже. Ответ за ${fmt1(s.millis / 1000.0)} с." +
             if (missing.isNotEmpty()) " Чего нет в справочнике — найдите поиском." else "",
     )
     Spacer(Modifier.height(8.dp))
@@ -239,6 +324,18 @@ private fun Answer(
         }
         OutlinedButton(onClick = onAsk, modifier = Modifier.weight(1f).height(48.dp)) { Text("Ещё раз") }
     }
+}
+
+/** Описание фото от Gemini Nano (по-английски — так модель отвечает). */
+@Composable
+private fun Caption(text: String) {
+    Text(
+        "«$text»",
+        style = MaterialTheme.typography.bodySmall.copy(fontStyle = FontStyle.Italic),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 4,
+        overflow = TextOverflow.Ellipsis,
+    )
 }
 
 private fun megabytes(bytes: Long): String = if (bytes >= 1_000_000_000) {

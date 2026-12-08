@@ -6,8 +6,12 @@ import kotlin.math.roundToInt
 /** Что Gemini Nano увидела на фото: название по-английски и по-русски и масса порции на глаз. */
 data class NanoItem(val english: String, val russian: String?, val grams: Double?)
 
-/** Ответ Gemini Nano. [notFood] — модель сказала, что еды на снимке нет. */
-data class NanoAnswer(val items: List<NanoItem>, val notFood: Boolean = false)
+/**
+ * Ответ Gemini Nano. [notFood] — модель сказала, что еды на снимке нет.
+ * [caption] — вместо списка блюд модель описала фото словами (запасной путь для телефонов,
+ * где Prompt API не принимает картинки); блюда из описания находит [NanoMatcher.fromCaption].
+ */
+data class NanoAnswer(val items: List<NanoItem>, val notFood: Boolean = false, val caption: String? = null)
 
 /**
  * Блюдо из ответа, сопоставленное со справочником. [food] == null — в справочнике не нашлось:
@@ -192,6 +196,65 @@ class NanoMatcher(phrases: Map<String, List<String>>, private val catalog: FoodC
         return best to bestScore
     }
 
+    /**
+     * Блюда по описанию фото — для телефонов, где Gemini Nano не принимает картинки в Prompt API и
+     * отвечает только описанием («A bowl of red beetroot soup with sour cream and rye bread»).
+     *
+     * Жадно: берём блюдо, чьё описание лучше всего объясняет слова подписи (редкие слова весят больше,
+     * неполное совпадение штрафуется), вычёркиваем эти слова и ищем следующее — так «борщ со сметаной
+     * и ржаным хлебом» даёт борщ и хлеб, а не крем-суп. До трёх блюд; граммы — типичная порция.
+     */
+    fun fromCaption(caption: String, prior: Map<String, Float> = emptyMap()): List<NanoPick> {
+        // «tomato sauce» — соус, а не помидор.
+        val words = tokens(caption.lowercase().replace(SAUCE, "$1")).toMutableSet()
+        val item = NanoItem(caption, null, null)
+        val picks = ArrayList<NanoPick>()
+        while (picks.size < 3 && words.isNotEmpty()) {
+            var best: CatalogFood? = null
+            var bestScore = 0.0
+            var bestHit: Set<String> = emptySet()
+            for (dish in dishes) {
+                val food = catalog[dish.id] ?: continue
+                if (picks.any { it.food?.id == food.id }) continue
+                for (d in dish.descriptions) {
+                    val hit = d.filterTo(HashSet()) { it in words }
+                    if (hit.isEmpty()) continue
+                    val mass = hit.sumOf(::idf)
+                    val recall = mass / d.sumOf(::idf)
+                    val p = prior[dish.id] ?: 0f
+                    // Подпись подтверждает догадку основной модели: «a bowl of soup» + её «щи» → щи.
+                    val supported = p >= CAPTION_SUPPORT && mass >= 1.5
+                    if (recall < CAPTION_RECALL && !supported) continue
+                    val kind = when {
+                        food.isGeneric -> 0.8
+                        dish.id.startsWith("p_") -> 0.9
+                        else -> 1.0
+                    }
+                    var score = mass * recall * recall * kind + CAPTION_PRIOR * p
+                    if (supported) score = maxOf(score, CAPTION_MIN + p)
+                    if (score > bestScore) {
+                        best = food
+                        bestScore = score
+                        bestHit = hit
+                    }
+                }
+            }
+            if (best == null || bestScore < CAPTION_MIN) break
+            picks += NanoPick(item, best, roundPortion(best.portionGrams))
+            words.removeAll(bestHit)
+        }
+        return picks
+    }
+
+    /** Редкость слова среди описаний блюд: «soup» встречается часто и весит мало, «borscht» — много. */
+    private val documentFrequency: Map<String, Int> by lazy {
+        val df = HashMap<String, Int>()
+        dishes.forEach { dish -> dish.descriptions.flatten().toSet().forEach { df[it] = (df[it] ?: 0) + 1 } }
+        df
+    }
+
+    private fun idf(word: String): Double = kotlin.math.ln(1.0 + dishes.size.toDouble() / (1 + (documentFrequency[word] ?: 0)))
+
     private fun relaxedSearch(russian: String): CatalogFood? {
         val words = russian.split(' ', ',').filter { it.isNotBlank() }
         for (n in words.size - 1 downTo 1) {
@@ -209,6 +272,17 @@ class NanoMatcher(phrases: Map<String, List<String>>, private val catalog: FoodC
     }
 
     companion object {
+        /**
+         * Пороги для описания фото. Оценка — сумма редкости совпавших слов × полнота²; ниже [CAPTION_MIN]
+         * подпись «не про наши блюда» (кошка на клавиатуре не находит ничего). Подобраны на наборе
+         * типичных подписей Gemini Nano — см. NanoFoodTest.
+         */
+        private const val CAPTION_MIN = 3.0
+        private const val CAPTION_RECALL = 0.6
+        private const val CAPTION_PRIOR = 2.0
+        private const val CAPTION_SUPPORT = 0.2f
+        private val SAUCE = Regex("[a-z]+ (sauce|dressing)")
+
         /** `food_prompts.tsv`: id<TAB>описание|описание|… (строки с # — комментарии). */
         fun parsePhrases(tsv: String): Map<String, List<String>> = tsv.lineSequence()
             .filter { it.isNotBlank() && !it.startsWith("#") }
@@ -228,6 +302,7 @@ class NanoMatcher(phrases: Map<String, List<String>>, private val catalog: FoodC
             .split(Regex("[^a-z]+"))
             .filter { it.length > 1 && it !in STOP }
             .map(::stem)
+            .filter { it !in STOP }
             .toSet()
 
         private fun stem(w: String): String = when {

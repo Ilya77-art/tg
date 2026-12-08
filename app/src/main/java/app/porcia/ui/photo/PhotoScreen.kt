@@ -147,7 +147,8 @@ sealed interface NanoUi {
     data class Offer(val needsDownload: Boolean) : NanoUi
     data class Downloading(val bytes: Long, val total: Long?) : NanoUi
     data object Thinking : NanoUi
-    data class Answer(val picks: List<NanoPick>, val millis: Long, val notFood: Boolean) : NanoUi
+    /** [caption] — модель описала фото словами (по-английски), блюда найдены по описанию. */
+    data class Answer(val picks: List<NanoPick>, val millis: Long, val notFood: Boolean, val caption: String? = null) : NanoUi
     data class Failed(val message: String) : NanoUi
     data class Unavailable(val reason: String) : NanoUi
 }
@@ -235,15 +236,32 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         val bitmap = photo ?: return
         nanoJob?.cancel()
         nanoJob = viewModelScope.launch {
-            if ((nano as? NanoUi.Offer)?.needsDownload == true && !download()) return@launch
+            nano = NanoUi.Thinking
+            // Состояние могло измениться: модель докачалась, понадобился модуль описания фото, AICore обновился.
+            when (val s = container.foodAssistant.status()) {
+                NanoStatus.Downloadable, NanoStatus.Downloading -> if (!download()) return@launch
+                is NanoStatus.Unavailable -> {
+                    nano = NanoUi.Unavailable(s.reason)
+                    return@launch
+                }
+                NanoStatus.Available -> Unit
+            }
             nano = NanoUi.Thinking
             val start = System.currentTimeMillis()
             nano = try {
                 val answer = withTimeout(NANO_TIMEOUT) { container.foodAssistant.lookAt(bitmap) }
                 val recognition = (state as? PhotoState.Result)?.recognition
                 val prior = recognition?.let { r -> (r.candidates + r.extras).associate { it.food.id to it.probability } }.orEmpty()
-                val picks = withContext(Dispatchers.Default) { container.nanoMatcher().match(answer, prior) }
-                NanoUi.Answer(picks, System.currentTimeMillis() - start, notFood = answer.notFood || answer.items.isEmpty())
+                val picks = withContext(Dispatchers.Default) {
+                    val matcher = container.nanoMatcher()
+                    answer.caption?.let { matcher.fromCaption(it, prior) } ?: matcher.match(answer, prior)
+                }
+                NanoUi.Answer(
+                    picks,
+                    System.currentTimeMillis() - start,
+                    notFood = answer.notFood || picks.isEmpty(),
+                    caption = answer.caption,
+                )
             } catch (e: TimeoutCancellationException) {
                 NanoUi.Failed("Gemini Nano думает слишком долго. Попробуйте ещё раз.")
             } catch (e: NanoException) {
@@ -303,6 +321,9 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 
     suspend fun search(query: String): List<CatalogFood> =
         withContext(Dispatchers.Default) { container.fullCatalog().search(query) }
+
+    /** Проверить Gemini Nano ещё раз (после обновления AICore или включения в настройках). */
+    fun recheckNano() = checkNano()
 
     fun reset() {
         nanoJob?.cancel()
@@ -444,6 +465,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                         onTakeAll = vm::takeAll,
                         onSearch = { searching = it },
                         plateEmpty = vm.items.isEmpty(),
+                        onRecheck = vm::recheckNano,
                     )
                     vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
                     if (vm.items.isNotEmpty()) PlateTotal(vm, onSave = { scope.launch { vm.save(); onDone() } })
@@ -616,6 +638,7 @@ private fun ResultContent(
         onTakeAll = vm::takeAll,
         onSearch = onSearch,
         plateEmpty = vm.items.isEmpty(),
+        onRecheck = vm::recheckNano,
     )
 
     vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }

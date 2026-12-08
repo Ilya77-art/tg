@@ -145,6 +145,7 @@ dependencies {
     implementation(libs.mlkit.text)
     // Gemini Nano через AICore: второе мнение о фото еды, на телефоне и без интернета.
     implementation(libs.mlkit.genai.prompt)
+    implementation(libs.mlkit.genai.image.description)
 
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.litert)

@@ -139,4 +139,40 @@ class NanoFoodTest {
         val picks = matcher.match(NanoAnswer(listOf(NanoItem("borscht", null, 300.0), NanoItem("beetroot soup", null, 250.0))))
         assertEquals(1, picks.count { it.food?.id == "borscht" })
     }
+
+    // --- Описание фото (запасной путь для телефонов, где модель не принимает картинки в Prompt API) ---
+
+    @Test
+    fun captionFindsTheDishes() {
+        val picks = matcher.fromCaption("A bowl of red beetroot soup with a dollop of sour cream and a slice of rye bread on a wooden table.")
+        assertEquals(listOf("borscht", "rye_bread"), picks.map { it.food?.id })
+        picks.forEach { assertEquals(roundPortion(it.food!!.portionGrams), it.grams, 0.0) }
+    }
+
+    private fun caption(text: String) = matcher.fromCaption(text).map { it.food?.id }
+
+    @Test
+    fun captionTypicalAnswers() {
+        assertEquals(listOf("pizza"), caption("A pizza with melted cheese, tomato sauce and pepperoni slices."))
+        assertEquals(listOf("pasta"), caption("A plate of pasta with tomato sauce and basil leaves."))
+        assertEquals(listOf("greek_salad"), caption("A bowl of salad with tomatoes, cucumbers, feta cheese and olives."))
+        assertEquals("buckwheat", caption("A bowl of buckwheat porridge with butter.").first())
+        assertEquals("fried_eggs", caption("A plate of fried eggs with bacon and toast.").first())
+        assertTrue("pelmeni" in caption("Dumplings in a bowl with sour cream and dill."))
+        assertTrue(caption("A burger with fries.").containsAll(listOf("burger", "fries")))
+    }
+
+    @Test
+    fun captionPriorBreaksTies() {
+        // «Суп в тарелке» неоднозначен — побеждает то, что считала вероятным основная модель.
+        val picks = matcher.fromCaption("A bowl of soup.", prior = mapOf("shchi" to 0.7f))
+        assertEquals("shchi", picks.firstOrNull()?.food?.id)
+    }
+
+    @Test
+    fun captionWithoutFoodGivesNothing() {
+        assertTrue(caption("A black cat sitting on a laptop keyboard next to a window.").isEmpty())
+        assertTrue(caption("A person holding a smartphone in a room.").isEmpty())
+        assertTrue(caption("").isEmpty())
+    }
 }

@@ -79,7 +79,7 @@ class AppContainer(private val context: Context) {
     val bodyAnalyzer = BodyAnalyzer(context)
 
     /** Второе мнение о фото еды — Gemini Nano, если она есть на телефоне. В тестах подменяется. */
-    var foodAssistant: FoodAssistant = GeminiNano()
+    var foodAssistant: FoodAssistant = GeminiNano(context)
 
     private val nanoPhrases by lazy {
         NanoMatcher.parsePhrases(context.assets.open(FOOD_PROMPTS).bufferedReader().use { it.readText() })
