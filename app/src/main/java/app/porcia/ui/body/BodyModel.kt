@@ -371,14 +371,17 @@ private class Ring(val y: Double, val cx: Double, val cz: Double, val a: Double,
  * Замеры считаются по исходной форме, сглаживание — только для глаз.
  */
 private class BodyMesh(val chains: List<List<Ring>>) {
-    /** Сколько первых срезов цепочки спрятано внутри таза (у ног) — их не обводим. */
-    fun hidden(chain: Int): Int = if (chain == 0) 0 else ROOT.size
+    private val seatBottom = chains.firstOrNull()?.lastOrNull()?.y ?: Double.NEGATIVE_INFINITY
+
+    /** Сколько первых срезов цепочки спрятано внутри таза (верх ног) — их не обводим. */
+    fun hidden(chain: Int): Int =
+        if (chain == 0) 0 else chains[chain].indexOfFirst { it.y >= seatBottom }.let { if (it < 0) chains[chain].size else it }
 
     companion object {
         fun of(shape: BodyShape): BodyMesh {
             val out = chains(shape).mapIndexed { index, chain ->
                 var rings = smooth(chain.map { (y, p) -> Ring(y, p.x, p.z, p.width / 2, p.depth / 2) })
-                if (index == 0) rings = dome(rings) else rings = rooted(rings)
+                rings = if (index == 0) seat(dome(rings)) else rooted(rings)
                 slopes(rings)
                 rings
             }
@@ -434,6 +437,20 @@ private class BodyMesh(val chains: List<List<Ring>>) {
                 Ring(top.y - h * s, top.cx, top.cz, top.a * k, top.b * k)
             }
             return cap + rings
+        }
+
+        /**
+         * Низ таза — скруглённый, а не срезанный плоско: туловище мягко сходится к ногам,
+         * а верх ног (они рисуются раньше) прячется под ним.
+         */
+        private fun seat(rings: List<Ring>): List<Ring> {
+            val last = rings.lastOrNull() ?: return rings
+            val h = minOf(last.a, last.b) * 0.5
+            if (h <= 0.1) return rings
+            return rings + listOf(0.35, 0.62, 0.82).map { s ->
+                val k = sqrt(1 - s * s)
+                Ring(last.y + h * s, last.cx, last.cz, last.a * k, last.b * (0.35 + 0.65 * k))
+            }
         }
 
         /** Ноги уходят на несколько сантиметров внутрь таза — иначе на стыке с туловищем просвечивает фон. */

@@ -9,7 +9,6 @@ import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -19,7 +18,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -29,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /*
  * Движение «Порции». Три правила:
@@ -105,23 +108,27 @@ fun Modifier.springClickable(
 }
 
 /**
- * Однократное появление: прозрачность и сдвиг снизу на 24 dp, с задержкой по номеру —
- * карточки экрана выезжают «лесенкой», а не все разом.
+ * Однократное появление: прозрачность и сдвиг снизу на 20 dp, с задержкой по номеру —
+ * карточки экрана выезжают «лесенкой», а не все разом. Посадка — пружиной, без отскока:
+ * карточка не «тормозит об пол», а мягко встаёт. Проигрывается один раз за жизнь экрана:
+ * при возврате на вкладку или назад карточки уже на месте, двигается только сам переход.
  */
 fun Modifier.appear(index: Int = 0): Modifier = composed {
     val reduced = LocalReducedMotion.current
-    val progress = remember { Animatable(if (reduced) 1f else 0f) }
+    var played by rememberSaveable { mutableStateOf(reduced) }
+    val progress = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (progress.value < 1f) {
-            progress.animateTo(
-                1f,
-                tween(durationMillis = 420, delayMillis = index.coerceIn(0, 8) * 50, easing = PorciaMotion.EmphasizedDecelerate),
-            )
+            delay(index.coerceIn(0, 8) * 45L)
+            progress.animateTo(1f, spring(dampingRatio = 0.92f, stiffness = 240f))
         }
+        played = true
     }
     graphicsLayer {
-        alpha = progress.value
-        translationY = (1f - progress.value) * 24.dp.toPx()
+        val p = progress.value
+        // Проявляется быстрее, чем доезжает: к середине пути карточка уже читается.
+        alpha = (p * 1.6f).coerceIn(0f, 1f)
+        translationY = (1f - p) * 20.dp.toPx()
     }
 }
 
@@ -142,7 +149,9 @@ fun AnimatedNumber(
     val reduced = LocalReducedMotion.current
     val anim = remember { Animatable(if (reduced || from == null) value.toFloat() else from.toFloat()) }
     LaunchedEffect(value) {
-        if (reduced) anim.snapTo(value.toFloat()) else anim.animateTo(value.toFloat(), tween(700, easing = PorciaMotion.Emphasized))
+        // Пружина, а не отрезок времени: если число поменялось на ходу (две записи подряд),
+        // счёт продолжается с текущей скоростью, без рывка.
+        if (reduced) anim.snapTo(value.toFloat()) else anim.animateTo(value.toFloat(), spring(dampingRatio = 1f, stiffness = 65f))
     }
     // В конце — точное значение, а не округлённый Float.
     val shown = if (kotlin.math.abs(anim.value - value.toFloat()) < 1e-3f) value else anim.value.toDouble()
