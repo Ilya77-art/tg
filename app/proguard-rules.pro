@@ -18,9 +18,14 @@
 -keep class com.google.barhopper.** { *; }
 -keep class com.google.photos.vision.** { *; }
 -keep class com.google.android.libraries.vision.** { *; }
+# ONNX Runtime (чтение русского состава): нативный код создаёт OnnxTensor, TensorInfo, OrtException
+# и другие объекты через JNI по имени и сигнатуре конструктора. В версии 2.3 правила не было: R8 вырезал
+# эти конструкторы, и приложение падало при первом же чтении текста с фото.
+-keep class ai.onnxruntime.** { *; }
 # Flogger (логи MediaPipe) выбирает бэкенд по имени класса.
 -keep class com.google.common.flogger.** { *; }
 
+-dontwarn ai.onnxruntime.**
 -dontwarn com.google.mediapipe.**
 -dontwarn com.google.ai.edge.litert.**
 -dontwarn org.tensorflow.lite.**

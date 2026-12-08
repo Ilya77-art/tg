@@ -102,6 +102,7 @@ import app.porcia.ui.fmt1
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.util.UUID
@@ -460,8 +461,15 @@ class ProductViewModel(
             }
         } catch (e: PhotoException) {
             LabelScan.Failed(e.message ?: "Не удалось открыть фото.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             LabelScan.Failed("Не удалось распознать текст на фото. Попробуйте ещё раз.")
+        } catch (e: OutOfMemoryError) {
+            LabelScan.Failed(NO_MEMORY)
+        } catch (e: LinkageError) {
+            // Сбой нативной библиотеки распознавания: сообщаем, а не закрываем приложение.
+            LabelScan.Failed(NO_READER)
         }
     }
 
@@ -485,8 +493,14 @@ class ProductViewModel(
             }
         } catch (e: PhotoException) {
             IngredientsScan.Failed(e.message ?: "Не удалось открыть фото.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             IngredientsScan.Failed("Не удалось распознать текст на фото. Попробуйте ещё раз.")
+        } catch (e: OutOfMemoryError) {
+            IngredientsScan.Failed(NO_MEMORY)
+        } catch (e: LinkageError) {
+            IngredientsScan.Failed(NO_READER)
         }
     }
 
@@ -593,6 +607,8 @@ class ProductViewModel(
     private companion object {
         /** Мелкий шрифт таблицы: берём фото крупнее, чем для еды. */
         const val LABEL_SIDE = 2400
+        private const val NO_MEMORY = "Телефону не хватило памяти на это фото. Закройте другие приложения и попробуйте ещё раз."
+        private const val NO_READER = "Распознавание текста не запустилось на этом телефоне. Введите данные вручную."
     }
 }
 

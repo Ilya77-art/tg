@@ -16,8 +16,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 17
-        versionName = "2.3"
+        versionCode = 18
+        versionName = "2.3.1"
 
     }
 
@@ -148,3 +148,40 @@ dependencies {
     testImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
 }
+
+/**
+ * Release сжимается R8, а тесты идут на несжатом коде, поэтому то, что нативные библиотеки ищут по имени,
+ * может пропасть только в release, и тесты этого не заметят. Так в 2.3 пропали конструкторы
+ * ONNX Runtime. Проверка: в этих библиотеках R8 не должен удалять ничего, кроме пустых статических
+ * инициализаторов. Иначе сборка release останавливается со списком удалённого.
+ */
+val checkNativeKeeps by tasks.registering {
+    val usage = layout.buildDirectory.file("outputs/mapping/release/usage.txt")
+    doLast {
+        val file = usage.get().asFile
+        if (!file.exists()) return@doLast
+        val guarded = listOf(
+            "ai.onnxruntime.", "com.google.mediapipe.", "com.google.ai.edge.litert.", "org.tensorflow.lite.",
+            "com.google.mlkit.",
+        )
+        val removed = mutableListOf<String>()
+        var owner: String? = null
+        file.forEachLine { line ->
+            if (!line.startsWith(" ")) {
+                val name = line.trim().removeSuffix(":")
+                owner = name.takeIf { n -> guarded.any { n.startsWith(it) } }
+                if (owner != null && !line.trimEnd().endsWith(":")) removed += name
+            } else if (owner != null && line.trim() != "static void <clinit>()") {
+                removed += "$owner: ${line.trim()}"
+            }
+        }
+        if (removed.isNotEmpty()) {
+            throw GradleException(
+                "R8 удалил то, что нужно нативным библиотекам (добавьте -keep в proguard-rules.pro):\n" +
+                    removed.take(30).joinToString("\n"),
+            )
+        }
+    }
+}
+
+tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach { finalizedBy(checkNativeKeeps) }
