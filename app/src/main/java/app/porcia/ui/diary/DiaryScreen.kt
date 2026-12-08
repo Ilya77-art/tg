@@ -397,7 +397,7 @@ fun DiaryScreen(
                     WeekStrip(day, today, onPick = vm::setDay)
                 }
             }
-            item(key = "summary") { ui.plan?.let { PlateSummary(ui, it, daySlide, justLogged = freshIds.isNotEmpty()) } }
+            item(key = "summary") { ui.plan?.let { DayRings(ui, it, daySlide, justLogged = freshIds.isNotEmpty()) } }
             item(key = "tip") {
                 // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
                 // раскрывается и схлопывается вместе с ней.

@@ -66,6 +66,11 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
         settle()
         shot("01_diary")
+        // Прокрутка вниз: дорожки КБЖУ расходятся в глубину.
+        scroll(0.25f)
+        shot("01a_diary_rings_scroll")
+        compose.onRoot().performTouchInput { swipeDown() }
+        settle()
 
         // Вечером над приёмами пищи стоит итог дня — докручиваем до записи.
         reveal("Кофе с молоком")

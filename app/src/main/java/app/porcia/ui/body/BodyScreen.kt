@@ -520,30 +520,10 @@ private fun PhotoSlot(
     }
 }
 
-/** Контур человека — подсказка, как встать для этого снимка. */
+/** Силуэт — подсказка, как встать для этого снимка. */
 @Composable
 private fun SlotFigure(slot: BodySlot) {
-    val color = MaterialTheme.colorScheme.outline
-    Canvas(Modifier.size(width = 40.dp, height = 64.dp)) {
-        val w = size.width
-        val h = size.height
-        val head = h * 0.08f
-        drawCircle(color, head, Offset(w / 2, head + 1))
-        val stroke = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-        val body = Path()
-        if (slot == BodySlot.FRONT) {
-            body.moveTo(w / 2, head * 2 + 2); body.lineTo(w / 2, h * 0.6f) // корпус
-            body.moveTo(w / 2, h * 0.27f); body.lineTo(w * 0.08f, h * 0.55f) // руки в стороны
-            body.moveTo(w / 2, h * 0.27f); body.lineTo(w * 0.92f, h * 0.55f)
-            body.moveTo(w / 2, h * 0.6f); body.lineTo(w * 0.3f, h) // ноги
-            body.moveTo(w / 2, h * 0.6f); body.lineTo(w * 0.7f, h)
-        } else {
-            body.moveTo(w / 2, head * 2 + 2); body.lineTo(w / 2, h * 0.6f)
-            body.moveTo(w / 2, h * 0.27f); body.lineTo(w * 0.95f, h * 0.3f) // руки вперёд
-            body.moveTo(w / 2, h * 0.6f); body.lineTo(w / 2, h)
-        }
-        drawPath(body, color, style = stroke)
-    }
+    PoseFigure(slot, Modifier.size(width = 54.dp, height = 82.dp))
 }
 
 @Composable
