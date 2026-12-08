@@ -19,6 +19,13 @@ import app.porcia.data.PhotoException
 import app.porcia.domain.food.LabelField
 import app.porcia.domain.food.LabelParser
 import app.porcia.domain.food.LabelReading
+import app.porcia.domain.food.Allergens
+import app.porcia.domain.food.IngredientsFound
+import app.porcia.domain.food.IngredientsText
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.debounce
 import androidx.annotation.VisibleForTesting
 import app.porcia.domain.food.Nutrient
 import app.porcia.ui.components.PlateIcons
@@ -152,6 +159,14 @@ class ProductViewModel(
     var labelScan by mutableStateOf<LabelScan>(LabelScan.Idle)
         private set
 
+    /** Снимок состава: в форме и на карточке продукта, у которого состава нет. */
+    var ingredientsScan by mutableStateOf<IngredientsScan>(IngredientsScan.Idle)
+        private set
+
+    /** Оценка вредности по форме — пока состав вводят или читают с фото. */
+    var preview by mutableStateOf<HarmScore?>(null)
+        private set
+
     var analysis by mutableStateOf<ProductAnalysis>(ProductAnalysis.Loading)
         private set
 
@@ -181,7 +196,55 @@ class ProductViewModel(
 
     init {
         load()
+        watchPreview()
     }
+
+    /** Пересчитываем оценку, когда в форме меняется состав или цифры (с паузой, чтобы не на каждую букву). */
+    @OptIn(FlowPreview::class)
+    private fun watchPreview() = viewModelScope.launch {
+        snapshotFlow {
+            if (state is ProductState.Form && ingredients.isNotBlank()) {
+                listOf(name, ingredients, kcal, protein, fat, carbs, sugar, fiber, satFat, salt)
+            } else {
+                null
+            }
+        }.debounce(300).collectLatest { form ->
+            preview = if (form == null) null else runCatching { formHarm() }.getOrNull()
+        }
+    }
+
+    private suspend fun formHarm(): HarmScore {
+        val book = container.additiveBook()
+        val c = formComposition()
+        return withContext(Dispatchers.Default) {
+            HarmScoring.score(
+                HarmInput(
+                    name.trim().ifEmpty { "Продукт" },
+                    parseNumber(kcal) ?: 0.0,
+                    parseNumber(protein) ?: 0.0,
+                    parseNumber(fat) ?: 0.0,
+                    parseNumber(carbs) ?: 0.0,
+                    formMicros(),
+                    c,
+                ),
+                book,
+            )
+        }
+    }
+
+    /** Состав из формы: текст не меняли — всё из Open Food Facts; меняли — разбираем текст заново. */
+    private fun formComposition(): ProductComposition {
+        val text = ingredients.trim().replace(Regex("\\s+"), " ")
+        val base = baseComposition
+        return if (base != null && text == base.ingredients.orEmpty()) base else typedComposition(text, base)
+    }
+
+    private fun formMicros(): Nutrients = baseMicros.replaced(
+        Nutrient.SUGARS to parseNumber(sugar),
+        Nutrient.FIBER to parseNumber(fiber),
+        Nutrient.SAT_FAT to parseNumber(satFat),
+        Nutrient.SODIUM to parseNumber(salt)?.let { it * 1000 / LabelParser.SALT_PER_SODIUM },
+    )
 
     fun load() = viewModelScope.launch {
         lookupError = null
@@ -338,7 +401,7 @@ class ProductViewModel(
 
     /** Подставить прочитанное с этикетки в форму и отметить сомнительное. */
     @VisibleForTesting
-    internal fun applyLabel(r: LabelReading): LabelScan {
+    internal fun applyLabel(r: LabelReading): LabelScan.Done {
         r.values.forEach { (f, v) -> setField(f, fieldText(v.value)) }
         doubts = r.values.filterValues { it.doubtful }.mapValues { it.value.doubt.orEmpty() }
         if (serving.isBlank()) r.servingGrams?.let { serving = fieldText(it) }
@@ -372,25 +435,86 @@ class ProductViewModel(
 
     /**
      * Фото таблицы «Пищевая ценность»: цифры подставляются в форму, сомнительные — отмечаются.
-     * Название не читаем: модель на телефоне не знает кириллицу, а цифры и подписи разбираются.
+     * Если на снимке виден и состав (слово «Состав»), он попадает в поле состава, когда оно пустое.
      */
     fun readLabel(context: Context, uri: Uri) = viewModelScope.launch {
         labelScan = LabelScan.Reading
         labelScan = try {
             val bitmap = ImageTools.decode(context.applicationContext, uri, LABEL_SIDE)
-            val r = container.labelReader.read(bitmap)
+            val scan = container.labelReader.read(bitmap)
+            val r = scan.label
+            val withIngredients = scan.ingredients?.takeIf { ingredients.isBlank() }?.also {
+                ingredients = typedText(it)
+                ingredientsScan = IngredientsScan.Done(it)
+            }
             if (!r.usable) {
                 LabelScan.Failed(
                     "Не получилось прочитать таблицу. Снимите её ближе и ровно, при хорошем свете и без бликов — " +
-                        "или введите цифры вручную.",
+                        "или введите цифры вручную." +
+                        if (withIngredients != null) " Состав со снимка прочитали — он ниже." else "",
                 )
             } else {
-                applyLabel(r)
+                applyLabel(r).let { done ->
+                    if (withIngredients != null) done.copy(notes = done.notes + "Состав тоже прочитали — проверьте его ниже.") else done
+                }.also { labelScan = it }
             }
         } catch (e: PhotoException) {
             LabelScan.Failed(e.message ?: "Не удалось открыть фото.")
         } catch (e: Exception) {
             LabelScan.Failed("Не удалось распознать текст на фото. Попробуйте ещё раз.")
+        }
+    }
+
+    /**
+     * Фото состава: читаем русский текст на телефоне и разбираем, как состав из базы. В форме — в поле
+     * «Состав»; на карточке продукта — сохраняем в продукт и пересчитываем оценку.
+     */
+    fun readIngredients(context: Context, uri: Uri) = viewModelScope.launch {
+        ingredientsScan = IngredientsScan.Reading
+        ingredientsScan = try {
+            val bitmap = ImageTools.decode(context.applicationContext, uri, LABEL_SIDE)
+            val found = container.labelReader.readIngredients(bitmap).ingredients
+            if (found == null) {
+                IngredientsScan.Failed(
+                    "Не нашли состав на фото. Снимите список ингредиентов ближе и ровно, при хорошем свете и без бликов — " +
+                        "или перепишите его вручную.",
+                )
+            } else {
+                applyIngredients(found)
+                IngredientsScan.Done(found)
+            }
+        } catch (e: PhotoException) {
+            IngredientsScan.Failed(e.message ?: "Не удалось открыть фото.")
+        } catch (e: Exception) {
+            IngredientsScan.Failed("Не удалось распознать текст на фото. Попробуйте ещё раз.")
+        }
+    }
+
+    @VisibleForTesting
+    internal fun showIngredientsResult(found: IngredientsFound) {
+        ingredientsScan = IngredientsScan.Done(found)
+    }
+
+    @VisibleForTesting
+    internal suspend fun applyIngredients(found: IngredientsFound) {
+        when (val s = state) {
+            is ProductState.Form -> ingredients = typedText(found)
+            is ProductState.Ready -> {
+                val p = s.product
+                val old = (analysis as? ProductAnalysis.Ready)?.composition ?: ProductComposition.decode(p.composition)
+                val read = found.composition()
+                val c = (old ?: ProductComposition()).copy(
+                    ingredients = read.ingredients,
+                    allergens = ((old?.allergens ?: emptyList()) + read.allergens).distinct(),
+                    traces = ((old?.traces ?: emptyList()) + read.traces).distinct(),
+                )
+                container.diary.keepProduct(p)
+                container.diary.setComposition(p.id, c)
+                val updated = p.copy(composition = c.encode())
+                state = ProductState.Ready(updated)
+                analyze(updated)
+            }
+            ProductState.Loading -> Unit
         }
     }
 
@@ -414,12 +538,7 @@ class ProductViewModel(
             carbs100 = parseNumber(carbs) ?: 0.0,
             servingGrams = parseNumber(serving)?.takeIf { it > 0 },
             source = ProductSource.USER,
-            micros = baseMicros.replaced(
-                Nutrient.SUGARS to parseNumber(sugar),
-                Nutrient.FIBER to parseNumber(fiber),
-                Nutrient.SAT_FAT to parseNumber(satFat),
-                Nutrient.SODIUM to parseNumber(salt)?.let { it * 1000 / LabelParser.SALT_PER_SODIUM },
-            ).encode(),
+            micros = formMicros().encode(),
         )
         val p = p0.copy(composition = editedComposition(p0)?.encode())
         container.diary.saveProduct(p)
@@ -434,23 +553,10 @@ class ProductViewModel(
      * Nutri-Score пересчитаем сами; меняли текст — добавки и NOVA ищем заново по новому тексту.
      */
     private fun editedComposition(p: ProductEntity): ProductComposition? {
-        val text = ingredients.trim().replace(Regex("\\s+"), " ")
-        val base = baseComposition
         val old = baseProduct
         val sameNumbers = old != null && old.kcal100 == p.kcal100 && old.protein100 == p.protein100 &&
             old.fat100 == p.fat100 && old.carbs100 == p.carbs100 && old.micros == p.micros
-        val c = when {
-            base == null -> ProductComposition(ingredients = text.ifEmpty { null })
-            text == base.ingredients.orEmpty() -> base
-            else -> base.copy(
-                ingredients = text.ifEmpty { null },
-                additives = emptyList(),
-                nova = null,
-                novaMarkers = emptyList(),
-                ingredientTags = emptyList(),
-                analysis = emptyList(),
-            )
-        }
+        val c = formComposition()
         val result = if (sameNumbers) c else c.copy(nutriScore = null, nutriScoreValue = null)
         return result.takeUnless { it.isEmpty }
     }
@@ -497,6 +603,36 @@ sealed interface LabelScan {
     data class Failed(val message: String) : LabelScan
 }
 
+/** Состав для поля формы: текст и «Может содержать: …», если на снимке были следы аллергенов. */
+internal fun typedText(found: IngredientsFound): String =
+    found.ingredients + (found.traces?.let { " Может содержать $it." } ?: "")
+
+/**
+ * Состав из текста формы: аллергены и следы ищем по тексту. Добавки, NOVA и метки Open Food Facts
+ * относятся к старому тексту — при новом тексте их находит оценка заново.
+ */
+internal fun typedComposition(text: String, base: ProductComposition?): ProductComposition {
+    val found = IngredientsText.typed(text)
+    val ingredientsText = found?.ingredients ?: text
+    return (base ?: ProductComposition()).copy(
+        ingredients = text.ifEmpty { null },
+        additives = emptyList(),
+        nova = null,
+        novaMarkers = emptyList(),
+        ingredientTags = emptyList(),
+        analysis = emptyList(),
+        allergens = ((base?.allergens ?: emptyList()) + Allergens.find(ingredientsText)).distinct(),
+        traces = ((base?.traces ?: emptyList()) + (found?.traces?.let(Allergens::find) ?: emptyList())).distinct(),
+    )
+}
+
+sealed interface IngredientsScan {
+    data object Idle : IngredientsScan
+    data object Reading : IngredientsScan
+    data class Done(val found: IngredientsFound) : IngredientsScan
+    data class Failed(val message: String) : IngredientsScan
+}
+
 /** Число для поля формы: без пробелов-разделителей, до двух знаков после запятой. */
 internal fun fieldText(v: Double): String {
     val r = Math.round(v * 100) / 100.0
@@ -510,9 +646,12 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
     val context = LocalContext.current
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
+    // Что снимаем: таблицу пищевой ценности или состав — от этого зависит, как читать снимок.
+    var shotOfIngredients by rememberSaveable { mutableStateOf(false) }
+    fun readShot(uri: Uri) = if (shotOfIngredients) vm.readIngredients(context, uri) else vm.readLabel(context, uri)
     val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
         val uri = cameraUri
-        if (ok && uri != null) vm.readLabel(context, uri)
+        if (ok && uri != null) readShot(uri)
     }
     val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
@@ -524,7 +663,16 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
         }
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) vm.readLabel(context, uri)
+        if (uri != null) readShot(uri)
+    }
+    val shoot = { ingredients: Boolean ->
+        shotOfIngredients = ingredients
+        permissionDenied = false
+        cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+    val pick = { ingredients: Boolean ->
+        shotOfIngredients = ingredients
+        pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
     }
     Scaffold(
         topBar = {
@@ -625,6 +773,21 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         Spacer(Modifier.height(6.dp))
                         MealChoice(vm.meal, { vm.meal = it })
                     }
+                    (vm.analysis as? ProductAnalysis.Ready)?.takeIf { it.composition?.ingredients.isNullOrBlank() && !it.offline }?.let {
+                        SectionCard(title = "Нет состава", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
+                            NoteText(
+                                "Без состава не видно добавок, аллергенов и степени обработки. Снимите состав на упаковке — " +
+                                    "прочитаем его на телефоне и пересчитаем оценку.",
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            IngredientsShot(
+                                scan = vm.ingredientsScan,
+                                permissionDenied = permissionDenied && shotOfIngredients,
+                                onCamera = { shoot(true) },
+                                onGallery = { pick(true) },
+                            )
+                        }
+                    }
                     (vm.analysis as? ProductAnalysis.Ready)?.let { a ->
                         HarmBreakdownCard(a.harm, onAdditive = { vm.openAdditive = it }, offline = a.offline, onRetry = vm::retryComposition)
                         CompositionCard(a.composition, a.book, onAdditive = { vm.openAdditive = it }, onEdit = vm::edit)
@@ -657,12 +820,9 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                     }
                     LabelCard(
                         scan = vm.labelScan,
-                        permissionDenied = permissionDenied,
-                        onCamera = {
-                            permissionDenied = false
-                            cameraPermission.launch(Manifest.permission.CAMERA)
-                        },
-                        onGallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        permissionDenied = permissionDenied && !shotOfIngredients,
+                        onCamera = { shoot(false) },
+                        onGallery = { pick(false) },
                     )
                     SectionCard(title = "Данные с упаковки", icon = Icons.Outlined.Inventory2, hue = LocalHues.current.saffron) {
                         OutlinedTextField(
@@ -710,8 +870,15 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         )
                     }
                     SectionCard(title = "Состав", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
-                        NoteText("Перепишите состав с упаковки: найдём добавки, оценим обработку и вредность продукта.")
-                        Spacer(Modifier.height(8.dp))
+                        NoteText("Снимите состав на упаковке — прочитаем его, найдём добавки и аллергены, оценим обработку и вредность.")
+                        Spacer(Modifier.height(12.dp))
+                        IngredientsShot(
+                            scan = vm.ingredientsScan,
+                            permissionDenied = permissionDenied && shotOfIngredients,
+                            onCamera = { shoot(true) },
+                            onGallery = { pick(true) },
+                        )
+                        Spacer(Modifier.height(12.dp))
                         OutlinedTextField(
                             value = vm.ingredients,
                             onValueChange = { vm.ingredients = it.take(3000) },
@@ -720,6 +887,13 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                             minLines = 3,
                             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    vm.preview?.let { harm ->
+                        HarmSummaryCard(harm)
+                        NoteText(
+                            "Оценка по тому, что сейчас в форме: исправите состав или цифры — пересчитаем.",
+                            Modifier.padding(horizontal = 4.dp),
                         )
                     }
                     Button(onClick = { vm.saveForm() }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -792,6 +966,51 @@ private fun LabelCard(scan: LabelScan, permissionDenied: Boolean, onCamera: () -
             }
             is LabelScan.Failed -> ErrorMessage(scan.message, Modifier.padding(top = 12.dp))
         }
+    }
+}
+
+/** Кнопки «Снять состав» / «Из галереи» и ход чтения. */
+@Composable
+private fun IngredientsShot(scan: IngredientsScan, permissionDenied: Boolean, onCamera: () -> Unit, onGallery: () -> Unit) {
+    val busy = scan is IngredientsScan.Reading
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(onClick = onCamera, enabled = !busy, modifier = Modifier.weight(1f).height(48.dp)) {
+            Icon(PlateIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Снять")
+        }
+        OutlinedButton(onClick = onGallery, enabled = !busy, modifier = Modifier.weight(1f).height(48.dp)) {
+            Text("Из галереи")
+        }
+    }
+    if (permissionDenied) {
+        NoteText("Без доступа к камере можно выбрать фото состава из галереи.", Modifier.padding(top = 8.dp))
+    }
+    when (scan) {
+        IngredientsScan.Idle -> Unit
+        IngredientsScan.Reading -> Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text("Читаем состав — несколько секунд…", style = MaterialTheme.typography.bodyMedium)
+        }
+        is IngredientsScan.Done -> {
+            val c = scan.found.composition()
+            val allergens = (c.allergens + c.traces).distinct().map(ProductComposition::allergenTitle)
+            Text(
+                "Прочитали состав" + if (allergens.isNotEmpty()) ", аллергены: ${allergens.joinToString(", ").lowercase()}." else ".",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(top = 12.dp),
+            )
+            NoteText(
+                if (scan.found.headerFound) {
+                    "Мелкий шрифт иногда читается с ошибкой — сверьте текст с упаковкой."
+                } else {
+                    "Слова «Состав» на снимке не нашли — взяли весь текст. Сверьте его с упаковкой."
+                },
+                Modifier.padding(top = 4.dp),
+            )
+        }
+        is IngredientsScan.Failed -> ErrorMessage(scan.message, Modifier.padding(top = 12.dp))
     }
 }
 

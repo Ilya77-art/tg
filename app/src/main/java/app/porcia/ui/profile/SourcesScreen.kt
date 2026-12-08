@@ -135,7 +135,13 @@ fun SourcesScreen(onBack: () -> Unit) {
                     "MediaPipe (Google)",
                     "Pose Landmarker — поза и силуэт для замера тела. Лицензия Apache 2.0.",
                 )
-                Entry("ML Kit (Google)", "Распознавание штрихкодов и текста этикеток.")
+                Entry("ML Kit (Google)", "Распознавание штрихкодов, строк текста и цифр на этикетках.")
+                Entry(
+                    "EasyOCR (Jaided AI)",
+                    "Модель cyrillic_g2 читает русский текст состава с фото. Лицензия Apache 2.0. Работает через " +
+                        "ONNX Runtime (Microsoft, лицензия MIT). Ошибки чтения исправляет словарь слов из составов " +
+                        "Open Food Facts (ODbL).",
+                )
                 Entry(
                     "Gemini Nano (Google)",
                     "Второе мнение о фото еды — встроенная в Android модель, через ML Kit GenAI Prompt API и сервис " +

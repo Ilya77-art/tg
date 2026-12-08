@@ -19,9 +19,11 @@ import app.porcia.data.vision.FoodModelDownloads
 import app.porcia.data.vision.FoodModelStore
 import app.porcia.data.vision.FoodRecognizer
 import app.porcia.data.vision.ModelState
+import app.porcia.data.vision.CyrillicReader
 import app.porcia.data.vision.LabelReader
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.domain.UserProfile
+import app.porcia.domain.food.IngredientLexicon
 import app.porcia.domain.food.NameEstimator
 import app.porcia.domain.food.FoodCatalog
 import kotlinx.coroutines.CoroutineScope
@@ -87,8 +89,18 @@ class AppContainer(private val context: Context) {
     /** Справочник без задержки главного потока: первый разбор файла — в фоне. */
     suspend fun additiveBook(): AdditiveBook = kotlinx.coroutines.withContext(Dispatchers.Default) { additives }
 
+    /** Словарь слов составов: исправляет неуверенно прочитанные слова. */
+    private val ingredientLexicon: IngredientLexicon by lazy {
+        IngredientLexicon.parse(context.assets.open(CyrillicReader.LEXICON_ASSET).bufferedReader().use { it.readText() })
+    }
+
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
-    val labelReader = LabelReader()
+    val labelReader = LabelReader(
+        CyrillicReader(
+            modelBytes = { context.assets.open(CyrillicReader.ASSET).use { it.readBytes() } },
+            lexicon = { runCatching { ingredientLexicon }.getOrNull() },
+        ),
+    )
 
     /** Модель распознавания еды: скачивается один раз (306 МБ), в APK её нет. */
     val foodModel = FoodModelStore(context)

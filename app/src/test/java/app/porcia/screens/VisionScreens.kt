@@ -48,6 +48,12 @@ import app.porcia.ui.photo.PhotoViewModel
 import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
+import app.porcia.domain.food.IngredientsText
+import app.porcia.domain.food.OcrLine
+import app.porcia.domain.food.Quad
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
+import org.robolectric.shadows.ShadowLooper
 import org.junit.Rule
 import app.porcia.domain.food.LabelParser
 import app.porcia.ui.food.ProductScreen
@@ -187,6 +193,33 @@ abstract class VisionTour(private val dark: Boolean) {
         shot("24_product_label")
         scroll()
         shot("24b_product_label_scrolled")
+    }
+
+    @Test
+    fun productIngredients() {
+        val vm = ProductViewModel(app.container, LocalDate.now(), Meal.SNACK, null, null)
+        compose.setContent { PorciaTheme(darkTheme = dark) { ProductScreen(vm, {}, {}) } }
+        settle()
+        vm.name = "Йогурт клубничный"
+        vm.applyLabel(LabelParser.parse("Пищевая ценность на 100 г: белки 2,8 г, жиры 2,5 г, углеводы 14,1 г. Энергетическая ценность 90 ккал"))
+        val found = IngredientsText.extract(
+            listOf(
+                OcrLine("Состав: молоко нормализованное, сахар, наполни-", Quad.box(0f, 0f, 900f, 40f)),
+                OcrLine("тель «Клубника» (клубника, вода, сахар, загусти-", Quad.box(0f, 50f, 900f, 90f)),
+                OcrLine("тель модифицированный крахмал E1422, пектин,", Quad.box(0f, 100f, 900f, 140f)),
+                OcrLine("ароматизатор натуральный, краситель кармин),", Quad.box(0f, 150f, 900f, 190f)),
+                OcrLine("закваска. Может содержать следы арахиса.", Quad.box(0f, 200f, 900f, 240f)),
+            ),
+        )!!
+        runBlocking { vm.applyIngredients(found) }
+        vm.showIngredientsResult(found)
+        settle()
+        repeat(4) { ShadowLooper.idleMainLooper(400, TimeUnit.MILLISECONDS) }
+        settle()
+        compose.onNode(hasText("Прочитали", substring = true)).performScrollTo()
+        shot("24c_product_ingredients")
+        compose.onNode(hasText("Сохранить продукт")).performScrollTo()
+        shot("24d_product_ingredients_score")
     }
 
     private fun shot(name: String) {

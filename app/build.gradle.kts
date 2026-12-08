@@ -128,6 +128,7 @@ dependencies {
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.litert)
     implementation(libs.litert.gpu)
+    implementation(libs.onnxruntime.android)
     implementation(libs.xz)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
@@ -138,6 +139,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    // Та же модель чтения состава в тестах на компьютере (тот же Java-интерфейс, библиотеки под Linux).
+    testImplementation(libs.onnxruntime.jvm)
     testImplementation(libs.roborazzi)
     testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.test.core)
