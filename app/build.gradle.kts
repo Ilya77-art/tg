@@ -70,7 +70,8 @@ android {
 
     androidResources {
         // MediaPipe и LiteRT читают модели из assets напрямую (mmap), их нельзя сжимать.
-        noCompress += listOf("tflite", "task")
+        // База штрихкодов (bin) тоже читается через mmap; её блоки и так сжаты.
+        noCompress += listOf("tflite", "task", "bin")
     }
 
     testOptions {

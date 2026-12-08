@@ -1,5 +1,9 @@
 package app.porcia.data
 
+import androidx.annotation.VisibleForTesting
+import app.porcia.data.barcode.OfflineBarcodes
+import app.porcia.data.barcode.OfflineProduct
+import app.porcia.domain.food.NameEstimator
 import app.porcia.data.db.BodyDao
 import app.porcia.data.db.BodyMeasurementEntity
 import app.porcia.data.db.DayTotal
@@ -16,14 +20,18 @@ import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
+import app.porcia.domain.food.Nutrient
+import app.porcia.domain.food.Nutrients
 import app.porcia.domain.food.PhotoMemory
 import app.porcia.domain.food.ProductComposition
 import app.porcia.domain.food.RememberedPhoto
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.LocalDate
 
@@ -33,10 +41,18 @@ data class LoggedFood(val seq: Long, val entries: List<FoodEntryEntity>, val ids
 class DiaryRepository(
     private val foodDao: FoodDao,
     private val productDao: ProductDao,
-    private val off: OpenFoodFactsClient,
+    off: OpenFoodFactsClient,
     private val photoChoices: PhotoChoiceDao? = null,
     private val photoMemory: PhotoMemoryDao? = null,
+    /** Офлайн-база штрихкодов (выгрузка Open Food Facts); null — только интернет. */
+    private val offline: OfflineBarcodes? = null,
+    /** Примерное КБЖУ по названию — для продуктов, у которых в базе только название. */
+    private val estimator: (suspend () -> NameEstimator)? = null,
 ) {
+    /** Клиент Open Food Facts; в тестах подменяется заготовленными ответами. */
+    @VisibleForTesting
+    internal var off: OpenFoodFactsClient = off
+
     fun entries(day: LocalDate): Flow<List<FoodEntryEntity>> = foodDao.entriesForDay(day.toEpochDay())
 
     fun dailyTotals(from: LocalDate, to: LocalDate): Flow<List<DayTotal>> =
@@ -111,11 +127,30 @@ class DiaryRepository(
     suspend fun delete(entry: FoodEntryEntity) = foodDao.delete(entry)
 
     /** Сначала своя база (вдруг продукт уже сканировали или исправляли), потом Open Food Facts. */
+    /**
+     * Продукт по штрихкоду: свои и уже сканированные → офлайн-база → Open Food Facts в интернете.
+     * Если нигде нет калорийности, но есть название — [BarcodeLookup.Partial] с примерным КБЖУ
+     * похожих продуктов: человек сверит его с этикеткой вместо того, чтобы вбивать всё с нуля.
+     */
     suspend fun lookupBarcode(code: String): BarcodeLookup {
         productDao.byId(code)?.let { return BarcodeLookup.Found(it) }
+        val local = offline?.let { base -> withContext(Dispatchers.IO) { runCatching { base.lookup(code) }.getOrNull() } }
+        if (local != null && local.hasNutrition) {
+            val p = local.toEntity(code)
+            productDao.upsert(p)
+            return BarcodeLookup.Found(p)
+        }
+        // В выгрузке нет цифр — вдруг их уже добавили на сайте.
         val remote = off.lookup(code)
-        if (remote is BarcodeLookup.Found) productDao.upsert(remote.product)
-        return remote
+        if (remote is BarcodeLookup.Found) {
+            productDao.upsert(remote.product)
+            return remote
+        }
+        val partial = remote as? BarcodeLookup.Partial
+            ?: local?.takeIf { it.name.isNotBlank() }?.let { BarcodeLookup.Partial(code, it.name, it.brand, it.servingGrams) }
+            ?: return remote
+        val guess = estimator?.let { e -> withContext(Dispatchers.Default) { e().estimate(partial.name) } }
+        return partial.copy(estimate = guess)
     }
 
     suspend fun saveProduct(product: ProductEntity) = productDao.upsert(product)
@@ -156,6 +191,9 @@ class DiaryRepository(
                 if (productDao.byId(product.id) != null) productDao.setComposition(product.id, c.encode())
                 c
             }
+            is BarcodeLookup.Partial -> (remote.composition ?: ProductComposition()).also {
+                if (productDao.byId(product.id) != null) productDao.setComposition(product.id, it.encode())
+            }
             BarcodeLookup.NotFound -> ProductComposition().also {
                 if (productDao.byId(product.id) != null) productDao.setComposition(product.id, it.encode())
             }
@@ -193,3 +231,22 @@ class BodyRepository(private val dao: BodyDao) {
         m.photoPath?.let { File(it).delete() }
     }
 }
+
+/** Карточка из офлайн-базы. Состав подгрузится из Open Food Facts при открытии, если будет сеть. */
+internal fun OfflineProduct.toEntity(code: String) = ProductEntity(
+    id = code,
+    name = name.ifBlank { "Продукт $code" },
+    brand = brand,
+    kcal100 = kcal ?: 0.0,
+    protein100 = protein ?: 0.0,
+    fat100 = fat ?: 0.0,
+    carbs100 = carbs ?: 0.0,
+    servingGrams = servingGrams,
+    source = ProductSource.OPEN_FOOD_FACTS,
+    micros = Nutrients.of(
+        Nutrient.SUGARS to sugars,
+        Nutrient.FIBER to fiber,
+        Nutrient.SAT_FAT to satFat,
+        Nutrient.SODIUM to salt?.let { it * 1000 / 2.5 },
+    ).encode(),
+)

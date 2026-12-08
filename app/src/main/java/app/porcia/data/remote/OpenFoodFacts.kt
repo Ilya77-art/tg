@@ -4,6 +4,7 @@ import app.porcia.data.db.ProductEntity
 import app.porcia.data.db.ProductSource
 import app.porcia.domain.food.Nutrient
 import app.porcia.domain.food.Nutrients
+import app.porcia.domain.food.NutritionGuess
 import app.porcia.domain.food.ProductComposition
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +32,20 @@ sealed interface ProductSearch {
 
 sealed interface BarcodeLookup {
     data class Found(val product: ProductEntity) : BarcodeLookup
+
+    /**
+     * В базе есть только название, без калорийности. [estimate] — примерное КБЖУ похожих продуктов,
+     * [composition] — состав из карточки, если он там есть.
+     */
+    data class Partial(
+        val barcode: String,
+        val name: String,
+        val brand: String?,
+        val servingGrams: Double? = null,
+        val estimate: NutritionGuess? = null,
+        val composition: ProductComposition? = null,
+    ) : BarcodeLookup
+
     data object NotFound : BarcodeLookup
     data class Failed(val message: String) : BarcodeLookup
 }
@@ -56,7 +71,7 @@ class OpenFoodFactsClient(
                 if (!response.isSuccessful) {
                     return@withContext BarcodeLookup.Failed("Сервер базы продуктов ответил ошибкой ${response.code}")
                 }
-                parse(barcode, body)?.let { BarcodeLookup.Found(it) } ?: BarcodeLookup.NotFound
+                parseLookup(barcode, body)
             }
         } catch (e: IOException) {
             BarcodeLookup.Failed("Нет связи с базой продуктов. Проверьте интернет.")
@@ -143,6 +158,29 @@ class OpenFoodFactsClient(
             return product(product, barcode)?.let { if (it.name.isEmpty()) it.copy(name = "Продукт $barcode") else it }
         }
 
+        /** Разбор ответа API v2: карточка с калорийностью, только название или ничего. */
+        fun parseLookup(barcode: String, body: String): BarcodeLookup {
+            parse(barcode, body)?.let { return BarcodeLookup.Found(it) }
+            val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return BarcodeLookup.NotFound
+            val product = root["product"] as? JsonObject ?: return BarcodeLookup.NotFound
+            val name = name(product)?.trim()?.replace(Regex("\\s+"), " ")?.takeIf { it.isNotEmpty() } ?: return BarcodeLookup.NotFound
+            val n = product["nutriments"] as? JsonObject ?: JsonObject(emptyMap())
+            return BarcodeLookup.Partial(
+                barcode = barcode,
+                name = name,
+                brand = brand(product),
+                servingGrams = product["serving_quantity"].number()?.takeIf { it > 0 },
+                composition = composition(product, n),
+            )
+        }
+
+        private fun name(product: JsonObject): String? =
+            listOf("product_name_ru", "product_name", "product_name_en", "generic_name_ru", "generic_name")
+                .firstNotNullOfOrNull { key -> product[key].localized()?.takeIf { it.isNotBlank() } }
+
+        private fun brand(product: JsonObject): String? =
+            product["brands"].firstText()?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+
         /**
          * Разбор выдачи поиска: классический поиск отдаёт `products`, новый сервис — `hits`.
          * null — ответ не похож на выдачу (например, страница ошибки вместо JSON).
@@ -167,14 +205,12 @@ class OpenFoodFactsClient(
             val kcal = n["energy-kcal_100g"].number()
                 ?: n["energy_100g"].number()?.let { it / 4.184 }
                 ?: return null
-            val name = listOf("product_name_ru", "product_name", "product_name_en", "generic_name")
-                .firstNotNullOfOrNull { key -> product[key].localized()?.takeIf { it.isNotBlank() } }
-                .orEmpty()
+            val name = name(product).orEmpty()
             return ProductEntity(
                 composition = composition(product, n)?.encode(),
                 id = code,
                 name = name.trim().replace(Regex("\\s+"), " "),
-                brand = product["brands"].firstText()?.split(',')?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() },
+                brand = brand(product),
                 kcal100 = kcal,
                 protein100 = n["proteins_100g"].number() ?: 0.0,
                 fat100 = n["fat_100g"].number() ?: 0.0,

@@ -177,10 +177,16 @@ class ProductViewModel(
         when {
             barcode != null -> when (val r = container.diary.lookupBarcode(barcode)) {
                 is BarcodeLookup.Found -> ready(r.product)
+                is BarcodeLookup.Partial -> partial(r)
                 BarcodeLookup.NotFound -> state = ProductState.Form(
                     barcode,
-                    "Этого кода ($barcode) нет в базе. Сфотографируйте таблицу на упаковке или перепишите цифры — " +
-                        "продукт сохранится, и в следующий раз найдётся сразу.",
+                    if (isStoreCode(barcode)) {
+                        "Это внутренний код магазина — так магазины метят весовые товары и свою выпечку, таких кодов " +
+                            "нет ни в одной базе. Найдите продукт поиском или перепишите цифры с этикетки."
+                    } else {
+                        "Этого кода ($barcode) нет в базе. Сфотографируйте таблицу на упаковке или перепишите цифры — " +
+                            "продукт сохранится, и в следующий раз найдётся сразу."
+                    },
                 )
                 is BarcodeLookup.Failed -> {
                     lookupError = r.message
@@ -191,6 +197,45 @@ class ProductViewModel(
                 ?: run { state = ProductState.Form(newId(), null) }
             else -> state = ProductState.Form(newId(), null)
         }
+    }
+
+    /**
+     * В базе только название: заполняем форму им и примерным КБЖУ похожих продуктов. Примерные цифры
+     * отмечены как сомнительные — человек сверит их с этикеткой или сфотографирует таблицу.
+     */
+    private fun partial(r: BarcodeLookup.Partial) {
+        name = r.name
+        // В карточках бывает бренд, повторяющий название («халва»), — такой не нужен.
+        brand = r.brand?.takeUnless { b ->
+            val w = b.trim().lowercase()
+            w == r.name.trim().lowercase() || w == r.name.trim().lowercase().substringBefore(' ')
+        }.orEmpty()
+        serving = r.servingGrams?.let { fmt1(it) }.orEmpty()
+        baseComposition = r.composition
+        ingredients = r.composition?.ingredients.orEmpty()
+        val g = r.estimate
+        if (g != null) {
+            kcal = fmt1(g.kcal)
+            protein = fmt1(g.protein)
+            fat = fmt1(g.fat)
+            carbs = fmt1(g.carbs)
+            doubts = mapOf(
+                LabelField.ENERGY to "Примерно: медиана ${fmtInt(g.products.toDouble())} продуктов «${g.basis}»",
+                LabelField.PROTEIN to "Примерно",
+                LabelField.FAT to "Примерно",
+                LabelField.CARBS to "Примерно",
+            )
+        }
+        state = ProductState.Form(
+            r.barcode,
+            if (g != null) {
+                "В базе есть только название этого продукта, без КБЖУ. Подставили типичные цифры похожих продуктов " +
+                    "(«${g.basis}») — сверьте их с этикеткой или сфотографируйте таблицу."
+            } else {
+                "В базе есть только название этого продукта, без КБЖУ. Сфотографируйте таблицу на упаковке или " +
+                    "перепишите цифры — в следующий раз продукт найдётся сразу."
+            },
+        )
     }
 
     private fun ready(p: ProductEntity) {
@@ -707,3 +752,9 @@ private fun AddBar(vm: ProductViewModel, p: ProductEntity, onAdded: () -> Unit) 
         }
     }
 }
+
+/**
+ * Внутренние коды магазинов: EAN-13 с префиксом 20–29 (весовой товар, своя выпечка). GS1 отдаёт эти
+ * префиксы под коды внутри магазина, поэтому их нет ни в одной общей базе.
+ */
+internal fun isStoreCode(code: String): Boolean = code.length == 13 && code[0] == '2' && code.all { it in '0'..'9' }

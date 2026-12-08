@@ -16,6 +16,12 @@ import app.porcia.domain.food.ProductComposition
 import app.porcia.ui.food.AdditivesScreen
 import app.porcia.ui.food.ProductAnalysis
 import app.porcia.ui.food.ProductScreen
+import app.porcia.ui.food.ProductState
+import app.porcia.ui.parseNumber
+import app.porcia.data.remote.OpenFoodFactsClient
+import okhttp3.Interceptor
+import okhttp3.OkHttpClient
+import java.io.IOException
 import app.porcia.ui.food.ProductViewModel
 import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -90,6 +96,22 @@ abstract class CompositionTour(private val dark: Boolean) {
         vm.openAdditive = harm.additives.first { it.code == "E250" }
         settle()
         captureScreenRoboImage("build/screens/$folder/26_additive_sheet.png")
+    }
+
+    /** Штрихкод, у которого в базе только название: форма с примерным КБЖУ похожих продуктов. */
+    @Test
+    fun productNameOnly() {
+        // Сеть «не отвечает» — название и оценка берутся из офлайн-базы.
+        app.container.diary.off = OpenFoodFactsClient(
+            OkHttpClient.Builder().addInterceptor(Interceptor { throw IOException("offline") }).build(),
+        )
+        val vm = ProductViewModel(app.container, LocalDate.now(), Meal.SNACK, null, "4600080282004")
+        compose.setContent { PorciaTheme(darkTheme = dark) { ProductScreen(vm, {}, {}) } }
+        repeat(80) { if (vm.state !is ProductState.Form) { Thread.sleep(250); compose.mainClock.advanceTimeBy(250); compose.waitForIdle() } }
+        assertTrue(vm.state is ProductState.Form)
+        assertTrue(vm.name.startsWith("Халва"))
+        assertTrue((parseNumber(vm.kcal) ?: 0.0) > 400)
+        shot("28_product_name_only")
     }
 
     @Test

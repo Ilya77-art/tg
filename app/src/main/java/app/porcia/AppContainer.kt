@@ -12,12 +12,14 @@ import app.porcia.data.BodyRepository
 import app.porcia.data.DiaryRepository
 import app.porcia.data.ProfileStore
 import app.porcia.data.StoredProfile
+import app.porcia.data.barcode.OfflineBarcodes
 import app.porcia.data.db.AppDatabase
 import app.porcia.data.vision.BodyAnalyzer
 import app.porcia.data.vision.FoodRecognizer
 import app.porcia.data.vision.LabelReader
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.domain.UserProfile
+import app.porcia.domain.food.NameEstimator
 import app.porcia.domain.food.FoodCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,7 +40,22 @@ class AppContainer(private val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = AppDatabase.create(context)
     val profileStore = ProfileStore(context)
-    val diary = DiaryRepository(db.foodDao(), db.productDao(), OpenFoodFactsClient(), db.photoChoiceDao(), db.photoMemoryDao())
+    /** Офлайн-база штрихкодов: 4,5 млн продуктов из выгрузки Open Food Facts. */
+    val barcodes: OfflineBarcodes by lazy { OfflineBarcodes.fromAssets(context.assets) }
+
+    private val nameEstimator by lazy {
+        NameEstimator.parse(context.assets.open(ESTIMATES).bufferedReader().use { it.readText() })
+    }
+
+    val diary = DiaryRepository(
+        db.foodDao(),
+        db.productDao(),
+        OpenFoodFactsClient(),
+        db.photoChoiceDao(),
+        db.photoMemoryDao(),
+        offline = barcodes,
+        estimator = { nameEstimator },
+    )
     val body = BodyRepository(db.bodyDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */
@@ -105,6 +122,9 @@ const val FOOD_DATABASE = "fooddb.tsv"
 
 /** Как выглядят блюда на фото — английские описания (tools/vision/photo_prompts.tsv). */
 const val FOOD_PROMPTS = "models/food_prompts.tsv"
+
+/** КБЖУ по первым словам названия — для продуктов, у которых в базе только название. */
+const val ESTIMATES = "barcodes/estimates.tsv"
 
 /** Справочник добавок в assets. */
 const val ADDITIVES = "additives.json"
