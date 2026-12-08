@@ -19,7 +19,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-class VisionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class VisionException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** Модель распознавания ещё не скачана (см. [FoodModelStore]). */
+class ModelMissingException : VisionException("Модель распознавания еды ещё не скачана.")
 
 /**
  * Итог распознавания.
@@ -52,11 +55,13 @@ class FoodRecognition(
  * - Личное: похожие прошлые фото ([memory]) и прошлые исправления ([choices]).
  * - Второй проход ([lookCloser]) — пять частей кадра: ищем второе блюдо на тарелке.
  *
- * Модель весит 320 МБ и грузится несколько секунд, поэтому её поднимают заранее ([warmUp]),
- * а через несколько минут без фото отпускают, чтобы не держать память.
+ * Модель весит 306 МБ: она не входит в APK, а скачивается один раз ([FoodModelStore]). Грузится
+ * несколько секунд, поэтому её поднимают заранее ([warmUp]), а через несколько минут без фото
+ * отпускают, чтобы не держать память. Пока модели нет — [ModelMissingException].
  */
 class FoodRecognizer(
     private val context: Context,
+    private val model: FoodModelStore,
     private val catalog: suspend () -> FoodCatalog,
     private val choices: suspend (List<String>) -> Map<String, Map<String, Int>> = { emptyMap() },
     private val memory: suspend () -> List<RememberedPhoto> = { emptyList() },
@@ -69,6 +74,7 @@ class FoodRecognizer(
 
     /** Поднять модель заранее, пока человек снимает: первая загрузка занимает секунды. */
     fun warmUp() {
+        if (!model.ready) return
         scope.launch { runCatching { lock.withLock { vision { ready() } } } }
     }
 
@@ -134,7 +140,8 @@ class FoodRecognizer(
     /** Модель и описания блюд; вызывать под [lock]. */
     private fun ready(): Pair<FoodEncoder, FoodTextIndex> {
         val idx = index ?: FoodTextIndex.read(context.assets.open(TEXT_ASSET).use { it.readBytes() }).also { index = it }
-        val enc = encoder ?: FoodEncoder.open(context).also { encoder = it }
+        if (encoder == null && !model.ready) throw ModelMissingException()
+        val enc = encoder ?: FoodEncoder.open(context, model.file).also { encoder = it }
         return enc to idx
     }
 

@@ -15,7 +15,10 @@ import app.porcia.data.StoredProfile
 import app.porcia.data.barcode.OfflineBarcodes
 import app.porcia.data.db.AppDatabase
 import app.porcia.data.vision.BodyAnalyzer
+import app.porcia.data.vision.FoodModelDownloads
+import app.porcia.data.vision.FoodModelStore
 import app.porcia.data.vision.FoodRecognizer
+import app.porcia.data.vision.ModelState
 import app.porcia.data.vision.LabelReader
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.domain.UserProfile
@@ -87,8 +90,29 @@ class AppContainer(private val context: Context) {
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
     val labelReader = LabelReader()
 
+    /** Модель распознавания еды: скачивается один раз (306 МБ), в APK её нет. */
+    val foodModel = FoodModelStore(context)
+
+    /** Готова ли модель и как идёт загрузка. В тестах подменяется. */
+    var foodModelState: Flow<ModelState> = FoodModelDownloads.state(context, foodModel)
+
+    fun downloadFoodModel(wifiOnly: Boolean) = FoodModelDownloads.start(context, wifiOnly)
+
+    fun cancelFoodModel() = FoodModelDownloads.cancel(context)
+
+    /** Удалить модель с телефона (освободить 306 МБ); скачать можно снова в любой момент. */
+    fun deleteFoodModel() {
+        FoodModelDownloads.cancel(context)
+        foodRecognizer.trim()
+        appScope.launch {
+            kotlinx.coroutines.delay(300)
+            foodModel.delete()
+        }
+    }
+
     val foodRecognizer = FoodRecognizer(
         context,
+        foodModel,
         catalog = { fullCatalog() },
         choices = { diary.photoChoices(it) },
         memory = { diary.photoMemory() },
@@ -169,6 +193,8 @@ class PorciaApp : Application(), CameraXConfig.Provider {
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() = container.foodRecognizer.trim()
         })
+        // Модель распознавания еды — один раз после установки, по Wi-Fi: к первому фото она уже будет.
+        FoodModelDownloads.autoStart(this, container.foodModel)
         // Виджет «Тарелка дня» меняется сразу, как только что-то записали.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { PlateWidget.follow(this@PorciaApp) } }
         // Итог дня в 21:00: если включён, убедиться, что следующий запланирован (после обновления, сбоя).

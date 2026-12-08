@@ -1,26 +1,3 @@
-/**
- * Модель распознавания еды больше 100 МБ, а GitHub не принимает такие файлы: в репозитории она лежит
- * частями (app/models/food_vision.tflite.partNN, см. tools/vision/export_model.py), а в APK — целиком.
- */
-abstract class JoinFoodModel : DefaultTask() {
-    @get:InputFiles
-    @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val parts: ConfigurableFileCollection
-
-    @get:OutputDirectory
-    abstract val outputDir: DirectoryProperty
-
-    @TaskAction
-    fun join() {
-        val files = parts.files.sortedBy { it.name }
-        check(files.isNotEmpty()) { "Нет частей модели в app/models" }
-        val dir = outputDir.get().asFile.resolve("models").apply { mkdirs() }
-        dir.resolve("food_vision.tflite").outputStream().buffered().use { out ->
-            files.forEach { part -> part.inputStream().use { it.copyTo(out) } }
-        }
-    }
-}
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -104,16 +81,6 @@ android {
                 "/META-INF/versions/9/OSGI-INF/MANIFEST.MF",
             )
         }
-    }
-}
-
-val joinFoodModel = tasks.register<JoinFoodModel>("joinFoodModel") {
-    parts.from(fileTree("models") { include("food_vision.tflite.part*") })
-}
-
-androidComponents {
-    onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(joinFoodModel, JoinFoodModel::outputDir)
     }
 }
 

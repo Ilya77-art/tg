@@ -92,6 +92,8 @@ import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
 import app.porcia.data.vision.FoodRecognition
+import app.porcia.data.vision.ModelMissingException
+import app.porcia.data.vision.ModelState
 import app.porcia.data.vision.VisionException
 import app.porcia.domain.food.CatalogFood
 import app.porcia.domain.food.FoodCandidate
@@ -136,6 +138,9 @@ sealed interface PhotoState {
     /** [looking] — идёт второй проход: ищем, что ещё есть на тарелке. */
     data class Result(val file: File, val recognition: FoodRecognition, val millis: Long, val looking: Boolean = false) : PhotoState
     data class Failed(val file: File?, val message: String) : PhotoState
+
+    /** Фото есть, а модели распознавания ещё нет: качаем и распознаём, как только она будет. */
+    data class NeedsModel(val file: File) : PhotoState
 }
 
 /** Второе мнение Gemini Nano о том же снимке. */
@@ -163,10 +168,27 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
     private var photo: Bitmap? = null
     private var nanoJob: Job? = null
 
+    /** Модель распознавания: готова, качается или ещё не скачана. */
+    var model by mutableStateOf<ModelState>(ModelState.Ready)
+        private set
+
     init {
         // Модель большая: начинаем грузить её, пока человек наводит камеру.
         container.foodRecognizer.warmUp()
+        viewModelScope.launch {
+            container.foodModelState.collect { m ->
+                val was = model
+                model = m
+                // Модель докачалась, пока фото ждало: распознаём его сразу.
+                val waiting = state as? PhotoState.NeedsModel
+                if (m is ModelState.Ready && was !is ModelState.Ready && waiting != null) photo?.let { recognize(waiting.file, it) }
+            }
+        }
     }
+
+    fun downloadModel(wifiOnly: Boolean) = container.downloadFoodModel(wifiOnly)
+
+    fun cancelModel() = container.cancelFoodModel()
 
     fun onPhoto(context: Context, uri: Uri) = viewModelScope.launch {
         state = PhotoState.Working(null)
@@ -176,21 +198,29 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
             state = PhotoState.Failed(null, ImageTools.describe(e))
             return@launch
         }
-        state = PhotoState.Working(photo.file)
         this@PhotoViewModel.photo = photo.bitmap
+        recognize(photo.file, photo.bitmap)
+    }
+
+    private suspend fun recognize(file: File, bitmap: Bitmap) {
+        state = PhotoState.Working(file)
         try {
             val start = System.currentTimeMillis()
-            val recognition = container.foodRecognizer.recognize(photo.bitmap)
-            show(photo.file, recognition, System.currentTimeMillis() - start, looking = !recognition.notFood, bitmap = photo.bitmap)
-        } catch (e: VisionException) {
-            state = PhotoState.Failed(photo.file, e.message.orEmpty() + " Добавьте блюдо через поиск или спросите Gemini Nano.")
+            val recognition = container.foodRecognizer.recognize(bitmap)
+            show(file, recognition, System.currentTimeMillis() - start, looking = !recognition.notFood, bitmap = bitmap)
+        } catch (e: ModelMissingException) {
+            state = PhotoState.NeedsModel(file)
             checkNano()
-            return@launch
+            return
+        } catch (e: VisionException) {
+            state = PhotoState.Failed(file, e.message.orEmpty() + " Добавьте блюдо через поиск или спросите Gemini Nano.")
+            checkNano()
+            return
         }
         // Второй проход по частям кадра — ответ уже на экране, «ещё на тарелке» появится следом.
-        val shown = state as? PhotoState.Result ?: return@launch
+        val shown = state as? PhotoState.Result ?: return
         val extras = try {
-            container.foodRecognizer.lookCloser(photo.bitmap, shown.recognition)
+            container.foodRecognizer.lookCloser(bitmap, shown.recognition)
         } catch (e: VisionException) {
             emptyList()
         }
@@ -198,6 +228,13 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         if (now is PhotoState.Result && now.file == shown.file) {
             state = now.copy(recognition = now.recognition.withExtras(extras), looking = false)
         }
+    }
+
+    @VisibleForTesting
+    internal fun needsModel(file: File, bitmap: Bitmap) {
+        photo = bitmap
+        state = PhotoState.NeedsModel(file)
+        checkNano()
     }
 
     @VisibleForTesting
@@ -337,6 +374,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         val file = when (val st = state) {
             is PhotoState.Result -> st.file
             is PhotoState.Failed -> st.file
+            is PhotoState.NeedsModel -> st.file
             else -> null
         }
         val entries = items.filter { it.g > 0 }.map {
@@ -414,7 +452,21 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val s = vm.state) {
-                PhotoState.Pick -> PickContent(camera, gallery, permissionDenied)
+                PhotoState.Pick -> {
+                    FoodModelCard(vm.model, onDownload = vm::downloadModel, onCancel = vm::cancelModel)
+                    PickContent(camera, gallery, permissionDenied)
+                }
+
+                is PhotoState.NeedsModel -> {
+                    PhotoPreview(s.file)
+                    FoodModelCard(
+                        vm.model,
+                        onDownload = vm::downloadModel,
+                        onCancel = vm::cancelModel,
+                        title = "Распознаем, как скачается модель",
+                    )
+                    NoThanks(vm, onSearch = { searching = it }, onSave = { scope.launch { vm.save(); onDone() } })
+                }
 
                 is PhotoState.Working -> {
                     // Пока телефон разбирает фото — по нему идёт «сканирование», а не крутилка в стороне.
@@ -441,34 +493,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 is PhotoState.Failed -> {
                     s.file?.let { PhotoPreview(it) }
                     ErrorMessage(s.message)
-                    if (vm.items.isEmpty()) {
-                        Button(onClick = { searching = "" }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                            Icon(Icons.Outlined.Search, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Найти блюдо")
-                        }
-                    } else {
-                        OutlinedButton(onClick = { searching = "" }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                            Icon(Icons.Outlined.Search, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("Найти ещё блюдо")
-                        }
-                    }
-                    OutlinedButton(onClick = vm::reset, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Text("Другое фото")
-                    }
-                    NanoCard(
-                        vm.nano,
-                        isOnPlate = vm::isOnPlate,
-                        onAsk = vm::askNano,
-                        onToggle = vm::toggle,
-                        onTakeAll = vm::takeAll,
-                        onSearch = { searching = it },
-                        plateEmpty = vm.items.isEmpty(),
-                        onRecheck = vm::recheckNano,
-                    )
-                    vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
-                    if (vm.items.isNotEmpty()) PlateTotal(vm, onSave = { scope.launch { vm.save(); onDone() } })
+                    NoThanks(vm, onSearch = { searching = it }, onSave = { scope.launch { vm.save(); onDone() } })
                 }
 
                 is PhotoState.Result -> ResultContent(
@@ -492,7 +517,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             search = vm::search,
             isAdded = vm::isOnPlate,
             onPick = { food ->
-                if (vm.state !is PhotoState.Result && vm.state !is PhotoState.Failed) vm.reset()
+                if (vm.state !is PhotoState.Result && vm.state !is PhotoState.Failed && vm.state !is PhotoState.NeedsModel) vm.reset()
                 vm.add(food)
                 searching = null
             },
@@ -500,6 +525,39 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             initial = initial,
         )
     }
+}
+
+/** Когда распознать не вышло (или модели пока нет): найти блюдо самому, другое фото, Gemini Nano, тарелка. */
+@Composable
+private fun NoThanks(vm: PhotoViewModel, onSearch: (String) -> Unit, onSave: () -> Unit) {
+    if (vm.items.isEmpty()) {
+        Button(onClick = { onSearch("") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.Search, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Найти блюдо")
+        }
+    } else {
+        OutlinedButton(onClick = { onSearch("") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Icon(Icons.Outlined.Search, contentDescription = null)
+            Spacer(Modifier.width(8.dp))
+            Text("Найти ещё блюдо")
+        }
+    }
+    OutlinedButton(onClick = vm::reset, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+        Text("Другое фото")
+    }
+    NanoCard(
+        vm.nano,
+        isOnPlate = vm::isOnPlate,
+        onAsk = vm::askNano,
+        onToggle = vm::toggle,
+        onTakeAll = vm::takeAll,
+        onSearch = onSearch,
+        plateEmpty = vm.items.isEmpty(),
+        onRecheck = vm::recheckNano,
+    )
+    vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
+    if (vm.items.isNotEmpty()) PlateTotal(vm, onSave = onSave)
 }
 
 @Composable

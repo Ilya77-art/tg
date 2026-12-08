@@ -30,6 +30,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import app.porcia.data.vision.ModelState
+import app.porcia.data.vision.FoodModelStore
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
 import app.porcia.data.StoredProfile
@@ -74,6 +80,16 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setTheme(mode: ThemeMode) = viewModelScope.launch { container.profileStore.setThemeMode(mode) }
 
+    /** Модель распознавания еды: скачана ли, качается ли. */
+    val foodModel: StateFlow<ModelState> = container.foodModelState
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ModelState.Ready)
+
+    fun downloadFoodModel(wifiOnly: Boolean) = container.downloadFoodModel(wifiOnly)
+
+    fun cancelFoodModel() = container.cancelFoodModel()
+
+    fun deleteFoodModel() = container.deleteFoodModel()
+
     val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
@@ -90,6 +106,8 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives:
     val ui by vm.ui.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
+    val foodModel by vm.foodModel.collectAsStateWithLifecycle()
+    var modelDialog by remember { mutableStateOf(false) }
     val enableSummary = rememberEnableEveningSummary()
     val context = LocalContext.current
     if (!ui.loaded || ui.stored == null) return
@@ -175,6 +193,14 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives:
                 )
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                 SettingsRow(
+                    PlateIcons.Camera,
+                    LocalHues.current.berry,
+                    "Распознавание еды по фото",
+                    foodModel.describe(),
+                    onClick = { modelDialog = true },
+                )
+                HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsRow(
                     PlateIcons.Export,
                     LocalHues.current.sage,
                     "Выгрузить данные",
@@ -205,10 +231,69 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives:
                     onClick = onSources,
                 )
             }
+            if (modelDialog) {
+                FoodModelDialog(
+                    foodModel,
+                    onDownload = { vm.downloadFoodModel(it); modelDialog = false },
+                    onCancel = { vm.cancelFoodModel(); modelDialog = false },
+                    onDelete = { vm.deleteFoodModel(); modelDialog = false },
+                    onDismiss = { modelDialog = false },
+                )
+            }
             NoteText(
                 "Приложение не заменяет консультацию врача.",
                 Modifier.padding(horizontal = 8.dp),
             )
         }
     }
+}
+
+private fun ModelState.describe(): String {
+    val mb = FoodModelStore.MB
+    return when (this) {
+        ModelState.Ready -> "Модель скачана, работает без интернета"
+        is ModelState.Downloading -> "Качается: ${bytes / mb} из ${total / mb} МБ"
+        is ModelState.Waiting -> if (wifiOnly) "Ждёт Wi-Fi: ${bytes / mb} из ${total / mb} МБ" else "Ждёт связь: ${bytes / mb} из ${total / mb} МБ"
+        is ModelState.Missing -> "Модель не скачана · ${total / mb} МБ"
+    }
+}
+
+/** Скачать, отменить или удалить модель — по тому, в каком она состоянии. */
+@Composable
+private fun FoodModelDialog(
+    state: ModelState,
+    onDownload: (wifiOnly: Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onDelete: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val mb = FoodModelStore.MB
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Модель распознавания") },
+        text = {
+            Text(
+                when (state) {
+                    ModelState.Ready -> "Модель занимает 306 МБ. Если удалить, фото еды распознаваться не будут, пока не скачаете снова."
+                    is ModelState.Missing -> "Модель весит ${state.total / mb} МБ и скачивается один раз. Фото распознаются на телефоне и никуда не отправляются."
+                    else -> "Загрузка идёт в фоне и продолжится после обрыва связи."
+                },
+            )
+        },
+        confirmButton = {
+            when (state) {
+                ModelState.Ready -> TextButton(onClick = onDelete) { Text("Удалить") }
+                is ModelState.Missing -> TextButton(onClick = { onDownload(true) }) { Text("По Wi-Fi") }
+                is ModelState.Waiting -> TextButton(onClick = { onDownload(false) }) { Text("Качать сейчас") }
+                is ModelState.Downloading -> TextButton(onClick = onCancel) { Text("Отменить загрузку") }
+            }
+        },
+        dismissButton = {
+            when (state) {
+                is ModelState.Missing -> TextButton(onClick = { onDownload(false) }) { Text("Сейчас, по любой сети") }
+                is ModelState.Waiting -> TextButton(onClick = onCancel) { Text("Отменить") }
+                else -> TextButton(onClick = onDismiss) { Text("Закрыть") }
+            }
+        },
+    )
 }

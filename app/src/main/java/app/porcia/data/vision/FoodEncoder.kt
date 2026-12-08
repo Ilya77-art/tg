@@ -53,30 +53,29 @@ internal class FoodEncoder private constructor(
     }
 
     companion object {
-        const val ASSET = "models/food_vision.tflite"
-
         /** Сторона квадрата на входе модели. */
         const val SIZE = 256
 
         private const val PREFS = "vision"
         private const val GPU_STATE = "gpu_state"
 
-        fun open(context: Context): FoodEncoder {
+        /** [file] — скачанная модель (см. [FoodModelStore]). */
+        fun open(context: Context, file: java.io.File): FoodEncoder {
             val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             // «trying» остаётся, только если процесс упал внутри драйвера видеокарты: больше её не пробуем.
             val state = prefs.getString(GPU_STATE, null)
             if (state == null || state == "ok") {
                 prefs.edit().putString(GPU_STATE, "trying").commit()
-                val gpu = runCatching { create(context, gpu = true) }.getOrNull()
+                val gpu = runCatching { create(context, file, gpu = true) }.getOrNull()
                 prefs.edit().putString(GPU_STATE, if (gpu != null) "ok" else "failed").apply()
                 if (gpu != null) return gpu
             } else if (state == "trying") {
                 prefs.edit().putString(GPU_STATE, "failed").apply()
             }
-            return create(context, gpu = false)
+            return create(context, file, gpu = false)
         }
 
-        private fun create(context: Context, gpu: Boolean): FoodEncoder {
+        private fun create(context: Context, file: java.io.File, gpu: Boolean): FoodEncoder {
             val options = if (gpu) {
                 CompiledModel.Options(Accelerator.GPU).apply {
                     gpuOptions = CompiledModel.GpuOptions(
@@ -92,7 +91,7 @@ internal class FoodEncoder private constructor(
                     cpuOptions = CompiledModel.CpuOptions(numThreads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6))
                 }
             }
-            val model = CompiledModel.create(context.assets, ASSET, options)
+            val model = CompiledModel.create(file.absolutePath, options)
             return try {
                 val encoder = FoodEncoder(model, model.createInputBuffers(), model.createOutputBuffers(), gpu)
                 // Пробный прогон: ошибки видеокарты всплывают при первом запуске, а не при загрузке.
