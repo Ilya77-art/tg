@@ -81,6 +81,7 @@ import app.porcia.domain.food.HarmScore
 import app.porcia.domain.food.HarmScoring
 import app.porcia.domain.food.ProductComposition
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
 import app.porcia.data.remote.BarcodeLookup
 import app.porcia.ui.components.ErrorMessage
@@ -167,6 +168,17 @@ class ProductViewModel(
     /** Нутриенты продукта до правки (витамины из Open Food Facts не теряем при исправлении БЖУ). */
     private var baseMicros: Nutrients = Nutrients.EMPTY
 
+    /** Поиск похожего продукта по названию — для кода, которого нет в базах. */
+    var finderQuery by mutableStateOf("")
+    var finder by mutableStateOf<SimilarState>(SimilarState.Idle)
+        private set
+    var picked by mutableStateOf<SimilarFood?>(null)
+        private set
+    private var finderJob: Job? = null
+
+    /** Код не нашёлся или нашлось только название: показываем поиск похожего. */
+    val showFinder: Boolean get() = barcode != null && state is ProductState.Form && productId == null
+
     init {
         load()
     }
@@ -184,13 +196,14 @@ class ProductViewModel(
                         "Это внутренний код магазина — так магазины метят весовые товары и свою выпечку, таких кодов " +
                             "нет ни в одной базе. Найдите продукт поиском или перепишите цифры с этикетки."
                     } else {
-                        "Этого кода ($barcode) нет в базе. Сфотографируйте таблицу на упаковке или перепишите цифры — " +
-                            "продукт сохранится, и в следующий раз найдётся сразу."
+                        "Кода $barcode нет ни в офлайн-базе, ни в Open Food Facts. Найдите продукт по названию, " +
+                            "сфотографируйте таблицу на упаковке или перепишите цифры — продукт сохранится под этим кодом " +
+                            "и в следующий раз найдётся сразу."
                     },
                 )
                 is BarcodeLookup.Failed -> {
                     lookupError = r.message
-                    state = ProductState.Form(barcode, null)
+                    state = ProductState.Form(barcode, "Пока нет связи, можно найти похожий продукт в справочнике приложения.")
                 }
             }
             productId != null -> container.diary.product(productId)?.let { ready(it) }
@@ -226,6 +239,9 @@ class ProductViewModel(
                 LabelField.CARBS to "Примерно",
             )
         }
+        // Название есть — сразу ищем такие же продукты с цифрами: у них КБЖУ точнее медианы.
+        finderQuery = NameQuery.of(r.name)
+        findSimilar()
         state = ProductState.Form(
             r.barcode,
             if (g != null) {
@@ -236,6 +252,42 @@ class ProductViewModel(
                     "перепишите цифры — в следующий раз продукт найдётся сразу."
             },
         )
+    }
+
+    fun findSimilar() {
+        val q = finderQuery.trim()
+        if (q.length < 2) return
+        finderJob?.cancel()
+        finderJob = viewModelScope.launch {
+            searchSimilar(container, q, (state as? ProductState.Form)?.id ?: barcode) { finder = it }
+        }
+    }
+
+    /**
+     * Подставить КБЖУ похожего продукта. Название берём, только если его ещё нет; состав не переносим —
+     * у другого продукта он свой. Подставленные цифры отмечены, чтобы их сверили с упаковкой.
+     */
+    fun useSimilar(item: SimilarFood) {
+        picked = item
+        if (name.isBlank()) name = item.name
+        kcal = fmt1(item.kcal)
+        protein = fmt1(item.protein)
+        fat = fmt1(item.fat)
+        carbs = fmt1(item.carbs)
+        val m = Nutrients.decode(item.micros)
+        val from = "Взято у «${item.name}»"
+        val marks = mutableMapOf(
+            LabelField.ENERGY to "$from — сверьте с упаковкой",
+            LabelField.PROTEIN to from,
+            LabelField.FAT to from,
+            LabelField.CARBS to from,
+        )
+        m[Nutrient.SUGARS]?.let { sugar = fieldText(it); marks[LabelField.SUGAR] = from }
+        m[Nutrient.FIBER]?.let { fiber = fieldText(it); marks[LabelField.FIBER] = from }
+        m[Nutrient.SAT_FAT]?.let { satFat = fieldText(it); marks[LabelField.SAT_FAT] = from }
+        m[Nutrient.SODIUM]?.let { salt = fieldText(it * LabelParser.SALT_PER_SODIUM / 1000); marks[LabelField.SALT] = from }
+        doubts = doubts + marks
+        showErrors = false
     }
 
     private fun ready(p: ProductEntity) {
@@ -592,6 +644,17 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         }
                     }
                     s.reason?.let { NoteText(it) }
+                    if (vm.showFinder) {
+                        FinderCard(
+                            query = vm.finderQuery,
+                            onQuery = { vm.finderQuery = it },
+                            state = vm.finder,
+                            picked = vm.picked,
+                            onSearch = vm::findSimilar,
+                            onPick = vm::useSimilar,
+                            barcode = s.id.takeIf { id -> id.all(Char::isDigit) },
+                        )
+                    }
                     LabelCard(
                         scan = vm.labelScan,
                         permissionDenied = permissionDenied,

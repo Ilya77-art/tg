@@ -1,63 +1,86 @@
 package app.porcia.ui.body
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.FloatExponentialDecaySpec
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ViewInAr
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
-import app.porcia.ui.components.Disclosure
-import app.porcia.ui.theme.LocalHues
-import app.porcia.ui.theme.LocalReducedMotion
-import kotlinx.coroutines.Job
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.ViewInAr
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.porcia.domain.body.BodyShape
 import app.porcia.domain.body.BodyZone
 import app.porcia.domain.body.ShapePart
+import app.porcia.domain.body.ShapeRow
+import app.porcia.ui.components.Disclosure
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.SectionCard
 import app.porcia.ui.components.SegmentedChoice
 import app.porcia.ui.fmt1
 import app.porcia.ui.fmtInt
+import app.porcia.ui.theme.Hue
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalReducedMotion
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 /** Готовые ракурсы: для тех, кому неудобно крутить пальцем, и для TalkBack. */
 private enum class ModelView(val title: String, val yaw: Float) {
@@ -67,8 +90,10 @@ private enum class ModelView(val title: String, val yaw: Float) {
 }
 
 /**
- * Объёмная модель по силуэтам: поворачивается пальцем, кольца показывают срезы, а пунктир — прошлый
- * замер. Ниже — обхваты зон и изменение. Это реконструкция по двум фото, а не скан глубины.
+ * Объёмная модель по силуэтам: гладкая поверхность со светом и тенью, поворачивается пальцем.
+ * При появлении модель проявляется сверху вниз и делает оборот; «Было → стало» плавно перетекает
+ * из прошлого замера в нынешний. Ниже — обхваты зон: нажатие подсвечивает зону на модели.
+ * Это реконструкция по двум фото, а не скан глубины.
  */
 @Composable
 fun BodyModelCard(
@@ -90,47 +115,91 @@ fun BodyModelCard(
     val zones = BodyZone.entries.mapNotNull { z -> shape.circumference(z)?.let { Triple(z, it, previous?.circumference(z)) } }
     val description = "Объёмная модель тела по фото. " + zones.joinToString(", ") { (z, v, _) -> "${z.title.lowercase()} ${fmtInt(v)} см" }
 
+    // Появление: проявление сверху вниз и оборот с замедлением — один раз, не при каждом возврате к экрану.
+    var played by rememberSaveable { mutableStateOf(reduced) }
+    val reveal = remember { Animatable(if (played) 1f else 0f) }
+    val morph = remember { Animatable(1f) }
+    var zone by remember { mutableStateOf<BodyZone?>(null) }
+    val mesh = remember(shape) { BodyMesh.of(shape) }
+    val ghost = remember(previous) { previous?.let { BodyMesh.of(it) } }
+    val buffers = remember { MeshBuffers() }
+    LaunchedEffect(Unit) {
+        if (played) return@LaunchedEffect
+        played = true
+        launch { reveal.animateTo(1f, tween(1100, easing = FastOutSlowInEasing)) }
+        spinning = true
+        spin[0] = launch {
+            try {
+                val end = yaw
+                animate(end - 2 * PI.toFloat(), end, animationSpec = tween(2800, easing = SpinEase)) { v, _ -> yaw = v }
+            } finally {
+                spinning = false
+            }
+        }
+    }
+
     SectionCard(modifier = modifier, title = title, icon = Icons.Outlined.ViewInAr, hue = LocalHues.current.sage) {
         val cs = MaterialTheme.colorScheme
         val hues = LocalHues.current
-        val fill = hues.clay.container
-        val edge = lerp(hues.clay.accent, cs.outline, 0.5f)
-        val ring = hues.clay.content.copy(alpha = 0.25f)
+        val palette = ModelPalette.of(hues.clay, cs.surface, cs.outline)
         val accent = cs.primary
-        val ghost = hues.berry.accent
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(340.dp)
-                .semantics { contentDescription = description }
-                .onSizeChanged { width = it.width.coerceAtLeast(1).toFloat() }
-                .draggable(
-                    drag,
-                    Orientation.Horizontal,
-                    // Сразу ловим касание, только пока модель крутится по инерции; в покое вертикальный
-                    // жест остаётся прокрутке страницы.
-                    startDragImmediately = spinning,
-                    onDragStarted = {
-                        spin[0]?.cancel()
-                        spinning = false
-                    },
-                    onDragStopped = { velocity ->
-                        if (reduced) return@draggable
-                        spinning = true
-                        spin[0] = scope.launch {
-                            try {
-                                // Скорость пальца в пикселях → угловая скорость; торможение — экспоненциальное.
-                                animateDecay(yaw, velocity / width * PI.toFloat(), FloatExponentialDecaySpec(frictionMultiplier = 2.2f)) { v, _ -> yaw = v }
-                            } finally {
-                                spinning = false
+        val ghostColor = hues.berry.accent
+        val scanColor = hues.sage.accent
+        Box {
+            Canvas(
+                Modifier
+                    .fillMaxWidth()
+                    .height(360.dp)
+                    .semantics { contentDescription = description }
+                    .onSizeChanged { width = it.width.coerceAtLeast(1).toFloat() }
+                    .draggable(
+                        drag,
+                        Orientation.Horizontal,
+                        // Сразу ловим касание, только пока модель крутится; в покое вертикальный
+                        // жест остаётся прокрутке страницы.
+                        startDragImmediately = spinning,
+                        onDragStarted = {
+                            spin[0]?.cancel()
+                            spinning = false
+                        },
+                        onDragStopped = { velocity ->
+                            if (reduced) return@draggable
+                            spinning = true
+                            spin[0] = scope.launch {
+                                try {
+                                    // Скорость пальца в пикселях → угловая скорость; торможение — экспоненциальное.
+                                    animateDecay(yaw, velocity / width * PI.toFloat(), FloatExponentialDecaySpec(frictionMultiplier = 2.2f)) { v, _ -> yaw = v }
+                                } finally {
+                                    spinning = false
+                                }
                             }
-                        }
-                    },
-                ),
-        ) {
-            val geo = Geometry(this, shape)
-            previous?.let { drawOutline(Geometry(this, it, geo.scale), it, yaw.toDouble(), ghost) }
-            drawBody(geo, shape, yaw.toDouble(), fill, edge, ring, accent)
+                        },
+                    ),
+            ) {
+                // Состояния читаются здесь, при рисовании: поворот и анимации перерисовывают холст без перекомпоновки.
+                val k = morph.value
+                val shown = if (k < 1f && previous != null) BodyMesh.of(BodyMesh.lerp(previous, shape, k)) else mesh
+                val geo = Geometry(this, shape)
+                val r = reveal.value
+                val y = yaw.toDouble()
+                drawFloorShadow(geo, shape, palette.shadow)
+                val revealY = geo.top + (size.height - geo.top) * r * 1.02f
+                clipRect(bottom = revealY) {
+                    drawMesh(geo, shown, y, palette, buffers)
+                    drawSilhouette(geo, shown, y, palette.edge)
+                    drawZones(geo, shown, shape.heightCm, y, accent, zone)
+                    if (ghost != null && previous != null && k >= 1f) drawGhost(Geometry(this, previous, geo.scale), ghost, y, ghostColor)
+                }
+                if (r < 1f) drawScanLine(revealY, scanColor, r)
+            }
+            if (morph.isRunning && previousLabel != null) {
+                Text(
+                    if (morph.value < 0.5f) previousLabel else "сейчас",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.TopStart).padding(4.dp),
+                )
+            }
         }
         val current by remember { derivedStateOf { ModelView.entries.minBy { v -> angleDistance(v.yaw, yaw) } } }
         SegmentedChoice(ModelView.entries, current, { it.title }, { v ->
@@ -143,18 +212,43 @@ fun BodyModelCard(
         }, Modifier.padding(top = 8.dp))
         NoteText("Крутите модель пальцем — после взмаха она докрутится сама.", Modifier.padding(top = 6.dp))
         if (previous != null && previousLabel != null) {
-            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.padding(top = 8.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 LegendLine(cs.outline, dashed = false)
                 Text(" сейчас", style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.width(16.dp))
-                LegendLine(ghost, dashed = true)
+                LegendLine(ghostColor, dashed = true)
                 Text(" $previousLabel", style = MaterialTheme.typography.labelMedium)
+                Spacer(Modifier.weight(1f))
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            if (reduced) return@launch
+                            morph.snapTo(0f)
+                            delay(350)
+                            morph.animateTo(1f, tween(1900, easing = FastOutSlowInEasing))
+                        }
+                    },
+                    enabled = !reduced,
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Было → стало")
+                }
             }
         }
 
         Spacer(Modifier.height(8.dp))
         zones.forEach { (z, v, before) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            val selected = zone == z
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.small)
+                    .background(if (selected) accent.copy(alpha = 0.10f) else Color.Transparent)
+                    .clickable(onClickLabel = "Показать на модели") { zone = if (selected) null else z }
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(z.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text("≈ ${fmtInt(v)} см", style = MaterialTheme.typography.titleSmall)
                 if (before != null) {
@@ -168,6 +262,7 @@ fun BodyModelCard(
                 }
             }
         }
+        NoteText("Нажмите на зону — она подсветится на модели.", Modifier.padding(top = 4.dp, start = 6.dp))
         Disclosure("Насколько это точно", Modifier.padding(top = 4.dp)) {
             NoteText(
                 buildString {
@@ -181,6 +276,9 @@ fun BodyModelCard(
         }
     }
 }
+
+/** Оборот при появлении: быстро разгоняется и долго, мягко тормозит до нужного ракурса. */
+private val SpinEase = CubicBezierEasing(0.2f, 0.55f, 0.1f, 1f)
 
 @Composable
 private fun LegendLine(color: Color, dashed: Boolean) {
@@ -261,88 +359,413 @@ private fun chains(shape: BodyShape): List<List<Pair<Double, ShapePart>>> {
     return out.filter { it.size >= 2 }
 }
 
-private fun chainPath(g: Geometry, chain: List<Pair<Double, ShapePart>>, yaw: Double): Path {
-    val path = Path()
-    val left = chain.map { (y, p) -> Offset(g.x(projX(p, yaw) - BodyShape.halfExtent(p, yaw)), g.y(y)) }
-    val right = chain.map { (y, p) -> Offset(g.x(projX(p, yaw) + BodyShape.halfExtent(p, yaw)), g.y(y)) }
-    path.moveTo(left.first().x, left.first().y)
-    left.drop(1).forEach { path.lineTo(it.x, it.y) }
-    right.asReversed().forEach { path.lineTo(it.x, it.y) }
-    path.close()
-    return path
+/** Срез сетки: высота y и центр (cx, cz), полуоси a, b (см) и их изменение по высоте — для нормалей. */
+private class Ring(val y: Double, val cx: Double, val cz: Double, val a: Double, val b: Double) {
+    var da = 0.0
+    var db = 0.0
 }
 
-private fun projX(p: ShapePart, yaw: Double) = p.x * cos(yaw) + p.z * sin(yaw)
+/**
+ * Поверхность для рисования: цепочки срезов (туловище с головой, ноги), сглаженные по высоте,
+ * чтобы ступеньки между срезами фото не читались как «стопка блинов»; макушка закрыта куполом.
+ * Замеры считаются по исходной форме, сглаживание — только для глаз.
+ */
+private class BodyMesh(val chains: List<List<Ring>>) {
+    /** Сколько первых срезов цепочки спрятано внутри таза (у ног) — их не обводим. */
+    fun hidden(chain: Int): Int = if (chain == 0) 0 else ROOT.size
 
-private fun DrawScope.drawBody(g: Geometry, shape: BodyShape, yaw: Double, fill: Color, edge: Color, ring: Color, accent: Color) {
-    val chains = chains(shape)
-    val strokeWidth = 1.2.dp.toPx()
-    for ((index, chain) in chains.withIndex()) {
-        val path = chainPath(g, chain, yaw)
-        val minX = chain.minOf { (_, p) -> g.x(projX(p, yaw) - BodyShape.halfExtent(p, yaw)) }
-        val maxX = chain.maxOf { (_, p) -> g.x(projX(p, yaw) + BodyShape.halfExtent(p, yaw)) }
-        // Светлее к середине, темнее к краям — объём без теней и бликов.
-        val shade = Brush.horizontalGradient(
-            listOf(lerp(fill, edge, 0.35f), fill, lerp(fill, edge, 0.35f)),
-            startX = minX,
-            endX = maxX.coerceAtLeast(minX + 1f),
-        )
-        drawPath(path, shade)
-        // Контур — только боковые края: стык туловища и ног не должен читаться как линия-шов.
-        val left = chain.map { (y, p) -> Offset(g.x(projX(p, yaw) - BodyShape.halfExtent(p, yaw)), g.y(y)) }
-        val right = chain.map { (y, p) -> Offset(g.x(projX(p, yaw) + BodyShape.halfExtent(p, yaw)), g.y(y)) }
-        val outline = Path().apply {
-            moveTo(left.first().x, left.first().y)
-            left.drop(1).forEach { lineTo(it.x, it.y) }
-            if (index == chains.lastIndex || chains.size == 1 || chain.last().first >= chains.maxOf { it.last().first } - 0.01) {
-                lineTo(right.last().x, right.last().y) // ступни
-            } else {
-                moveTo(right.last().x, right.last().y)
+    companion object {
+        fun of(shape: BodyShape): BodyMesh {
+            val out = chains(shape).mapIndexed { index, chain ->
+                var rings = smooth(chain.map { (y, p) -> Ring(y, p.x, p.z, p.width / 2, p.depth / 2) })
+                if (index == 0) rings = dome(rings) else rings = rooted(rings)
+                slopes(rings)
+                rings
             }
-            right.asReversed().drop(1).forEach { lineTo(it.x, it.y) }
-            if (index == 0) lineTo(left.first().x, left.first().y) // макушка
+            return BodyMesh(out)
         }
-        drawPath(outline, edge, style = Stroke(width = strokeWidth, cap = StrokeCap.Round))
-    }
-    // Кольца срезов: передняя половина эллипса, зоны обхватов — акцентным цветом.
-    val zoneT = BodyZone.entries.associateWith { z -> (z.from + z.to) / 2 }
-    shape.rows.forEachIndexed { i, row ->
-        val zone = zoneT.entries.firstOrNull { abs(it.value - row.t) < 0.007 }?.key
-        if (zone == null && i % 4 != 0) return@forEachIndexed
-        val y = row.t * shape.heightCm
-        row.parts.forEach { p -> drawRing(g, p, y, yaw, if (zone != null) accent else ring, if (zone != null) 1.6f else 1f) }
+
+        /** Промежуточная форма между замерами: срезы с одинаковой высотой смешиваются, остальные берутся из [b]. */
+        fun lerp(a: BodyShape, b: BodyShape, t: Float): BodyShape {
+            if (a.rows.size != b.rows.size) return b
+            val k = t.toDouble()
+            fun mix(x: Double, y: Double) = x + (y - x) * k
+            val rows = a.rows.zip(b.rows).map { (ra, rb) ->
+                if (ra.parts.size != rb.parts.size || abs(ra.t - rb.t) > 1e-6) {
+                    rb
+                } else {
+                    ShapeRow(rb.t, ra.parts.zip(rb.parts).map { (pa, pb) -> ShapePart(mix(pa.x, pb.x), mix(pa.z, pb.z), mix(pa.width, pb.width), mix(pa.depth, pb.depth)) })
+                }
+            }
+            return BodyShape(mix(a.heightCm, b.heightCm), b.hasSide, rows)
+        }
+
+        private val KERNEL = doubleArrayOf(1.0, 2.0, 3.0, 2.0, 1.0)
+
+        private fun smooth(rings: List<Ring>): List<Ring> {
+            if (rings.size < 5) return rings
+            return rings.mapIndexed { i, r ->
+                if (i == 0 || i == rings.lastIndex) return@mapIndexed r
+                var w = 0.0
+                var cx = 0.0
+                var cz = 0.0
+                var a = 0.0
+                var b = 0.0
+                for (j in -2..2) {
+                    val q = rings.getOrNull(i + j) ?: continue
+                    val k = KERNEL[j + 2]
+                    w += k
+                    cx += q.cx * k
+                    cz += q.cz * k
+                    a += q.a * k
+                    b += q.b * k
+                }
+                Ring(r.y, cx / w, cz / w, a / w, b / w)
+            }
+        }
+
+        /** Купол над верхним срезом головы — иначе макушка срезана плоско. */
+        private fun dome(rings: List<Ring>): List<Ring> {
+            val top = rings.firstOrNull() ?: return rings
+            val h = minOf(minOf(top.a, top.b) * 0.9, top.y + 0.5)
+            if (h <= 0.1) return rings
+            val cap = listOf(1.0, 0.92, 0.75, 0.5).map { s ->
+                val k = sqrt(1 - s * s)
+                Ring(top.y - h * s, top.cx, top.cz, top.a * k, top.b * k)
+            }
+            return cap + rings
+        }
+
+        /** Ноги уходят на несколько сантиметров внутрь таза — иначе на стыке с туловищем просвечивает фон. */
+        private fun rooted(rings: List<Ring>): List<Ring> {
+            val top = rings.firstOrNull() ?: return rings
+            return ROOT.map { up -> Ring(top.y - up, top.cx, top.cz, top.a * 0.96, top.b * 0.96) } + rings
+        }
+
+        private val ROOT = listOf(7.0, 3.5)
+
+        private fun slopes(rings: List<Ring>) {
+            for (i in rings.indices) {
+                val p = rings[maxOf(0, i - 1)]
+                val n = rings[minOf(rings.lastIndex, i + 1)]
+                val dy = n.y - p.y
+                if (dy > 1e-6) {
+                    rings[i].da = (n.a - p.a) / dy
+                    rings[i].db = (n.b - p.b) / dy
+                }
+            }
+        }
     }
 }
 
-private fun DrawScope.drawRing(g: Geometry, p: ShapePart, y: Double, yaw: Double, color: Color, width: Float) {
-    val a = p.width / 2
-    val b = p.depth / 2
-    val path = Path()
-    var started = false
-    val steps = 36
-    for (k in 0..steps) {
-        val tau = 2 * PI * k / steps
-        val dx = a * cos(tau)
-        val dz = b * sin(tau)
-        val facing = -dx * sin(yaw) + dz * cos(yaw) // к камере — передняя половина
-        if (facing < 0) {
-            started = false
-            continue
+/** Цвета модели: свет и тень одного тона, блик, отсвет по краю, контур и тень на полу. */
+private class ModelPalette(
+    val deep: Int,
+    val base: Int,
+    val light: Int,
+    val rim: Int,
+    val edge: Color,
+    val shadow: Color,
+) {
+    companion object {
+        fun of(hue: Hue, surface: Color, outline: Color): ModelPalette {
+            val dark = surface.luminance() < 0.4f
+            val base = if (dark) lerp(hue.container, hue.accent, 0.55f) else lerp(hue.container, hue.accent, 0.18f)
+            return ModelPalette(
+                deep = lerp(base, if (dark) surface else hue.content, if (dark) 0.6f else 0.5f).toArgb(),
+                base = base.toArgb(),
+                light = lerp(base, Color.White, if (dark) 0.3f else 0.45f).toArgb(),
+                rim = lerp(base, hue.accent, 0.6f).toArgb(),
+                edge = lerp(hue.accent, outline, 0.4f).copy(alpha = 0.55f),
+                shadow = Color.Black.copy(alpha = if (dark) 0.35f else 0.14f),
+            )
         }
-        val px = (p.x + dx) * cos(yaw) + (p.z + dz) * sin(yaw)
-        val sx = g.x(px)
-        val sy = g.y(y, facing)
-        if (!started) path.moveTo(sx, sy) else path.lineTo(sx, sy)
-        started = true
     }
-    drawPath(path, color, style = Stroke(width = width.dp.toPx(), cap = StrokeCap.Round))
 }
 
-private fun DrawScope.drawOutline(g: Geometry, shape: BodyShape, yaw: Double, color: Color) {
-    val dash = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 5.dp.toPx()))
-    chains(shape).forEach { chain ->
-        drawPath(chainPath(g, chain, yaw), color, style = Stroke(width = 1.6.dp.toPx(), pathEffect = dash))
+/** Массивы для рисования сетки: переиспользуются между кадрами, чтобы поворот не нагружал сборщик мусора. */
+private class MeshBuffers {
+    var pos = FloatArray(0)
+    var depth = FloatArray(0)
+    var facing = FloatArray(0)
+    var colors = IntArray(0)
+    var keys = LongArray(0)
+    var indices = ShortArray(0)
+    val paint = android.graphics.Paint()
+
+    fun ensure(vertices: Int, quads: Int) {
+        if (pos.size < vertices * 2) {
+            pos = FloatArray(vertices * 2)
+            depth = FloatArray(vertices)
+            facing = FloatArray(vertices)
+            colors = IntArray(vertices)
+        }
+        if (keys.size < quads) {
+            keys = LongArray(quads)
+            indices = ShortArray(quads * 6)
+        }
     }
+}
+
+private const val SEGMENTS = 40
+private val COS = DoubleArray(SEGMENTS) { cos(2 * PI * it / SEGMENTS) }
+private val SIN = DoubleArray(SEGMENTS) { sin(2 * PI * it / SEGMENTS) }
+
+/**
+ * Поверхность тела треугольниками с цветом в каждой вершине: свет падает сверху слева спереди и не
+ * поворачивается вместе с моделью, поэтому при вращении тени ползут по телу, как у настоящего предмета.
+ * Невидимые грани отброшены, остальные нарисованы от дальних к ближним — ноги правильно заслоняют друг друга.
+ */
+private fun DrawScope.drawMesh(g: Geometry, mesh: BodyMesh, yaw: Double, pal: ModelPalette, buf: MeshBuffers) {
+    val vertices = mesh.chains.sumOf { it.size } * SEGMENTS
+    val quads = mesh.chains.sumOf { maxOf(0, it.size - 1) } * SEGMENTS
+    if (vertices == 0 || vertices > Short.MAX_VALUE) return
+    buf.ensure(vertices, quads)
+    val cy = cos(yaw)
+    val sy = sin(yaw)
+    val sp = sin(g.pitch)
+    val cp = cos(g.pitch)
+    // Свет и направление на зрителя — в координатах экрана (x вправо, y вниз, z к зрителю).
+    val lx = -0.62
+    val ly = -0.55
+    val lz = 0.56
+    val ll = sqrt(lx * lx + ly * ly + lz * lz)
+    val (Lx, Ly, Lz) = Triple(lx / ll, ly / ll, lz / ll)
+    var hx = Lx
+    var hy = Ly - sp
+    var hz = Lz + cp
+    val hl = sqrt(hx * hx + hy * hy + hz * hz)
+    hx /= hl
+    hy /= hl
+    hz /= hl
+
+    var v = 0
+    for (chain in mesh.chains) {
+        for (r in chain) {
+            for (k in 0 until SEGMENTS) {
+                val c = COS[k]
+                val s = SIN[k]
+                val x = r.cx + r.a * c
+                val z = r.cz + r.b * s
+                val xr = x * cy + z * sy
+                val zr = -x * sy + z * cy
+                buf.pos[v * 2] = g.x(xr)
+                buf.pos[v * 2 + 1] = g.y(r.y, zr)
+                buf.depth[v] = zr.toFloat()
+                // Нормаль к поверхности эллипса, наклонённая по тому, как срез меняется с высотой.
+                var nx = r.b * c
+                var ny = -(r.da * r.b * c * c + r.a * r.db * s * s)
+                var nz = r.a * s
+                val nl = sqrt(nx * nx + ny * ny + nz * nz)
+                if (nl < 1e-9) {
+                    nx = 0.0; ny = -1.0; nz = 0.0
+                } else {
+                    nx /= nl; ny /= nl; nz /= nl
+                }
+                val rx = nx * cy + nz * sy
+                val rz = -nx * sy + nz * cy
+                val face = -ny * sp + rz * cp
+                buf.facing[v] = face.toFloat()
+                val d = rx * Lx + ny * Ly + rz * Lz
+                val half = d * 0.5 + 0.5
+                val light = (half * half).toFloat()
+                val spec = Math.pow(maxOf(0.0, rx * hx + ny * hy + rz * hz), 28.0).toFloat() * 0.22f
+                val rim = Math.pow(1 - maxOf(0.0, face).coerceAtMost(1.0), 3.0).toFloat() * 0.38f
+                buf.colors[v] = shade(pal, light, spec, rim)
+                v++
+            }
+        }
+    }
+
+    var q = 0
+    var base = 0
+    for ((index, chain) in mesh.chains.withIndex()) {
+        // Ноги рисуем раньше туловища: туловище выше и закрывает их верх, а между собой ноги сортируются по глубине.
+        val group = if (index == 0) 1L shl 34 else 0L
+        for (i in 0 until chain.size - 1) {
+            for (k in 0 until SEGMENTS) {
+                val a = base + i * SEGMENTS + k
+                val b = base + i * SEGMENTS + (k + 1) % SEGMENTS
+                val c = a + SEGMENTS
+                val d = b + SEGMENTS
+                val face = buf.facing[a] + buf.facing[b] + buf.facing[c] + buf.facing[d]
+                if (face < -0.08f) continue
+                val depth = (buf.depth[a] + buf.depth[b] + buf.depth[c] + buf.depth[d]) / 4
+                // Ключ сортировки: глубина в старших битах, номер четырёхугольника — в младших.
+                val key = ((depth * 256).toLong() + (1L shl 30) + group) shl 24
+                buf.keys[q++] = key or (a.toLong() and 0xFFFFFF)
+            }
+        }
+        base += chain.size * SEGMENTS
+    }
+    java.util.Arrays.sort(buf.keys, 0, q)
+    var n = 0
+    for (j in 0 until q) {
+        val a = (buf.keys[j] and 0xFFFFFF).toInt()
+        val k = a % SEGMENTS
+        val b = a - k + (k + 1) % SEGMENTS
+        val c = a + SEGMENTS
+        val d = b + SEGMENTS
+        buf.indices[n++] = a.toShort()
+        buf.indices[n++] = c.toShort()
+        buf.indices[n++] = d.toShort()
+        buf.indices[n++] = a.toShort()
+        buf.indices[n++] = d.toShort()
+        buf.indices[n++] = b.toShort()
+    }
+    drawIntoCanvas { canvas ->
+        canvas.nativeCanvas.drawVertices(
+            android.graphics.Canvas.VertexMode.TRIANGLES,
+            vertices * 2, buf.pos, 0,
+            null, 0,
+            buf.colors, 0,
+            buf.indices, 0, n,
+            buf.paint,
+        )
+    }
+}
+
+/** Цвет вершины: от тени через основной тон к свету, плюс блик и отсвет по краю. */
+private fun shade(p: ModelPalette, light: Float, spec: Float, rim: Float): Int {
+    val t = light.coerceIn(0f, 1f)
+    var c = if (t < 0.5f) mixArgb(p.deep, p.base, t / 0.5f) else mixArgb(p.base, p.light, (t - 0.5f) / 0.5f)
+    if (rim > 0f) c = mixArgb(c, p.rim, rim)
+    if (spec > 0f) c = mixArgb(c, 0xFFFFFFFF.toInt(), spec)
+    return c
+}
+
+private fun mixArgb(a: Int, b: Int, t: Float): Int {
+    fun ch(shift: Int): Int {
+        val x = (a ushr shift) and 0xFF
+        val y = (b ushr shift) and 0xFF
+        return (x + ((y - x) * t).toInt()).coerceIn(0, 255)
+    }
+    return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
+}
+
+/** Левый и правый край каждой цепочки в проекции — контур поверх сетки сглаживает её ступенчатый край. */
+private fun silhouette(g: Geometry, chain: List<Ring>, yaw: Double): Pair<List<Offset>, List<Offset>> {
+    val cy = cos(yaw)
+    val sy = sin(yaw)
+    val left = ArrayList<Offset>(chain.size)
+    val right = ArrayList<Offset>(chain.size)
+    for (r in chain) {
+        val px = r.cx * cy + r.cz * sy
+        val pz = -r.cx * sy + r.cz * cy
+        val ha = r.a * cy
+        val hb = r.b * sy
+        val half = sqrt(ha * ha + hb * hb)
+        val yy = g.y(r.y, pz)
+        left += Offset(g.x(px - half), yy)
+        right += Offset(g.x(px + half), yy)
+    }
+    return left to right
+}
+
+private fun DrawScope.drawSilhouette(g: Geometry, mesh: BodyMesh, yaw: Double, color: Color) {
+    val stroke = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+    mesh.chains.forEachIndexed { i, all ->
+        val chain = all.drop(mesh.hidden(i))
+        if (chain.size < 2) return@forEachIndexed
+        val (left, right) = silhouette(g, chain, yaw)
+        listOf(left, right).forEach { side ->
+            val path = Path().apply {
+                moveTo(side.first().x, side.first().y)
+                side.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(path, color, style = stroke)
+        }
+    }
+}
+
+/** Прошлый замер — пунктирный контур поверх. */
+private fun DrawScope.drawGhost(g: Geometry, mesh: BodyMesh, yaw: Double, color: Color) {
+    val stroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+    mesh.chains.forEachIndexed { i, all ->
+        val chain = all.drop(mesh.hidden(i))
+        if (chain.size < 2) return@forEachIndexed
+        val (left, right) = silhouette(g, chain, yaw)
+        listOf(left, right).forEach { side ->
+            val path = Path().apply {
+                moveTo(side.first().x, side.first().y)
+                side.drop(1).forEach { lineTo(it.x, it.y) }
+            }
+            drawPath(path, color.copy(alpha = 0.8f), style = stroke)
+        }
+    }
+}
+
+/**
+ * Кольца зон обхватов — передняя половина эллипса чуть снаружи поверхности. Выбранная зона толще и ярче,
+ * остальные приглушены.
+ */
+private fun DrawScope.drawZones(g: Geometry, mesh: BodyMesh, heightCm: Double, yaw: Double, accent: Color, selected: BodyZone?) {
+    val cy = cos(yaw)
+    val sy = sin(yaw)
+    BodyZone.entries.forEach { zone ->
+        val y = (zone.from + zone.to) / 2 * heightCm
+        val chains = if (zone == BodyZone.THIGH) mesh.chains.drop(1) else mesh.chains.take(1)
+        val on = selected == zone
+        val color = when {
+            selected == null -> accent.copy(alpha = 0.85f)
+            on -> accent
+            else -> accent.copy(alpha = 0.25f)
+        }
+        val width = (if (on) 3f else 1.6f).dp.toPx()
+        chains.forEach { chain ->
+            val r = chain.minByOrNull { abs(it.y - y) }?.takeIf { abs(it.y - y) < 4 } ?: return@forEach
+            val pz = -r.cx * sy + r.cz * cy
+            val path = Path()
+            var started = false
+            for (k in 0..72) {
+                val tau = 2 * PI * k / 72
+                val x = r.cx + r.a * 1.02 * cos(tau)
+                val z = r.cz + r.b * 1.02 * sin(tau)
+                val xr = x * cy + z * sy
+                val zr = -x * sy + z * cy
+                if (zr < pz) {
+                    started = false
+                    continue
+                }
+                val sx = g.x(xr)
+                val syy = g.y(r.y, zr)
+                if (!started) path.moveTo(sx, syy) else path.lineTo(sx, syy)
+                started = true
+            }
+            drawPath(path, color, style = Stroke(width = width, cap = StrokeCap.Round))
+        }
+    }
+}
+
+/** Мягкая тень на полу под ступнями. */
+private fun DrawScope.drawFloorShadow(g: Geometry, shape: BodyShape, color: Color) {
+    val cx = g.cx
+    val cy = g.y(shape.heightCm)
+    val rx = 26f * g.scale
+    val ry = rx * 0.22f
+    drawOval(
+        Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), center = Offset(cx, cy), radius = rx),
+        topLeft = Offset(cx - rx, cy - ry),
+        size = androidx.compose.ui.geometry.Size(rx * 2, ry * 2),
+    )
+}
+
+/** Линия сканера на границе проявления: светлая полоса и мягкое свечение над ней. */
+private fun DrawScope.drawScanLine(y: Float, color: Color, progress: Float) {
+    val fade = (1f - progress).coerceIn(0f, 1f).let { if (progress < 0.08f) progress / 0.08f else it.coerceAtMost(1f) }
+    val glow = 28.dp.toPx()
+    drawRect(
+        Brush.verticalGradient(listOf(color.copy(alpha = 0f), color.copy(alpha = 0.16f * fade)), startY = y - glow, endY = y),
+        topLeft = Offset(0f, y - glow),
+        size = androidx.compose.ui.geometry.Size(size.width, glow),
+    )
+    drawLine(
+        Brush.horizontalGradient(listOf(color.copy(alpha = 0f), color.copy(alpha = 0.9f * fade), color.copy(alpha = 0f))),
+        Offset(size.width * 0.08f, y),
+        Offset(size.width * 0.92f, y),
+        strokeWidth = 2.dp.toPx(),
+        cap = StrokeCap.Round,
+    )
 }
 
 private fun lerp(a: Color, b: Color, t: Float) = Color(

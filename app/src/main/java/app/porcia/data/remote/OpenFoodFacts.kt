@@ -59,18 +59,28 @@ class OpenFoodFactsClient(
         .callTimeout(20, TimeUnit.SECONDS)
         .build(),
 ) {
+    /**
+     * Карточка по штрихкоду. Один и тот же код в карточках записан по-разному: UPC из 12 цифр бывает
+     * сохранён 13-значным с нулём впереди и наоборот, — пробуем оба написания.
+     */
     suspend fun lookup(barcode: String): BarcodeLookup = withContext(Dispatchers.IO) {
+        for (code in codeVariants(barcode)) {
+            val r = fetchProduct(barcode, code)
+            if (r != BarcodeLookup.NotFound) return@withContext r
+        }
+        BarcodeLookup.NotFound
+    }
+
+    private fun fetchProduct(barcode: String, code: String): BarcodeLookup {
         val request = Request.Builder()
-            .url("https://world.openfoodfacts.org/api/v2/product/$barcode?fields=$FIELDS,$COMPOSITION_FIELDS")
+            .url("https://world.openfoodfacts.org/api/v2/product/$code?fields=$FIELDS,$COMPOSITION_FIELDS")
             .header("User-Agent", USER_AGENT)
             .build()
-        try {
+        return try {
             http.newCall(request).execute().use { response ->
                 val body = response.body.string()
-                if (response.code == 404) return@withContext BarcodeLookup.NotFound
-                if (!response.isSuccessful) {
-                    return@withContext BarcodeLookup.Failed("Сервер базы продуктов ответил ошибкой ${response.code}")
-                }
+                if (response.code == 404) return BarcodeLookup.NotFound
+                if (!response.isSuccessful) return BarcodeLookup.Failed("Сервер базы продуктов ответил ошибкой ${response.code}")
                 parseLookup(barcode, body)
             }
         } catch (e: IOException) {
@@ -137,7 +147,7 @@ class OpenFoodFactsClient(
     }
 
     companion object {
-        private const val USER_AGENT = "Porcia-Android/2.0"
+        private const val USER_AGENT = "Porcia-Android/2.2"
         private const val PAGE_SIZE = 24
         private const val FIELDS =
             "code,product_name,product_name_ru,product_name_en,generic_name,brands,nutriments,serving_quantity"
@@ -149,6 +159,13 @@ class OpenFoodFactsClient(
                 "ingredients_tags,labels_tags"
 
         private val json = Json { ignoreUnknownKeys = true }
+
+        /** Написания одного кода: как отсканировали, UPC-A с нулём впереди (EAN-13) и EAN-13 без ведущего нуля. */
+        fun codeVariants(code: String): List<String> = buildList {
+            add(code)
+            if (code.length == 12) add("0$code")
+            if (code.length == 13 && code[0] == '0') add(code.drop(1))
+        }
 
         /** Разбор ответа API v2. null — продукта нет или у него нет калорийности. */
         fun parse(barcode: String, body: String): ProductEntity? {

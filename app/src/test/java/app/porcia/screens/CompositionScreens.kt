@@ -115,6 +115,40 @@ abstract class CompositionTour(private val dark: Boolean) {
     }
 
     @Test
+    fun productNotFoundFinder() {
+        // Кода нет нигде; по названию Open Food Facts отдаёт два сырка с КБЖУ.
+        val search = """{"products":[
+            {"code":"4607000000011","product_name_ru":"Сырок глазированный ванильный 26%","brands":"Б.Ю. Александров",
+             "nutriments":{"energy-kcal_100g":413,"proteins_100g":8.5,"fat_100g":26,"carbohydrates_100g":35,"sugars_100g":32}},
+            {"code":"4607000000028","product_name_ru":"Сырок творожный глазированный с ванилином","brands":"Ростагроэкспорт",
+             "nutriments":{"energy-kcal_100g":407,"proteins_100g":8,"fat_100g":24.5,"carbohydrates_100g":39}}]}"""
+        app.container.diary.off = OpenFoodFactsClient(
+            OkHttpClient.Builder().addInterceptor(
+                Interceptor { chain ->
+                    val url = chain.request().url
+                    val (code, body) = if (url.encodedPath.contains("search")) 200 to search else 404 to """{"status":0}"""
+                    okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1).code(code).message("")
+                        .body(okhttp3.ResponseBody.create(null, body)).build()
+                },
+            ).build(),
+        )
+        val vm = ProductViewModel(app.container, LocalDate.now(), Meal.SNACK, null, "4699999999990")
+        compose.setContent { PorciaTheme(darkTheme = dark) { ProductScreen(vm, {}, {}) } }
+        repeat(80) { if (vm.state !is ProductState.Form) { Thread.sleep(250); compose.mainClock.advanceTimeBy(250); compose.waitForIdle() } }
+        assertTrue(vm.state is ProductState.Form)
+        assertTrue(vm.showFinder)
+        vm.finderQuery = "сырок глазированный"
+        vm.findSimilar()
+        repeat(80) { if (vm.finder !is app.porcia.ui.food.SimilarState.Done) { Thread.sleep(150); compose.mainClock.advanceTimeBy(150); compose.waitForIdle() } }
+        val done = vm.finder as app.porcia.ui.food.SimilarState.Done
+        assertTrue(done.items.first().name.startsWith("Сырок глазированный"))
+        vm.useSimilar(done.items.first())
+        assertTrue(vm.name.startsWith("Сырок"))
+        assertTrue(parseNumber(vm.kcal) == 413.0)
+        shot("28b_product_finder")
+    }
+
+    @Test
     fun additivesBook() {
         val book = app.container.additives
         compose.setContent { PorciaTheme(darkTheme = dark) { AdditivesScreen(book, onBack = {}) } }
