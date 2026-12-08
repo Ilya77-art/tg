@@ -1,0 +1,11 @@
+rows 4577686
+products 2343805
+with_nutrition 2318691
+name_only 25114
+cis 63357
+dropped_name_only_outside_cis 785516
+dropped_store_code 469669
+dropped_us_canada_only 973999
+estimate_keys 40569
+shards 2
+bytes 52247892

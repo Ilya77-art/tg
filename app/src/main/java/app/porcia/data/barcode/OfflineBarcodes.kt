@@ -1,6 +1,8 @@
 package app.porcia.data.barcode
 
 import android.content.res.AssetManager
+import org.tukaani.xz.LZMA2InputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileInputStream
@@ -34,13 +36,15 @@ interface ShardSource {
 }
 
 /**
- * Офлайн-база штрихкодов — выгрузка Open Food Facts, собранная tools/barcodes/build.py (формат описан там).
- * Части базы отсортированы по коду; внутри — блоки по 64 записи, сжатые zlib, и индекс первых кодов.
- * Поиск: двоичный по индексу, затем распаковка одного блока (~5 КБ) — доли миллисекунды.
+ * Офлайн-база штрихкодов — выгрузка Open Food Facts, собранная tools/barcodes/build.py (формат и что в неё
+ * входит описаны там). Части базы отсортированы по коду; внутри — индекс первых кодов и блоки по 1024 записи,
+ * каждый сжат LZMA2 (в первой версии формата — zlib). Поиск: двоичный по индексу, затем распаковка
+ * одного блока (~45 КБ) — около миллисекунды.
  */
 class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
     private class Shard(
         val src: ShardSource,
+        val version: Int,
         val firsts: LongArray,
         val offsets: IntArray,
         val lengths: IntArray,
@@ -63,14 +67,16 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
         val block = lastAtMost(shard.firsts, gtin)
         if (block < 0) return null
         val raw = shard.src.read(shard.dataStart + shard.offsets[block], shard.lengths[block])
-        return find(inflate(raw), shard.firsts[block], gtin)
+        val data = if (shard.version >= 2) unlzma(raw) else inflate(raw)
+        return find(data, shard.firsts[block], gtin)
     }
 
     private fun open(src: ShardSource): Shard {
         val head = ByteBuffer.wrap(src.read(0, HEADER))
         val magic = ByteArray(4).also { head.get(it) }
         require(String(magic, Charsets.US_ASCII) == "PBC1") { "не база штрихкодов" }
-        head.short // версия
+        val version = head.short.toInt()
+        require(version in 1..2) { "версия базы $version" }
         head.short // записей в блоке
         val count = head.int
         val blocks = head.int
@@ -83,7 +89,7 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
             offsets[i] = index.int
             lengths[i] = index.int
         }
-        return Shard(src, firsts, offsets, lengths, HEADER.toLong() + blocks * INDEX_ENTRY, count)
+        return Shard(src, version, firsts, offsets, lengths, HEADER.toLong() + blocks * INDEX_ENTRY, count)
     }
 
     private fun find(data: ByteArray, first: Long, gtin: Long): OfflineProduct? {
@@ -123,6 +129,9 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
     companion object {
         private const val HEADER = 16
         private const val INDEX_ENTRY = 16
+
+        /** Словарь LZMA2 блоков второй версии — DICT в tools/barcodes/build.py. */
+        private const val LZMA2_DICT = 1 shl 17
         private val SCALES = doubleArrayOf(10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0, 100.0, 1.0)
 
         /** Папка базы в assets. */
@@ -168,6 +177,9 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
             }
             return ans
         }
+
+        private fun unlzma(raw: ByteArray): ByteArray =
+            LZMA2InputStream(ByteArrayInputStream(raw), LZMA2_DICT).use { it.readBytes() }
 
         private fun inflate(raw: ByteArray): ByteArray {
             val inf = Inflater()

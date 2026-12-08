@@ -46,8 +46,8 @@ android {
 
     splits {
         abi {
-            // MediaPipe и LiteRT тянут нативные библиотеки. Отдельный APK на архитектуру: общий
-            // с обеими не влезает в 500 МБ. arm64-v8a — все телефоны последних лет, armeabi-v7a — старые 32-битные.
+            // MediaPipe и LiteRT тянут нативные библиотеки. Отдельный APK на архитектуру — каждый меньше 400 МБ.
+            // arm64-v8a — все телефоны последних лет, armeabi-v7a — старые 32-битные.
             isEnable = true
             reset()
             include("arm64-v8a", "armeabi-v7a")
@@ -90,6 +90,9 @@ android {
     }
 
     packaging {
+        // Нативные библиотеки и dex сжаты в APK (система распакует их при установке): так APK меньше на ~30 МБ.
+        jniLibs { useLegacyPackaging = true }
+        dex { useLegacyPackaging = true }
         resources {
             excludes += setOf(
                 "/META-INF/{AL2.0,LGPL2.1}",
@@ -158,6 +161,7 @@ dependencies {
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.litert)
     implementation(libs.litert.gpu)
+    implementation(libs.xz)
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)

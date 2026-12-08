@@ -2,6 +2,14 @@
 
 python3 -I tools/barcodes/build.py <slim.tsv.gz> <out-dir>
 
+Что попадает в базу. Приложение ищет код сначала здесь, потом в Open Food Facts онлайн, поэтому
+в офлайн-базу не кладём то, что в России и СНГ не отсканируешь, — при сети оно всё равно найдётся:
+  - внутренние коды магазинов (EAN-13 на «2», UPC на «02»/«04»): они не уникальны, в чужом магазине
+    тот же код — другой товар;
+  - товары, которые продаются только в США и Канаде;
+  - товары без КБЖУ (только название), кроме продающихся в СНГ.
+Товары СНГ (по странам продажи в Open Food Facts или по префиксу GS1) остаются все.
+
 Пишет в <out-dir>:
   barcodes-N.bin   — части базы (каждая ≤ SHARD_BYTES, чтобы файлы влезали в git), формат ниже;
   estimates.tsv    — медианы КБЖУ по первым словам названия: для продуктов, у которых в базе
@@ -11,7 +19,8 @@ python3 -I tools/barcodes/build.py <slim.tsv.gz> <out-dir>
 Формат части (big-endian):
   "PBC1" | u16 версия | u16 записей в блоке | u32 записей | u32 блоков
   индекс: блоков × (i64 первый GTIN, u32 смещение блока от начала данных, u32 длина блока)
-  данные: блоки, каждый сжат zlib.
+  данные: блоки, каждый сжат отдельно: версия 1 — zlib, версия 2 — «сырой» поток LZMA2
+  со словарём DICT байт (как у xz, без заголовков).
 Блок — записи подряд, отсортированные по GTIN:
   varint разница GTIN с предыдущей записью (у первой — с первым GTIN блока, то есть 0)
   u16 маска полей: 0 ккал, 1 белки, 2 жиры, 3 углеводы, 4 сахара, 5 клетчатка, 6 насыщ. жиры,
@@ -21,14 +30,25 @@ python3 -I tools/barcodes/build.py <slim.tsv.gz> <out-dir>
 
 GTIN — штрихкод как число: «0012345678905» и «12345678905» — один и тот же код (GS1 дополняет нулями).
 """
-import array, csv, gzip, html, math, os, re, struct, sys, zlib
+import array, csv, gzip, html, lzma, math, os, re, struct, sys
 from collections import defaultdict
 
 csv.field_size_limit(1 << 30)
 
-BLOCK = 64
+BLOCK = 1024
+DICT = 1 << 17
 SHARD_BYTES = 45 * 1024 * 1024
 MIN_N = 15
+LZMA2 = [{"id": lzma.FILTER_LZMA2, "preset": 9 | lzma.PRESET_EXTREME, "dict_size": DICT, "lc": 3, "lp": 0, "pb": 0}]
+
+CIS_COUNTRIES = {
+    "en:russia", "en:belarus", "en:kazakhstan", "en:ukraine", "en:uzbekistan", "en:armenia", "en:georgia",
+    "en:azerbaijan", "en:kyrgyzstan", "en:moldova", "en:tajikistan", "en:turkmenistan",
+}
+# Префиксы GS1 стран СНГ: Россия 460–469, Киргизия 470, Азербайджан 476, Узбекистан 478, Беларусь 481,
+# Украина 482, Молдова 484, Армения 485, Грузия 486, Казахстан 487, Таджикистан 488.
+CIS_PREFIXES = tuple(str(p) for p in range(460, 470)) + ("470", "476", "478", "481", "482", "484", "485", "486", "487", "488")
+NORTH_AMERICA = {"en:united-states", "en:canada"}
 
 F_KCAL, F_P, F_F, F_C, F_SUG, F_FIB, F_SAT, F_SALT, F_SERV, F_DRINK = range(10)
 
@@ -58,6 +78,19 @@ WORD = re.compile(r"[a-zа-я]{3,}")
 
 def words(name):
     return WORD.findall(name.lower().replace("ё", "е"))
+
+
+def gs1(code):
+    """Код в виде EAN-13 (EAN-8 — как есть): по первым цифрам видно, кто выдал номер."""
+    return code if len(code) == 8 else str(int(code)).zfill(13)[-13:]
+
+
+def store_code(code):
+    """Внутренний код магазина: EAN-13 на «2» (весовой товар, своя нумерация) или UPC на «02»/«04»."""
+    if len(code) == 8:
+        return False
+    c = gs1(code)
+    return c[0] == "2" or c[:2] in ("02", "04")
 
 
 def varint(n, out):
@@ -110,10 +143,13 @@ def main(src, dst):
             cats = row["categories_tags"]
             drink = "en:beverages" in cats and "en:dairies" not in cats
             has = kcal is not None
+            countries = set(filter(None, row["countries_tags"].split(",")))
+            cis = bool(countries & CIS_COUNTRIES) or gs1(code).startswith(CIS_PREFIXES)
+            us_only = bool(countries & NORTH_AMERICA) and countries <= NORTH_AMERICA | {"en:world"}
             score = (2 if has else 0) + (1 if name else 0) + min(int(row["unique_scans_n"] or 0), 1000) / 2000
             old = best.get(gtin)
             if old is None or score > old[0]:
-                best[gtin] = (score, (name, brand, vals, drink))
+                best[gtin] = (score, (name, brand, vals, drink), (cis, store_code(code), us_only, has))
             if has and name and None not in (p, fat, c):
                 n_nutr += 1
                 w = words(name)
@@ -142,6 +178,15 @@ def main(src, dst):
             out.write(f"{k}\t{n}\t{spread:.2f}\t{kc:.0f}\t{p:.1f}\t{fa:.1f}\t{c:.1f}\n")
 
     # --- Двоичная база ---
+    dropped = defaultdict(int)
+    for g in list(best):
+        cis, store, us_only, has = best[g][2]
+        if cis:
+            continue
+        why = "store_code" if store else "us_canada_only" if us_only else None if has else "name_only_outside_cis"
+        if why:
+            dropped[why] += 1
+            del best[g]
     codes = sorted(best)
     scales = {F_KCAL: 10, F_P: 10, F_F: 10, F_C: 10, F_SUG: 10, F_FIB: 10, F_SAT: 10, F_SALT: 100, F_SERV: 1}
 
@@ -170,7 +215,7 @@ def main(src, dst):
             bb = brand.encode("utf-8")
             varint(len(bb), out)
             out += bb
-        return zlib.compress(bytes(out), 9)
+        return lzma.compress(bytes(out), format=lzma.FORMAT_RAW, filters=LZMA2)
 
     blocks = []
     for i in range(0, len(codes), BLOCK):
@@ -193,7 +238,7 @@ def main(src, dst):
             os.remove(os.path.join(dst, old))
     for si, sh in enumerate(shards):
         count = sum(b[1] for b in sh)
-        head = b"PBC1" + struct.pack(">HHII", 1, BLOCK, count, len(sh))
+        head = b"PBC1" + struct.pack(">HHII", 2, BLOCK, count, len(sh))
         index = bytearray()
         off = 0
         for first, _, data in sh:
@@ -206,8 +251,10 @@ def main(src, dst):
                 out.write(b[2])
 
     with_nutr = sum(1 for g in codes if best[g][1][2][F_KCAL] is not None)
+    cis_n = sum(1 for g in codes if best[g][2][0])
     with open(os.path.join(dst, "stats.txt"), "w") as out:
         print(f"rows {n_rows}\nproducts {len(codes)}\nwith_nutrition {with_nutr}\nname_only {len(codes) - with_nutr}\n"
+              f"cis {cis_n}\n" + "".join(f"dropped_{k} {v}\n" for k, v in sorted(dropped.items())) +
               f"estimate_keys {len(est_rows)}\nshards {len(shards)}\nbytes {sum(len(b[2]) + 16 for b in blocks)}", file=out)
     print(open(os.path.join(dst, "stats.txt")).read())
 

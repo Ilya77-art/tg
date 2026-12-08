@@ -20,7 +20,7 @@ class OfflineBarcodesTest {
 
     @Test
     fun holdsMillionsOfProducts() {
-        assertTrue("в базе ${base.size}", base.size > 4_000_000)
+        assertTrue("в базе ${base.size}", base.size > 2_000_000)
     }
 
     @Test
@@ -38,10 +38,18 @@ class OfflineBarcodesTest {
     @Test
     fun leadingZerosDoNotMatter() {
         // UPC-A сканер отдаёт 12 цифр, в базе код записан 13-значным с нулём впереди.
-        val a = base.lookup("049000000443")
-        val b = base.lookup("0049000000443")
+        val a = base.lookup("016229001711")
+        val b = base.lookup("0016229001711")
         assertNotNull(a)
         assertEquals(a, b)
+    }
+
+    @Test
+    fun leavesOutWhatIsNotSoldHere() {
+        // Внутренний код французского магазина: в другом магазине тот же код — другой товар.
+        assertNull(base.lookup("2000000000093"))
+        // Продаётся только в США — при сети найдётся онлайн.
+        assertNull(base.lookup("0000609124107"))
     }
 
     @Test

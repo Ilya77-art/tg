@@ -40,7 +40,7 @@ class AppContainer(private val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val db = AppDatabase.create(context)
     val profileStore = ProfileStore(context)
-    /** Офлайн-база штрихкодов: 4,5 млн продуктов из выгрузки Open Food Facts. */
+    /** Офлайн-база штрихкодов: 2,3 млн продуктов из выгрузки Open Food Facts (что в неё входит — tools/barcodes/build.py). */
     val barcodes: OfflineBarcodes by lazy { OfflineBarcodes.fromAssets(context.assets) }
 
     private val nameEstimator by lazy {
