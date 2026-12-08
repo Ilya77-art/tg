@@ -78,6 +78,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.hypot
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -179,7 +181,7 @@ fun BodyModelCard(
                 // Состояния читаются здесь, при рисовании: поворот и анимации перерисовывают холст без перекомпоновки.
                 val k = morph.value
                 val shown = if (k < 1f && previous != null) BodyMesh.of(BodyMesh.lerp(previous, shape, k)) else mesh
-                val geo = Geometry(this, shape)
+                val geo = Geometry(this, shape, reach = maxOf(mesh.reach, shown.reach))
                 val r = reveal.value
                 val y = yaw.toDouble()
                 drawFloorShadow(geo, shape, palette.shadow)
@@ -311,7 +313,7 @@ private fun nearestEquivalent(target: Float, current: Float): Float {
 }
 
 /** Масштаб и привязка модели к холсту: рост по высоте, ось тела по центру. */
-private class Geometry(scope: DrawScope, shape: BodyShape, fixedScale: Float? = null) {
+private class Geometry(scope: DrawScope, shape: BodyShape, fixedScale: Float? = null, reach: Double = 0.0) {
     val pitch = 0.17 // смотрим чуть сверху — кольца срезов видны эллипсами
     val top: Float
     val cx: Float = scope.size.width / 2
@@ -319,7 +321,9 @@ private class Geometry(scope: DrawScope, shape: BodyShape, fixedScale: Float? = 
 
     init {
         val pad = 12f
-        val maxHalf = shape.rows.flatMap { it.parts }.maxOfOrNull { abs(it.x) + maxOf(it.width, it.depth) / 2 } ?: 30.0
+        val body = shape.rows.flatMap { it.parts }.maxOfOrNull { abs(it.x) + maxOf(it.width, it.depth) / 2 } ?: 30.0
+        // Руки шире туловища: модель при повороте не должна вылезать за края.
+        val maxHalf = maxOf(body, reach)
         scale = fixedScale ?: minOf(
             ((scope.size.height - 2 * pad) / (shape.heightCm * cos(pitch) + maxHalf * sin(pitch))).toFloat(),
             ((scope.size.width / 2 - pad) / maxHalf).toFloat(),
@@ -365,27 +369,141 @@ private class Ring(val y: Double, val cx: Double, val cz: Double, val a: Double,
     var db = 0.0
 }
 
+private enum class MeshPart { TORSO, LEG, ARM }
+
 /**
- * Поверхность для рисования: цепочки срезов (туловище с головой, ноги), сглаженные по высоте,
+ * Поверхность для рисования: цепочки срезов (туловище с головой, ноги, руки), сглаженные по высоте,
  * чтобы ступеньки между срезами фото не читались как «стопка блинов»; макушка закрыта куполом.
  * Замеры считаются по исходной форме, сглаживание — только для глаз.
+ *
+ * Рук на снимках замера нет (их отводят от туловища, и в силуэт они не входят), поэтому руки строятся
+ * по пропорциям: длина от плеча до кончиков пальцев ≈ 0,44 роста, локоть на 0,19, запястье на 0,33;
+ * толщина — от ширины плеч на снимке. Руки опущены и отведены ровно настолько, чтобы не касаться
+ * бёдер этой фигуры.
  */
-private class BodyMesh(val chains: List<List<Ring>>) {
-    private val seatBottom = chains.firstOrNull()?.lastOrNull()?.y ?: Double.NEGATIVE_INFINITY
+private class BodyMesh(
+    val chains: List<List<Ring>>,
+    val parts: List<MeshPart>,
+    private val roots: List<Int>,
+    /** Сторона руки: −1 — левая на экране анфас, +1 — правая; у остальных 0. */
+    val sides: List<Int>,
+) {
+    val seatBottom = chains.firstOrNull()?.lastOrNull()?.y ?: Double.NEGATIVE_INFINITY
 
-    /** Сколько первых срезов цепочки спрятано внутри таза (верх ног) — их не обводим. */
-    fun hidden(chain: Int): Int =
-        if (chain == 0) 0 else chains[chain].indexOfFirst { it.y >= seatBottom }.let { if (it < 0) chains[chain].size else it }
+    /** Как далеко от оси вращения заходит поверхность, см. */
+    val reach: Double = chains.flatten().maxOfOrNull { hypot(it.cx, it.cz) + maxOf(it.a, it.b) } ?: 0.0
+
+    /** Сколько первых срезов цепочки спрятано внутри тела (верх ног в тазу, плечо руки) — их не обводим. */
+    fun hidden(chain: Int): Int = when (parts[chain]) {
+        MeshPart.TORSO -> 0
+        MeshPart.ARM -> roots[chain]
+        MeshPart.LEG -> chains[chain].indexOfFirst { it.y >= seatBottom }.let { if (it < 0) chains[chain].size else it }
+    }
 
     companion object {
         fun of(shape: BodyShape): BodyMesh {
-            val out = chains(shape).mapIndexed { index, chain ->
+            val body = chains(shape).mapIndexed { index, chain ->
                 var rings = smooth(chain.map { (y, p) -> Ring(y, p.x, p.z, p.width / 2, p.depth / 2) })
                 rings = if (index == 0) seat(dome(rings)) else rooted(rings)
-                slopes(rings)
                 rings
             }
-            return BodyMesh(out)
+            val arms = body.firstOrNull()?.let { torso -> listOf(-1, 1).mapNotNull { arm(torso, body.drop(1), shape.heightCm, it) } }.orEmpty()
+            val chains = body + arms.map { it.first }
+            chains.forEach(::slopes)
+            val parts = body.indices.map { if (it == 0) MeshPart.TORSO else MeshPart.LEG } + arms.map { MeshPart.ARM }
+            val roots = body.map { 0 } + arms.map { it.second }
+            val sides = body.map { 0 } + listOf(-1, 1).take(arms.size)
+            return BodyMesh(chains, parts, roots, sides)
+        }
+
+        /** Срез цепочки на высоте [y] (линейно между соседними), null — цепочка эту высоту не проходит. */
+        private fun at(chain: List<Ring>, y: Double): Ring? {
+            val i = chain.indexOfFirst { it.y >= y }
+            if (i < 0) return null
+            if (i == 0) return if (chain[0].y - y < 1e-6) chain[0] else null
+            val p = chain[i - 1]
+            val n = chain[i]
+            val t = ((y - p.y) / (n.y - p.y).coerceAtLeast(1e-6)).coerceIn(0.0, 1.0)
+            return Ring(y, p.cx + (n.cx - p.cx) * t, p.cz + (n.cz - p.cz) * t, p.a + (n.a - p.a) * t, p.b + (n.b - p.b) * t)
+        }
+
+        // Толщина руки по длине (доля толщины плеча): плечо, локоть, предплечье, запястье.
+        private val ARM_T = doubleArrayOf(0.0, 0.1, 0.25, 0.42, 0.5, 0.64, 0.755)
+        private val ARM_A = doubleArrayOf(1.0, 0.97, 0.86, 0.72, 0.76, 0.6, 0.42)
+        private val ARM_B = doubleArrayOf(1.05, 1.0, 0.9, 0.76, 0.8, 0.66, 0.56)
+
+        /**
+         * Рука со стороны [side] (−1 — левая на экране, +1 — правая): срезы от плеча до кончиков пальцев
+         * и сколько первых срезов спрятано в плече.
+         */
+        private fun arm(torso: List<Ring>, legs: List<List<Ring>>, heightCm: Double, side: Int): Pair<List<Ring>, Int>? {
+            val k = heightCm / 175.0
+            // Угол плеча — где туловище под шеей почти достигло своей ширины плеч.
+            val band = torso.filter { it.y in 0.12 * heightCm..0.3 * heightCm }
+            val widest = band.maxOfOrNull { it.a } ?: return null
+            val corner = band.first { it.a >= 0.92 * widest }.y
+            val r0 = (widest * 0.3).coerceIn(3.6 * k, 7.5 * k)
+            val shoulderY = corner + 0.6 * r0
+            val s = at(torso, shoulderY) ?: return null
+            val r = r0
+            val len = 0.44 * heightCm - 0.6 * r0
+            // Внешний край руки — по краю плеча на снимке, сама рука чуть внутри туловища.
+            val sx = side * (s.a - r).coerceAtLeast(r)
+            // Насколько широко тело на высоте y с этой стороны (туловище и нога).
+            fun body(y: Double): Double = (listOf(torso) + legs).mapNotNull { at(it, y) }.maxOfOrNull { side * it.cx + it.a } ?: 0.0
+            val handHalf = 4.2 * k
+            val handThick = 1.6 * k
+            fun halfWidth(t: Double): Double = when {
+                t <= ARM_T.last() -> r * interp(ARM_T, ARM_A, t)
+                else -> handThick
+            }
+            // Кисть и предплечье не должны входить в бедро: отводим руку ровно настолько, насколько нужно.
+            var reachX = 0.03 * len
+            // Выше локтя рука прилегает к груди — проверяем от локтя вниз.
+            var t = 0.4
+            while (t <= 1.0001) {
+                val need = body(shoulderY + t * len) + 0.6 * k + halfWidth(t) - side * sx
+                reachX = maxOf(reachX, need / t)
+                t += 0.05
+            }
+            reachX = reachX.coerceAtMost(0.5 * len)
+            val tilt = cos(atan2(reachX, len))
+            val cz0 = s.cz - 0.05 * s.b
+            fun center(t: Double) = sx + side * reachX * t
+            fun depth(t: Double) = cz0 + 0.03 * len * t
+            val rings = ArrayList<Ring>()
+            // Скруглённый верх плеча — внутри туловища, виден только при повороте.
+            for (u in listOf(0.995, 0.96, 0.86, 0.68, 0.4)) {
+                val q = sqrt(1 - u * u)
+                rings += Ring(shoulderY - r * u, sx, cz0, r * q / tilt, r * 1.05 * q)
+            }
+            val roots = rings.size
+            for (i in ARM_T.indices) {
+                val tt = ARM_T[i]
+                rings += Ring(shoulderY + tt * len, center(tt), depth(tt), r * ARM_A[i] / tilt, r * ARM_B[i])
+            }
+            // Кисть ладонью к бедру: узкая по ширине, широкая спереди назад; пальцы сходятся к кончикам.
+            val wristB = r * ARM_B.last()
+            val hand = listOf(
+                Triple(0.8, handThick * 1.05, maxOf(wristB, handHalf * 0.9)),
+                Triple(0.87, handThick, handHalf),
+                Triple(0.93, handThick * 0.85, handHalf * 0.85),
+                Triple(0.975, handThick * 0.65, handHalf * 0.62),
+                Triple(1.0, handThick * 0.25, handHalf * 0.25),
+            )
+            for ((tt, a, b) in hand) rings += Ring(shoulderY + tt * len, center(tt), depth(tt) + 0.6 * k, a / tilt, b)
+            return rings to roots
+        }
+
+        private fun interp(xs: DoubleArray, ys: DoubleArray, x: Double): Double {
+            if (x <= xs.first()) return ys.first()
+            for (i in 1 until xs.size) {
+                if (x <= xs[i]) {
+                    val t = (x - xs[i - 1]) / (xs[i] - xs[i - 1])
+                    return ys[i - 1] + (ys[i] - ys[i - 1]) * t
+                }
+            }
+            return ys.last()
         }
 
         /** Промежуточная форма между замерами: срезы с одинаковой высотой смешиваются, остальные берутся из [b]. */
@@ -598,8 +716,14 @@ private fun DrawScope.drawMesh(g: Geometry, mesh: BodyMesh, yaw: Double, pal: Mo
     var base = 0
     for ((index, chain) in mesh.chains.withIndex()) {
         // Ноги рисуем раньше туловища: туловище выше и закрывает их верх, а между собой ноги сортируются по глубине.
-        val group = if (index == 0) 1L shl 34 else 0L
+        // Руки выше таза сортируются вместе с туловищем, кисти ниже — вместе с ногами.
+        val part = mesh.parts[index]
         for (i in 0 until chain.size - 1) {
+            val group = when (part) {
+                MeshPart.TORSO -> 1L shl 34
+                MeshPart.LEG -> 0L
+                MeshPart.ARM -> if ((chain[i].y + chain[i + 1].y) / 2 < mesh.seatBottom) 1L shl 34 else 0L
+            }
             for (k in 0 until SEGMENTS) {
                 val a = base + i * SEGMENTS + k
                 val b = base + i * SEGMENTS + (k + 1) % SEGMENTS
@@ -679,13 +803,24 @@ private fun silhouette(g: Geometry, chain: List<Ring>, yaw: Double): Pair<List<O
     return left to right
 }
 
+/**
+ * Края цепочки, которые видны: у рук — только внешний (внутренний уходит за туловище), и только пока
+ * модель повёрнута к нам скорее лицом или спиной, чем боком.
+ */
+private fun visibleEdges(g: Geometry, mesh: BodyMesh, i: Int, yaw: Double): List<List<Offset>> {
+    val chain = mesh.chains[i].drop(mesh.hidden(i))
+    if (chain.size < 2) return emptyList()
+    val (left, right) = silhouette(g, chain, yaw)
+    if (mesh.parts[i] != MeshPart.ARM) return listOf(left, right)
+    val c = cos(yaw)
+    if (abs(c) < 0.5) return emptyList()
+    return listOf(if (mesh.sides[i] * c > 0) right else left)
+}
+
 private fun DrawScope.drawSilhouette(g: Geometry, mesh: BodyMesh, yaw: Double, color: Color) {
     val stroke = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    mesh.chains.forEachIndexed { i, all ->
-        val chain = all.drop(mesh.hidden(i))
-        if (chain.size < 2) return@forEachIndexed
-        val (left, right) = silhouette(g, chain, yaw)
-        listOf(left, right).forEach { side ->
+    mesh.chains.indices.forEach { i ->
+        visibleEdges(g, mesh, i, yaw).forEach { side ->
             val path = Path().apply {
                 moveTo(side.first().x, side.first().y)
                 side.drop(1).forEach { lineTo(it.x, it.y) }
@@ -698,11 +833,9 @@ private fun DrawScope.drawSilhouette(g: Geometry, mesh: BodyMesh, yaw: Double, c
 /** Прошлый замер — пунктирный контур поверх. */
 private fun DrawScope.drawGhost(g: Geometry, mesh: BodyMesh, yaw: Double, color: Color) {
     val stroke = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round, pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-    mesh.chains.forEachIndexed { i, all ->
-        val chain = all.drop(mesh.hidden(i))
-        if (chain.size < 2) return@forEachIndexed
-        val (left, right) = silhouette(g, chain, yaw)
-        listOf(left, right).forEach { side ->
+    // Руки не измеряются — их прошлого контура не рисуем.
+    mesh.chains.indices.filter { mesh.parts[it] != MeshPart.ARM }.forEach { i ->
+        visibleEdges(g, mesh, i, yaw).forEach { side ->
             val path = Path().apply {
                 moveTo(side.first().x, side.first().y)
                 side.drop(1).forEach { lineTo(it.x, it.y) }
@@ -721,7 +854,8 @@ private fun DrawScope.drawZones(g: Geometry, mesh: BodyMesh, heightCm: Double, y
     val sy = sin(yaw)
     BodyZone.entries.forEach { zone ->
         val y = (zone.from + zone.to) / 2 * heightCm
-        val chains = if (zone == BodyZone.THIGH) mesh.chains.drop(1) else mesh.chains.take(1)
+        val want = if (zone == BodyZone.THIGH) MeshPart.LEG else MeshPart.TORSO
+        val chains = mesh.chains.filterIndexed { i, _ -> mesh.parts[i] == want }
         val on = selected == zone
         val color = when {
             selected == null -> accent.copy(alpha = 0.85f)
