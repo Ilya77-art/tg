@@ -38,6 +38,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.runtime.getValue
+import app.porcia.container
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -744,6 +748,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                 is ProductState.Ready -> {
                     val p = s.product
                     SectionCard {
+                        p.barcode?.let { ProductPhoto(it) }
                         Text(p.name, style = MaterialTheme.typography.titleLarge)
                         p.brand?.let { NoteText(it) }
                         p.barcode?.let { NoteText("Штрихкод $it") }
@@ -1055,4 +1060,29 @@ private fun AddBar(vm: ProductViewModel, p: ProductEntity, onAdded: () -> Unit) 
  * Внутренние коды магазинов: EAN-13 с префиксом 20–29 (весовой товар, своя выпечка). GS1 отдаёт эти
  * префиксы под коды внутри магазина, поэтому их нет ни в одной общей базе.
  */
+/**
+ * Фото упаковки из Open Food Facts: скачивается один раз по штрихкоду и хранится на телефоне.
+ * Нет фото или нет интернета — карточка просто без картинки.
+ */
+@Composable
+private fun ProductPhoto(barcode: String) {
+    val pictures = androidx.compose.ui.platform.LocalContext.current.container.pictures
+    val file by androidx.compose.runtime.produceState(pictures.cachedProduct(barcode), barcode) {
+        if (value == null) value = pictures.product(barcode)
+    }
+    val f = file ?: return
+    coil3.compose.AsyncImage(
+        model = f,
+        contentDescription = "Фото упаковки",
+        contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .background(androidx.compose.ui.graphics.Color.White)
+            .padding(8.dp),
+    )
+    Spacer(Modifier.height(12.dp))
+}
+
 internal fun isStoreCode(code: String): Boolean = code.length == 13 && code[0] == '2' && code.all { it in '0'..'9' }

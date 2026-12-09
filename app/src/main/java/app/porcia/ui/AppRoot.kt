@@ -152,14 +152,14 @@ private fun CrashReportDialog() {
     )
 }
 
-private enum class Tab(val route: String, val title: String, val icon: ImageVector) {
-    DIARY("diary", "Дневник", PlateIcons.Diary),
-    PROGRESS("progress", "Прогресс", PlateIcons.Progress),
-    BODY("body", "Тело", PlateIcons.Body),
-    PROFILE("profile", "Профиль", PlateIcons.Profile),
+/** Главные разделы — капсула вверху экрана. Профиль открывается кружком справа от неё. */
+private enum class Tab(val route: String, val title: String) {
+    DIARY("diary", "Дневник"),
+    PROGRESS("progress", "Прогресс"),
+    BODY("body", "Тело"),
 }
 
-/** Состояние на всё приложение: выбранный в дневнике день нужен и кнопке «+» на панели. */
+/** Состояние на всё приложение: выбранный в дневнике день показывает и меняет плашка даты вверху. */
 class MainNavViewModel : ViewModel() {
     val diaryDay = MutableStateFlow(LocalDate.now())
 
@@ -167,29 +167,20 @@ class MainNavViewModel : ViewModel() {
     val weighNow = MutableStateFlow(false)
 }
 
-/** У каждого раздела свой оттенок капсулы — так панель подсказывает, где вы, ещё до подписи. */
-private val Tab.hue: Hue
-    @Composable get() = LocalHues.current.let {
-        when (this) {
-            Tab.DIARY -> it.clay
-            Tab.PROGRESS -> it.berry
-            Tab.BODY -> it.sage
-            Tab.PROFILE -> it.plum
-        }
-    }
-
 internal object Routes {
     const val PHOTO = "photo/{day}/{meal}"
     const val SCAN = "scan/{day}/{meal}"
-    const val SEARCH = "search/{day}/{meal}"
+    const val SEARCH = "search/{day}/{meal}?q={q}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val NUTRIENTS = "nutrients/{day}"
     const val SOURCES = "sources"
     const val ADDITIVES = "additives"
+    const val PROFILE = "profile"
 
     fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
     fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
-    fun search(day: LocalDate, meal: Meal) = "search/${day.toEpochDay()}/${meal.name}"
+    fun search(day: LocalDate, meal: Meal, query: String = "") =
+        "search/${day.toEpochDay()}/${meal.name}?q=${android.net.Uri.encode(query)}"
     fun nutrients(day: LocalDate) = "nutrients/${day.toEpochDay()}"
     fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
         "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
@@ -209,47 +200,17 @@ internal fun MainNav(
 ) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val tabRoutes = Tab.entries.map { it.route }
     val shared: MainNavViewModel = viewModel()
-    val dial = rememberAddDialState()
-    var layerOrigin by remember { mutableStateOf(Offset.Zero) }
-    val hues = LocalHues.current
-    val addOptions = listOf(
-        AddOption(AddMethod.BARCODE, "Штрихкод", PlateIcons.Barcode, hues.berry),
-        AddOption(AddMethod.PHOTO, "Фото еды", PlateIcons.Camera, null),
-        AddOption(AddMethod.MANUAL, "Вручную", PlateIcons.Pencil, hues.sage),
-    )
     val enableSummary = rememberEnableEveningSummary()
     val context = LocalContext.current
+    var pickingDay by remember { mutableStateOf(false) }
 
-    /** «+» добавляет в открытый в дневнике день; с других вкладок — в сегодня, и дневник переходит на сегодня. */
-    fun addFood(method: AddMethod) {
-        val today = LocalDate.now()
-        val day = if (route == Tab.DIARY.route) shared.diaryDay.value else today.also { shared.diaryDay.value = it }
-        val meal = if (day == today) defaultMeal() else Meal.LUNCH
-        // Лаунчер учится, чем человек пользуется чаще, и выше ставит этот ярлык.
-        when (method) {
-            AddMethod.PHOTO -> QuickAction.PHOTO
-            AddMethod.BARCODE -> QuickAction.BARCODE
-            AddMethod.MANUAL -> null
-        }?.let { reportShortcut(context, it) }
-        nav.navigate(
-            when (method) {
-                AddMethod.PHOTO -> Routes.photo(day, meal)
-                AddMethod.BARCODE -> Routes.scan(day, meal)
-                AddMethod.MANUAL -> Routes.search(day, meal)
-            },
-        )
+    fun act(action: AdviceAction) = when (action) {
+        AdviceAction.LOG_FOOD -> nav.switchTab(Tab.DIARY.route)
+        AdviceAction.MEASURE -> nav.switchTab(Tab.BODY.route)
+        AdviceAction.PROFILE -> nav.navigate(Routes.PROFILE) { launchSingleTop = true }
+        AdviceAction.WEIGH, AdviceAction.CALIBRATE -> nav.switchTab(Tab.PROGRESS.route)
     }
-
-    fun act(action: AdviceAction) = nav.switchTab(
-        when (action) {
-            AdviceAction.LOG_FOOD -> Tab.DIARY
-            AdviceAction.MEASURE -> Tab.BODY
-            AdviceAction.PROFILE -> Tab.PROFILE
-            AdviceAction.WEIGH, AdviceAction.CALIBRATE -> Tab.PROGRESS
-        }.route,
-    )
 
     // Ярлык на значке или кнопка виджета: в сегодняшний день, к нужному экрану.
     LaunchedEffect(quick) {
@@ -270,63 +231,31 @@ internal fun MainNav(
         }
     }
 
-    // Ушли с вкладок (например, в сканер) — веер закрывается.
-    LaunchedEffect(route) { if (route !in tabRoutes) dial.close() }
-
-    Box(Modifier.fillMaxSize()) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        bottomBar = {
-            if (route in tabRoutes) {
-                val cs = MaterialTheme.colorScheme
-                // Панель «Тарелки»: тёплая подложка, тонкая линия сверху, выбранный раздел — капсула
-                // своего оттенка. В центре — место под «+»: добавить еду можно с любой вкладки.
-                NavigationBar(
-                    containerColor = cs.surfaceContainer,
-                    tonalElevation = 0.dp,
-                    modifier = Modifier.drawBehind {
-                        drawLine(cs.outlineVariant, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                    },
-                ) {
-                    Tab.entries.forEachIndexed { index, tab ->
-                        if (index == 2) AddSlot(dial, layerOrigin = { layerOrigin }, modifier = Modifier.weight(1f).height(80.dp))
-                        val selected = route == tab.route
-                        val hue = tab.hue
-                        // Иконка выбранного раздела слегка «подпрыгивает» — подтверждение, что нажатие принято.
-                        val lift by animateFloatAsState(
-                            if (selected) 1f else 0f,
-                            spring(dampingRatio = 0.55f, stiffness = 600f),
-                            label = "tabLift",
+        topBar = {
+            val selected = Tab.entries.indexOfFirst { it.route == route }
+            if (selected >= 0) {
+                val day by shared.diaryDay.collectAsState()
+                MainTopBar(
+                    tabs = Tab.entries.map { TopTab(it.title, it.route) },
+                    selected = selected,
+                    onTab = { nav.switchTab(Tab.entries[it].route) },
+                    onProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
+                ) { compact ->
+                    when (Tab.entries[selected]) {
+                        Tab.DIARY -> TopPill(
+                            text = pillDate(day, compact = compact),
+                            description = "${spokenDate(day)}. Выбрать другой день",
+                            onClick = { pickingDay = true },
                         )
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { nav.switchTab(tab.route) },
-                            icon = {
-                                Icon(
-                                    tab.icon,
-                                    contentDescription = null,
-                                    modifier = Modifier.graphicsLayer {
-                                        val s = 1f + 0.08f * lift
-                                        scaleX = s
-                                        scaleY = s
-                                    },
-                                )
-                            },
-                            label = {
-                                Text(
-                                    tab.title,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = hue.content,
-                                selectedTextColor = cs.onSurface,
-                                indicatorColor = hue.container,
-                                unselectedIconColor = cs.onSurfaceVariant,
-                                unselectedTextColor = cs.onSurfaceVariant,
-                            ),
+                        Tab.PROGRESS -> TopPill(
+                            text = "Вес",
+                            description = "Записать вес",
+                            icon = PlateIcons.Plus,
+                            onClick = { shared.weighNow.value = true },
                         )
+                        Tab.BODY -> Unit
                     }
                 }
             }
@@ -374,7 +303,14 @@ internal fun MainNav(
                     vm,
                     onNutrients = { nav.navigate(Routes.nutrients(it)) },
                     onEnableSummary = enableSummary,
+                    onSay = { text, day, meal -> nav.navigate(Routes.search(day, meal, text)) },
                 ) { method, day, meal ->
+                    // Лаунчер учится, чем человек пользуется чаще, и выше ставит этот ярлык.
+                    when (method) {
+                        AddMethod.PHOTO -> QuickAction.PHOTO
+                        AddMethod.BARCODE -> QuickAction.BARCODE
+                        AddMethod.MANUAL -> null
+                    }?.let { reportShortcut(context, it) }
                     nav.navigate(
                         when (method) {
                             AddMethod.PHOTO -> Routes.photo(day, meal)
@@ -394,9 +330,10 @@ internal fun MainNav(
                 )
             }
             composable(Tab.BODY.route) { BodyScreen(viewModel { BodyViewModel(container) }, onAction = ::act) }
-            composable(Tab.PROFILE.route) {
+            composable(Routes.PROFILE) {
                 ProfileScreen(
                     viewModel { ProfileViewModel(container) },
+                    onBack = { nav.popBackStack() },
                     onSources = { nav.navigate(Routes.SOURCES) },
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
                 )
@@ -423,9 +360,14 @@ internal fun MainNav(
                     onCode = { code -> nav.openScannedProduct(day, meal, code) },
                 )
             }
-            composable(Routes.SEARCH, arguments = dayMealArgs) { e ->
+            composable(
+                Routes.SEARCH,
+                arguments = dayMealArgs + navArgument("q") { type = NavType.StringType; defaultValue = "" },
+            ) { e ->
                 val (day, meal) = e.dayMeal()
-                val vm = viewModel { SearchViewModel(container, day, meal) }
+                // Пришли с голосом — поиск сразу по сказанному.
+                val said = e.arguments?.getString("q").orEmpty()
+                val vm = viewModel { SearchViewModel(container, day, meal).also { if (said.isNotBlank()) it.query.value = said } }
                 SearchScreen(
                     vm,
                     onBack = { nav.popBackStack() },
@@ -458,13 +400,12 @@ internal fun MainNav(
             }
         }
     }
-    AddDialLayer(
-        state = dial,
-        options = addOptions,
-        showButton = route in tabRoutes,
-        onPick = ::addFood,
-        onOrigin = { layerOrigin = it },
-    )
+    if (pickingDay) {
+        DayPickerDialog(
+            day = shared.diaryDay.value,
+            onPick = { shared.diaryDay.value = it },
+            onDismiss = { pickingDay = false },
+        )
     }
 }
 

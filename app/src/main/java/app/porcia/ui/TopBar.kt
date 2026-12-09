@@ -1,0 +1,312 @@
+package app.porcia.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.ripple
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.theme.Golos
+import app.porcia.ui.theme.pressScale
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+/** Зелёный акцент навигации: черта под выбранным разделом и кольцо вокруг профиля. */
+@Composable
+private fun navAccent(): Color =
+    if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF22A45D)
+
+private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
+private val PillLabel = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+
+private val SHORT_MONTHS = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
+private val LONG_MONTHS = listOf(
+    "января", "февраля", "марта", "апреля", "мая", "июня", "июля", "августа", "сентября", "октября", "ноября", "декабря",
+)
+
+private val DayOfWeek.short: String
+    get() = when (this) {
+        DayOfWeek.MONDAY -> "Пн"
+        DayOfWeek.TUESDAY -> "Вт"
+        DayOfWeek.WEDNESDAY -> "Ср"
+        DayOfWeek.THURSDAY -> "Чт"
+        DayOfWeek.FRIDAY -> "Пт"
+        DayOfWeek.SATURDAY -> "Сб"
+        DayOfWeek.SUNDAY -> "Вс"
+    }
+
+/** «Вт, 8 дек»; на узком экране — «8 дек»; в другом году — «8 дек 2025». */
+internal fun pillDate(d: LocalDate, today: LocalDate = LocalDate.now(), compact: Boolean = false): String {
+    val date = "${d.dayOfMonth} ${SHORT_MONTHS[d.monthValue - 1]}"
+    return when {
+        d.year != today.year -> "$date ${d.year}"
+        compact -> date
+        else -> "${d.dayOfWeek.short}, $date"
+    }
+}
+
+/** Для TalkBack: «Сегодня, 8 декабря», «Вчера, 7 декабря», «5 декабря». */
+internal fun spokenDate(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+    val date = "${d.dayOfMonth} ${LONG_MONTHS[d.monthValue - 1]}" + if (d.year != today.year) " ${d.year}" else ""
+    return when (d) {
+        today -> "Сегодня, $date"
+        today.minusDays(1) -> "Вчера, $date"
+        else -> date
+    }
+}
+
+internal data class TopTab(val title: String, val route: String)
+
+/**
+ * Верх главных разделов: слева — то, что относится к разделу (день дневника, «+ Вес»), справа —
+ * капсула разделов и профиль. Выбранный раздел — белая плашка с зелёной чертой, она переезжает
+ * к нажатому разделу.
+ */
+@Composable
+internal fun MainTopBar(
+    tabs: List<TopTab>,
+    selected: Int,
+    onTab: (Int) -> Unit,
+    onProfile: () -> Unit,
+    modifier: Modifier = Modifier,
+    leading: @Composable (compact: Boolean) -> Unit = {},
+) {
+    BoxWithConstraints(modifier.fillMaxWidth().statusBarsPadding()) {
+        // На узких экранах (360 dp и меньше) дата сокращается, чтобы всё поместилось в строку.
+        val compact = maxWidth < 384.dp
+        Row(
+            Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            leading(compact)
+            Spacer(Modifier.weight(1f).width(6.dp))
+            TabsPill(tabs, selected, onTab, onProfile)
+        }
+    }
+}
+
+@Composable
+private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, onProfile: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.background.luminance() < 0.4f
+    val accent = navAccent()
+    val chip = if (dark) cs.surfaceContainerHighest else cs.surfaceContainerLowest
+    // Где лежит каждый раздел внутри капсулы — плашка выбранного переезжает к нему.
+    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val target = bounds[selected]
+    val xAnim = remember { Animatable(0f) }
+    val wAnim = remember { Animatable(0f) }
+    LaunchedEffect(target) {
+        val (tx, tw) = target ?: return@LaunchedEffect
+        // Первый раз плашка сразу на месте; дальше — переезжает к выбранному разделу.
+        if (wAnim.value == 0f) {
+            xAnim.snapTo(tx)
+            wAnim.snapTo(tw)
+        } else {
+            val spec = spring<Float>(dampingRatio = 0.82f, stiffness = 520f)
+            launch { xAnim.animateTo(tx, spec) }
+            wAnim.animateTo(tw, spec)
+        }
+    }
+    Row(
+        Modifier
+            .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
+            .clip(CircleShape)
+            .background(if (dark) cs.surfaceContainerHigh else cs.surfaceContainer)
+            .drawBehind {
+                // Читается при рисовании, а не при компоновке: переезд плашки не пересобирает капсулу.
+                val x = xAnim.value
+                val w = wAnim.value
+                if (w <= 0f) return@drawBehind
+                // Разделы — во всю высоту капсулы (48 dp — удобно попасть пальцем), плашка — чуть меньше.
+                val inset = 5.dp.toPx()
+                val h = size.height - inset * 2
+                // Положение разделов отсчитано от содержимого капсулы — внутри её отступа слева.
+                val left = x + 4.dp.toPx()
+                drawRoundRect(chip, Offset(left, inset), Size(w, h), CornerRadius(h / 2))
+                val line = 18.dp.toPx()
+                drawRoundRect(
+                    accent,
+                    Offset(left + (w - line) / 2, size.height - inset - 5.dp.toPx()),
+                    Size(line, 2.5.dp.toPx()),
+                    CornerRadius(2.dp.toPx()),
+                )
+            }
+            .height(48.dp)
+            .padding(start = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEachIndexed { i, tab ->
+            val on = i == selected
+            Box(
+                Modifier
+                    .onPlaced { bounds[i] = it.positionInParent().x to it.size.width.toFloat() }
+                    .clip(CircleShape)
+                    .clickable(role = Role.Tab, onClick = { onTab(i) })
+                    .semantics { this.selected = on }
+                    .height(48.dp)
+                    .padding(horizontal = 11.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    tab.title,
+                    style = TabText,
+                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (on) cs.onSurface else cs.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        ProfileButton(onProfile)
+    }
+}
+
+/** Профиль — кружок с зелёным кольцом в конце капсулы разделов. */
+@Composable
+private fun ProfileButton(onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val accent = navAccent()
+    val source = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .size(48.dp)
+            .pressScale(source, 0.92f)
+            .clip(CircleShape)
+            .clickable(interactionSource = source, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "Профиль и норма" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .border(2.dp, accent, CircleShape)
+                .padding(3.dp)
+                .clip(CircleShape)
+                .background(cs.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(PlateIcons.Profile, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Плашка слева в верхней строке: день дневника или «+ Вес». */
+@Composable
+internal fun TopPill(
+    text: String,
+    description: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+) {
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.background.luminance() < 0.4f
+    val source = remember { MutableInteractionSource() }
+    Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier
+                .pressScale(source, 0.95f)
+                .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
+                .clip(CircleShape)
+                .background(if (dark) cs.surfaceContainerHigh else cs.surfaceContainer)
+                .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = description }
+                .height(44.dp)
+                .padding(start = if (icon != null) 10.dp else 14.dp, end = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (icon != null) {
+                Icon(icon, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(4.dp))
+            }
+            Text(text, style = PillLabel, color = cs.onSurface, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** Выбор дня дневника: будущие дни недоступны, «Сегодня» — одним нажатием. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DayPickerDialog(day: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val today = LocalDate.now()
+    val lastMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        yearRange = (today.year - 5)..today.year,
+        selectableDates = object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= lastMillis
+            override fun isSelectableYear(year: Int) = year <= today.year
+        },
+    )
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(Math.floorDiv(it, 86_400_000L))) }
+                onDismiss()
+            }) { Text("Открыть") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                onPick(today)
+                onDismiss()
+            }) { Text("Сегодня") }
+        },
+    ) {
+        DatePicker(
+            state,
+            showModeToggle = false,
+            title = { Text("Какой день открыть", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 24.dp, end = 12.dp, top = 16.dp)) },
+        )
+    }
+}

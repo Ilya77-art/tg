@@ -22,6 +22,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -102,7 +104,12 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives: () -> Unit = {}) {
+fun ProfileScreen(
+    vm: ProfileViewModel,
+    onBack: (() -> Unit)? = null,
+    onSources: () -> Unit = {},
+    onAdditives: () -> Unit = {},
+) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
@@ -121,7 +128,16 @@ fun ProfileScreen(vm: ProfileViewModel, onSources: () -> Unit = {}, onAdditives:
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Профиль и норма", style = ScreenTitle) }) },
+        topBar = {
+            TopAppBar(
+                title = { Text("Профиль и норма", style = ScreenTitle) },
+                navigationIcon = {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) { Icon(PlateIcons.ChevronLeft, contentDescription = "Назад") }
+                    }
+                },
+            )
+        },
     ) { padding ->
         Column(
             Modifier

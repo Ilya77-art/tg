@@ -68,10 +68,12 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
         settle()
         shot("01_diary")
-        // Прокрутка вниз: дорожки КБЖУ расходятся в глубину.
-        scroll(0.25f)
-        shot("01a_diary_rings_scroll")
-        compose.onRoot().performTouchInput { swipeDown() }
+        // Ниже дуг — карточки приёмов с фото, быстрые кнопки и строка поиска.
+        scroll(0.45f)
+        shot("01a_diary_meals")
+        scroll(0.6f)
+        shot("01a2_diary_quick")
+        repeat(3) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
         settle()
 
         // Вечером над приёмами пищи стоит итог дня — докручиваем до записи.
@@ -94,26 +96,13 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         screen("02b_entry_sheet")
         tapText("Сохранить")
 
-        // «+» в центре панели: нажатие раскрывает веер способов добавить еду.
-        compose.onNodeWithContentDescription("Добавить еду").performClick()
-        shot("01c_add_dial")
-        tapText("Фото еды")
+        // Нижняя строка: камера, штрихкод и поиск — с любого места дневника.
+        compose.onNodeWithContentDescription("Сфотографировать еду").performClick()
         shot("03_photo")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
 
-        // Одним движением: нажать «+», провести к «Вручную» (справа вверху) и отпустить.
-        compose.onNodeWithContentDescription("Добавить еду").performTouchInput {
-            down(center)
-            val step = Offset(120.dp.toPx() * 0.819f, -120.dp.toPx() * 0.574f - 20.dp.toPx()) / 6f
-            repeat(6) {
-                moveBy(step)
-                advanceEventTime(16)
-            }
-        }
-        compose.mainClock.advanceTimeBy(300)
-        compose.onRoot().captureRoboImage("build/screens/$folder/01d_add_dial_drag.png")
-        compose.onNodeWithContentDescription("Закрыть").performTouchInput { up() }
+        compose.onNodeWithContentDescription("Поиск еды").performClick()
         shot("04_search")
         compose.onNode(hasSetTextAction()).performTextInput("суп")
         settle()
@@ -129,18 +118,21 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         }
         shot("01e_diary_tip")
 
-        // Прошлый день: листаем неделю назад — там итог дня.
-        repeat(3) { compose.onRoot().performTouchInput { swipeDown() } }
+        // Прошлый день: дуги смахиваются вправо — вчера, там итог дня.
+        repeat(3) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
         settle()
-        val stripY = compose.onNode(hasContentDescription("сегодня", substring = true)).fetchSemanticsNode().boundsInRoot.center.y
         compose.onRoot().performTouchInput {
-            swipe(Offset(width * 0.12f, stripY), Offset(width * 0.92f, stripY), durationMillis = 250)
+            val y = height * 0.3f
+            swipe(Offset(width * 0.15f, y), Offset(width * 0.85f, y), durationMillis = 250)
         }
         shot("01f_past_day")
         scroll(0.7f)
         shot("01g_past_day_review")
-        repeat(2) { compose.onRoot().performTouchInput { swipeDown() } }
+        repeat(2) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
         settle()
+        // Плашка даты открывает календарь; «Сегодня» возвращает в текущий день.
+        compose.onNodeWithContentDescription("Выбрать другой день", substring = true).performClick()
+        screen("01h_day_picker")
         tapText("Сегодня")
 
         scroll()
@@ -178,7 +170,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         scroll()
         shot("10b_body_scrolled3")
 
-        tab("Профиль")
+        compose.onNodeWithContentDescription("Профиль и норма").performClick()
         shot("11_profile")
         scroll()
         shot("12_profile_scrolled")
@@ -291,14 +283,19 @@ abstract class ScreenshotTour(private val dark: Boolean) {
             ),
         )
         val t = today.toEpochDay()
+        // Свои фото еды: рисованные снимки вместо настоящих (см. FakeFoodPhotos).
+        val photos = java.io.File(app.filesDir, "photos/food")
+        val oatmeal = FakeFoodPhotos.write(java.io.File(photos, "oatmeal.jpg"), FakeFoodPhotos.Dish.OATMEAL)
+        val borscht = FakeFoodPhotos.write(java.io.File(photos, "borscht.jpg"), FakeFoodPhotos.Dish.BORSCHT)
+        fun at(h: Int, m: Int) = today.atTime(h, m).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
         c.diary.addAll(
             listOf(
                 entry(t, Meal.BREAKFAST, "Овсянка на молоке с бананом", 320.0, 352.0, 12.4, 9.1, 55.0, FoodSource.PHOTO)
-                    .copy(micros = "fib=5.6;sug=21;sfa=4.6;mufa=2.5;pufa=1.4;chol=14;na=120;k=760;ca=260;mg=120;p=420;fe=2.4;zn=2.6;cu=0.3;mn=2.1;se=14;va=85;vd=0.4;ve=0.6;vk=1.5;vc=9;b1=0.42;b2=0.5;b3=1.6;b5=1.5;b6=0.6;b9=48;b12=1.1;cho=70"),
+                    .copy(photoPath = oatmeal.absolutePath, createdAt = at(8, 30), micros = "fib=5.6;sug=21;sfa=4.6;mufa=2.5;pufa=1.4;chol=14;na=120;k=760;ca=260;mg=120;p=420;fe=2.4;zn=2.6;cu=0.3;mn=2.1;se=14;va=85;vd=0.4;ve=0.6;vk=1.5;vc=9;b1=0.42;b2=0.5;b3=1.6;b5=1.5;b6=0.6;b9=48;b12=1.1;cho=70"),
                 entry(t, Meal.BREAKFAST, "Кофе с молоком", 250.0, 58.0, 3.0, 3.2, 4.6)
-                    .copy(micros = "sug=4.6;sfa=2;na=45;k=330;ca=110;mg=18;p=95;va=30;vd=0.1;b2=0.2;b12=0.4;caf=80"),
+                    .copy(createdAt = at(8, 32), micros = "sug=4.6;sfa=2;na=45;k=330;ca=110;mg=18;p=95;va=30;vd=0.1;b2=0.2;b12=0.4;caf=80"),
                 entry(t, Meal.LUNCH, "Борщ со сметаной", 350.0, 245.0, 9.8, 12.6, 22.4, FoodSource.PHOTO)
-                    .copy(micros = "fib=5.2;sug=11;sfa=5.4;mufa=3.8;pufa=1.6;chol=30;na=1050;k=840;ca=90;mg=50;p=150;fe=2.1;zn=1.6;cu=0.2;mn=0.5;se=6;va=180;vd=0.2;ve=1.1;vk=12;vc=21;b1=0.12;b2=0.15;b3=2.1;b5=0.6;b6=0.3;b9=70;b12=0.4;cho=40"),
+                    .copy(photoPath = borscht.absolutePath, createdAt = at(13, 10), micros = "fib=5.2;sug=11;sfa=5.4;mufa=3.8;pufa=1.6;chol=30;na=1050;k=840;ca=90;mg=50;p=150;fe=2.1;zn=1.6;cu=0.2;mn=0.5;se=6;va=180;vd=0.2;ve=1.1;vk=12;vc=21;b1=0.12;b2=0.15;b3=2.1;b5=0.6;b6=0.3;b9=70;b12=0.4;cho=40"),
                 entry(t, Meal.LUNCH, "Хлеб ржаной", 40.0, 86.0, 2.6, 0.5, 16.6)
                     .copy(micros = "fib=2.3;sug=1;sfa=0.1;na=240;k=80;ca=12;mg=16;p=50;fe=0.9;zn=0.5;se=7;b1=0.09;b2=0.05;b3=0.6;b6=0.03;b9=20"),
                 entry(t, Meal.LUNCH, "Котлета куриная", 110.0, 209.0, 19.6, 12.1, 6.0)

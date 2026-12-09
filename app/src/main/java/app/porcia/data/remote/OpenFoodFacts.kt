@@ -89,6 +89,34 @@ class OpenFoodFactsClient(
     }
 
     /**
+     * Ссылка на фото продукта (лицевая сторона упаковки, ≈400 px). null — фото в карточке нет;
+     * [IOException] — нет связи (тогда стоит попробовать позже).
+     */
+    suspend fun imageUrl(barcode: String): String? = withContext(Dispatchers.IO) {
+        for (code in codeVariants(barcode)) {
+            val request = Request.Builder()
+                .url("https://world.openfoodfacts.org/api/v2/product/$code?fields=$IMAGE_FIELDS")
+                .header("User-Agent", USER_AGENT)
+                .build()
+            val body = http.newCall(request).execute().use { r -> if (r.isSuccessful) r.body.string() else null } ?: continue
+            parseImageUrl(body)?.let { return@withContext it }
+        }
+        null
+    }
+
+    /** Скачать картинку по ссылке из карточки. false — по ссылке не картинка; [IOException] — нет связи. */
+    suspend fun download(url: String, to: java.io.File): Boolean = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
+        http.newCall(request).execute().use { r ->
+            val type = r.header("Content-Type").orEmpty()
+            if (!r.isSuccessful || !type.startsWith("image/")) return@withContext false
+            val part = java.io.File(to.parentFile, to.name + ".part")
+            part.outputStream().use { out -> r.body.byteStream().copyTo(out) }
+            part.length() > 0 && part.renameTo(to)
+        }
+    }
+
+    /**
      * Поиск по названию. Сначала — классический поиск сайта (отдаёт те же карточки, что и по штрихкоду),
      * если он перегружен — новый поисковый сервис Open Food Facts. В выдаче только продукты с калорийностью.
      */
@@ -159,6 +187,17 @@ class OpenFoodFactsClient(
                 "ingredients_tags,labels_tags"
 
         private val json = Json { ignoreUnknownKeys = true }
+
+        private const val IMAGE_FIELDS = "image_front_url,image_url"
+
+        /** Ссылка на фото из ответа API v2: лицевая сторона, иначе главное фото; только https. */
+        fun parseImageUrl(body: String): String? {
+            val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
+            val product = root["product"] as? JsonObject ?: return null
+            return IMAGE_FIELDS.split(',').firstNotNullOfOrNull { key ->
+                product[key].text()?.takeIf { it.startsWith("https://") }
+            }
+        }
 
         /** Написания одного кода: как отсканировали, UPC-A с нулём впереди (EAN-13) и EAN-13 без ведущего нуля. */
         fun codeVariants(code: String): List<String> = buildList {

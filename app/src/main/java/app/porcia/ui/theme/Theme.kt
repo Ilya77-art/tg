@@ -115,26 +115,32 @@ data class DataColors(
     val series3: Color,
     val surface: Color,
     val grid: Color,
+    /** Калории — оранжевая внешняя дуга дневника и столбики калорий. */
+    val kcal: Color,
 ) {
     val protein get() = series1
     val fat get() = series2
     val carbs get() = series3
 }
 
+// Палитра главного экрана (макет 2.4): калории — оранжевый, белки — синий, жиры — коралловый,
+// углеводы — бирюзовый. Это метки, не текст: рядом с цветом всегда подпись.
 private val LightData = DataColors(
-    series1 = Color(0xFF005B8A),
-    series2 = Color(0xFFB17F0F),
-    series3 = Color(0xFF299BB7),
+    series1 = Color(0xFF2F7ED8),
+    series2 = Color(0xFFEF6448),
+    series3 = Color(0xFF1FB3CC),
     surface = Color(0xFFFDFBF7),
     grid = Color(0xFFEFE7D8),
+    kcal = Color(0xFFF2901F),
 )
 
 private val DarkData = DataColors(
-    series1 = Color(0xFF2F72B1),
-    series2 = Color(0xFFC4912D),
-    series3 = Color(0xFF32AFB5),
+    series1 = Color(0xFF5A9BE6),
+    series2 = Color(0xFFF2785F),
+    series3 = Color(0xFF3CC3D8),
     surface = Color(0xFF26211D),
     grid = Color(0xFF362F29),
+    kcal = Color(0xFFF5A23F),
 )
 
 val LocalDataColors = staticCompositionLocalOf { LightData }
@@ -233,6 +239,7 @@ val Golos = FontFamily(
     Font(R.font.golos_regular, FontWeight.Normal),
     Font(R.font.golos_medium, FontWeight.Medium),
     Font(R.font.golos_semibold, FontWeight.SemiBold),
+    Font(R.font.golos_bold, FontWeight.Bold),
 )
 
 private fun geologica(weight: FontWeight, size: Int, line: Int, tracking: Double = 0.0) = TextStyle(

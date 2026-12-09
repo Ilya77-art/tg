@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -248,32 +249,14 @@ fun ProgressScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        topBar = {
-            TopAppBar(
-                title = { Text("Прогресс", style = ScreenTitle) },
-                actions = {
-                    val h = LocalHues.current.berry
-                    val press = remember { MutableInteractionSource() }
-                    FilledTonalButton(
-                        onClick = { fromList = false; weightDay = LocalDate.now() },
-                        modifier = Modifier.padding(end = 8.dp).pressScale(press),
-                        interactionSource = press,
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = h.container, contentColor = h.content),
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Взвеситься")
-                    }
-                },
-            )
-        },
     ) { padding ->
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Один ряд фильтров над всеми графиками — период действует на всё ниже.

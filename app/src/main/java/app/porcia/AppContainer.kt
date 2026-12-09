@@ -52,10 +52,15 @@ class AppContainer(private val context: Context) {
         NameEstimator.parse(context.assets.open(ESTIMATES).bufferedReader().use { it.readText() })
     }
 
+    private val openFoodFacts = OpenFoodFactsClient()
+
+    /** Картинки еды: свои снимки и фото продуктов из Open Food Facts. */
+    val pictures = app.porcia.data.FoodPictures(java.io.File(context.filesDir, "pictures"), openFoodFacts)
+
     val diary = DiaryRepository(
         db.foodDao(),
         db.productDao(),
-        OpenFoodFactsClient(),
+        openFoodFacts,
         db.photoChoiceDao(),
         db.photoMemoryDao(),
         offline = barcodes,

@@ -89,6 +89,19 @@ object PlateIcons {
     )
 
     /** Пустая тарелка для пустого приёма пищи (сетка 40 px). */
+    val Search = line("Search", circle(10.5f, 10.5f, 6.5f), "M15.4 15.4L20 20")
+    val Mic = line(
+        "Mic",
+        "M9 6.5a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0z",
+        "M5.5 11a6.5 6.5 0 0 0 13 0",
+        "M12 17.5v3",
+    )
+    /** Штрихкод в рамке видоискателя — кнопка сканера. */
+    val Scan = line(
+        "Scan",
+        "M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2",
+        "M8 8.5v7M10.5 8.5v7M13 8.5v7M16 8.5v7",
+    )
     val EmptyPlate = line("EmptyPlate", circle(20f, 20f, 16f), circle(20f, 20f, 9.5f), size = 40f)
 
     private fun circle(cx: Float, cy: Float, r: Float) =

@@ -42,6 +42,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -152,7 +153,6 @@ fun BodyScreen(vm: BodyViewModel, onAction: (AdviceAction) -> Unit = {}) {
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
-        topBar = { TopAppBar(title = { Text("Состав тела", style = ScreenTitle) }) },
     ) { padding ->
         Column(
             Modifier
@@ -160,7 +160,8 @@ fun BodyScreen(vm: BodyViewModel, onAction: (AdviceAction) -> Unit = {}) {
                 .padding(padding)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             data.measurements.lastOrNull()?.let { LatestCard(it, profile.sex, Modifier.appear(0)) }

@@ -1,6 +1,22 @@
 package app.porcia.ui.diary
 
 import androidx.compose.animation.AnimatedVisibility
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import app.porcia.data.db.FoodSource
+import app.porcia.domain.food.FoodCatalog
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -327,6 +343,15 @@ class DiaryViewModel(
         ideas?.takeIf { it.ideas.isNotEmpty() }?.let { IdeasUi(it, left.kcal, left.protein) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Быстрое добавление: свои частые блюда за месяц, а пока их мало — простые продукты. */
+    val quick: StateFlow<List<QuickFood>> = container.diary.entriesBetween(LocalDate.now().minusDays(30), LocalDate.now())
+        .map { quickFoods(it, container.catalog) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Записать быстрое блюдо в открытый день; вернёт номера строк для «Отменить». */
+    suspend fun quickAdd(food: QuickFood, meal: Meal): Set<Long> = container.diary.log(food.entry(day.value, meal))
+
     /** Записать вариант в сегодняшний дневник; вернёт номера строк для «Отменить». */
     suspend fun addIdea(idea: MealIdea, meal: Meal): Set<Long> =
         container.diary.log(idea.entries(LocalDate.now().toEpochDay(), meal))
@@ -373,6 +398,100 @@ fun defaultMeal(now: LocalTime = LocalTime.now()): Meal = when (now.hour) {
 
 enum class AddMethod { PHOTO, BARCODE, MANUAL }
 
+/** Простые продукты для первых дней, пока своих частых блюд нет: id справочника и подпись кнопки. */
+private val STARTERS = listOf(
+    "tvorog" to "Творог",
+    "chicken_breast" to "Куриная грудка",
+    "veg_salad" to "Салат",
+    "boiled_egg" to "Яйцо",
+    "apple" to "Яблоко",
+    "buckwheat" to "Гречка",
+)
+
+/** Подпись кнопки: длинное название обрезается по слову. */
+internal fun chipLabel(name: String, max: Int = 22): String {
+    val clean = name.trim().replace(Regex("\\s+"), " ")
+    if (clean.length <= max) return clean
+    val cut = clean.take(max).substringBeforeLast(' ', clean.take(max)).trimEnd(',', ' ', '·')
+    return "$cut…"
+}
+
+/**
+ * Что предложить кнопками «+ …»: свои блюда, записанные за месяц хотя бы дважды (чаще и недавние —
+ * раньше, порция — как в последний раз), а пока их меньше трёх — дополнить простыми продуктами.
+ */
+internal fun quickFoods(recent: List<FoodEntryEntity>, catalog: FoodCatalog, max: Int = 6): List<QuickFood> {
+    val mine = recent.asSequence()
+        .filter { it.kcal > 0 && it.name.isNotBlank() }
+        .groupBy { it.name.trim().lowercase() }
+        .values
+        .filter { it.size >= 2 }
+        .sortedWith(compareByDescending<List<FoodEntryEntity>> { it.size }.thenByDescending { l -> l.maxOf { it.createdAt } })
+        .map { l ->
+            val e = l.maxBy { it.createdAt }
+            QuickFood(chipLabel(e.name), e.name.trim(), e.grams, e.kcal, e.protein, e.fat, e.carbs, e.micros, e.barcode)
+        }
+        .take(max)
+    if (mine.size >= 3) return mine
+    val taken = mine.map { it.name.lowercase() }.toSet()
+    val starters = STARTERS.mapNotNull { (id, label) ->
+        val c = catalog[id] ?: return@mapNotNull null
+        val g = c.portionGrams
+        QuickFood(
+            label, c.name, g, c.kcal(g), c.protein(g), c.fat(g), c.carbs(g),
+            micros = c.nutrients100().scaled(g / 100).encode(),
+        )
+    }.filter { it.name.lowercase() !in taken }
+    return (mine + starters).take(max.coerceAtLeast(4))
+}
+
+/** Запись дневника из быстрого блюда. */
+internal fun QuickFood.entry(day: LocalDate, meal: Meal) = FoodEntryEntity(
+    epochDay = day.toEpochDay(),
+    meal = meal,
+    name = name,
+    grams = grams,
+    kcal = kcal,
+    protein = protein,
+    fat = fat,
+    carbs = carbs,
+    source = if (barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
+    barcode = barcode,
+    micros = micros,
+)
+
+/** Сказанное вслух: что искать и, если прозвучало, в какой приём. */
+internal data class Spoken(val query: String, val meal: Meal?)
+
+// Границы слова — явно по буквам и цифрам: \b в JVM 19+ видит только латиницу, а на Android — любые буквы.
+private const val WB = "(?<![\\p{L}\\p{N}])"
+private const val WE = "(?![\\p{L}\\p{N}])"
+private val SPOKEN_MEALS = listOf(
+    Regex("${WB}на\\s+завтрак$WE") to Meal.BREAKFAST,
+    Regex("${WB}на\\s+обед$WE") to Meal.LUNCH,
+    Regex("${WB}на\\s+ужин$WE") to Meal.DINNER,
+    Regex("${WB}на\\s+перекус$WE") to Meal.SNACK,
+)
+private val SPOKEN_FILLER = Regex(
+    "$WB(я|сегодня|только что|добавь(те)?|запиши(те)?|съел[аи]?|съесть|поел[аи]?|выпил[аи]?|скушал[аи]?)$WE",
+)
+private val SPOKEN_AMOUNT = Regex(
+    "$WB\\d+([.,]\\d+)?\\s*(г|гр|грамм(а|ов)?|мл|миллилитр(а|ов)?|кг|л|литр(а|ов)?|шт|штук(а|и)?|ложк(а|и)|стакан(а|ов)?|кусо?к(а|ов)?)?\\.?$WE",
+)
+
+/**
+ * «Я съел на завтрак 200 грамм творога» → поиск «творога» в завтрак. Количество и служебные слова
+ * убираются: поиск находит блюдо, а массу человек выбирает на карточке продукта.
+ */
+internal fun spokenQuery(said: String): Spoken {
+    var text = said.lowercase().replace('ё', 'е')
+    val meal = SPOKEN_MEALS.firstOrNull { (re, _) -> re.containsMatchIn(text) }?.second
+    SPOKEN_MEALS.forEach { (re, _) -> text = text.replace(re, " ") }
+    text = text.replace(SPOKEN_AMOUNT, " ").replace(SPOKEN_FILLER, " ")
+        .replace(Regex("[,.!?]"), " ").replace(Regex("\\s+"), " ").trim()
+    return Spoken(text.ifEmpty { said.trim() }, meal)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiaryScreen(
@@ -380,6 +499,8 @@ fun DiaryScreen(
     onNutrients: (LocalDate) -> Unit = {},
     /** Включить итог дня в 21:00: спросить разрешение на уведомления и запланировать. */
     onEnableSummary: () -> Unit = {},
+    /** Сказали вслух, что съели: открыть поиск с этими словами. */
+    onSay: (String, LocalDate, Meal) -> Unit = { _, _, _ -> },
     onAdd: (AddMethod, LocalDate, Meal) -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -387,8 +508,10 @@ fun DiaryScreen(
     val tip by vm.tip.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
     val ideas by vm.ideas.collectAsStateWithLifecycle()
+    val quick by vm.quick.collectAsStateWithLifecycle()
     val logged by vm.lastLogged.collectAsStateWithLifecycle()
     val reduced = LocalReducedMotion.current
+    val haptics = LocalHapticFeedback.current
     // Только что записанное (последние секунды) — эти строки на миг подсвечиваются.
     val freshIds = logged?.takeIf { System.currentTimeMillis() - it.at < 8_000 }?.ids.orEmpty()
 
@@ -402,6 +525,8 @@ fun DiaryScreen(
         if (prev != null && prev != ui.day && !reduced) {
             dayShift.snapTo(if (ui.day.isAfter(prev)) 1f else -1f)
             dayShift.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 300f))
+        } else if (dayShift.value != 0f) {
+            dayShift.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 500f))
         }
     }
     val daySlide = Modifier.graphicsLayer {
@@ -414,6 +539,8 @@ fun DiaryScreen(
     var sheetMeal by remember { mutableStateOf<Meal?>(null) }
     var editing by remember { mutableStateOf<FoodEntryEntity?>(null) }
     val today = LocalDate.now()
+    // Нижняя строка и быстрые кнопки добавляют в приём по времени суток; в прошлый день — в обед.
+    val addMeal = if (day == today) defaultMeal() else Meal.LUNCH
 
     /** Удалить и предложить вернуть: и из листа записи, и после смахивания. */
     fun deleteWithUndo(entry: FoodEntryEntity) {
@@ -429,102 +556,214 @@ fun DiaryScreen(
         }
     }
 
+    /** Записано одним нажатием — внизу «Отменить». */
+    fun undoable(message: String, ids: Set<Long>) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar(message, actionLabel = "Отменить", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) vm.undoRepeat(ids)
+        }
+    }
+
+    fun goTo(next: LocalDate) {
+        if (next.isAfter(today)) return
+        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        vm.setDay(next)
+    }
+
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (r.resultCode == Activity.RESULT_OK && !said.isNullOrEmpty()) {
+            val spoken = spokenQuery(said)
+            onSay(spoken.query, day, spoken.meal ?: addMeal)
+        }
+    }
+
+    /** Голос: системное распознавание речи (на большинстве телефонов работает и без интернета). */
+    fun listen() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, "Что вы съели?")
+            .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        try {
+            speech.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            scope.launch {
+                snackbar.currentSnackbarData?.dismiss()
+                snackbar.showSnackbar("На телефоне нет распознавания речи — найдите еду поиском")
+            }
+        }
+    }
+
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 84.dp + navBottom)) },
     ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 24.dp),
-        ) {
-            item(key = "header") {
-                Column(Modifier.statusBarsPadding()) {
-                    DayHeader(day, today, onToday = vm::today)
-                    WeekStrip(day, today, onPick = vm::setDay)
+        Box(Modifier.fillMaxSize().padding(padding)) {
+            LazyColumn(
+                Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 108.dp + navBottom),
+            ) {
+                item(key = "hero") {
+                    ui.plan?.let { plan ->
+                        Column(
+                            Modifier
+                                .fillMaxWidth()
+                                .pointerInput(day) {
+                                    // Смахнуть дуги вбок — соседний день; за пальцем всё содержимое дня
+                                    // едет с сопротивлением, в «завтра» — упирается.
+                                    val limit = 56.dp.toPx()
+                                    val travel = 72.dp.toPx()
+                                    var total = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { total = 0f },
+                                        onDragEnd = {
+                                            when {
+                                                total <= -limit && day.isBefore(today) -> goTo(day.plusDays(1))
+                                                total >= limit -> goTo(day.minusDays(1))
+                                                else -> scope.launch { dayShift.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
+                                            }
+                                        },
+                                        onDragCancel = { scope.launch { dayShift.animateTo(0f) } },
+                                    ) { change, dx ->
+                                        change.consume()
+                                        total += dx
+                                        if (reduced) return@detectHorizontalDragGestures
+                                        val blocked = total < 0 && !day.isBefore(today)
+                                        val f = total / travel * if (blocked) 0.12f else 0.45f
+                                        scope.launch { dayShift.snapTo(f.coerceIn(-0.6f, 0.6f)) }
+                                    }
+                                }
+                                .semantics {
+                                    customActions = listOfNotNull(
+                                        CustomAccessibilityAction("Предыдущий день") { goTo(day.minusDays(1)); true },
+                                        if (day.isBefore(today)) CustomAccessibilityAction("Следующий день") { goTo(day.plusDays(1)); true } else null,
+                                    )
+                                }
+                                .then(daySlide),
+                        ) {
+                            DayArcs(ui, plan)
+                            ArcLegend(ui, plan, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp))
+                        }
+                    }
                 }
-            }
-            item(key = "summary") { ui.plan?.let { DayRings(ui, it, daySlide, justLogged = freshIds.isNotEmpty()) } }
-            item(key = "tip") {
-                // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
-                // раскрывается и схлопывается вместе с ней.
-                var last by remember { mutableStateOf(tip) }
-                if (tip != null) last = tip
-                AnimatedVisibility(
-                    visible = tip != null,
-                    enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
-                        fadeIn(tween(PorciaMotion.MEDIUM)),
-                    exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
-                ) {
-                    last?.let { t ->
-                        TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                item(key = "tip") {
+                    // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
+                    // раскрывается и схлопывается вместе с ней.
+                    var last by remember { mutableStateOf(tip) }
+                    if (tip != null) last = tip
+                    AnimatedVisibility(
+                        visible = tip != null,
+                        enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
+                            fadeIn(tween(PorciaMotion.MEDIUM)),
+                        exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
+                    ) {
+                        last?.let { t ->
+                            TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                        }
+                    }
+                }
+                ui.review?.let { review ->
+                    item(key = "review") {
+                        DayReviewCard(
+                            review,
+                            onNotify = if (summaryOn) null else onEnableSummary,
+                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
+                        )
+                    }
+                }
+                val byMeal = ui.entries.groupBy { it.meal }
+                // Пустой приём показывается один: тот, что сейчас по времени (или обед в прошлом дне без записей),
+                // — с кнопкой «Добавить» и «как вчера».
+                val emptyMeal = when {
+                    ui.day == today -> defaultMeal().takeIf { it !in byMeal }
+                    byMeal.isEmpty() -> Meal.LUNCH
+                    else -> null
+                }
+                var first = true
+                Meal.entries.forEach { meal ->
+                    val entries = byMeal[meal]
+                    if (entries == null && meal != emptyMeal) return@forEach
+                    val top = if (first) 16.dp else 12.dp
+                    first = false
+                    item(key = meal.name) {
+                        val cardModifier = Modifier
+                            .animateItem()
+                            .padding(start = 16.dp, end = 16.dp, top = top)
+                            .then(daySlide)
+                        if (entries != null) {
+                            MealPhotoCard(
+                                meal = meal,
+                                entries = entries,
+                                fresh = freshIds,
+                                onOpen = { editing = it },
+                                onDelete = ::deleteWithUndo,
+                                onAdd = { sheetMeal = meal },
+                                modifier = cardModifier,
+                            )
+                        } else {
+                            EmptyMealCard(
+                                meal = meal,
+                                repeat = ui.repeat[meal],
+                                day = ui.day,
+                                onAdd = { sheetMeal = meal },
+                                onRepeat = { from ->
+                                    scope.launch {
+                                        val ids = vm.repeat(meal, from, ui.day)
+                                        undoable("${meal.title} — как ${whenLabel(from.from, ui.day)}: ${fmtKcal(from.kcal)}", ids)
+                                    }
+                                },
+                                modifier = cardModifier,
+                            )
+                        }
+                    }
+                }
+                if (quick.isNotEmpty()) {
+                    item(key = "quick") {
+                        QuickAddRow(
+                            quick,
+                            onAdd = { food ->
+                                val meal = addMeal
+                                scope.launch {
+                                    val ids = vm.quickAdd(food, meal)
+                                    undoable("${meal.title}: «${food.label}», ${fmtKcal(food.kcal)}", ids)
+                                }
+                            },
+                            onMore = { onAdd(AddMethod.MANUAL, day, addMeal) },
+                            modifier = Modifier.animateItem().padding(top = 10.dp),
+                        )
+                    }
+                }
+                ideas?.takeIf { ui.day == today }?.let { ideasUi ->
+                    item(key = "ideas") {
+                        MealIdeasCard(
+                            ideasUi,
+                            onAdd = { idea ->
+                                val meal = ideasUi.plan.slot.meal
+                                scope.launch {
+                                    val ids = vm.addIdea(idea, meal)
+                                    undoable("${meal.title}: добавлено ${fmtKcal(idea.kcal)}", ids)
+                                }
+                            },
+                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
+                        )
+                    }
+                }
+                ui.nutrients?.let { report ->
+                    item(key = "nutrients") {
+                        NutrientsTeaser(report, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide)) { onNutrients(day) }
                     }
                 }
             }
-            ui.review?.let { review ->
-                item(key = "review") {
-                    DayReviewCard(
-                        review,
-                        onNotify = if (summaryOn) null else onEnableSummary,
-                        modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
-                    )
-                }
-            }
-            Meal.entries.forEach { meal ->
-                item(key = meal.name) {
-                    val entries = ui.entries.filter { it.meal == meal }
-                    MealCard(
-                        meal = meal,
-                        entries = entries,
-                        fresh = freshIds,
-                        repeat = ui.repeat[meal]?.takeIf { entries.isEmpty() },
-                        day = ui.day,
-                        onAdd = { sheetMeal = meal },
-                        onRepeat = { from ->
-                            scope.launch {
-                                val ids = vm.repeat(meal, from, ui.day)
-                                snackbar.currentSnackbarData?.dismiss()
-                                val r = snackbar.showSnackbar(
-                                    "${meal.title} — как ${whenLabel(from.from, ui.day)}: ${fmtKcal(from.kcal)}",
-                                    actionLabel = "Отменить",
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) vm.undoRepeat(ids)
-                            }
-                        },
-                        onOpen = { editing = it },
-                        onDelete = ::deleteWithUndo,
-                        modifier = Modifier
-                            .padding(start = 16.dp, end = 16.dp, top = if (meal == Meal.BREAKFAST) 20.dp else 12.dp)
-                            .then(daySlide),
-                    )
-                }
-            }
-            ideas?.takeIf { ui.day == today }?.let { ideasUi ->
-                item(key = "ideas") {
-                    MealIdeasCard(
-                        ideasUi,
-                        onAdd = { idea ->
-                            val meal = ideasUi.plan.slot.meal
-                            scope.launch {
-                                val ids = vm.addIdea(idea, meal)
-                                snackbar.currentSnackbarData?.dismiss()
-                                val r = snackbar.showSnackbar(
-                                    "${meal.title}: добавлено ${fmtKcal(idea.kcal)}",
-                                    actionLabel = "Отменить",
-                                    duration = SnackbarDuration.Short,
-                                )
-                                if (r == SnackbarResult.ActionPerformed) vm.undoRepeat(ids)
-                            }
-                        },
-                        modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
-                    )
-                }
-            }
-            ui.nutrients?.let { report ->
-                item(key = "nutrients") {
-                    NutrientsTeaser(report, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide)) { onNutrients(day) }
-                }
-            }
+            DiarySearchBar(
+                onSearch = { onAdd(AddMethod.MANUAL, day, addMeal) },
+                onVoice = ::listen,
+                onCamera = { onAdd(AddMethod.PHOTO, day, addMeal) },
+                onScan = { onAdd(AddMethod.BARCODE, day, addMeal) },
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 
@@ -564,211 +803,6 @@ fun DiaryScreen(
                 editing = null
                 deleteWithUndo(entry)
             },
-        )
-    }
-}
-
-private val Meal.icon: ImageVector
-    get() = when (this) {
-        Meal.BREAKFAST -> PlateIcons.Breakfast
-        Meal.LUNCH -> PlateIcons.Lunch
-        Meal.DINNER -> PlateIcons.Dinner
-        Meal.SNACK -> PlateIcons.Snack
-    }
-
-/**
- * Приём пищи: свой значок и оттенок, калории — цветной плашкой. Записи можно смахнуть влево,
- * чтобы удалить; карточка плавно меняет высоту, когда записи добавляются или исчезают.
- */
-@Composable
-private fun MealCard(
-    meal: Meal,
-    entries: List<FoodEntryEntity>,
-    fresh: Set<Long>,
-    repeat: RepeatMeal?,
-    day: LocalDate,
-    onAdd: () -> Unit,
-    onRepeat: (RepeatMeal) -> Unit,
-    onOpen: (FoodEntryEntity) -> Unit,
-    onDelete: (FoodEntryEntity) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val hue = meal.hue
-    val divider = LocalPlateColors.current.rowDivider
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.large,
-        color = cs.surfaceContainerLow,
-        border = BorderStroke(1.dp, cs.outlineVariant),
-    ) {
-        Column(Modifier.animateContentSize(PorciaMotion.spatial())) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = if (entries.isEmpty()) 8.dp else 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HueBadge(meal.icon, hue, size = 36.dp)
-                Spacer(Modifier.width(12.dp))
-                Text(meal.title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
-                val kcal = entries.sumOf { it.kcal }
-                Box(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(if (kcal > 0) hue.container else Color.Transparent)
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                ) {
-                    AnimatedNumber(
-                        kcal,
-                        { fmtKcal(it) },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (kcal > 0) hue.content else cs.onSurfaceVariant,
-                        from = null,
-                    )
-                }
-                if (entries.isNotEmpty()) {
-                    // В макете «Добавить» есть только у пустого приёма; здесь — тихий плюс, чтобы
-                    // дописать блюдо именно в этот приём, не выбирая его заново.
-                    IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
-                        Icon(PlateIcons.Plus, contentDescription = "Добавить в «${meal.title}»", tint = cs.onSurfaceVariant)
-                    }
-                } else {
-                    Spacer(Modifier.width(8.dp))
-                }
-            }
-            if (entries.isEmpty()) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = divider)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 80.dp).padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(PlateIcons.EmptyPlate, contentDescription = null, tint = hue.accent.copy(alpha = 0.7f), modifier = Modifier.size(40.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        "Пока ничего не записано",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    val source = remember { MutableInteractionSource() }
-                    Button(
-                        onClick = onAdd,
-                        interactionSource = source,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .pressScale(source)
-                            .semantics { contentDescription = "Добавить в «${meal.title}»" },
-                        contentPadding = PaddingValues(start = 12.dp, end = 16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = hue.container, contentColor = hue.content),
-                    ) {
-                        Icon(PlateIcons.Plus, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Добавить")
-                    }
-                }
-                if (repeat != null) RepeatRow(meal, repeat, day) { onRepeat(repeat) }
-            } else {
-                entries.forEach { e ->
-                    key(e.id) {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = divider)
-                        SwipeToDelete(onDelete = { onDelete(e) }, actionLabel = "Удалить «${e.name}»") {
-                            EntryRow(e, fresh = e.id in fresh, hue = hue) { onOpen(e) }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-            }
-        }
-    }
-}
-
-/**
- * «Как вчера»: последний такой приём за неделю — одним нажатием. Видно, что именно повторится
- * и сколько это калорий; после нажатия можно отменить из уведомления внизу.
- */
-@Composable
-private fun RepeatRow(meal: Meal, repeat: RepeatMeal, day: LocalDate, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val hue = meal.hue
-    val names = repeat.entries.joinToString(", ") { it.name }
-    Row(
-        Modifier
-            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.medium)
-            .background(hue.container.copy(alpha = 0.55f))
-            .springClickable(pressed = 0.97f, onClickLabel = "Повторить", onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(PlateIcons.Repeat, contentDescription = null, tint = hue.content, modifier = Modifier.size(22.dp))
-        Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                "Как ${whenLabel(repeat.from, day)} · ${fmtKcal(repeat.kcal)}",
-                style = MaterialTheme.typography.titleSmall,
-                color = hue.content,
-            )
-            Text(names, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
-        Spacer(Modifier.width(8.dp))
-        Text("Повторить", style = MaterialTheme.typography.labelLarge, color = hue.content)
-    }
-}
-
-/**
- * Строка записи. Только что добавленная на секунду подсвечивается цветом приёма и гаснет —
- * глаз сразу находит, куда легла еда.
- */
-@Composable
-private fun EntryRow(e: FoodEntryEntity, fresh: Boolean, hue: Hue, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val reduced = LocalReducedMotion.current
-    val glow = remember { Animatable(if (fresh && !reduced) 1f else 0f) }
-    LaunchedEffect(Unit) {
-        if (glow.value > 0f) {
-            kotlinx.coroutines.delay(450)
-            glow.animateTo(0f, tween(1800, easing = PorciaMotion.EmphasizedDecelerate))
-        }
-    }
-    val glowColor = hue.container
-    val barColor = hue.accent
-    val details = listOfNotNull(
-        if (e.grams > 0) "${fmtInt(e.grams)} г" else null,
-        "Б ${fmtInt(e.protein)}",
-        "Ж ${fmtInt(e.fat)}",
-        "У ${fmtInt(e.carbs)}",
-    ).joinToString(" · ")
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .drawBehind {
-                val g = glow.value
-                if (g > 0f) {
-                    drawRect(glowColor.copy(alpha = g))
-                    drawRect(barColor.copy(alpha = g), size = Size(3.dp.toPx(), size.height))
-                }
-            }
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(e.name, style = ItemTitle, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(details, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
-        }
-        Spacer(Modifier.width(12.dp))
-        Text(
-            buildAnnotatedString {
-                append(fmtInt(e.kcal))
-                withStyle(SpanStyle(fontSize = 12.sp, fontWeight = FontWeight.Normal, color = cs.onSurfaceVariant)) { append(" ккал") }
-            },
-            style = ItemTitle,
-            maxLines = 1,
         )
     }
 }
