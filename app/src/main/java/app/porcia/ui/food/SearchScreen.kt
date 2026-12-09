@@ -45,6 +45,28 @@ import app.porcia.data.db.ProductSource
 
 import app.porcia.domain.food.Spread
 import app.porcia.domain.food.CatalogFood
+import app.porcia.ui.theme.PorciaMotion
+import app.porcia.ui.diary.logFoods
+import app.porcia.ui.diary.understandFood
+import app.porcia.ui.diary.looksLikeFoodList
+import app.porcia.ui.diary.clipboardText
+import app.porcia.ui.diary.clipboardOffer
+import app.porcia.ui.diary.VoiceSheet
+import app.porcia.domain.food.VoiceMeal
+import androidx.compose.material.icons.outlined.ContentPaste
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material3.AssistChip
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.Lifecycle
+import androidx.compose.ui.platform.LocalContext
+import android.content.ClipboardManager
 import app.porcia.domain.food.highlightRanges
 import app.porcia.domain.food.KeyboardLayout
 import app.porcia.domain.food.FoodCatalog
@@ -208,6 +230,11 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
         return id
     }
 
+    /** Список еды текстом («гречка 200 г, курица 150 г») — разбираем так же, как сказанное вслух. */
+    suspend fun understand(text: String): VoiceMeal.Result = container.understandFood(text)
+
+    suspend fun addFoods(picks: List<Pair<VoiceMeal.Food, Double>>, meal: Meal): Set<Long> = container.logFoods(picks, day, meal)
+
     suspend fun quickAdd(name: String, kcal: Double, protein: Double, fat: Double, carbs: Double) {
         container.diary.log(
             FoodEntryEntity(
@@ -253,6 +280,37 @@ fun SearchScreen(
     // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
     val ownTerms = remember(query) { FoodCatalog.normalize(KeyboardLayout.toCyrillic(query) ?: query).split(' ').filter { it.length >= 2 } }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    // Скопировали недавно текст — предложим вставить его списком; сам текст читаем только по нажатию.
+    var pasteOffer by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { pasteOffer = clipboardOffer(context) }
+    DisposableEffect(Unit) {
+        val cm = context.getSystemService(ClipboardManager::class.java)
+        val listener = ClipboardManager.OnPrimaryClipChangedListener { pasteOffer = clipboardOffer(context) }
+        cm?.addPrimaryClipChangedListener(listener)
+        onDispose { cm?.removePrimaryClipChangedListener(listener) }
+    }
+    var listSheet by remember { mutableStateOf<VoiceMeal.Result?>(null) }
+    var listMeal by remember { mutableStateOf(vm.meal) }
+    var pasteNote by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(pasteNote) {
+        if (pasteNote != null) {
+            kotlinx.coroutines.delay(3500)
+            pasteNote = null
+        }
+    }
+    // В поле набрали или вставили сразу несколько блюд — можно записать их одним списком.
+    val typedList = remember(query) { looksLikeFoodList(query) }
+    fun openList(text: String, fromClipboard: Boolean) = scope.launch {
+        val r = vm.understand(text)
+        val found = r.lines.count { it.food != null }
+        when {
+            // Одно название — просто ищем его, как если бы вставили в поле.
+            fromClipboard && r.lines.size <= 1 && text.length <= 60 -> vm.query.value = text
+            fromClipboard && found == 0 -> pasteNote = "В буфере не нашлось еды. Скопируйте список вроде «гречка 200 г, курица 150 г»."
+            else -> listSheet = r
+        }
+    }
     // Пришли искать — клавиатура уже открыта (один раз: после возврата с карточки продукта не навязываемся).
     // Пришли с голосом — запрос уже есть, сразу видны результаты, клавиатура не закрывает их.
     val focus = remember { FocusRequester() }
@@ -325,7 +383,32 @@ fun SearchScreen(
                         Text("Только калории", maxLines = 1)
                     }
                 }
-                Spacer(Modifier.height(12.dp))
+                // «Вставить из буфера» и «Записать списком»: появляются мягко, не сдвигая поле поиска.
+                AnimatedVisibility(
+                    visible = query.isBlank() && pasteOffer || typedList,
+                    enter = fadeIn(tween(220)) + expandVertically(tween(260, easing = PorciaMotion.EmphasizedDecelerate)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+                ) {
+                    Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (typedList) {
+                            AssistChip(
+                                onClick = { openList(query, fromClipboard = false) },
+                                label = { Text("Записать списком") },
+                                leadingIcon = { Icon(Icons.Outlined.Checklist, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            )
+                        } else {
+                            AssistChip(
+                                onClick = {
+                                    val text = clipboardText(context)
+                                    if (text == null) pasteOffer = false else openList(text, fromClipboard = true)
+                                },
+                                label = { Text("Вставить из буфера") },
+                                leadingIcon = { Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            )
+                        }
+                    }
+                }
+                pasteNote?.let { NoteText(it, Modifier.padding(bottom = 10.dp)) }
             }
             LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
@@ -461,6 +544,27 @@ fun SearchScreen(
     }
 
     if (quick) QuickAddDialog(vm, onDismiss = { quick = false }, onAdded = onAdded)
+    listSheet?.let { r ->
+        VoiceSheet(
+            result = r,
+            meal = listMeal,
+            onMeal = { listMeal = it },
+            onAdd = { picks ->
+                listSheet = null
+                scope.launch {
+                    vm.addFoods(picks.mapNotNull { p -> p.line.food?.let { it to p.grams } }, listMeal)
+                    onAdded()
+                }
+            },
+            onSearch = { q ->
+                listSheet = null
+                vm.query.value = q
+            },
+            onRetry = null,
+            onDismiss = { listSheet = null },
+            title = "Записать списком",
+        )
+    }
 }
 
 @Composable

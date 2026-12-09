@@ -321,49 +321,10 @@ class DiaryViewModel(
      * Разобрать сказанное: блюда и количество — сначала среди своего, что записывали за два месяца
      * (частое — раньше), потом во всём справочнике.
      */
-    suspend fun understand(said: String): VoiceMeal.Result = withContext(Dispatchers.Default) {
-        val catalog = container.fullCatalog()
-        val history = container.diary.entriesBetween(LocalDate.now().minusDays(60), LocalDate.now()).first()
-        val mine = history.asSequence()
-            .filter { it.grams > 0 && it.kcal > 0 && it.name.isNotBlank() && it.source != FoodSource.PHOTO }
-            .groupBy { it.name.trim().lowercase() }
-            .values
-            .sortedByDescending { it.size }
-            .map { l ->
-                val e = l.maxBy { it.createdAt }
-                val k = 100 / e.grams
-                VoiceMeal.Food(
-                    name = e.name.trim(), kcal100 = e.kcal * k, protein100 = e.protein * k, fat100 = e.fat * k, carbs100 = e.carbs * k,
-                    portionGrams = e.grams, micros100 = Nutrients.decode(e.micros).scaled(k).encode().orEmpty(), barcode = e.barcode,
-                    spread = e.spread,
-                )
-            }
-            .toList()
-        VoiceMeal.understand(said, catalog, mine)
-    }
+    suspend fun understand(said: String): VoiceMeal.Result = container.understandFood(said)
 
     /** Записать сказанное в открытый день; вернёт номера строк для «Отменить». */
-    suspend fun addVoice(picks: List<Pair<VoiceMeal.Food, Double>>, meal: Meal): Set<Long> {
-        val now = System.currentTimeMillis()
-        val entries = picks.mapIndexed { i, (f, g) ->
-            FoodEntryEntity(
-                epochDay = day.value.toEpochDay(),
-                meal = meal,
-                name = f.name,
-                grams = g,
-                kcal = f.kcal100 * g / 100,
-                protein = f.protein100 * g / 100,
-                fat = f.fat100 * g / 100,
-                carbs = f.carbs100 * g / 100,
-                source = if (f.barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
-                barcode = f.barcode,
-                micros = f.micros100.takeIf { it.isNotBlank() }?.let { Nutrients.decode(it).scaled(g / 100).encode() },
-                createdAt = now + i,
-                spread = f.spread,
-            )
-        }
-        return container.diary.log(entries)
-    }
+    suspend fun addVoice(picks: List<Pair<VoiceMeal.Food, Double>>, meal: Meal): Set<Long> = container.logFoods(picks, day.value, meal)
 
     /** Ещё одна такая же порция (вторая чашка кофе); вернёт номер строки для «Отменить». */
     suspend fun again(entry: FoodEntryEntity): Set<Long> =

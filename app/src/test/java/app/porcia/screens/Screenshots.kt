@@ -111,6 +111,11 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
 
+        // Скопировали список еды — в поиске появится «Вставить из буфера».
+        compose.activityRule.scenario.onActivity {
+            it.getSystemService(android.content.ClipboardManager::class.java)
+                .setPrimaryClip(android.content.ClipData.newPlainText("еда", "гречка 200 г, курица 150 г"))
+        }
         // Капсула поиска перетекает наверх: кадр посреди перехода.
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Поиск еды").performClick()

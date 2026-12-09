@@ -515,8 +515,9 @@ internal fun VoiceSheet(
     onMeal: (Meal) -> Unit,
     onAdd: (List<VoicePick>) -> Unit,
     onSearch: (String) -> Unit,
-    onRetry: () -> Unit,
+    onRetry: (() -> Unit)?,
     onDismiss: () -> Unit,
+    title: String = "Записать сказанное",
 ) {
     val cs = MaterialTheme.colorScheme
     val haptics = LocalHapticFeedback.current
@@ -530,7 +531,7 @@ internal fun VoiceSheet(
                 .verticalScroll(rememberScrollState())
                 .padding(start = 20.dp, end = 20.dp, bottom = 20.dp),
         ) {
-            Text("Записать сказанное", style = MaterialTheme.typography.titleLarge)
+            Text(title, style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(10.dp))
             Text(said(result.said, result.marks), style = SaidText.copy(fontSize = 17.sp, lineHeight = 24.sp), color = cs.onSurface)
             Spacer(Modifier.height(14.dp))
@@ -565,10 +566,12 @@ internal fun VoiceSheet(
             }
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedButton(onClick = onRetry, modifier = Modifier.height(52.dp)) {
-                    Icon(PlateIcons.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Ещё раз")
+                if (onRetry != null) {
+                    OutlinedButton(onClick = onRetry, modifier = Modifier.height(52.dp)) {
+                        Icon(PlateIcons.Mic, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Ещё раз")
+                    }
                 }
                 Button(
                     onClick = {
