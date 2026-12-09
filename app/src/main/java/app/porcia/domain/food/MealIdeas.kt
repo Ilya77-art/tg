@@ -43,6 +43,8 @@ data class IdeaFood(
     val barcode: String? = null,
     /** Штучное (яйцо, батончик): порция — целым числом штук такого веса. */
     val unit: Double? = null,
+    /** Насколько примерны цифры ([Spread]). */
+    val spread: Double = 0.0,
 ) {
     fun kcal(g: Double) = kcal100 * g / 100
     fun protein(g: Double) = protein100 * g / 100
@@ -265,7 +267,7 @@ object MealIdeas {
         val f = catalog[id] ?: return@mapNotNull null
         IdeaFood(
             id, f.name, f.kcal100, f.protein100, f.fat100, f.carbs100, f.portionGrams, roles,
-            micros100 = f.micros.ifBlank { null }, unit = UNITS[id],
+            micros100 = f.micros.ifBlank { null }, unit = UNITS[id], spread = Spread.of(f),
         )
     }
 
@@ -281,6 +283,7 @@ object MealIdeas {
         val carbs: Double,
         val slot: Slot,
         val micros: String? = null,
+        val spread: Double = 0.0,
     )
 
     /**
@@ -311,6 +314,7 @@ object MealIdeas {
                     mine = true,
                     slots = list.map { it.slot }.toSet(),
                     micros100 = last.micros?.let { Nutrients.decode(it).scaled(100 / last.grams).encode() },
+                    spread = last.spread,
                 )
             }
 

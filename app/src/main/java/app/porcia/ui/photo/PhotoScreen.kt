@@ -17,6 +17,7 @@ import android.graphics.Bitmap
 import app.porcia.data.vision.NanoDownload
 import app.porcia.data.vision.NanoException
 import app.porcia.data.vision.NanoStatus
+import app.porcia.domain.food.Spread
 import app.porcia.domain.food.NanoPick
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
@@ -106,6 +107,7 @@ import app.porcia.ui.components.NumberField
 import app.porcia.ui.components.SectionCard
 import app.porcia.ui.components.SegmentedChoice
 import app.porcia.ui.fmt1
+import app.porcia.ui.fmtApprox
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
@@ -390,6 +392,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
                 source = FoodSource.PHOTO,
                 photoPath = file?.absolutePath,
                 micros = it.food.nutrients100().scaled(it.g / 100).encode(),
+                spread = Spread.photo(it.food),
             )
         }
         container.diary.log(entries)
@@ -714,7 +717,16 @@ private fun PlateTotal(vm: PhotoViewModel, onSave: () -> Unit) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Column(Modifier.weight(1f)) {
                     Text("Итого", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(fmtKcal(total.sumOf { it.kcal }), style = MaterialTheme.typography.headlineMedium)
+                    val parts = total.map { it.kcal to Spread.photo(it.food) }
+                    Text("${fmtApprox(total.sumOf { it.kcal }, Spread.ofSum(parts))} ккал", style = MaterialTheme.typography.headlineMedium)
+                    // По фото не видно ни масла в сковороде, ни точной порции — честнее показать вилку.
+                    Spread.range(parts)?.let { r ->
+                        Text(
+                            "вероятно ${fmtInt(r.first)}–${fmtInt(r.last)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
                 MacroLegendInline(total.sumOf { it.protein }, total.sumOf { it.fat }, total.sumOf { it.carbs })
             }
@@ -844,7 +856,7 @@ private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
             NumberField("Масса", item.grams, { item.grams = it }, Modifier.width(132.dp), suffix = "г", decimal = false)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text(fmtKcal(item.kcal), style = MaterialTheme.typography.titleLarge)
+                Text("${fmtApprox(item.kcal, Spread.photo(food))} ккал", style = MaterialTheme.typography.titleLarge)
                 MacroLegendInline(item.protein, item.fat, item.carbs)
             }
         }

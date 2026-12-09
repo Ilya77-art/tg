@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.porcia.domain.food.Spread
 import app.porcia.domain.food.VoiceMeal
 import kotlinx.coroutines.withContext
 import android.content.ActivityNotFoundException
@@ -286,7 +287,7 @@ class DiaryViewModel(
         if (u.day != LocalDate.now()) return@combine null
         val left = Leftover(plan.targetKcal - u.kcal, plan.proteinG - u.protein, plan.fatG - u.fat, plan.carbsG - u.carbs)
         val fromDiary = MealIdeas.mineFromDiary(
-            history.map { MealIdeas.Logged(it.name, it.grams, it.kcal, it.protein, it.fat, it.carbs, it.meal.slot, it.micros) },
+            history.map { MealIdeas.Logged(it.name, it.grams, it.kcal, it.protein, it.fat, it.carbs, it.meal.slot, it.micros, it.spread) },
         )
         val known = fromDiary.map { it.name.lowercase() }.toSet()
         val fromProducts = products.asSequence()
@@ -300,7 +301,7 @@ class DiaryViewModel(
                 IdeaFood(
                     key = "product:" + p.id, name = p.name, kcal100 = p.kcal100, protein100 = p.protein100, fat100 = p.fat100,
                     carbs100 = p.carbs100, portion = p.servingGrams ?: 100.0, roles = emptySet(), mine = true,
-                    slots = setOf(Slot.SNACK), micros100 = p.micros, barcode = p.barcode,
+                    slots = setOf(Slot.SNACK), micros100 = p.micros, barcode = p.barcode, spread = p.spread,
                 )
             }.toList()
         val ideas = MealIdeas.plan(left, LocalTime.now().hour, u.entries.map { it.meal.slot }.toSet(), catalogIdeas, fromDiary + fromProducts)
@@ -334,6 +335,7 @@ class DiaryViewModel(
                 VoiceMeal.Food(
                     name = e.name.trim(), kcal100 = e.kcal * k, protein100 = e.protein * k, fat100 = e.fat * k, carbs100 = e.carbs * k,
                     portionGrams = e.grams, micros100 = Nutrients.decode(e.micros).scaled(k).encode().orEmpty(), barcode = e.barcode,
+                    spread = e.spread,
                 )
             }
             .toList()
@@ -357,6 +359,7 @@ class DiaryViewModel(
                 barcode = f.barcode,
                 micros = f.micros100.takeIf { it.isNotBlank() }?.let { Nutrients.decode(it).scaled(g / 100).encode() },
                 createdAt = now + i,
+                spread = f.spread,
             )
         }
         return container.diary.log(entries)
@@ -443,7 +446,7 @@ internal fun quickFoods(recent: List<FoodEntryEntity>, catalog: FoodCatalog, max
         .sortedWith(compareByDescending<List<FoodEntryEntity>> { it.size }.thenByDescending { l -> l.maxOf { it.createdAt } })
         .map { l ->
             val e = l.maxBy { it.createdAt }
-            QuickFood(chipLabel(e.name), e.name.trim(), e.grams, e.kcal, e.protein, e.fat, e.carbs, e.micros, e.barcode)
+            QuickFood(chipLabel(e.name), e.name.trim(), e.grams, e.kcal, e.protein, e.fat, e.carbs, e.micros, e.barcode, e.spread)
         }
         .take(max)
     if (mine.size >= 3) return mine
@@ -454,6 +457,7 @@ internal fun quickFoods(recent: List<FoodEntryEntity>, catalog: FoodCatalog, max
         QuickFood(
             label, c.name, g, c.kcal(g), c.protein(g), c.fat(g), c.carbs(g),
             micros = c.nutrients100().scaled(g / 100).encode(),
+            spread = Spread.of(c),
         )
     }.filter { it.name.lowercase() !in taken }
     return (mine + starters).take(max.coerceAtLeast(4))
@@ -472,6 +476,7 @@ internal fun QuickFood.entry(day: LocalDate, meal: Meal) = FoodEntryEntity(
     source = if (barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
     barcode = barcode,
     micros = micros,
+    spread = spread,
 )
 
 /** Сказанное вслух: что искать и, если прозвучало, в какой приём. */

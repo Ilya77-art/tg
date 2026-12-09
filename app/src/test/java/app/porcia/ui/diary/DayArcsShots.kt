@@ -47,12 +47,12 @@ class DayArcsShots {
             targetKcal = 1470, dailyDelta = 430, actualPaceKgPerWeek = 0.4, proteinG = 107, fatG = 46, carbsG = 157,
             weeksToGoal = 20, goalDate = null, notes = emptyList(),
         )
-        fun e(kcal: Double, p: Double, f: Double, c: Double) = FoodEntryEntity(
+        fun e(kcal: Double, p: Double, f: Double, c: Double, spread: Double = 0.0) = FoodEntryEntity(
             epochDay = LocalDate.now().toEpochDay(), meal = Meal.BREAKFAST, name = "x", grams = 100.0,
-            kcal = kcal, protein = p, fat = f, carbs = c, source = FoodSource.MANUAL,
+            kcal = kcal, protein = p, fat = f, carbs = c, source = FoodSource.MANUAL, spread = spread,
         )
         val full = DiaryUi(entries = listOf(e(1166.0, 78.0, 47.0, 108.0)), plan = plan)
-        val morning = DiaryUi(entries = listOf(e(410.0, 15.0, 12.0, 60.0)), plan = plan)
+        val morning = DiaryUi(entries = listOf(e(410.0, 15.0, 12.0, 60.0, spread = 0.25)), plan = plan) // завтрак по фото
         val heavy = DiaryUi(entries = listOf(e(1720.0, 90.0, 62.0, 170.0)), plan = plan)
         compose.setContent {
             PorciaTheme(darkTheme = dark) {

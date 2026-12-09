@@ -1,5 +1,6 @@
 package app.porcia.ui
 
+import app.porcia.domain.food.Spread
 import java.text.DecimalFormat
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
@@ -20,6 +21,10 @@ private val oneFmt = DecimalFormat("#,##0.#", symbols)
 fun fmtInt(v: Number): String = intFmt.format(v.toDouble().roundToInt())
 fun fmt1(v: Double): String = oneFmt.format(v)
 fun fmtKcal(v: Number): String = "${fmtInt(v)} ккал"
+
+/** Число с разбросом ([Spread]): примерное — с «≈» и без ложной точности («≈ 320»), точное — как есть. */
+fun fmtApprox(v: Double, spread: Double): String =
+    if (Spread.isApprox(spread)) "≈\u202F${fmtInt(Spread.round(v))}" else fmtInt(v)
 fun fmtKg(v: Double): String = "${fmt1(v)} кг"
 fun fmtSigned(v: Double, unit: String): String {
     val sign = when {

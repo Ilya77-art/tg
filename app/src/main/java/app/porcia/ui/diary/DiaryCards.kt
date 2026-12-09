@@ -78,6 +78,8 @@ import app.porcia.container
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.Meal
 import app.porcia.ui.components.PlateIcons
+import app.porcia.domain.food.Spread
+import app.porcia.ui.fmtApprox
 import app.porcia.ui.fmtInt
 import app.porcia.ui.searchMorph
 import app.porcia.ui.theme.Golos
@@ -163,11 +165,12 @@ internal fun MealPhotoCard(
 ) {
     val photo = mealPhoto(entries)
     val kcal = entries.sumOf { it.kcal }
+    val spread = Spread.ofSum(entries.map { it.kcal to it.spread })
     val first = entries.minOfOrNull { it.createdAt }
     val clock = first?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(time) }
     CardShell(meal, photo, modifier) {
         Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-            CardHeader(listOfNotNull(clock, meal.title.uppercase(), "${fmtInt(kcal)} ккал").joinToString(" • "), meal, onAdd)
+            CardHeader(listOfNotNull(clock, meal.title.uppercase(), "${fmtApprox(kcal, spread)} ккал").joinToString(" • "), meal, onAdd)
             entries.forEach { e ->
                 key(e.id) {
                     // Смахнуть влево — удалить; подложка проступает только под самой строкой.
@@ -383,7 +386,7 @@ private fun PhotoEntryRow(
             Text(details, style = PhotoDetails, color = Color.White.copy(alpha = 0.84f), maxLines = 1)
         }
         Spacer(Modifier.width(10.dp))
-        Text("${fmtInt(e.kcal)} ккал", style = PhotoTitle, color = Color.White, maxLines = 1)
+        Text("${fmtApprox(e.kcal, e.spread)} ккал", style = PhotoTitle, color = Color.White, maxLines = 1)
     }
     DropdownMenu(
         expanded = menu,
@@ -455,6 +458,7 @@ data class QuickFood(
     val carbs: Double,
     val micros: String? = null,
     val barcode: String? = null,
+    val spread: Double = 0.0,
 )
 
 /** Ряд «+ Творог», «+ Куриная грудка», … и круглый «+» в конце — открыть поиск. */

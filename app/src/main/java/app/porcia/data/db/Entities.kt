@@ -1,5 +1,6 @@
 package app.porcia.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
@@ -30,6 +31,11 @@ data class FoodEntryEntity(
     val createdAt: Long = System.currentTimeMillis(),
     /** Витамины, минералы, жирные кислоты, кофеин на всю запись ([app.porcia.domain.food.Nutrients]); null — нет данных. */
     val micros: String? = null,
+    /**
+     * Насколько примерны цифры: доля ± от калорий ([app.porcia.domain.food.Spread]). 0 — этикетка или свои
+     * цифры, 0,15 — блюдо по среднему рецепту, 0,25 — оценка по фото.
+     */
+    @ColumnInfo(defaultValue = "0") val spread: Double = 0.0,
 )
 
 enum class ProductSource { OPEN_FOOD_FACTS, USER }
@@ -51,6 +57,10 @@ data class ProductEntity(
     val micros: String? = null,
     /** Состав, добавки, NOVA, Nutri-Score ([app.porcia.domain.food.ProductComposition]); null — не знаем. */
     val composition: String? = null,
+    /** Насколько примерны цифры на 100 г ([app.porcia.domain.food.Spread]): 0 — с этикетки. */
+    @ColumnInfo(defaultValue = "0") val spread: Double = 0.0,
+    /** Свой рецепт: из чего сварено и сколько вышло ([app.porcia.domain.food.Recipe]); null — обычный продукт. */
+    val recipe: String? = null,
 ) {
     val barcode: String? get() = id.takeUnless { it.startsWith(CUSTOM_PREFIX) }
 
@@ -58,6 +68,14 @@ data class ProductEntity(
         const val CUSTOM_PREFIX = "custom:"
     }
 }
+
+/** Продукт дома, в кладовой: что купили и ещё не съели. [productId] — штрихкод или «custom:…». */
+@Entity(tableName = "pantry")
+data class PantryEntity(
+    @PrimaryKey val productId: String,
+    val count: Int = 1,
+    val addedAt: Long = System.currentTimeMillis(),
+)
 
 @Entity(tableName = "weights")
 data class WeightEntity(

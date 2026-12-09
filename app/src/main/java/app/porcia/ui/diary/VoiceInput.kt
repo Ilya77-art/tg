@@ -100,6 +100,8 @@ import app.porcia.container
 import app.porcia.data.db.Meal
 import app.porcia.domain.food.VoiceMeal
 import app.porcia.ui.components.PlateIcons
+import app.porcia.domain.food.Spread
+import app.porcia.ui.fmtApprox
 import app.porcia.ui.fmtInt
 import app.porcia.ui.navAccent
 import app.porcia.ui.theme.Geologica
@@ -610,7 +612,7 @@ private fun VoiceRow(p: VoicePick, onStep: (up: Boolean) -> Unit, onSearch: () -
                 when {
                     food == null -> "Не нашли в справочнике"
                     off -> "Не добавлять"
-                    else -> "${fmtInt(p.kcal)} ккал · «${p.line.phrase}»"
+                    else -> "${fmtApprox(p.kcal, food.spread)} ккал · «${p.line.phrase}»"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,

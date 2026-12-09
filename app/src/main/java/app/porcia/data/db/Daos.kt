@@ -129,3 +129,31 @@ interface PhotoMemoryDao {
     @Query("DELETE FROM photo_memory")
     suspend fun clear()
 }
+
+/** Продукты в кладовой вместе с их карточками — для списка «Дома» и идей, что приготовить. */
+data class PantryItem(
+    @androidx.room.Embedded val product: ProductEntity,
+    val count: Int,
+    val addedAt: Long,
+)
+
+@Dao
+interface PantryDao {
+    @Query(
+        "SELECT products.*, pantry.count AS count, pantry.addedAt AS addedAt FROM pantry " +
+            "JOIN products ON products.id = pantry.productId ORDER BY pantry.addedAt DESC",
+    )
+    fun items(): Flow<List<PantryItem>>
+
+    @Query("SELECT * FROM pantry WHERE productId = :id")
+    suspend fun byId(id: String): PantryEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(item: PantryEntity)
+
+    @Query("DELETE FROM pantry WHERE productId = :id")
+    suspend fun remove(id: String)
+
+    @Query("DELETE FROM pantry")
+    suspend fun clear()
+}

@@ -43,6 +43,7 @@ import app.porcia.ui.fmtInt
 
 import app.porcia.data.db.ProductSource
 
+import app.porcia.domain.food.Spread
 import app.porcia.domain.food.CatalogFood
 
 import androidx.compose.foundation.layout.Arrangement
@@ -181,6 +182,7 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
                 servingGrams = food.portionGrams,
                 source = ProductSource.USER,
                 micros = food.micros.ifEmpty { null },
+                spread = Spread.of(food),
             ),
         )
         return id

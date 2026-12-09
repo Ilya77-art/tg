@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import app.porcia.data.db.AppDatabase
+import app.porcia.data.db.PantryEntity
 import app.porcia.data.db.PhotoMemoryEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -22,7 +23,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
 
-/** Обновление с 1.4: база версии 1 переходит на 2, 3 и 4 без потери дневника, продуктов и замеров. */
+/** Обновление с 1.4: база версии 1 переходит на 2, 3, 4 и 5 без потери дневника, продуктов и замеров. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class MigrationTest {
@@ -30,13 +31,13 @@ class MigrationTest {
     private val name = "migration-test.db"
 
     @Test
-    fun migrate1To4KeepsData() {
+    fun migrate1To5KeepsData() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         ctx.deleteDatabase(name)
         createVersion1(ctx)
 
         val db = Room.databaseBuilder(ctx, AppDatabase::class.java, name)
-            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4)
+            .addMigrations(AppDatabase.MIGRATION_1_2, AppDatabase.MIGRATION_2_3, AppDatabase.MIGRATION_3_4, AppDatabase.MIGRATION_4_5)
             .allowMainThreadQueries()
             .build()
         runBlocking {
@@ -44,10 +45,14 @@ class MigrationTest {
             assertEquals(1, entries.size)
             assertEquals("Борщ", entries[0].name)
             assertNull(entries[0].micros)
+            // 2.7: старая запись по фото — оценка, «≈» на ней появится сама
+            assertEquals(0.25, entries[0].spread, 1e-9)
             val product = db.productDao().byId("4600000000001")!!
             assertEquals("Кефир 1%", product.name)
             assertNull(product.micros)
             assertNull(product.composition)
+            assertEquals(0.0, product.spread, 1e-9)
+            assertNull(product.recipe)
             // 2.0: состав продукта сохраняется
             db.productDao().setComposition("4600000000001", "{\"nova\":1}")
             assertEquals("{\"nova\":1}", db.productDao().byId("4600000000001")!!.composition)
@@ -70,6 +75,15 @@ class MigrationTest {
             }
             memory.trim(keep = 2)
             assertEquals(listOf(3, 2), memory.recent(10).map { it.embedding[0].toInt() })
+
+            // 2.7: кладовая — продукт с карточкой, повторный скан увеличивает счётчик
+            val pantry = db.pantryDao()
+            pantry.put(PantryEntity("4600000000001", count = 1, addedAt = 5))
+            pantry.put(PantryEntity("4600000000001", count = 2, addedAt = 6))
+            val items = pantry.items().first()
+            assertEquals(1, items.size)
+            assertEquals("Кефир 1%", items[0].product.name)
+            assertEquals(2, items[0].count)
         }
         db.close()
         ctx.deleteDatabase(name)

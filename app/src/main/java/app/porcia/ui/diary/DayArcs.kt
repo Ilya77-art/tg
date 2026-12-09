@@ -58,6 +58,8 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.res.ResourcesCompat
 import app.porcia.R
 import app.porcia.domain.NutritionPlan
+import app.porcia.domain.food.Spread
+import app.porcia.ui.fmtApprox
 import app.porcia.ui.fmtInt
 import app.porcia.ui.theme.AnimatedNumber
 import app.porcia.ui.theme.Golos
@@ -128,6 +130,8 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
     val data = LocalDataColors.current
     val arcs = dayArcs(ui, plan, data.kcal, data.protein, data.fat, data.carbs)
     val remaining = plan.targetKcal - ui.kcal
+    // Есть записи по фото или по среднему рецепту — съеденное показываем вилкой, а остаток — «≈».
+    val range = remember(ui.entries) { Spread.range(ui.entries.map { it.kcal to it.spread }) }
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val g = ArcGeometry(maxWidth)
         Box(
@@ -137,7 +141,8 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
                 .clearAndSetSemantics {
                     contentDescription = buildString {
                         append(if (remaining < 0) "Сверх цели ${fmtInt(-remaining)} ккал" else "Осталось ${fmtInt(remaining)} ккал")
-                        append(". Цель ${fmtInt(plan.targetKcal)}, съедено ${fmtInt(ui.kcal)}")
+                        append(". Цель ${fmtInt(plan.targetKcal)}, съедено ")
+                        append(range?.let { "примерно от ${fmtInt(it.first)} до ${fmtInt(it.last)}" } ?: fmtInt(ui.kcal))
                         arcs.drop(1).forEach { a ->
                             append(". ${a.name}: ${fmtInt(a.eaten)} из ${fmtInt(a.target)} г")
                             a.overBy?.let { append(", на ${fmtInt(it)} больше") }
@@ -154,9 +159,10 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
                     .offset(y = g.cardTop)
                     .width(g.cardWidth)
                     .height(CardHeight),
+                approx = range != null,
             )
             Text(
-                "цель ${fmtInt(plan.targetKcal)} · съедено ${fmtInt(ui.kcal)}",
+                "цель ${fmtInt(plan.targetKcal)} · съедено " + (range?.let { "${fmtInt(it.first)}–${fmtInt(it.last)}" } ?: fmtInt(ui.kcal)),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = g.cardTop + CardHeight + 8.dp),
@@ -407,7 +413,7 @@ private fun drawLabels(
 
 /** Плашка в центре: сколько ккал осталось (или сколько сверх) — крупно, как в макете. */
 @Composable
-private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = Modifier) {
+private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = Modifier, approx: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val data = LocalDataColors.current
     val dark = cs.background.luminance() < 0.4f
@@ -433,9 +439,13 @@ private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = M
         Row(verticalAlignment = Alignment.Bottom) {
             // Четыре цифры не помещаются крупно — число чуть мельче, чтобы «ккал» осталось рядом.
             val long = abs(remaining) >= 999.5
+            // Примерный день — без ложной точности: «≈ 300», а не «304»; знак — размером с «ккал».
+            if (approx) {
+                Text("≈", style = HeroUnit, color = cs.onSurfaceVariant, modifier = Modifier.alignByBaseline().padding(end = 4.dp))
+            }
             AnimatedNumber(
                 abs(remaining),
-                { (if (over) "+" else "") + fmtInt(it) },
+                { (if (over) "+" else "") + fmtInt(if (approx) Spread.round(it) else it) },
                 style = if (long) HeroNumber.copy(fontSize = 38.sp, lineHeight = 44.sp) else HeroNumber,
                 color = if (clearlyOver) LocalHues.current.plum.content else cs.onSurface,
                 modifier = Modifier.alignByBaseline(),

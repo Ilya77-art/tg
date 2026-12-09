@@ -80,6 +80,7 @@ fun MealIdea.entries(day: Long, meal: Meal, now: Long = System.currentTimeMillis
             barcode = p.food.barcode,
             createdAt = now + i,
             micros = p.food.micros100?.let { Nutrients.decode(it).scaled(p.grams / 100).encode() },
+            spread = p.food.spread,
         )
     }
 

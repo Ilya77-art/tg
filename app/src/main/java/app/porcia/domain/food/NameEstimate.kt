@@ -11,6 +11,8 @@ data class NutritionGuess(
     val carbs: Double,
     val basis: String,
     val products: Int,
+    /** Насколько примерны цифры ([Spread]). */
+    val spread: Double = 0.2,
 )
 
 /**
@@ -36,7 +38,7 @@ class NameEstimator(private val rows: Map<String, Row>) {
     private fun good(key: String): NutritionGuess? {
         val r = rows[key] ?: return null
         if (r.n < MIN_PRODUCTS || r.spread > MAX_SPREAD) return null
-        return NutritionGuess(r.kcal, r.protein, r.fat, r.carbs, key, r.n)
+        return NutritionGuess(r.kcal, r.protein, r.fat, r.carbs, key, r.n, Spread.ofGuess(r.spread))
     }
 
     companion object {

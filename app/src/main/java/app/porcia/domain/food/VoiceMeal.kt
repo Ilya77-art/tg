@@ -55,6 +55,8 @@ object VoiceMeal {
         val micros100: String = "",
         val barcode: String? = null,
         val catalogId: String? = null,
+        /** Насколько примерны цифры ([Spread]). */
+        val spread: Double = 0.0,
     )
 
     /** Строка результата: что сказали, что нашли и сколько граммов. [food] null — не нашли. */
@@ -334,7 +336,7 @@ object VoiceMeal {
         val c = catalog.search(bases.joinToString(" ") { FoodCatalog.stem(it) }, limit = 1).firstOrNull() ?: return null
         return Food(
             name = c.name, kcal100 = c.kcal100, protein100 = c.protein100, fat100 = c.fat100, carbs100 = c.carbs100,
-            portionGrams = c.portionGrams, micros100 = c.micros, catalogId = c.id,
+            portionGrams = c.portionGrams, micros100 = c.micros, catalogId = c.id, spread = Spread.of(c),
         )
     }
 

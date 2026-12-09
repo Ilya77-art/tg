@@ -161,6 +161,9 @@ class ProductViewModel(
     /** Значения с этикетки, которые стоит проверить: поле → причина. Правка поля снимает отметку. */
     var doubts by mutableStateOf<Map<LabelField, String>>(emptyMap())
         private set
+
+    /** Разброс примерных цифр, подставленных по названию ([Spread]); пока калории не правили и не сняли с этикетки. */
+    private var guessSpread: Double? = null
     var labelScan by mutableStateOf<LabelScan>(LabelScan.Idle)
         private set
 
@@ -296,6 +299,7 @@ class ProductViewModel(
         ingredients = r.composition?.ingredients.orEmpty()
         val g = r.estimate
         if (g != null) {
+            guessSpread = g.spread
             kcal = fmt1(g.kcal)
             protein = fmt1(g.protein)
             fat = fmt1(g.fat)
@@ -408,6 +412,7 @@ class ProductViewModel(
     @VisibleForTesting
     internal fun applyLabel(r: LabelReading): LabelScan.Done {
         r.values.forEach { (f, v) -> setField(f, fieldText(v.value)) }
+        if (LabelField.ENERGY in r.values) guessSpread = null
         doubts = r.values.filterValues { it.doubtful }.mapValues { it.value.doubt.orEmpty() }
         if (serving.isBlank()) r.servingGrams?.let { serving = fieldText(it) }
         return LabelScan.Done(r.values.size, doubts.size, r.notes).also { labelScan = it }
@@ -557,6 +562,8 @@ class ProductViewModel(
             servingGrams = parseNumber(serving)?.takeIf { it > 0 },
             source = ProductSource.USER,
             micros = formMicros().encode(),
+            // Цифры остались примерными (медиана похожих) — запись из них тоже будет «≈».
+            spread = guessSpread.takeIf { LabelField.ENERGY in doubts } ?: 0.0,
         )
         val p = p0.copy(composition = editedComposition(p0)?.encode())
         container.diary.saveProduct(p)
@@ -600,6 +607,7 @@ class ProductViewModel(
                 source = if (p.barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
                 barcode = p.barcode,
                 micros = Nutrients.decode(p.micros).scaled(f).encode(),
+                spread = p.spread,
             ),
         )
         container.diary.touchProduct(p.id)
