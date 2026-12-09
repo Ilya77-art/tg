@@ -250,3 +250,33 @@ internal fun OfflineProduct.toEntity(code: String) = ProductEntity(
         Nutrient.SODIUM to salt?.let { it * 1000 / 2.5 },
     ).encode(),
 )
+
+/** Кладовая: что купили и ещё не съели. Продукты лежат в общей таблице, здесь — только сколько штук. */
+class PantryRepository(private val dao: app.porcia.data.db.PantryDao) {
+    fun items(): Flow<List<app.porcia.data.db.PantryItem>> = dao.items()
+
+    /** Положить ещё одну штуку; уже лежит — счётчик растёт, а сам продукт поднимается наверх. */
+    suspend fun add(productId: String, count: Int = 1) {
+        val now = System.currentTimeMillis()
+        val was = dao.byId(productId)?.count ?: 0
+        dao.put(app.porcia.data.db.PantryEntity(productId, (was + count).coerceAtMost(MAX), now))
+    }
+
+    /** Поставить точное число; ноль — убрать. Порядок в списке не меняем. */
+    suspend fun setCount(productId: String, count: Int) {
+        val was = dao.byId(productId) ?: return
+        if (count <= 0) dao.remove(productId) else dao.put(was.copy(count = count.coerceAtMost(MAX)))
+    }
+
+    suspend fun remove(productId: String) = dao.remove(productId)
+
+    suspend fun restore(item: app.porcia.data.db.PantryEntity) = dao.put(item)
+
+    suspend fun entry(productId: String) = dao.byId(productId)
+
+    suspend fun clear() = dao.clear()
+
+    private companion object {
+        const val MAX = 99
+    }
+}

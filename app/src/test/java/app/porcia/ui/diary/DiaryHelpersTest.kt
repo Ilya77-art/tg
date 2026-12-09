@@ -86,6 +86,9 @@ class DiaryHelpersTest {
         // «Сырая» — не сыр.
         assertEquals("🥕", foodEmoji("Морковь сырая"))
         assertEquals("🧀", foodEmoji("Сыр российский"))
+        // «Яйца куриные» — яйца, а не курица; «Филе куриное» — курица.
+        assertEquals("🥚", foodEmoji("Яйца куриные С1"))
+        assertEquals("🍗", foodEmoji("Филе грудки куриное"))
     }
 
     @Test

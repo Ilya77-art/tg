@@ -72,6 +72,7 @@ class AppContainer(private val context: Context) {
         estimator = { nameEstimator },
     )
     val body = BodyRepository(db.bodyDao())
+    val pantry = app.porcia.data.PantryRepository(db.pantryDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */
     val catalog: FoodCatalog by lazy { FoodCatalog.parse(context.assets.open("foods.tsv").bufferedReader().use { it.readText() }) }

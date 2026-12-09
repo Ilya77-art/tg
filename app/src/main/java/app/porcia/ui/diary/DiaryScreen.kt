@@ -120,6 +120,7 @@ import app.porcia.domain.advice.Tip
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
+import app.porcia.domain.food.PantryMatch
 import app.porcia.domain.food.IdeaFood
 import app.porcia.domain.food.Leftover
 import app.porcia.domain.food.MealIdea
@@ -285,7 +286,8 @@ class DiaryViewModel(
         ui,
         container.diary.entriesBetween(LocalDate.now().minusDays(45), LocalDate.now().minusDays(1)),
         container.diary.recentProducts(),
-    ) { u, history, products ->
+        container.pantry.items(),
+    ) { u, history, products, pantry ->
         val plan = u.plan ?: return@combine null
         if (u.day != LocalDate.now()) return@combine null
         val left = Leftover(plan.targetKcal - u.kcal, plan.proteinG - u.protein, plan.fatG - u.fat, plan.carbsG - u.carbs)
@@ -307,8 +309,26 @@ class DiaryViewModel(
                     slots = setOf(Slot.SNACK), micros100 = p.micros, barcode = p.barcode, spread = p.spread,
                 )
             }.toList()
-        val ideas = MealIdeas.plan(left, LocalTime.now().hour, u.entries.map { it.meal.slot }.toSet(), catalogIdeas, fromDiary + fromProducts)
-        ideas?.takeIf { it.ideas.isNotEmpty() }?.let { IdeasUi(it, left.kcal, left.protein) }
+        // Что дома: блюда справочника из этих продуктов и готовое из кладовой идут в варианты первыми.
+        val home = pantry.map { it.product.name }
+        val catalog = if (home.isEmpty()) catalogIdeas else catalogIdeas.map { f -> if (PantryMatch.atHome(f.key, home)) f.copy(atHome = true) else f }
+        val homeIds = pantry.map { "product:" + it.product.id }.toSet()
+        val fromPantry = pantry.asSequence()
+            .map { it.product }
+            .filter { p ->
+                val g = p.servingGrams ?: 100.0
+                MealIdeas.suitable(p.name, g, p.kcal100 * g / 100, Nutrients.decode(p.micros)[Nutrient.SUGARS]?.let { it * g / 100 })
+            }
+            .map { p ->
+                IdeaFood(
+                    key = "product:" + p.id, name = p.name, kcal100 = p.kcal100, protein100 = p.protein100, fat100 = p.fat100,
+                    carbs100 = p.carbs100, portion = p.servingGrams ?: 100.0, roles = emptySet(), mine = true,
+                    slots = setOf(Slot.SNACK), micros100 = p.micros, barcode = p.barcode, spread = p.spread, atHome = true,
+                )
+            }.toList()
+        val mine = fromPantry + (fromDiary + fromProducts).filter { it.key !in homeIds }
+        val ideas = MealIdeas.plan(left, LocalTime.now().hour, u.entries.map { it.meal.slot }.toSet(), catalog, mine)
+        ideas?.takeIf { it.ideas.isNotEmpty() }?.let { IdeasUi(it, left.kcal, left.protein, pantry.size) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Быстрое добавление: свои частые блюда за месяц, а пока их мало — простые продукты. */
@@ -494,6 +514,8 @@ fun DiaryScreen(
     onEnableSummary: () -> Unit = {},
     /** Сказали вслух, что съели: открыть поиск с этими словами. */
     onSay: (String, LocalDate, Meal) -> Unit = { _, _, _ -> },
+    /** Кладовая: что есть дома. */
+    onPantry: () -> Unit = {},
     onAdd: (AddMethod, LocalDate, Meal) -> Unit,
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -853,6 +875,7 @@ fun DiaryScreen(
                     item(key = "ideas") {
                         MealIdeasCard(
                             ideasUi,
+                            onPantry = onPantry,
                             onAdd = { idea ->
                                 val meal = ideasUi.plan.slot.meal
                                 scope.launch {

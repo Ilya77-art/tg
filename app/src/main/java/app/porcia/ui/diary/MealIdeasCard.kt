@@ -53,7 +53,7 @@ val Meal.slot: Slot
     }
 
 /** Варианты и остаток, под который они подобраны. */
-data class IdeasUi(val plan: IdeasPlan, val leftKcal: Double, val leftProtein: Double)
+data class IdeasUi(val plan: IdeasPlan, val leftKcal: Double, val leftProtein: Double, val pantry: Int = 0)
 
 /** «на ужин», «на перекус» — куда пойдёт вариант. */
 private val Slot.into: String
@@ -89,7 +89,7 @@ fun MealIdea.entries(day: Long, meal: Meal, now: Long = System.currentTimeMillis
  * Остаток калорий и белка — в подзаголовке, чтобы было видно, откуда взялись порции.
  */
 @Composable
-fun MealIdeasCard(ideas: IdeasUi, onAdd: (MealIdea) -> Unit, modifier: Modifier = Modifier) {
+fun MealIdeasCard(ideas: IdeasUi, onAdd: (MealIdea) -> Unit, modifier: Modifier = Modifier, onPantry: (() -> Unit)? = null) {
     val hue = LocalHues.current.mint
     val plan = ideas.plan
     val leftKcal = ideas.leftKcal
@@ -105,6 +105,11 @@ fun MealIdeasCard(ideas: IdeasUi, onAdd: (MealIdea) -> Unit, modifier: Modifier 
         plan.ideas.forEachIndexed { i, idea ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             IdeaRow(idea, plan.slot, onAdd = { onAdd(idea) })
+        }
+        if (onPantry != null) {
+            androidx.compose.material3.TextButton(onClick = onPantry, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text(if (ideas.pantry > 0) "Дома · ${ideas.pantry} ${app.porcia.ui.plural(ideas.pantry, "продукт", "продукта", "продуктов")}" else "Что есть дома")
+            }
         }
     }
 }
@@ -124,14 +129,10 @@ private fun IdeaRow(idea: MealIdea, slot: Slot, onAdd: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (idea.mine) {
-                Surface(shape = RoundedCornerShape(6.dp), color = hue.container) {
-                    Text(
-                        "Вы это едите",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = hue.content,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                    )
+            if (idea.mine || idea.atHome) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (idea.atHome) IdeaBadge("Есть дома", LocalHues.current.sage)
+                    if (idea.mine) IdeaBadge("Вы это едите", hue)
                 }
                 Spacer(Modifier.size(2.dp))
             }
@@ -152,5 +153,17 @@ private fun IdeaRow(idea: MealIdea, slot: Slot, onAdd: () -> Unit) {
         ) {
             Icon(PlateIcons.Plus, contentDescription = null, modifier = Modifier.size(20.dp))
         }
+    }
+}
+
+@Composable
+private fun IdeaBadge(text: String, hue: app.porcia.ui.theme.Hue) {
+    Surface(shape = RoundedCornerShape(6.dp), color = hue.container) {
+        Text(
+            text,
+            style = MaterialTheme.typography.labelSmall,
+            color = hue.content,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+        )
     }
 }

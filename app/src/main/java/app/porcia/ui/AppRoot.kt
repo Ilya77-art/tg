@@ -67,6 +67,10 @@ import app.porcia.domain.food.AdditiveBook
 import androidx.compose.runtime.produceState
 import app.porcia.ui.food.ProductViewModel
 import app.porcia.ui.food.CompareScreen
+import app.porcia.ui.food.PantryScanScreen
+import app.porcia.ui.food.PantryScanViewModel
+import app.porcia.ui.food.PantryScreen
+import app.porcia.ui.food.PantryViewModel
 import app.porcia.ui.food.CompareViewModel
 import app.porcia.ui.food.RECIPE_SAVED
 import app.porcia.ui.food.RecipeScreen
@@ -167,6 +171,8 @@ internal object Routes {
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val RECIPE = "recipe/{day}/{meal}?id={id}"
     const val COMPARE = "compare?a={a}&b={b}"
+    const val PANTRY = "pantry"
+    const val PANTRY_SCAN = "pantry/scan"
     const val NUTRIENTS = "nutrients/{day}"
     const val SOURCES = "sources"
     const val ADDITIVES = "additives"
@@ -308,6 +314,7 @@ internal fun MainNav(
                     onNutrients = { nav.navigate(Routes.nutrients(it)) },
                     onEnableSummary = enableSummary,
                     onSay = { text, day, meal -> nav.navigate(Routes.search(day, meal, text)) },
+                    onPantry = { nav.navigate(Routes.PANTRY) { launchSingleTop = true } },
                 ) { method, day, meal ->
                     // Лаунчер учится, чем человек пользуется чаще, и выше ставит этот ярлык.
                     when (method) {
@@ -341,6 +348,26 @@ internal fun MainNav(
                     onBack = { nav.popBackStack() },
                     onSources = { nav.navigate(Routes.SOURCES) },
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
+                    onPantry = { nav.navigate(Routes.PANTRY) { launchSingleTop = true } },
+                )
+            }
+            composable(Routes.PANTRY) {
+                PantryScreen(
+                    viewModel { PantryViewModel(container) },
+                    onBack = { nav.popBackStack() },
+                    onScan = { nav.navigate(Routes.PANTRY_SCAN) },
+                    onDish = { name -> nav.navigate(Routes.search(LocalDate.now(), defaultMeal(), name)) },
+                )
+            }
+            composable(Routes.PANTRY_SCAN) {
+                val vm = viewModel { PantryScanViewModel(container) }
+                // Вернулись с карточки незнакомого кода — то, что теперь есть в базе, ложится в кладовую.
+                androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { vm.recheck() }
+                PantryScanScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onDone = { nav.popBackStack() },
+                    onFill = { code -> nav.navigate(Routes.product(LocalDate.now(), defaultMeal(), barcode = code)) },
                 )
             }
             composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }

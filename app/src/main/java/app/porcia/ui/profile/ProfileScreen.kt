@@ -109,6 +109,7 @@ fun ProfileScreen(
     onBack: (() -> Unit)? = null,
     onSources: () -> Unit = {},
     onAdditives: () -> Unit = {},
+    onPantry: () -> Unit = {},
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
@@ -232,6 +233,13 @@ fun ProfileScreen(
                     },
                 )
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsRow(
+                    PlateIcons.Pot,
+                    LocalHues.current.sage,
+                    "Кладовая",
+                    "Что есть дома: покупки по штрихкодам, идеи блюд",
+                    onClick = onPantry,
+                )
                 SettingsRow(
                     PlateIcons.Shield,
                     LocalHues.current.clay,

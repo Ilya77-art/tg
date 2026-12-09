@@ -45,6 +45,8 @@ data class IdeaFood(
     val unit: Double? = null,
     /** Насколько примерны цифры ([Spread]). */
     val spread: Double = 0.0,
+    /** Есть дома — в кладовой лежит то, из чего это делается ([PantryMatch]). */
+    val atHome: Boolean = false,
 ) {
     fun kcal(g: Double) = kcal100 * g / 100
     fun protein(g: Double) = protein100 * g / 100
@@ -63,6 +65,7 @@ data class MealIdea(val parts: List<IdeaPart>) {
     val fat: Double get() = parts.sumOf { it.fat }
     val carbs: Double get() = parts.sumOf { it.carbs }
     val mine: Boolean get() = parts.any { it.food.mine }
+    val atHome: Boolean get() = parts.any { it.food.atHome }
 }
 
 /** Сколько осталось на сегодня (может быть отрицательным — перебор). */
@@ -185,8 +188,10 @@ object MealIdeas {
         // Сладкое и жирное — не то, что стоит советовать: белок на 100 ккал как мера «сытости».
         val density = idea.protein * 100 / max(idea.kcal, 1.0)
         val lowProtein = if (protein > 10 && density < 4) 0.25 else 0.0
+        // Из того, что дома, — заметно выше: не надо идти в магазин.
+        val home = idea.parts.count { it.food.atHome }.toDouble() / idea.parts.size
         return kErr + 1.1 * pGap + 0.6 * fatOver + lowProtein +
-            (if (idea.mine) -0.12 else 0.0) + (if (idea.parts.size > 1) 0.04 else 0.0)
+            (if (idea.mine) -0.12 else 0.0) + (if (idea.parts.size > 1) 0.04 else 0.0) - 0.18 * home
     }
 
     /** Лучшие варианты, но разные: одно своё (если подходит), разные источники белка, без повторов. */

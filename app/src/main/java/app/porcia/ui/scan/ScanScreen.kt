@@ -92,6 +92,14 @@ import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.ScanSweep
 import app.porcia.ui.theme.ScreenTitle
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.PorciaMotion
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import com.google.mlkit.common.sdkinternal.MlKitContext
 import com.google.mlkit.vision.barcode.BarcodeScanner
 import com.google.mlkit.vision.common.InputImage
@@ -106,7 +114,19 @@ private data class ScanFailure(val camera: Boolean, val detail: String)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
+fun ScanScreen(
+    onBack: () -> Unit,
+    onCode: (String) -> Unit,
+    title: String = "Штрихкод",
+    /**
+     * Покупки подряд: камера не закрывается, каждый код уходит в [onCode] с коротким откликом. Тот же код
+     * повторно — не раньше чем через [REPEAT_MS]: чтобы одна пачка не посчиталась пять раз, пока в кадре.
+     */
+    continuous: Boolean = false,
+    hint: String? = null,
+    /** Панель над подсказкой: в режиме покупок — что уже отсканировали. */
+    panel: (@Composable () -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var granted by remember {
@@ -130,7 +150,9 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     var photoError by remember { mutableStateOf<String?>(null) }
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
-    val deliver: (String) -> Unit = { code -> if (handled.compareAndSet(false, true)) onCode(code) }
+    val seen = remember { HashMap<String, Long>() }
+    val beep = remember { Animatable(0f) }
+    val deliver: (String) -> Unit = { code -> if (continuous || handled.compareAndSet(false, true)) onCode(code) }
     // Код с камеры: короткий отклик, кадр замирает, рамка перетекает в карточку продукта.
     val haptics = LocalHapticFeedback.current
     val reduced = LocalReducedMotion.current
@@ -139,7 +161,19 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     var previewAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var guideAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val lock: (String, android.graphics.Bitmap?, android.graphics.RectF?) -> Unit = { code, frame, box ->
-        if (handled.compareAndSet(false, true)) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (continuous) {
+            if (now - (seen[code] ?: Long.MIN_VALUE / 2) >= REPEAT_MS) {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                scope.launch {
+                    beep.snapTo(1f)
+                    beep.animateTo(0f, tween(if (reduced) 0 else 520, easing = PorciaMotion.EmphasizedDecelerate))
+                }
+                onCode(code)
+            }
+            // Код всё ещё в кадре — продлеваем паузу, чтобы не засчитать его снова, пока камеру не уведут.
+            seen[code] = now
+        } else if (handled.compareAndSet(false, true)) {
             haptics.performHapticFeedback(HapticFeedbackType.Confirm)
             if (reduced || layer == null) {
                 onCode(code)
@@ -207,7 +241,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Штрихкод", style = ScreenTitle) },
+                title = { Text(title, style = ScreenTitle) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
@@ -251,6 +285,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                         key(attempt) {
                             CameraPreview(
                                 torch = torch,
+                                frames = !continuous,
                                 onCode = lock,
                                 onFailure = { camera, detail ->
                                     if (camera && !autoRetried) {
@@ -269,6 +304,22 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                                     .fillMaxWidth(0.8f)
                                     .height(170.dp)
                                     .onGloballyPositioned { guideAt = it },
+                            )
+                        }
+                        // Покупки подряд: удачный код — короткая вспышка рамки, камера остаётся открытой.
+                        if (continuous) {
+                            val ring = LocalHues.current.sage.accent
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .height(170.dp)
+                                    .graphicsLayer {
+                                        alpha = beep.value
+                                        scaleX = 1f + 0.06f * (1f - beep.value)
+                                        scaleY = scaleX
+                                    }
+                                    .border(3.dp, ring, RoundedCornerShape(20.dp))
+                                    .background(ring.copy(alpha = 0.14f), RoundedCornerShape(20.dp)),
                             )
                         }
                     }
@@ -295,8 +346,11 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
             Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     photoError?.let { ErrorMessage(it) }
+                    panel?.invoke()
                     NoteText(
-                        if (failure == null) {
+                        if (hint != null && failure == null) {
+                            hint
+                        } else if (failure == null) {
                             "Наведите камеру на штрихкод или на квадратный код «Честного знака» — продукт найдётся сам. " +
                                 "Не читается — снимите код фото."
                         } else {
@@ -419,6 +473,8 @@ private fun FailurePanel(failure: ScanFailure, onPhoto: () -> Unit, onGallery: (
 @androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
 private fun CameraPreview(
     torch: Boolean,
+    /** Нужны ли кадр и место кода на экране (для анимации). Для покупок подряд — нет: кадр на каждый код дорог. */
+    frames: Boolean = true,
     onCode: (String, android.graphics.Bitmap?, android.graphics.RectF?) -> Unit,
     onFailure: (Boolean, String) -> Unit,
 ) {
@@ -464,6 +520,10 @@ private fun CameraPreview(
                         .build()
                     analysis.setAnalyzer(executor) { proxy ->
                         analyze(proxy, scanner, closed, main) { code, box ->
+                            if (!frames) {
+                                currentOnCode(code, null, null)
+                                return@analyze
+                            }
                             // Где код на экране: из координат кадра анализа — в координаты превью.
                             val onScreen = box?.let { b ->
                                 runCatching {
@@ -530,3 +590,6 @@ private fun analyze(
 }
 
 private const val TAG = "PorciaScan"
+
+/** Тот же код в режиме покупок подряд засчитывается снова не раньше чем через столько миллисекунд. */
+private const val REPEAT_MS = 2500L
