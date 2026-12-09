@@ -107,45 +107,9 @@ import kotlin.math.roundToInt
 @Immutable
 data class RecipeLine(val key: Long, val item: Recipe.Ingredient, val grams: String)
 
-/** Что можно положить в рецепт: свой продукт или блюдо справочника. */
-@Immutable
-data class IngredientHit(
-    /** id своего продукта или «catalog:<id>» для справочника. */
-    val ref: String,
-    val name: String,
-    val kcal100: Double,
-    val protein100: Double,
-    val fat100: Double,
-    val carbs100: Double,
-    /** Сколько обычно кладут, г — с этого начинается строка. */
-    val grams: Double,
-    val mine: Boolean,
-    val catalogId: String? = null,
-    val barcode: String? = null,
-)
-
-internal fun ProductEntity.asIngredient() = IngredientHit(
-    ref = id, name = name, kcal100 = kcal100, protein100 = protein100, fat100 = fat100, carbs100 = carbs100,
-    grams = servingGrams?.takeIf { it > 0 } ?: 100.0, mine = true, catalogId = catalogIdOf(id), barcode = barcode,
-)
-
-internal fun CatalogFood.asIngredient() = IngredientHit(
-    ref = CATALOG_REF + id, name = name, kcal100 = kcal100, protein100 = protein100, fat100 = fat100, carbs100 = carbs100,
-    grams = portionGrams.takeIf { it > 0 } ?: 100.0, mine = false, catalogId = id,
-)
-
-private const val CATALOG_REF = "catalog:"
-
 /** Ключ в savedStateHandle карточки продукта: рецепт сохранили — перечитать продукт. */
 const val RECIPE_SAVED = "recipeSaved"
 
-/** Картинка ингредиента по ссылке: блюдо справочника, свой продукт из справочника или упаковка. */
-private fun thumbOf(ref: String?): Pair<String?, String?> = when {
-    ref == null -> null to null
-    ref.startsWith(CATALOG_REF) -> ref.removePrefix(CATALOG_REF) to null
-    ref.startsWith(ProductEntity.CUSTOM_PREFIX) -> catalogIdOf(ref) to null
-    else -> null to ref
-}
 
 /**
  * Свой рецепт: что положили, сколько вышло и на сколько порций делим. Сохраняется как продукт с
@@ -218,20 +182,8 @@ class RecipeViewModel(private val container: AppContainer, private val id: Strin
         return true
     }
 
-    /** Свои продукты (без запроса — недавние), затем справочник; без повторов и без самого рецепта. */
-    suspend fun find(query: String): List<IngredientHit> = withContext(Dispatchers.Default) {
-        val q = query.trim()
-        val own = when {
-            q.isEmpty() -> container.diary.recentProducts().first()
-            else -> container.diary.searchProducts(q).first().ifEmpty {
-                KeyboardLayout.toCyrillic(q)?.let { container.diary.searchProducts(it).first() }.orEmpty()
-            }
-        }
-        val mine = own.filter { it.id != id }.take(if (q.isEmpty()) 12 else 8).map { it.asIngredient() }
-        if (q.isEmpty()) return@withContext mine
-        val seen = mine.mapNotNull { it.catalogId }.toSet()
-        mine + container.fullCatalog().find(q, limit = 30).foods.filter { it.id !in seen }.map { it.asIngredient() }
-    }
+    /** Свои продукты (без запроса — недавние), затем справочник; без самого рецепта. */
+    suspend fun find(query: String): List<IngredientHit> = container.findFoods(query, exclude = id)
 
     /** Сохранить как продукт и отдать его id: дальше — экран продукта, где выбирают порцию. */
     fun save(onSaved: (String) -> Unit) = viewModelScope.launch {
@@ -326,7 +278,8 @@ fun RecipeScreen(vm: RecipeViewModel, onBack: () -> Unit, onSaved: (String) -> U
         }
     }
     if (picking) {
-        IngredientSheet(
+        FoodPickerSheet(
+            title = "Что положили",
             search = vm::find,
             isAdded = vm::has,
             onPick = { hit ->
@@ -518,88 +471,4 @@ private fun RecipeTotals(r: Recipe) {
             NoteText("Считаем по сырому весу. Взвесьте готовое блюдо — цифры на 100 г станут точнее.")
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IngredientSheet(
-    search: suspend (String) -> List<IngredientHit>,
-    isAdded: (IngredientHit) -> Boolean,
-    onPick: (IngredientHit) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var query by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<IngredientHit>?>(null) }
-    LaunchedEffect(query) {
-        if (query.isNotBlank()) delay(140)
-        results = search(query)
-    }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxHeight(0.9f).imePadding()) {
-            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Что положили", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
-                TextButton(onClick = onDismiss) { Text("Готово") }
-            }
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it.take(60) },
-                label = { Text("Продукт или блюдо") },
-                leadingIcon = { Icon(PlateIcons.Search, contentDescription = null) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            )
-            val list = results.orEmpty()
-            val mine = list.filter { it.mine }
-            val catalog = list.filterNot { it.mine }
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-                if (results != null && list.isEmpty()) {
-                    item {
-                        NoteText(
-                            if (query.isBlank()) {
-                                "Начните вводить: гречка, куриное филе, морковь, масло."
-                            } else {
-                                "Не нашлось. Попробуйте другое слово — или сначала заведите продукт в поиске."
-                            },
-                            Modifier.padding(16.dp),
-                        )
-                    }
-                }
-                if (mine.isNotEmpty()) {
-                    item { SheetLabel(if (query.isBlank()) "Недавние" else "Мои продукты") }
-                    items(mine, key = { "m:" + it.ref }) { HitRow(it, isAdded(it), onPick) }
-                }
-                if (catalog.isNotEmpty()) {
-                    item { SheetLabel("Справочник") }
-                    items(catalog, key = { "c:" + it.ref }) { HitRow(it, isAdded(it), onPick) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SheetLabel(text: String) {
-    Text(
-        text,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
-    )
-}
-
-@Composable
-private fun HitRow(hit: IngredientHit, added: Boolean, onPick: (IngredientHit) -> Unit) {
-    ListItem(
-        onClick = { onPick(hit) },
-        leadingContent = { DishThumb(hit.name, catalogId = hit.catalogId, barcode = hit.barcode, size = 40.dp) },
-        supportingContent = { Text("${fmtKcal(hit.kcal100)} на 100 г") },
-        trailingContent = {
-            if (added) {
-                Icon(PlateIcons.Check, contentDescription = "В рецепте", tint = MaterialTheme.colorScheme.primary)
-            } else {
-                Icon(PlateIcons.Plus, contentDescription = "Добавить", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        },
-    ) { Text(hit.name, maxLines = 2, overflow = TextOverflow.Ellipsis) }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }

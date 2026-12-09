@@ -66,6 +66,8 @@ import app.porcia.ui.food.AdditivesScreen
 import app.porcia.domain.food.AdditiveBook
 import androidx.compose.runtime.produceState
 import app.porcia.ui.food.ProductViewModel
+import app.porcia.ui.food.CompareScreen
+import app.porcia.ui.food.CompareViewModel
 import app.porcia.ui.food.RECIPE_SAVED
 import app.porcia.ui.food.RecipeScreen
 import app.porcia.ui.food.RecipeViewModel
@@ -164,6 +166,7 @@ internal object Routes {
     const val SEARCH = "search/{day}/{meal}?q={q}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val RECIPE = "recipe/{day}/{meal}?id={id}"
+    const val COMPARE = "compare?a={a}&b={b}"
     const val NUTRIENTS = "nutrients/{day}"
     const val SOURCES = "sources"
     const val ADDITIVES = "additives"
@@ -177,6 +180,8 @@ internal object Routes {
     fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
         "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
     fun recipe(day: LocalDate, meal: Meal, id: String? = null) = "recipe/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}"
+    fun compare(a: String?, b: String? = null) =
+        "compare?a=${android.net.Uri.encode(a.orEmpty())}&b=${android.net.Uri.encode(b.orEmpty())}"
 }
 
 private val dayMealArgs = listOf(
@@ -408,7 +413,19 @@ internal fun MainNav(
                     onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
                     onEditRecipe = { pid -> nav.navigate(Routes.recipe(day, vm.meal, pid)) },
+                    onCompare = { pid -> nav.navigate(Routes.compare(pid)) },
                 )
+            }
+            composable(
+                Routes.COMPARE,
+                arguments = listOf(
+                    navArgument("a") { type = NavType.StringType; defaultValue = "" },
+                    navArgument("b") { type = NavType.StringType; defaultValue = "" },
+                ),
+            ) { e ->
+                val a = e.arguments?.getString("a").orEmpty().ifEmpty { null }
+                val b = e.arguments?.getString("b").orEmpty().ifEmpty { null }
+                CompareScreen(viewModel { CompareViewModel(container, a, b) }, onBack = { nav.popBackStack() })
             }
             composable(
                 Routes.RECIPE,

@@ -678,6 +678,7 @@ fun ProductScreen(
     onAdded: () -> Unit,
     onAdditives: (() -> Unit)? = null,
     onEditRecipe: ((String) -> Unit)? = null,
+    onCompare: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -729,6 +730,11 @@ fun ProductScreen(
                 },
                 actions = {
                     (vm.state as? ProductState.Ready)?.product?.let { p ->
+                        if (onCompare != null) {
+                            IconButton(onClick = { onCompare(p.id) }) {
+                                Icon(PlateIcons.Compare, contentDescription = "Сравнить с другим продуктом")
+                            }
+                        }
                         // Блюдо по рецепту правят в редакторе рецепта: цифры на 100 г считаются из ингредиентов.
                         val recipe = p.recipe != null && onEditRecipe != null
                         IconButton(onClick = { if (recipe) onEditRecipe?.invoke(p.id) else vm.edit() }) {
