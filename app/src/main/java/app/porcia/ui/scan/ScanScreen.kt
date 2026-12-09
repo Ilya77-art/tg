@@ -76,6 +76,17 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.porcia.data.ImageTools
 import app.porcia.data.vision.BarcodeReader
+import app.porcia.domain.food.ProductCodes
+import app.porcia.ui.theme.LocalReducedMotion
+import androidx.camera.view.transform.CoordinateTransform
+import androidx.camera.view.transform.ImageProxyTransformFactory
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import app.porcia.data.vision.isProductBarcode
 import app.porcia.ui.components.ErrorMessage
 import app.porcia.ui.components.NoteText
@@ -120,6 +131,23 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
 
     val deliver: (String) -> Unit = { code -> if (handled.compareAndSet(false, true)) onCode(code) }
+    // Код с камеры: короткий отклик, кадр замирает, рамка перетекает в карточку продукта.
+    val haptics = LocalHapticFeedback.current
+    val reduced = LocalReducedMotion.current
+    var hit by remember { mutableStateOf<ScanHit?>(null) }
+    var layer by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var previewAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var guideAt by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val lock: (String, android.graphics.Bitmap?, android.graphics.RectF?) -> Unit = { code, frame, box ->
+        if (handled.compareAndSet(false, true)) {
+            haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            if (reduced || layer == null) {
+                onCode(code)
+            } else {
+                hit = ScanHit(code, frame?.asImageBitmap(), box?.let { Rect(it.left, it.top, it.right, it.bottom) })
+            }
+        }
+    }
 
     fun readPhoto(uri: Uri) {
         photoBusy = true
@@ -198,8 +226,9 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
             )
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding)) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize().padding(padding).onGloballyPositioned { layer = it }) {
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { previewAt = it }, contentAlignment = Alignment.Center) {
                 val f = failure
                 when {
                     photoBusy -> Column(
@@ -222,7 +251,7 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                         key(attempt) {
                             CameraPreview(
                                 torch = torch,
-                                onCode = deliver,
+                                onCode = lock,
                                 onFailure = { camera, detail ->
                                     if (camera && !autoRetried) {
                                         autoRetried = true
@@ -234,11 +263,14 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                             )
                         }
                         // Рамка-подсказка: куда навести код.
-                        ScanSweep(
-                            Modifier
-                                .fillMaxWidth(0.8f)
-                                .height(170.dp),
-                        )
+                        if (hit == null) {
+                            ScanSweep(
+                                Modifier
+                                    .fillMaxWidth(0.8f)
+                                    .height(170.dp)
+                                    .onGloballyPositioned { guideAt = it },
+                            )
+                        }
                     }
                     else -> Column(
                         Modifier.padding(24.dp),
@@ -287,6 +319,25 @@ fun ScanScreen(onBack: () -> Unit, onCode: (String) -> Unit) {
                     }
                 }
             }
+        }
+        hit?.let { h ->
+            val root = layer
+            val p = previewAt
+            if (root != null && p != null && root.isAttached && p.isAttached) {
+                val density = LocalDensity.current
+                val preview = root.localBoundingBoxOf(p)
+                val guide = guideAt?.takeIf { it.isAttached }?.let(root::localBoundingBoxOf) ?: preview.deflate(preview.width * 0.1f)
+                ScanLock(
+                    h,
+                    preview = preview,
+                    guide = guide,
+                    card = productCardRect(root.size.width.toFloat(), 0f, density),
+                    onDone = { onCode(h.code) },
+                )
+            } else {
+                LaunchedEffect(h) { onCode(h.code) }
+            }
+        }
         }
     }
 
@@ -365,7 +416,12 @@ private fun FailurePanel(failure: ScanFailure, onPhoto: () -> Unit, onGallery: (
  * onFailure(camera, detail): camera — не открылась камера (а не распознавание).
  */
 @Composable
-private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (Boolean, String) -> Unit) {
+@androidx.annotation.OptIn(androidx.camera.view.TransformExperimental::class)
+private fun CameraPreview(
+    torch: Boolean,
+    onCode: (String, android.graphics.Bitmap?, android.graphics.RectF?) -> Unit,
+    onFailure: (Boolean, String) -> Unit,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
@@ -406,7 +462,19 @@ private fun CameraPreview(torch: Boolean, onCode: (String) -> Unit, onFailure: (
                     val analysis = ImageAnalysis.Builder()
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
-                    analysis.setAnalyzer(executor) { proxy -> analyze(proxy, scanner, closed, main) { currentOnCode(it) } }
+                    analysis.setAnalyzer(executor) { proxy ->
+                        analyze(proxy, scanner, closed, main) { code, box ->
+                            // Где код на экране: из координат кадра анализа — в координаты превью.
+                            val onScreen = box?.let { b ->
+                                runCatching {
+                                    val source = ImageProxyTransformFactory().apply { isUsingRotationDegrees = true }.getOutputTransform(proxy)
+                                    val target = previewView.outputTransform ?: return@runCatching null
+                                    android.graphics.RectF(b).also { CoordinateTransform(source, target).mapRect(it) }
+                                }.getOrNull()
+                            }
+                            currentOnCode(code, runCatching { previewView.bitmap }.getOrNull(), onScreen)
+                        }
+                    }
                     p.unbindAll()
                     camera = p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
                 } catch (e: Throwable) {
@@ -438,7 +506,7 @@ private fun analyze(
     scanner: BarcodeScanner,
     closed: AtomicBoolean,
     main: Executor,
-    onCode: (String) -> Unit,
+    onCode: (String, android.graphics.Rect?) -> Unit,
 ) {
     val media = proxy.image
     if (media == null || closed.get()) {
@@ -450,7 +518,8 @@ private fun analyze(
         scanner.process(image)
             .addOnSuccessListener(main) { codes ->
                 if (closed.get()) return@addOnSuccessListener
-                BarcodeReader.productCode(codes)?.let(onCode)
+                val code = BarcodeReader.productCode(codes) ?: return@addOnSuccessListener
+                onCode(code, codes.firstOrNull { ProductCodes.parse(it.rawValue) == code }?.boundingBox)
             }
             .addOnFailureListener(main) { e -> if (!closed.get()) Log.w(TAG, "Кадр не распознан", e) }
             .addOnCompleteListener(main) { proxy.close() }

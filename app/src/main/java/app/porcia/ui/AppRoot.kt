@@ -235,6 +235,9 @@ internal fun MainNav(
             val to = targetState.destination.route
             return from == Tab.DIARY.route && to == Routes.SEARCH || from == Routes.SEARCH && to == Tab.DIARY.route
         }
+        // Сканер → карточка: рамка уже стала карточкой на месте будущей — экраны лишь сменяются проявлением.
+        fun AnimatedContentTransitionScope<NavBackStackEntry>.isScanToProduct(): Boolean =
+            initialState.destination.route == Routes.SCAN && targetState.destination.route == Routes.PRODUCT
         SharedTransitionLayout {
         CompositionLocalProvider(LocalChrome provides chrome, LocalSharedScope provides this) {
         NavHost(
@@ -246,7 +249,9 @@ internal fun MainNav(
             // увеличением. Вглубь — общий горизонтальный сдвиг: новый экран приезжает справа,
             // назад — уезжает вправо, туда же, откуда пришёл.
             enterTransition = {
-                if (isSearchMorph()) {
+                if (isScanToProduct()) {
+                    fadeIn(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedDecelerate))
+                } else if (isSearchMorph()) {
                     fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 70, easing = PorciaMotion.EmphasizedDecelerate))
                 } else if (isTabSwitch()) {
                     fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate)) +
@@ -257,7 +262,9 @@ internal fun MainNav(
                 }
             },
             exitTransition = {
-                if (isSearchMorph()) {
+                if (isScanToProduct()) {
+                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+                } else if (isSearchMorph()) {
                     fadeOut(tween(PorciaMotion.SHORT))
                 } else if (isTabSwitch()) {
                     fadeOut(tween(90, easing = PorciaMotion.EmphasizedAccelerate))

@@ -109,6 +109,7 @@ import app.porcia.ui.components.SectionCard
 import app.porcia.ui.components.SegmentedChoice
 import app.porcia.ui.fmt1
 import app.porcia.ui.fmtApprox
+import app.porcia.ui.theme.appear
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
@@ -646,11 +647,20 @@ private fun ResultContent(
     onRetake: () -> Unit,
     onSave: () -> Unit,
 ) {
-    PhotoPreview(s.file)
-
     val recognition = s.recognition
     val candidates = if (recognition.notFood) emptyList() else recognition.candidates
-    SectionCard {
+    // По снимку проходит волна света, и по одной выходят подписи: что на тарелке (с калориями) или что узнали.
+    val labels = if (vm.items.isNotEmpty()) {
+        vm.items.map { RevealLabel(it.food.id, "${it.food.name} · ${fmtApprox(it.kcal, Spread.photo(it.food))} ккал") }
+    } else {
+        candidates.take(3).map { RevealLabel(it.food.id, it.food.name) }
+    }
+    Box {
+        PhotoPreview(s.file)
+        PhotoReveal(s.file.path, labels)
+    }
+
+    SectionCard(Modifier.appear(1)) {
         Text(
             when {
                 recognition.notFood -> "Еды на фото не видно"
