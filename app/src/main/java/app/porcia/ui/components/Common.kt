@@ -156,7 +156,7 @@ fun HueTile(hue: Hue, modifier: Modifier = Modifier, content: @Composable Column
 
 /** Строка меню настроек: значок, название, пояснение и стрелка. Вся строка — одна кнопка. */
 @Composable
-fun SettingsRow(icon: ImageVector, hue: Hue, title: String, subtitle: String?, onClick: () -> Unit) {
+fun SettingsRow(icon: ImageVector, hue: Hue, title: String, subtitle: String?, badge: String? = null, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -173,6 +173,20 @@ fun SettingsRow(icon: ImageVector, hue: Hue, title: String, subtitle: String?, o
             if (subtitle != null) {
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+        }
+        if (badge != null) {
+            // Метка «есть новое» — плашка цветом строки, перед стрелкой.
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelMedium,
+                color = hue.content,
+                maxLines = 1,
+                modifier = Modifier
+                    .padding(start = 8.dp, end = 4.dp)
+                    .clip(CircleShape)
+                    .background(hue.container)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            )
         }
         Icon(PlateIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }

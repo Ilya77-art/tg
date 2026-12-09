@@ -1,5 +1,10 @@
 package app.porcia.ui
 
+import androidx.compose.runtime.SideEffect
+import app.porcia.ui.update.ReleaseNotes
+import app.porcia.ui.update.UpdateConfirmLauncher
+import app.porcia.ui.update.WhatsNewSheet
+import app.porcia.ui.update.updateBadge
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -209,6 +214,24 @@ internal fun MainNav(
     val enableSummary = rememberEnableEveningSummary()
     val context = LocalContext.current
     var pickingDay by remember { mutableStateOf(false) }
+
+    // Новая версия: тихая проверка раз в день, точка на профиле, системное окно установки.
+    val updateState by container.updates.state.collectAsState()
+    LaunchedEffect(Unit) { container.updates.maybeAutoCheck() }
+    UpdateConfirmLauncher(container.updates)
+    // После обновления — один раз «Что нового».
+    val notes = remember { ReleaseNotes.forVersion(container.updates.installedVersion) }
+    var whatsNew by remember { mutableStateOf(container.updates.whatsNewPending()) }
+    if (whatsNew) {
+        if (notes == null) {
+            SideEffect { container.updates.whatsNewSeen() }
+        } else {
+            WhatsNewSheet(container.updates.installedVersion, notes) {
+                container.updates.whatsNewSeen()
+                whatsNew = false
+            }
+        }
+    }
 
     fun act(action: AdviceAction) = when (action) {
         AdviceAction.LOG_FOOD -> nav.switchTab(Tab.DIARY.route)
@@ -494,6 +517,7 @@ internal fun MainNav(
                     if (i == shownTab) chrome.reselect.tryEmit(Tab.entries[i].route) else nav.switchTab(Tab.entries[i].route)
                 },
                 onProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
+                profileBadge = updateBadge(updateState) != null,
                 hide = { chrome.progress.value },
             ) { compact ->
                 when (Tab.entries[shownTab]) {

@@ -10,6 +10,8 @@
     <!-- Загрузка модели распознавания (306 МБ) идёт в фоне с уведомлением о ходе. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Обновление из релизов GitHub: проверенный APK отдаём системному установщику, он спрашивает подтверждение. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -63,6 +65,10 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/plate_widget" />
         </receiver>
+
+        <receiver
+            android:name=".data.update.UpdateInstallReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

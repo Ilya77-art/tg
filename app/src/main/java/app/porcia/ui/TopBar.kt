@@ -1,5 +1,12 @@
 package app.porcia.ui
 
+import androidx.compose.runtime.getValue
+import app.porcia.ui.theme.LocalHues
+import app.porcia.ui.theme.LocalReducedMotion
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.tween
@@ -137,6 +144,8 @@ internal fun MainTopBar(
     onTab: (Int) -> Unit,
     onProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Точка на профиле: в настройках ждёт новое (например, обновление). */
+    profileBadge: Boolean = false,
     /** 0 — шапка на месте, 1 — спрятана (листают вниз). */
     hide: () -> Float = { 0f },
     leading: @Composable (compact: Boolean) -> Unit = {},
@@ -186,6 +195,7 @@ internal fun MainTopBar(
                         onTab(i)
                     },
                     onProfile = onProfile,
+                    profileBadge = profileBadge,
                 )
             }
         }
@@ -204,7 +214,7 @@ private fun GraphicsLayerScope.chromeOut(p: Float, order: Int, lift: Float) {
 }
 
 @Composable
-private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, onProfile: () -> Unit) {
+private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, onProfile: () -> Unit, profileBadge: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
     val accent = navAccent()
@@ -276,23 +286,39 @@ private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, on
                 )
             }
         }
-        ProfileButton(onProfile)
+        ProfileButton(onProfile, profileBadge)
     }
 }
 
 /** Профиль — кружок с зелёным кольцом в конце капсулы разделов. */
 @Composable
-private fun ProfileButton(onClick: () -> Unit) {
+private fun ProfileButton(onClick: () -> Unit, badge: Boolean = false) {
     val cs = MaterialTheme.colorScheme
     val accent = navAccent()
     val source = remember { MutableInteractionSource() }
+    val badgeColor = LocalHues.current.clay.accent
+    // Точка «есть новое» не выскакивает, а вырастает с лёгкой отдачей.
+    val dot by animateFloatAsState(
+        if (badge) 1f else 0f,
+        if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        label = "badge",
+    )
     Box(
         Modifier
             .size(48.dp)
             .pressScale(source, 0.92f)
             .clip(CircleShape)
             .clickable(interactionSource = source, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = "Профиль и норма" },
+            .semantics { contentDescription = if (badge) "Профиль и норма. Есть обновление" else "Профиль и норма" }
+            .drawWithContent {
+                drawContent()
+                if (dot > 0.01f) {
+                    val r = 4.5.dp.toPx() * dot
+                    val c = Offset(size.width / 2 + 13.dp.toPx(), size.height / 2 - 13.dp.toPx())
+                    drawCircle(cs.surfaceContainerHighest, radius = r + 2.dp.toPx() * dot, center = c)
+                    drawCircle(badgeColor, radius = r, center = c)
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         Box(

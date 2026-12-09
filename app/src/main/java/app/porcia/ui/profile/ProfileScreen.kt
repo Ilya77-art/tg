@@ -1,5 +1,10 @@
 package app.porcia.ui.profile
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import app.porcia.ui.update.updateSubtitle
+import app.porcia.ui.update.updateBadge
+import app.porcia.ui.update.UpdateSheet
+import app.porcia.container
 import app.porcia.data.DataExport
 import app.porcia.ui.theme.ScreenTitle
 import androidx.compose.foundation.layout.Arrangement
@@ -116,6 +121,7 @@ fun ProfileScreen(
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
     val foodModel by vm.foodModel.collectAsStateWithLifecycle()
     var modelDialog by remember { mutableStateOf(false) }
+    var updateSheet by rememberSaveable { mutableStateOf(false) }
     val enableSummary = rememberEnableEveningSummary()
     val context = LocalContext.current
     if (!ui.loaded || ui.stored == null) return
@@ -254,6 +260,19 @@ fun ProfileScreen(
                     "Базы продуктов, нормы, распознавание, лицензии",
                     onClick = onSources,
                 )
+                val updates = context.container.updates
+                val update by updates.state.collectAsStateWithLifecycle()
+                SettingsRow(
+                    PlateIcons.Spark,
+                    LocalHues.current.clay,
+                    "Обновления",
+                    updateSubtitle(update, updates.installedVersion),
+                    badge = updateBadge(update),
+                    onClick = { updateSheet = true },
+                )
+            }
+            if (updateSheet) {
+                UpdateSheet(context.container.updates, onDismiss = { updateSheet = false })
             }
             if (modelDialog) {
                 FoodModelDialog(

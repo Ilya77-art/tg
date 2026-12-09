@@ -116,6 +116,9 @@ class AppContainer(private val context: Context) {
     /** Модель распознавания еды: скачивается один раз (306 МБ), в APK её нет. */
     val foodModel = FoodModelStore(context)
 
+    /** Новые версии из релизов GitHub: проверка, загрузка, установка, «Что нового». */
+    val updates = app.porcia.data.update.UpdateManager(context, appScope)
+
     /** Готова ли модель и как идёт загрузка. В тестах подменяется. */
     var foodModelState: Flow<ModelState> = FoodModelDownloads.state(context, foodModel)
 
