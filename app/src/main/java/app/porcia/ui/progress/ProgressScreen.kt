@@ -250,13 +250,17 @@ fun ProgressScreen(
     Scaffold(
         contentWindowInsets = WindowInsets(0),
     ) { padding ->
+        val scroll = rememberScrollState()
+        val nearTop = with(androidx.compose.ui.platform.LocalDensity.current) { app.porcia.ui.TopBarHeight.toPx() }
+        // Шапка прячется при прокрутке вниз; повторное нажатие на раздел — плавно к началу.
+        app.porcia.ui.ChromeScroll("progress", atTop = { scroll.value < nearTop }) { scroll.animateScrollTo(0) }
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = app.porcia.ui.chromeTopSpace() + 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Один ряд фильтров над всеми графиками — период действует на всё ниже.

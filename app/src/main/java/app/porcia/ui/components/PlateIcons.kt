@@ -41,6 +41,8 @@ object PlateIcons {
     val ChevronLeft = line("ChevronLeft", "M14.5 6L8.5 12l6 6")
     val ChevronRight = line("ChevronRight", "M9.5 6l6 6-6 6")
     val Plus = line("Plus", "M12 5v14M5 12h14")
+    /** Галочка — записано. */
+    val Check = line("Check", "M5 12.5l4.5 4.5L19 7.5")
     /** Круговая стрелка — повторить приём «как вчера». */
     val Repeat = line("Repeat", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v3.5H16")
     /** Стрелка из лотка — экспорт данных. */

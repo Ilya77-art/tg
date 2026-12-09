@@ -5,6 +5,12 @@ import android.graphics.RectF
 import android.graphics.SweepGradient
 import android.graphics.Typeface
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -130,7 +136,7 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
                     }
                 },
         ) {
-            ArcsCanvas(arcs, g)
+            ArcsCanvas(arcs, g, ui.day)
             RemainingCard(
                 remaining,
                 Modifier
@@ -168,8 +174,9 @@ private class ArcGeometry(width: Dp) {
 }
 
 @Composable
-private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry) {
+private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalDate) {
     val cs = MaterialTheme.colorScheme
+    val haptics = LocalHapticFeedback.current
     val dark = cs.background.luminance() < 0.4f
     val reduced = LocalReducedMotion.current
     val context = LocalContext.current
@@ -182,6 +189,28 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry) {
             if (reduced) anim.snapTo(a.fraction) else anim.animateTo(a.fraction, spring(dampingRatio = 0.9f, stiffness = 60f - i * 8f))
         }
         anim
+    }
+    // Норма набрана прямо сейчас (не при листании дней): по дуге пробегает блик и телефон отвечает
+    // мягким «тук» — как замкнутое кольцо на часах.
+    val glints = remember { List(arcs.size) { Animatable(0f) } }
+    val closed = arcs.map { it.target > 0 && it.fraction >= 0.999f }
+    val seen = remember { arrayOfNulls<Pair<java.time.LocalDate, List<Boolean>>>(1) }
+    LaunchedEffect(day, closed) {
+        val before = seen[0]
+        seen[0] = day to closed
+        if (reduced || before == null || before.first != day) return@LaunchedEffect
+        val newly = closed.indices.filter { closed[it] && !before.second[it] }
+        if (newly.isEmpty()) return@LaunchedEffect
+        delay(700)
+        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+        newly.forEachIndexed { k, i ->
+            launch {
+                delay(k * 140L)
+                glints[i].snapTo(0f)
+                glints[i].animateTo(1f, tween(1100, easing = LinearOutSlowInEasing))
+                glints[i].snapTo(0f)
+            }
+        }
     }
     Canvas(Modifier.fillMaxSize()) {
         val cx = size.width / 2
@@ -223,6 +252,19 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry) {
                     }
                 }
                 drawLabels(c, a, cx, cy, r, sw, fill, text, strong, faint, dark)
+                val gl = glints[i].value
+                if (gl > 0f && gl < 1f) {
+                    // Блик: светлая полоска бежит от начала дуги к концу, ярче всего на середине пути.
+                    val at = START + SWEEP * gl
+                    val band = 18f
+                    val glow = strokePaint(sw * 0.62f).apply {
+                        color = Color.White.copy(alpha = 0.75f * sin(PI * gl).toFloat()).toArgb()
+                        setShadowLayer(sw * 0.6f, 0f, 0f, Color.White.copy(alpha = 0.6f * sin(PI * gl).toFloat()).toArgb())
+                    }
+                    val from = (at - band / 2).coerceAtLeast(START)
+                    val to = (at + band / 2).coerceAtMost(START + SWEEP)
+                    if (to > from) c.drawArc(oval, from, to - from, false, glow)
+                }
             }
         }
     }

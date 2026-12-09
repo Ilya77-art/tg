@@ -1,6 +1,13 @@
 package app.porcia.ui.diary
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import app.porcia.ui.ChromeScroll
+import app.porcia.ui.TopBarHeight
+import app.porcia.ui.chromeTopSpace
+import kotlinx.coroutines.delay
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -352,6 +359,10 @@ class DiaryViewModel(
     /** Записать быстрое блюдо в открытый день; вернёт номера строк для «Отменить». */
     suspend fun quickAdd(food: QuickFood, meal: Meal): Set<Long> = container.diary.log(food.entry(day.value, meal))
 
+    /** Ещё одна такая же порция (вторая чашка кофе); вернёт номер строки для «Отменить». */
+    suspend fun again(entry: FoodEntryEntity): Set<Long> =
+        container.diary.log(entry.copy(id = 0, createdAt = System.currentTimeMillis()))
+
     /** Записать вариант в сегодняшний дневник; вернёт номера строк для «Отменить». */
     suspend fun addIdea(idea: MealIdea, meal: Meal): Set<Long> =
         container.diary.log(idea.entries(LocalDate.now().toEpochDay(), meal))
@@ -597,14 +608,65 @@ fun DiaryScreen(
     }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val list = rememberLazyListState()
+    val density = LocalDensity.current
+    val topSpace = chromeTopSpace()
+    val nearTop = with(density) { TopBarHeight.toPx() }
+    // Шапка: у начала списка видна всегда; повторное нажатие на «Дневник» — плавно вверх,
+    // а если и так вверху, но открыт другой день — вернуться к сегодня.
+    ChromeScroll(
+        route = "diary",
+        atTop = { list.firstVisibleItemIndex == 0 && list.firstVisibleItemScrollOffset < nearTop },
+    ) {
+        if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) {
+            list.animateScrollToItem(0)
+        } else if (vm.day.value != LocalDate.now()) {
+            goTo(LocalDate.now())
+        }
+    }
+
+    val byMeal = ui.entries.groupBy { it.meal }
+    // Пустой приём показывается один: тот, что сейчас по времени (или обед в прошлом дне без записей),
+    // — с кнопкой «Добавить» и «как вчера».
+    val emptyMeal = when {
+        ui.day == today -> defaultMeal().takeIf { it !in byMeal }
+        byMeal.isEmpty() -> Meal.LUNCH
+        else -> null
+    }
+    val meals = Meal.entries.filter { it in byMeal || it == emptyMeal }
+
+    // Только что записали (с камеры, из поиска, кнопкой) — список сам доезжает до карточки, куда
+    // легла еда, если её не видно. Один раз на запись; старые записи при возврате не трогают.
+    var handledSeq by rememberSaveable { mutableLongStateOf(logged?.seq ?: 0L) }
+    LaunchedEffect(logged?.seq, ui.entries) {
+        val l = logged ?: return@LaunchedEffect
+        if (l.seq <= handledSeq) return@LaunchedEffect
+        if (System.currentTimeMillis() - l.at > 8_000) {
+            handledSeq = l.seq
+            return@LaunchedEffect
+        }
+        val target = ui.entries.firstOrNull { it.id in l.ids } ?: return@LaunchedEffect
+        handledSeq = l.seq
+        delay(260)
+        val key = target.meal.name
+        val info = list.layoutInfo
+        val seen = info.visibleItemsInfo.firstOrNull { it.key == key }
+        val bottom = info.viewportEndOffset - info.afterContentPadding
+        if (seen != null && seen.offset >= 0 && seen.offset + seen.size <= bottom) return@LaunchedEffect
+        // Порядок строк списка: шапка дня, подсказка, итог дня (если есть), приёмы пищи.
+        val index = 2 + (if (ui.review != null) 1 else 0) + meals.indexOf(target.meal)
+        if (!reduced) list.animateScrollToItem(index) else list.scrollToItem(index)
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 84.dp + navBottom)) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 96.dp + navBottom)) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             LazyColumn(
                 Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 108.dp + navBottom),
+                state = list,
+                contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom),
             ) {
                 item(key = "hero") {
                     ui.plan?.let { plan ->
@@ -642,6 +704,18 @@ fun DiaryScreen(
                                         if (day.isBefore(today)) CustomAccessibilityAction("Следующий день") { goTo(day.plusDays(1)); true } else null,
                                     )
                                 }
+                                .graphicsLayer {
+                                    // Глубина: дуги уходят медленнее страницы, тают и чуть уменьшаются —
+                                    // карточки приёмов наезжают на них сверху.
+                                    if (reduced || list.firstVisibleItemIndex != 0) return@graphicsLayer
+                                    val off = list.firstVisibleItemScrollOffset.toFloat()
+                                    val f = (off / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                    translationY = off * 0.4f
+                                    alpha = 1f - f * 0.9f
+                                    val sc = 1f - 0.06f * f
+                                    scaleX = sc
+                                    scaleY = sc
+                                }
                                 .then(daySlide),
                         ) {
                             DayArcs(ui, plan)
@@ -674,20 +748,9 @@ fun DiaryScreen(
                         )
                     }
                 }
-                val byMeal = ui.entries.groupBy { it.meal }
-                // Пустой приём показывается один: тот, что сейчас по времени (или обед в прошлом дне без записей),
-                // — с кнопкой «Добавить» и «как вчера».
-                val emptyMeal = when {
-                    ui.day == today -> defaultMeal().takeIf { it !in byMeal }
-                    byMeal.isEmpty() -> Meal.LUNCH
-                    else -> null
-                }
-                var first = true
-                Meal.entries.forEach { meal ->
+                meals.forEachIndexed { i, meal ->
                     val entries = byMeal[meal]
-                    if (entries == null && meal != emptyMeal) return@forEach
-                    val top = if (first) 16.dp else 12.dp
-                    first = false
+                    val top = if (i == 0) 16.dp else 12.dp
                     item(key = meal.name) {
                         val cardModifier = Modifier
                             .animateItem()
@@ -699,6 +762,12 @@ fun DiaryScreen(
                                 entries = entries,
                                 fresh = freshIds,
                                 onOpen = { editing = it },
+                                onAgain = { e ->
+                                    scope.launch {
+                                        val ids = vm.again(e)
+                                        undoable("Ещё «${e.name}» — ${fmtKcal(e.kcal)}", ids)
+                                    }
+                                },
                                 onDelete = ::deleteWithUndo,
                                 onAdd = { sheetMeal = meal },
                                 modifier = cardModifier,
@@ -756,6 +825,16 @@ fun DiaryScreen(
                         NutrientsTeaser(report, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide)) { onNutrients(day) }
                     }
                 }
+            }
+            // Открыт прошлый день — над строкой поиска кнопка «К сегодня», как в календаре.
+            AnimatedVisibility(
+                visible = day != today,
+                enter = fadeIn(tween(PorciaMotion.MEDIUM)) + scaleIn(PorciaMotion.spatial(), initialScale = 0.85f) +
+                    androidx.compose.animation.slideInVertically(PorciaMotion.spatial()) { it / 2 },
+                exit = fadeOut(tween(PorciaMotion.SHORT)) + scaleOut(tween(PorciaMotion.SHORT), targetScale = 0.9f),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp + navBottom),
+            ) {
+                TodayPill(onClick = { goTo(LocalDate.now()) })
             }
             DiarySearchBar(
                 onSearch = { onAdd(AddMethod.MANUAL, day, addMeal) },

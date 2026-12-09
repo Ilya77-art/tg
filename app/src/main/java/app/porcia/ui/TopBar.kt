@@ -1,5 +1,23 @@
 package app.porcia.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -63,7 +81,7 @@ import java.time.ZoneOffset
 
 /** Зелёный акцент навигации: черта под выбранным разделом и кольцо вокруг профиля. */
 @Composable
-private fun navAccent(): Color =
+internal fun navAccent(): Color =
     if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF22A45D)
 
 private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
@@ -119,20 +137,70 @@ internal fun MainTopBar(
     onTab: (Int) -> Unit,
     onProfile: () -> Unit,
     modifier: Modifier = Modifier,
+    /** 0 — шапка на месте, 1 — спрятана (листают вниз). */
+    hide: () -> Float = { 0f },
     leading: @Composable (compact: Boolean) -> Unit = {},
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth().statusBarsPadding()) {
+    val bg = MaterialTheme.colorScheme.background
+    val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val haptics = LocalHapticFeedback.current
+    BoxWithConstraints(
+        modifier
+            .fillMaxWidth()
+            .drawBehind {
+                // Подложка: под строкой состояния — фон, ниже — плавно в прозрачность. Содержимое,
+                // уехавшее под шапку, тает, а не режется краем. Когда шапка спрятана, подложка
+                // сжимается до строки состояния.
+                val p = hide()
+                val solid = statusTop.toPx()
+                val end = solid + (TopBarHeight.toPx() + 6.dp.toPx()) * (1f - p) + 14.dp.toPx()
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to bg.copy(alpha = 0.97f),
+                        (solid / end).coerceIn(0f, 1f) to bg.copy(alpha = 0.94f),
+                        ((solid + (end - solid) * 0.55f) / end).coerceIn(0f, 1f) to bg.copy(alpha = 0.72f),
+                        1f to bg.copy(alpha = 0f),
+                        endY = end,
+                    ),
+                    size = Size(size.width, end),
+                )
+            }
+            .statusBarsPadding(),
+    ) {
         // На узких экранах (360 dp и меньше) дата сокращается, чтобы всё поместилось в строку.
         val compact = maxWidth < 384.dp
         Row(
-            Modifier.fillMaxWidth().height(64.dp).padding(start = 12.dp, end = 8.dp),
+            Modifier.fillMaxWidth().height(TopBarHeight).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            leading(compact)
+            // Уходят вверх по очереди — сначала левая плашка, следом капсула; возвращаются в обратном порядке.
+            Box(Modifier.graphicsLayer { chromeOut(hide(), 0, statusTop.toPx() + TopBarHeight.toPx()) }) { leading(compact) }
             Spacer(Modifier.weight(1f).width(6.dp))
-            TabsPill(tabs, selected, onTab, onProfile)
+            Box(Modifier.graphicsLayer { chromeOut(hide(), 1, statusTop.toPx() + TopBarHeight.toPx()) }) {
+                TabsPill(
+                    tabs,
+                    selected,
+                    onTab = { i ->
+                        // Лёгкий щелчок под пальцем — как переключатель.
+                        haptics.performHapticFeedback(if (i == selected) HapticFeedbackType.ContextClick else HapticFeedbackType.SegmentTick)
+                        onTab(i)
+                    },
+                    onProfile = onProfile,
+                )
+            }
         }
     }
+}
+
+/** Уход шапки: вверх, растворяясь и чуть уменьшаясь; [order] — очередь (второй трогается позже). */
+private fun GraphicsLayerScope.chromeOut(p: Float, order: Int, lift: Float) {
+    val q = ((p - order * 0.14f) / 0.86f).coerceIn(0f, 1f)
+    translationY = -lift * 0.85f * q
+    alpha = (1f - q * 1.35f).coerceIn(0f, 1f)
+    val s = 1f - 0.07f * q
+    scaleX = s
+    scaleY = s
+    transformOrigin = TransformOrigin(0.5f, 0f)
 }
 
 @Composable
@@ -248,6 +316,8 @@ internal fun TopPill(
     description: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
+    /** Порядок значения (например, номер дня): новое большее значение въезжает снизу, меньшее — сверху. */
+    order: Long = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
@@ -269,7 +339,20 @@ internal fun TopPill(
                 Icon(icon, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
             }
-            Text(text, style = PillLabel, color = cs.onSurface, maxLines = 1, softWrap = false)
+            // Смена дня — «перелистывание» цифр: следующий день въезжает снизу, прошлый — сверху;
+            // ширина плашки подстраивается плавно.
+            AnimatedContent(
+                targetState = text to order,
+                transitionSpec = {
+                    val forward = targetState.second >= initialState.second
+                    (slideInVertically(PorciaMotion.spatial()) { h -> if (forward) h / 2 else -h / 2 } + fadeIn(tween(PorciaMotion.SHORT)))
+                        .togetherWith(slideOutVertically(PorciaMotion.spatial()) { h -> if (forward) -h / 2 else h / 2 } + fadeOut(tween(110)))
+                        .using(SizeTransform(clip = true))
+                },
+                label = "pill",
+            ) { (t, _) ->
+                Text(t, style = PillLabel, color = cs.onSurface, maxLines = 1, softWrap = false)
+            }
         }
     }
 }

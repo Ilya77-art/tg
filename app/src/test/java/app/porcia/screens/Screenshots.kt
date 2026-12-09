@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.longClick
 import androidx.test.core.app.ApplicationProvider
 import app.porcia.PorciaApp
 import app.porcia.data.StoredProfile
@@ -73,6 +74,11 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("01a_diary_meals")
         scroll(0.6f)
         shot("01a2_diary_quick")
+        // Быстрая кнопка: «+» на миг сменяется галочкой; «Отменить» убирает запись.
+        compose.onAllNodes(hasContentDescription("Добавить: ", substring = true))[0].performClick()
+        compose.mainClock.advanceTimeBy(350)
+        compose.onRoot().captureRoboImage("build/screens/$folder/01a3_quick_added.png")
+        tapText("Отменить")
         repeat(3) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
         settle()
 
@@ -92,7 +98,10 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         }
         settle()
 
-        tapText("Кофе с молоком")
+        // Долгое нажатие на запись — меню: изменить, ещё порция, удалить.
+        compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput { longClick() }
+        screen("01c_entry_menu")
+        tapText("Изменить порцию")
         screen("02b_entry_sheet")
         tapText("Сохранить")
 
@@ -170,6 +179,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         scroll()
         shot("10b_body_scrolled3")
 
+        showBar()
         compose.onNodeWithContentDescription("Профиль и норма").performClick()
         shot("11_profile")
         scroll()
@@ -231,7 +241,14 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         settle()
     }
 
+    /** Листнуть немного вверх — шапка, спрятанная при прокрутке вниз, возвращается. */
+    private fun showBar() {
+        compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.35f, endY = bottom * 0.5f) }
+        settle()
+    }
+
     private fun tab(title: String) {
+        showBar()
         compose.onNode(hasText(title) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)).performClick()
         settle()
     }

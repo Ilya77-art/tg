@@ -12,6 +12,7 @@ import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.diary.DiarySearchBar
 import app.porcia.ui.diary.QuickAddRow
 import app.porcia.ui.diary.QuickFood
+import app.porcia.ui.diary.TodayPill
 import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.time.LocalDate
@@ -43,6 +44,11 @@ class TopBarShots {
                     MainTopBar(tabs, selected = 1, onTab = {}, onProfile = {}) {
                         TopPill("Вес", "", onClick = {}, icon = PlateIcons.Plus)
                     }
+                    // Середина ухода шапки: левая плашка уже почти скрылась, капсула — следом.
+                    MainTopBar(tabs, selected = 0, onTab = {}, onProfile = {}, hide = { 0.45f }) { compact ->
+                        TopPill(pillDate(day, day, compact), "", onClick = {})
+                    }
+                    TodayPill(onClick = {})
                     QuickAddRow(
                         listOf(
                             QuickFood("Творог", "Творог 5%", 180.0, 218.0, 31.0, 9.0, 3.2),

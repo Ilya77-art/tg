@@ -1,5 +1,17 @@
 package app.porcia.ui.food
 
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.LaunchedEffect
 import app.porcia.ui.components.SkeletonRows
 import androidx.compose.material3.ButtonDefaults
 import app.porcia.ui.theme.LocalHues
@@ -200,6 +212,32 @@ fun SearchScreen(
     var quick by remember { mutableStateOf(false) }
     val catalog by vm.catalog.collectAsState()
     val scope = rememberCoroutineScope()
+    // Пришли искать — клавиатура уже открыта (один раз: после возврата с карточки продукта не навязываемся).
+    // Пришли с голосом — запрос уже есть, сразу видны результаты, клавиатура не закрывает их.
+    val focus = remember { FocusRequester() }
+    var focusedOnce by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (!focusedOnce && query.isBlank()) {
+            // Дать экрану въехать: клавиатура поднимается следом, а не поверх перехода.
+            kotlinx.coroutines.delay(220)
+            runCatching { focus.requestFocus() }
+        }
+        focusedOnce = true
+    }
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    // Листают результаты — клавиатура уходит сама, чтобы было видно больше.
+    val hideKeyboardOnScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) > 2f) {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -219,7 +257,12 @@ fun SearchScreen(
                     label = { Text("Продукт или блюдо") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = {
+                        keyboard?.hide()
+                        focusManager.clearFocus()
+                    }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -246,7 +289,7 @@ fun SearchScreen(
                 }
                 Spacer(Modifier.height(12.dp))
             }
-            LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp)) {
                 item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
                 if (results.isEmpty()) {
                     item {

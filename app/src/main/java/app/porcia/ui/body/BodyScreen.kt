@@ -154,14 +154,18 @@ fun BodyScreen(vm: BodyViewModel, onAction: (AdviceAction) -> Unit = {}) {
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
+        val scroll = rememberScrollState()
+        val nearTop = with(androidx.compose.ui.platform.LocalDensity.current) { app.porcia.ui.TopBarHeight.toPx() }
+        // Шапка прячется при прокрутке вниз; повторное нажатие на раздел — плавно к началу.
+        app.porcia.ui.ChromeScroll("body", atTop = { scroll.value < nearTop }) { scroll.animateScrollTo(0) }
         Column(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .navigationBarsPadding()
-                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp),
+                .padding(start = 16.dp, end = 16.dp, top = app.porcia.ui.chromeTopSpace() + 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             data.measurements.lastOrNull()?.let { LatestCard(it, profile.sex, Modifier.appear(0)) }

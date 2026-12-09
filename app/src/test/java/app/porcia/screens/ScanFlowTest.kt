@@ -81,7 +81,7 @@ class ScanFlowTest {
         )
 
         compose.onAllNodes(hasText("Добавить в дневник", substring = true))[0].performClick()
-        waitForText("Поиск, голос или фото еды…")
+        waitForText("Поиск, голос", substring = true)
         val entries = runBlocking { app.container.diary.entries(today).first() }
         val added = entries.single { it.name == "Творог 5%" }
         assertEquals(FoodSource.BARCODE, added.source)

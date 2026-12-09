@@ -1,6 +1,9 @@
 package app.porcia.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -16,7 +19,6 @@ import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import android.content.Intent
@@ -26,7 +28,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -231,43 +232,20 @@ internal fun MainNav(
         }
     }
 
-    Scaffold(
-        contentWindowInsets = WindowInsets(0),
-        topBar = {
-            val selected = Tab.entries.indexOfFirst { it.route == route }
-            if (selected >= 0) {
-                val day by shared.diaryDay.collectAsState()
-                MainTopBar(
-                    tabs = Tab.entries.map { TopTab(it.title, it.route) },
-                    selected = selected,
-                    onTab = { nav.switchTab(Tab.entries[it].route) },
-                    onProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
-                ) { compact ->
-                    when (Tab.entries[selected]) {
-                        Tab.DIARY -> TopPill(
-                            text = pillDate(day, compact = compact),
-                            description = "${spokenDate(day)}. Выбрать другой день",
-                            onClick = { pickingDay = true },
-                        )
-                        Tab.PROGRESS -> TopPill(
-                            text = "Вес",
-                            description = "Записать вес",
-                            icon = PlateIcons.Plus,
-                            onClick = { shared.weighNow.value = true },
-                        )
-                        Tab.BODY -> Unit
-                    }
-                }
-            }
-        },
-    ) { padding ->
+    val chrome = rememberChromeState()
+    val selected = Tab.entries.indexOfFirst { it.route == route }
+    // Ушли из раздела или в другой раздел — шапка снова на месте.
+    LaunchedEffect(route) { chrome.show() }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val tabs = remember { Tab.entries.map { it.route }.toSet() }
         fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabs && targetState.destination.route in tabs
+        CompositionLocalProvider(LocalChrome provides chrome) {
         NavHost(
             nav,
             startDestination = Tab.DIARY.route,
-            modifier = Modifier.padding(padding),
+            // Шапка лежит поверх экранов; прокрутка любого из них решает, видна ли она.
+            modifier = Modifier.fillMaxSize().nestedScroll(chrome.connection),
             // Между вкладками — «проявление»: старый экран быстро гаснет, новый проступает с лёгким
             // увеличением. Вглубь — общий горизонтальный сдвиг: новый экран приезжает справа,
             // назад — уезжает вправо, туда же, откуда пришёл.
@@ -397,6 +375,42 @@ internal fun MainNav(
                     onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
                 )
+            }
+        }
+        }
+        // Шапка разделов: поверх содержимого, уходит вверх при прокрутке вниз.
+        var shownTab by remember { mutableStateOf(0) }
+        if (selected >= 0) shownTab = selected
+        AnimatedVisibility(
+            visible = selected >= 0,
+            enter = fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60)),
+            exit = fadeOut(tween(PorciaMotion.SHORT)),
+        ) {
+            val day by shared.diaryDay.collectAsState()
+            MainTopBar(
+                tabs = Tab.entries.map { TopTab(it.title, it.route) },
+                selected = shownTab,
+                onTab = { i ->
+                    if (i == shownTab) chrome.reselect.tryEmit(Tab.entries[i].route) else nav.switchTab(Tab.entries[i].route)
+                },
+                onProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
+                hide = { chrome.progress.value },
+            ) { compact ->
+                when (Tab.entries[shownTab]) {
+                    Tab.DIARY -> TopPill(
+                        text = pillDate(day, compact = compact),
+                        description = "${spokenDate(day)}. Выбрать другой день",
+                        onClick = { pickingDay = true },
+                        order = day.toEpochDay(),
+                    )
+                    Tab.PROGRESS -> TopPill(
+                        text = "Вес",
+                        description = "Записать вес",
+                        icon = PlateIcons.Plus,
+                        onClick = { shared.weighNow.value = true },
+                    )
+                    Tab.BODY -> Unit
+                }
             }
         }
     }
