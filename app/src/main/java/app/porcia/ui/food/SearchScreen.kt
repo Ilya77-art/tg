@@ -1,5 +1,22 @@
 package app.porcia.ui.food
 
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import app.porcia.ui.theme.Golos
+import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.navAccent
+import app.porcia.ui.searchMorph
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,7 +112,6 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.FlowPreview
 import app.porcia.data.remote.ProductSearch
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -251,18 +267,15 @@ fun SearchScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
             Column(Modifier.padding(horizontal = 16.dp)) {
-                OutlinedTextField(
+                SearchField(
                     value = query,
                     onValueChange = { vm.query.value = it },
-                    label = { Text("Продукт или блюдо") },
-                    leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = {
+                    focus = focus,
+                    onSearch = {
                         keyboard?.hide()
                         focusManager.clearFocus()
-                    }),
-                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                    },
+                    modifier = Modifier.fillMaxWidth().searchMorph(),
                 )
                 Spacer(Modifier.height(12.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -307,6 +320,7 @@ fun SearchScreen(
                 items(results, key = { it.id }) { p ->
                     ListItem(
                         onClick = { onProduct(p.id) },
+                        leadingContent = { DishThumb(p.name, catalogId = catalogIdOf(p.id), barcode = p.barcode) },
                         supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
                     ) { Text(p.name) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -324,6 +338,7 @@ fun SearchScreen(
                     items(catalog, key = { "c:" + it.id }) { f ->
                         ListItem(
                             onClick = { scope.launch { onProduct(vm.fromCatalog(f)) } },
+                            leadingContent = { DishThumb(f.name, catalogId = f.id) },
                             supportingContent = {
                                 Text(
                                     listOfNotNull(
@@ -382,6 +397,7 @@ fun SearchScreen(
                             items(fresh, key = { "o:" + it.id }) { p ->
                                 ListItem(
                                     onClick = { scope.launch { onProduct(vm.fromOnline(p)) } },
+                                    leadingContent = { DishThumb(p.name, barcode = p.barcode) },
                                     supportingContent = {
                                         Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · "))
                                     },
@@ -464,5 +480,55 @@ private fun ListHeader(text: String) {
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp).semantics { heading() },
+    )
+}
+
+/**
+ * Поле поиска — та же капсула, что строка поиска внизу дневника: при открытии экрана она
+ * перетекает сюда, поэтому и выглядит так же.
+ */
+@Composable
+private fun SearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    focus: FocusRequester,
+    onSearch: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val dark = cs.background.luminance() < 0.4f
+    val bar = if (dark) cs.surfaceContainerHigh else cs.surfaceContainerLowest
+    val style = TextStyle(fontFamily = Golos, fontSize = 17.sp, lineHeight = 22.sp, color = cs.onSurface)
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = style,
+        cursorBrush = SolidColor(navAccent()),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { onSearch() }),
+        modifier = modifier
+            .shadow(8.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
+            .clip(CircleShape)
+            .background(bar)
+            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
+            .height(56.dp)
+            .focusRequester(focus)
+            .semantics { contentDescription = "Продукт или блюдо" },
+        decorationBox = { inner ->
+            Row(Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(PlateIcons.Search, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.width(10.dp))
+                Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (value.isEmpty()) Text("Продукт или блюдо", style = style, color = cs.onSurfaceVariant, maxLines = 1)
+                    inner()
+                }
+                if (value.isNotEmpty()) {
+                    IconButton(onClick = { onValueChange("") }) {
+                        Icon(PlateIcons.Close, contentDescription = "Очистить", tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        },
     )
 }

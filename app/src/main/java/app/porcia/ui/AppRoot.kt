@@ -2,32 +2,24 @@ package app.porcia.ui
 
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.navigation.NavBackStackEntry
-import app.porcia.ui.theme.Hue
-import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import android.content.Intent
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -40,11 +32,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -68,7 +55,6 @@ import app.porcia.ui.diary.AddMethod
 import app.porcia.ui.diary.defaultMeal
 import app.porcia.notify.rememberEnableEveningSummary
 import app.porcia.domain.advice.AdviceAction
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -192,6 +178,7 @@ private val dayMealArgs = listOf(
     navArgument("meal") { type = NavType.StringType },
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun MainNav(
     container: AppContainer,
@@ -240,7 +227,14 @@ internal fun MainNav(
         val tabs = remember { Tab.entries.map { it.route }.toSet() }
         fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabs && targetState.destination.route in tabs
-        CompositionLocalProvider(LocalChrome provides chrome) {
+        // Дневник ↔ поиск: экраны лишь проявляются, а движение даёт капсула поиска, перетекающая между ними.
+        fun AnimatedContentTransitionScope<NavBackStackEntry>.isSearchMorph(): Boolean {
+            val from = initialState.destination.route
+            val to = targetState.destination.route
+            return from == Tab.DIARY.route && to == Routes.SEARCH || from == Routes.SEARCH && to == Tab.DIARY.route
+        }
+        SharedTransitionLayout {
+        CompositionLocalProvider(LocalChrome provides chrome, LocalSharedScope provides this) {
         NavHost(
             nav,
             startDestination = Tab.DIARY.route,
@@ -250,7 +244,9 @@ internal fun MainNav(
             // увеличением. Вглубь — общий горизонтальный сдвиг: новый экран приезжает справа,
             // назад — уезжает вправо, туда же, откуда пришёл.
             enterTransition = {
-                if (isTabSwitch()) {
+                if (isSearchMorph()) {
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 70, easing = PorciaMotion.EmphasizedDecelerate))
+                } else if (isTabSwitch()) {
                     fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate)) +
                         scaleIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate), initialScale = 0.97f)
                 } else {
@@ -259,7 +255,9 @@ internal fun MainNav(
                 }
             },
             exitTransition = {
-                if (isTabSwitch()) {
+                if (isSearchMorph()) {
+                    fadeOut(tween(PorciaMotion.SHORT))
+                } else if (isTabSwitch()) {
                     fadeOut(tween(90, easing = PorciaMotion.EmphasizedAccelerate))
                 } else {
                     slideOutHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
@@ -267,16 +265,25 @@ internal fun MainNav(
                 }
             },
             popEnterTransition = {
-                slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
-                    fadeIn(tween(PorciaMotion.MEDIUM))
+                if (isSearchMorph()) {
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 70, easing = PorciaMotion.EmphasizedDecelerate))
+                } else {
+                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
+                        fadeIn(tween(PorciaMotion.MEDIUM))
+                }
             },
             popExitTransition = {
-                slideOutHorizontally(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedAccelerate)) { it / 4 } +
-                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+                if (isSearchMorph()) {
+                    fadeOut(tween(PorciaMotion.SHORT))
+                } else {
+                    slideOutHorizontally(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedAccelerate)) { it / 4 } +
+                        fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+                }
             },
         ) {
             composable(Tab.DIARY.route) {
                 val vm = viewModel { DiaryViewModel(container, shared.diaryDay) }
+                CompositionLocalProvider(LocalNavScope provides this) {
                 DiaryScreen(
                     vm,
                     onNutrients = { nav.navigate(Routes.nutrients(it)) },
@@ -296,6 +303,7 @@ internal fun MainNav(
                             AddMethod.MANUAL -> Routes.search(day, meal)
                         },
                     )
+                }
                 }
             }
             composable(Tab.PROGRESS.route) {
@@ -346,13 +354,15 @@ internal fun MainNav(
                 // Пришли с голосом — поиск сразу по сказанному.
                 val said = e.arguments?.getString("q").orEmpty()
                 val vm = viewModel { SearchViewModel(container, day, meal).also { if (said.isNotBlank()) it.query.value = said } }
-                SearchScreen(
-                    vm,
-                    onBack = { nav.popBackStack() },
-                    onProduct = { id -> nav.navigate(Routes.product(day, vm.meal, id = id)) },
-                    onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
-                    onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
-                )
+                CompositionLocalProvider(LocalNavScope provides this) {
+                    SearchScreen(
+                        vm,
+                        onBack = { nav.popBackStack() },
+                        onProduct = { id -> nav.navigate(Routes.product(day, vm.meal, id = id)) },
+                        onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
+                        onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
+                    )
+                }
             }
             composable(Routes.NUTRIENTS, arguments = listOf(navArgument("day") { type = NavType.LongType })) { e ->
                 val day = e.arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
@@ -376,6 +386,7 @@ internal fun MainNav(
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
                 )
             }
+        }
         }
         }
         // Шапка разделов: поверх содержимого, уходит вверх при прокрутке вниз.

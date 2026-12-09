@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -78,6 +79,7 @@ import app.porcia.data.db.FoodEntryEntity
 import app.porcia.data.db.Meal
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.fmtInt
+import app.porcia.ui.searchMorph
 import app.porcia.ui.theme.Golos
 import app.porcia.ui.theme.LocalReducedMotion
 import app.porcia.ui.theme.PorciaMotion
@@ -117,11 +119,17 @@ private val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeight
 private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
 private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em)
 
-/** Фото, на фоне которого показывается приём пищи: самое «весомое» своё фото из записей приёма. */
+/**
+ * Фото, на фоне которого показывается приём пищи: самое «весомое» своё фото из записей приёма,
+ * а без своих — картинка самого весомого блюда из справочника. Файл или адрес картинки для Coil.
+ */
 @Composable
-private fun mealPhoto(entries: List<FoodEntryEntity>): File? {
+private fun mealPhoto(entries: List<FoodEntryEntity>): Any? {
     val pictures = LocalContext.current.container.pictures
-    return remember(entries) { entries.sortedByDescending { it.kcal }.firstNotNullOfOrNull { pictures.own(it) } }
+    return remember(entries) {
+        val heavy = entries.sortedByDescending { it.kcal }
+        heavy.firstNotNullOfOrNull { pictures.own(it) } ?: heavy.firstNotNullOfOrNull { pictures.dishByName(it.name) }
+    }
 }
 
 /** Картинка записи: своё фото или фото продукта по штрихкоду (скачивается один раз и хранится). */
@@ -180,7 +188,7 @@ internal fun MealPhotoCard(
 
 /** Подложка карточки приёма: фото во всю карточку или глубокий градиент «кухни» со значком. */
 @Composable
-private fun CardShell(meal: Meal, photo: File?, modifier: Modifier, content: @Composable () -> Unit) {
+private fun CardShell(meal: Meal, photo: Any?, modifier: Modifier, content: @Composable () -> Unit) {
     val shape = RoundedCornerShape(24.dp)
     Box(
         modifier
@@ -412,10 +420,12 @@ private fun PhotoEntryRow(
     }
 }
 
-/** Значок записи: фото продукта в кружке, а без него — эмодзи блюда, как в макете. */
+/** Значок записи: фото продукта или картинка блюда в кружке, а без них — эмодзи блюда, как в макете. */
 @Composable
 private fun EntryBadge(e: FoodEntryEntity) {
-    val picture = e.barcode?.let { entryPicture(e) }
+    val pictures = LocalContext.current.container.pictures
+    val dish = remember(e.name) { pictures.dishByName(e.name) }
+    val picture: Any? = e.barcode?.let { entryPicture(e) } ?: dish
     Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
         if (picture != null) {
             AsyncImage(
@@ -552,6 +562,8 @@ internal fun DiarySearchBar(
         Row(
             Modifier
                 .fillMaxWidth()
+                // Открыли поиск — эта капсула поднимается наверх и становится полем поиска.
+                .searchMorph()
                 .pressScale(searchSource, 0.985f)
                 .shadow(16.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x38000000))
                 .clip(CircleShape)
@@ -573,7 +585,7 @@ internal fun DiarySearchBar(
                         onClick = onSearch,
                     )
                     .semantics { contentDescription = "Поиск еды" }
-                    .padding(start = 14.dp, end = 4.dp),
+                    .padding(start = 14.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(PlateIcons.Search, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
@@ -600,36 +612,49 @@ internal fun DiarySearchBar(
             }
             Tool(PlateIcons.Mic, "Сказать, что съели", onVoice)
             Tool(PlateIcons.Camera, "Сфотографировать еду", onCamera)
-            Tool(PlateIcons.Scan, "Сканировать штрихкод", onScan)
+            // Последняя кнопка стоит у скругления капсулы: отступ справа больше, чтобы её углы шли
+            // по дуге капсулы на том же расстоянии, что верх и низ, — иначе она кажется зажатой.
+            Tool(PlateIcons.Scan, "Сканировать штрихкод", onScan, trailing = ToolEndInset)
         }
     }
 }
 
 internal val SEARCH_HINTS = listOf("Поиск, голос или фото еды…", "Поиск, голос, фото…", "Поиск еды…")
 
-/** Кнопка в строке поиска: скруглённый квадрат 48 dp, нажимается вся зона 54 dp. */
+/**
+ * Капсула поиска — 66 dp (поле 56 + по 5 сверху и снизу), квадраты кнопок — 48 dp: до верха и низа
+ * капсулы по 9 dp, между квадратами — 8 dp. У правого края капсула скругляется радиусом 33 dp; чтобы угол
+ * квадрата (радиус 16 dp) отстоял от дуги на те же 9 dp, его правый край должен быть в 17 dp от края
+ * капсулы: 5 — внутренний отступ капсулы, 4 — поле кнопки, остальное — [ToolEndInset].
+ */
+private val ToolEndInset = 8.dp
+
+/** Кнопка в строке поиска: скруглённый квадрат 48 dp, нажимается вся зона вокруг. */
 @Composable
-private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
+private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit, trailing: androidx.compose.ui.unit.Dp = 0.dp) {
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val shape = RoundedCornerShape(16.dp)
     Box(
         Modifier
-            .size(54.dp)
-            .pressScale(source, 0.9f)
+            .height(56.dp)
+            .width(56.dp + trailing)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(start = 4.dp, end = 4.dp + trailing),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .size(48.dp)
+                .pressScale(source, 0.9f)
                 .shadow(if (dark) 0.dp else 2.dp, shape, ambientColor = Color(0x10000000), spotColor = Color(0x1A000000))
                 .clip(shape)
                 .background(if (dark) cs.surfaceContainerHighest else cs.surfaceContainerLowest)
-                .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), shape),
+                .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), shape)
+                .indication(source, androidx.compose.material3.ripple()),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))

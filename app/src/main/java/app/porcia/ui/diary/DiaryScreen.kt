@@ -8,7 +8,17 @@ import app.porcia.ui.ChromeScroll
 import app.porcia.ui.TopBarHeight
 import app.porcia.ui.chromeTopSpace
 import kotlinx.coroutines.delay
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.porcia.domain.food.VoiceMeal
+import kotlinx.coroutines.withContext
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -24,11 +34,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import app.porcia.data.db.FoodSource
 import app.porcia.domain.food.FoodCatalog
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -40,26 +46,14 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.key
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import app.porcia.ui.components.HueBadge
-import app.porcia.ui.components.SwipeToDelete
-import app.porcia.ui.theme.AnimatedNumber
-import app.porcia.ui.theme.Hue
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalReducedMotion
 import app.porcia.ui.theme.PorciaMotion
-import app.porcia.ui.theme.hue
 import app.porcia.ui.theme.pressScale
-import app.porcia.ui.theme.springClickable
-import kotlin.math.cos
-import kotlin.math.sin
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,21 +67,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -106,38 +93,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -166,15 +130,11 @@ import app.porcia.domain.NutritionPlan
 import app.porcia.ui.RU
 import app.porcia.ui.components.MacroLegendInline
 import app.porcia.ui.components.MealChoice
-import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.NumberField
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
-import app.porcia.ui.theme.ItemTitle
-import app.porcia.ui.theme.LocalDataColors
-import app.porcia.ui.theme.LocalPlateColors
 import app.porcia.domain.food.NutrientReport
 import app.porcia.domain.food.NutrientAnalysis
 import app.porcia.ui.nutrients.diaryNutrientsLine
@@ -190,10 +150,7 @@ import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
-import java.time.temporal.TemporalAdjusters
-import kotlin.math.sqrt
 
 data class DiaryUi(
     val day: LocalDate = LocalDate.now(),
@@ -358,6 +315,52 @@ class DiaryViewModel(
 
     /** Записать быстрое блюдо в открытый день; вернёт номера строк для «Отменить». */
     suspend fun quickAdd(food: QuickFood, meal: Meal): Set<Long> = container.diary.log(food.entry(day.value, meal))
+
+    /**
+     * Разобрать сказанное: блюда и количество — сначала среди своего, что записывали за два месяца
+     * (частое — раньше), потом во всём справочнике.
+     */
+    suspend fun understand(said: String): VoiceMeal.Result = withContext(Dispatchers.Default) {
+        val catalog = container.fullCatalog()
+        val history = container.diary.entriesBetween(LocalDate.now().minusDays(60), LocalDate.now()).first()
+        val mine = history.asSequence()
+            .filter { it.grams > 0 && it.kcal > 0 && it.name.isNotBlank() && it.source != FoodSource.PHOTO }
+            .groupBy { it.name.trim().lowercase() }
+            .values
+            .sortedByDescending { it.size }
+            .map { l ->
+                val e = l.maxBy { it.createdAt }
+                val k = 100 / e.grams
+                VoiceMeal.Food(
+                    name = e.name.trim(), kcal100 = e.kcal * k, protein100 = e.protein * k, fat100 = e.fat * k, carbs100 = e.carbs * k,
+                    portionGrams = e.grams, micros100 = Nutrients.decode(e.micros).scaled(k).encode().orEmpty(), barcode = e.barcode,
+                )
+            }
+            .toList()
+        VoiceMeal.understand(said, catalog, mine)
+    }
+
+    /** Записать сказанное в открытый день; вернёт номера строк для «Отменить». */
+    suspend fun addVoice(picks: List<Pair<VoiceMeal.Food, Double>>, meal: Meal): Set<Long> {
+        val now = System.currentTimeMillis()
+        val entries = picks.mapIndexed { i, (f, g) ->
+            FoodEntryEntity(
+                epochDay = day.value.toEpochDay(),
+                meal = meal,
+                name = f.name,
+                grams = g,
+                kcal = f.kcal100 * g / 100,
+                protein = f.protein100 * g / 100,
+                fat = f.fat100 * g / 100,
+                carbs = f.carbs100 * g / 100,
+                source = if (f.barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
+                barcode = f.barcode,
+                micros = f.micros100.takeIf { it.isNotBlank() }?.let { Nutrients.decode(it).scaled(g / 100).encode() },
+                createdAt = now + i,
+            )
+        }
+        return container.diary.log(entries)
+    }
 
     /** Ещё одна такая же порция (вторая чашка кофе); вернёт номер строки для «Отменить». */
     suspend fun again(entry: FoodEntryEntity): Set<Long> =
@@ -582,16 +585,33 @@ fun DiaryScreen(
         vm.setDay(next)
     }
 
-    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
-        val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
-        if (r.resultCode == Activity.RESULT_OK && !said.isNullOrEmpty()) {
-            val spoken = spokenQuery(said)
-            onSay(spoken.query, day, spoken.meal ?: addMeal)
+    // Голос: сказанное разбирается на блюда и количество, затем — лист «Записать сказанное».
+    val voice = rememberVoiceInput()
+    var heard by remember { mutableStateOf<VoiceMeal.Result?>(null) }
+    var heardMeal by remember { mutableStateOf(addMeal) }
+
+    fun understand(said: String) {
+        scope.launch {
+            val r = vm.understand(said)
+            heardMeal = r.meal?.let { Meal.valueOf(it.name) } ?: addMeal
+            heard = r
         }
     }
 
-    /** Голос: системное распознавание речи (на большинстве телефонов работает и без интернета). */
-    fun listen() {
+    fun voiceFailed(message: String) {
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            snackbar.showSnackbar(message)
+        }
+    }
+
+    val speech = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (r.resultCode == Activity.RESULT_OK && !said.isNullOrEmpty()) understand(said)
+    }
+
+    /** Запасной путь: системное окно распознавания (нет разрешения на микрофон или своего распознавания). */
+    fun listenWithSystem() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
@@ -600,12 +620,30 @@ fun DiaryScreen(
         try {
             speech.launch(intent)
         } catch (e: ActivityNotFoundException) {
-            scope.launch {
-                snackbar.currentSnackbarData?.dismiss()
-                snackbar.showSnackbar("На телефоне нет распознавания речи — найдите еду поиском")
-            }
+            voiceFailed("На телефоне нет распознавания речи — найдите еду поиском")
         }
     }
+
+    fun startVoice() {
+        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+        voice.start(onDone = ::understand, onFail = ::voiceFailed)
+    }
+
+    val context = LocalContext.current
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) startVoice() else listenWithSystem()
+    }
+
+    /** Голос: прямо в строке, если можно слушать самим; иначе — системное окно. */
+    fun listen() {
+        when {
+            !voice.available -> listenWithSystem()
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> startVoice()
+            else -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+    BackHandler(enabled = voice.active) { voice.cancel() }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { voice.cancel() }
 
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val list = rememberLazyListState()
@@ -836,14 +874,71 @@ fun DiaryScreen(
             ) {
                 TodayPill(onClick = { goTo(LocalDate.now()) })
             }
-            DiarySearchBar(
-                onSearch = { onAdd(AddMethod.MANUAL, day, addMeal) },
-                onVoice = ::listen,
-                onCamera = { onAdd(AddMethod.PHOTO, day, addMeal) },
-                onScan = { onAdd(AddMethod.BARCODE, day, addMeal) },
+            // Говорят — над строкой сказанное, крупно и с подсветкой понятых слов.
+            AnimatedVisibility(
+                visible = voice.active,
+                enter = fadeIn(tween(PorciaMotion.MEDIUM)) + androidx.compose.animation.slideInVertically(PorciaMotion.spatial()) { it / 3 },
+                exit = fadeOut(tween(PorciaMotion.SHORT)),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 104.dp + navBottom),
+            ) {
+                VoiceTranscript(voice.text)
+            }
+            androidx.compose.animation.AnimatedContent(
+                targetState = voice.active,
+                transitionSpec = {
+                    (fadeIn(tween(PorciaMotion.MEDIUM)) + scaleIn(PorciaMotion.spatial(), initialScale = 0.97f))
+                        .togetherWith(fadeOut(tween(PorciaMotion.SHORT)))
+                },
+                contentAlignment = Alignment.BottomCenter,
+                label = "voice",
                 modifier = Modifier.align(Alignment.BottomCenter),
-            )
+            ) { listening ->
+                if (listening) {
+                    VoiceBar(
+                        voice,
+                        onCancel = {
+                            haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            voice.cancel()
+                        },
+                        onDone = { scope.launch { voice.finish() } },
+                    )
+                } else {
+                    DiarySearchBar(
+                        onSearch = { onAdd(AddMethod.MANUAL, day, addMeal) },
+                        onVoice = ::listen,
+                        onCamera = { onAdd(AddMethod.PHOTO, day, addMeal) },
+                        onScan = { onAdd(AddMethod.BARCODE, day, addMeal) },
+                    )
+                }
+            }
         }
+    }
+
+    heard?.let { result ->
+        VoiceSheet(
+            result = result,
+            meal = heardMeal,
+            onMeal = { heardMeal = it },
+            onAdd = { picks ->
+                heard = null
+                val meal = heardMeal
+                scope.launch {
+                    val ids = vm.addVoice(picks.mapNotNull { p -> p.line.food?.let { it to p.grams } }, meal)
+                    val names = picks.mapNotNull { it.line.food?.name }
+                    val what = if (names.size == 1) "«${names.single()}»" else "${names.size} ${dishWord(names.size)}"
+                    undoable("Записано: $what в ${meal.title.lowercase()}", ids)
+                }
+            },
+            onSearch = { q ->
+                heard = null
+                onSay(q, day, heardMeal)
+            },
+            onRetry = {
+                heard = null
+                listen()
+            },
+            onDismiss = { heard = null },
+        )
     }
 
     sheetMeal?.let { meal ->
@@ -995,4 +1090,12 @@ private fun NutrientsTeaser(report: NutrientReport, modifier: Modifier = Modifie
             Icon(PlateIcons.ChevronRight, contentDescription = null, tint = cs.onSurfaceVariant)
         }
     }
+}
+
+/** «1 блюдо», «2 блюда», «5 блюд». */
+internal fun dishWord(n: Int): String = when {
+    n % 100 in 11..14 -> "блюд"
+    n % 10 == 1 -> "блюдо"
+    n % 10 in 2..4 -> "блюда"
+    else -> "блюд"
 }

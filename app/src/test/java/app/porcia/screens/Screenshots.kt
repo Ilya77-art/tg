@@ -9,7 +9,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -111,7 +110,13 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
 
+        // Капсула поиска перетекает наверх: кадр посреди перехода.
+        compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Поиск еды").performClick()
+        repeat(3) { compose.mainClock.advanceTimeByFrame() }
+        compose.mainClock.advanceTimeBy(110)
+        compose.onRoot().captureRoboImage("build/screens/$folder/04a_search_morph.png")
+        compose.mainClock.autoAdvance = true
         shot("04_search")
         compose.onNode(hasSetTextAction()).performTextInput("суп")
         settle()
@@ -243,7 +248,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
 
     /** Листнуть немного вверх — шапка, спрятанная при прокрутке вниз, возвращается. */
     private fun showBar() {
-        compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.35f, endY = bottom * 0.5f) }
+        compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.3f, endY = bottom * 0.62f) }
         settle()
     }
 

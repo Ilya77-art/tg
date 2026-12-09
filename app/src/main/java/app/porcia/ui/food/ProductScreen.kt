@@ -748,7 +748,8 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                 is ProductState.Ready -> {
                     val p = s.product
                     SectionCard {
-                        p.barcode?.let { ProductPhoto(it) }
+                        val code = p.barcode
+                        if (code != null) ProductPhoto(code) else DishPhoto(p)
                         Text(p.name, style = MaterialTheme.typography.titleLarge)
                         p.brand?.let { NoteText(it) }
                         p.barcode?.let { NoteText("Штрихкод $it") }

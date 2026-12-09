@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- «Тарелка»: кость — фон окна до первого кадра, терракота — подложка значка. -->
+    <!-- «Тарелка»: кость — фон окна до первого кадра, терракота — штрихи ярлыков. -->
     <color name="paper">#F7F3EC</color>
     <color name="terracotta">#A5472B</color>
     <color name="icon_paper">#FDFBF7</color>
+
+    <!-- Значок приложения и заставка: хвойная подложка, светлые ладони, зелёное зерно. -->
+    <color name="icon_pine">#1B5342</color>
+    <color name="icon_cream">#F1F6E5</color>
+    <color name="icon_leaf">#95BD42</color>
 
     <!-- Виджет на главном экране: те же поверхности и чернила, что в приложении. -->
     <color name="widget_surface">#FDFBF7</color>

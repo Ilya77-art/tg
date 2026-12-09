@@ -55,7 +55,12 @@ class AppContainer(private val context: Context) {
     private val openFoodFacts = OpenFoodFactsClient()
 
     /** Картинки еды: свои снимки и фото продуктов из Open Food Facts. */
-    val pictures = app.porcia.data.FoodPictures(java.io.File(context.filesDir, "pictures"), openFoodFacts)
+    val pictures = app.porcia.data.FoodPictures(
+        java.io.File(context.filesDir, "pictures"),
+        openFoodFacts,
+        dishIds = { context.assets.list("dishes").orEmpty().map { it.substringBeforeLast('.') }.toSet() },
+        dishNames = { catalog.foods.associate { it.name to it.id } },
+    )
 
     val diary = DiaryRepository(
         db.foodDao(),

@@ -18,12 +18,27 @@ import java.util.concurrent.ConcurrentHashMap
  * 2. Фото продукта из Open Food Facts — по штрихкоду. Скачивается один раз и хранится на телефоне
  *    (files/pictures/off), дальше работает без интернета. Нет фото в карточке — помечаем и неделю
  *    не спрашиваем снова; нет связи — спросим в следующий раз.
- * 3. Иначе картинки нет — экран рисует оформленную подложку цвета приёма пищи.
+ * 3. Картинка блюда справочника — нарисована заранее локальной моделью (assets/dishes, по одной
+ *    на каждое подобранное блюдо). Ищется по id справочника или по названию записи.
+ * 4. Иначе картинки нет — экран рисует оформленную подложку цвета приёма пищи.
  */
 class FoodPictures(
     private val dir: File,
     private val off: OpenFoodFactsClient,
+    /** Какие картинки блюд есть в приложении: id справочника. */
+    dishIds: () -> Set<String> = { emptySet() },
+    /** Названия блюд справочника → id: записи дневника хранят название, а не id. */
+    dishNames: () -> Map<String, String> = { emptyMap() },
 ) {
+    private val dishes by lazy(dishIds)
+    private val names by lazy { dishNames().mapKeys { (k, _) -> nameKey(k) } }
+
+    /** Картинка блюда справочника по id ("borscht") — адрес для Coil; null — картинки нет. */
+    fun dish(id: String?): String? = id?.takeIf { it in dishes }?.let { "$ASSET_DIR$it.webp" }
+
+    /** Картинка блюда по названию записи («Борщ со сметаной»). */
+    fun dishByName(name: String): String? = dish(names[nameKey(name)])
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loading = ConcurrentHashMap<String, Deferred<File?>>()
 
@@ -69,6 +84,9 @@ class FoodPictures(
 
     companion object {
         private const val RETRY_MS = 7L * 24 * 3600 * 1000
+        private const val ASSET_DIR = "file:///android_asset/dishes/"
+
+        internal fun nameKey(name: String) = name.trim().lowercase().replace('ё', 'е').replace(Regex("\\s+"), " ")
 
         /** Имя файла из штрихкода: только цифры, иначе картинку не ищем. */
         internal fun key(barcode: String): String? = barcode.takeIf { it.length in 6..14 && it.all(Char::isDigit) }

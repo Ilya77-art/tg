@@ -43,6 +43,10 @@ object PlateIcons {
     val Plus = line("Plus", "M12 5v14M5 12h14")
     /** Галочка — записано. */
     val Check = line("Check", "M5 12.5l4.5 4.5L19 7.5")
+    val Minus = line("Minus", "M5.5 12h13")
+    val Close = line("Close", "M6.5 6.5l11 11M17.5 6.5l-11 11")
+    /** Стрелка вверх — отправить сказанное. */
+    val ArrowUp = line("ArrowUp", "M12 19V5.5", "M6.5 11L12 5.5 17.5 11")
     /** Круговая стрелка — повторить приём «как вчера». */
     val Repeat = line("Repeat", "M19.5 12a7.5 7.5 0 1 1-2.2-5.3", "M19.5 4.5v3.5H16")
     /** Стрелка из лотка — экспорт данных. */
