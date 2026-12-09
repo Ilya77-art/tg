@@ -84,8 +84,8 @@ import java.time.ZoneOffset
 internal fun navAccent(): Color =
     if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF22A45D)
 
-private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp)
-private val PillLabel = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp)
+private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
+private val PillLabel = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
 
 private val SHORT_MONTHS = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
 private val LONG_MONTHS = listOf(

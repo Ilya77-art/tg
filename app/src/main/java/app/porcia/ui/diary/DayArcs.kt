@@ -62,6 +62,7 @@ import app.porcia.ui.fmtInt
 import app.porcia.ui.theme.AnimatedNumber
 import app.porcia.ui.theme.Golos
 import app.porcia.ui.theme.LocalDataColors
+import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalReducedMotion
 import kotlin.math.PI
 import kotlin.math.abs
@@ -81,11 +82,19 @@ internal class DayArc(
     /** Доля нормы для заливки: перебор заливает дугу целиком, о нём говорит подпись. */
     val fraction: Float get() = if (target > 0) (eaten / target).toFloat().coerceIn(0f, 1f) else 0f
     val percent: Int get() = if (target > 0) (eaten / target * 100).roundToInt() else 0
-    val overBy: Double? get() = (eaten - target).takeIf { target > 0 && it >= 0.5 }
+    /**
+     * Заметный перебор — больше нормы на 10% и хотя бы на 3 г (или 50 ккал). Грамм-другой сверху — это
+     * не повод для тревоги: такие дни показываются спокойно, процентом, как обычный.
+     */
+    val overBy: Double? get() = overBy(eaten, target.toDouble(), if (unit == "г") 3.0 else 50.0)
 
-    /** «+1 г сверх!» — на конце дуги и в подписи под ней. */
-    val overText: String? get() = overBy?.let { "+${fmtInt(it)}" + (if (unit == "г") " г" else "") + " сверх!" }
+    /** «+12 г сверх» — на конце дуги и в подписи под ней. Без восклицаний и без красного. */
+    val overText: String? get() = overBy?.let { "+${fmtInt(it)}" + (if (unit == "г") " г" else "") + " сверх" }
 }
+
+/** Сколько сверх нормы, если перебор заметный: больше чем на 10% и не меньше [floor]. Иначе null. */
+internal fun overBy(eaten: Double, target: Double, floor: Double): Double? =
+    (eaten - target).takeIf { target > 0 && it > target * 0.1 && it >= floor }
 
 internal fun dayArcs(ui: DiaryUi, plan: NutritionPlan, kcal: Color, protein: Color, fat: Color, carbs: Color) = listOf(
     DayArc("Калории", ui.kcal, plan.targetKcal, "ккал", kcal, KcalStroke),
@@ -105,13 +114,13 @@ private const val START = 148f
 private const val SWEEP = 244f
 
 /** Крупные числа главного экрана — плотный гротеск, как в макете. */
-internal val HeroNumber = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.02).em)
-internal val HeroUnit = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp)
-internal val LegendNumber = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.01).em)
+internal val HeroNumber = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 46.sp, lineHeight = 50.sp, letterSpacing = (-0.02).em, fontFeatureSettings = "tnum")
+internal val HeroUnit = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 20.sp, lineHeight = 24.sp, fontFeatureSettings = "tnum")
+internal val LegendNumber = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Bold, fontSize = 22.sp, lineHeight = 28.sp, letterSpacing = (-0.01).em, fontFeatureSettings = "tnum")
 
 /**
  * Сводка дня: четыре дуги, вложенные друг в друга, — калории снаружи, затем белки, жиры, углеводы.
- * Подпись идёт прямо по дуге («Белки • 78 / 107 г»), процент — на конце заливки, перебор — «+1 г сверх!».
+ * Подпись идёт прямо по дуге («Белки • 78 / 107 г»), процент — на конце заливки, заметный перебор — «+12 г сверх».
  * В центре — полупрозрачная плашка «сколько осталось», под ней — цель и съеденное.
  */
 @Composable
@@ -139,6 +148,7 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
             ArcsCanvas(arcs, g, ui.day)
             RemainingCard(
                 remaining,
+                plan.targetKcal,
                 Modifier
                     .align(Alignment.TopCenter)
                     .offset(y = g.cardTop)
@@ -397,11 +407,13 @@ private fun drawLabels(
 
 /** Плашка в центре: сколько ккал осталось (или сколько сверх) — крупно, как в макете. */
 @Composable
-private fun RemainingCard(remaining: Double, modifier: Modifier = Modifier) {
+private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     val data = LocalDataColors.current
     val dark = cs.background.luminance() < 0.4f
+    // Чуть больше цели (до 10%) — обычный день: число спокойным цветом и мягкая подпись.
     val over = remaining < 0
+    val clearlyOver = over && -remaining > 50 && -remaining > target * 0.1
     val shape = RoundedCornerShape(24.dp)
     val glass = if (dark) cs.surfaceContainerHigh else Color.White
     Column(
@@ -425,13 +437,17 @@ private fun RemainingCard(remaining: Double, modifier: Modifier = Modifier) {
                 abs(remaining),
                 { (if (over) "+" else "") + fmtInt(it) },
                 style = if (long) HeroNumber.copy(fontSize = 38.sp, lineHeight = 44.sp) else HeroNumber,
-                color = if (over) cs.error else cs.onSurface,
+                color = if (clearlyOver) LocalHues.current.plum.content else cs.onSurface,
                 modifier = Modifier.alignByBaseline(),
             )
             Text("ккал", style = HeroUnit, color = cs.onSurface, maxLines = 1, softWrap = false, modifier = Modifier.alignByBaseline().padding(start = 6.dp))
         }
         Text(
-            if (over) "сверх цели" else "осталось до цели",
+            when {
+                clearlyOver -> "сверх цели"
+                over -> "чуть больше цели"
+                else -> "осталось до цели"
+            },
             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
             color = cs.onSurface,
             modifier = Modifier.offset(y = (-2).dp),
@@ -463,13 +479,13 @@ internal fun ArcLegend(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Mo
                 val over = a.overBy
                 Text(
                     when {
-                        over != null -> "+${fmtInt(over)} сверх!"
+                        over != null -> "+${fmtInt(over)} сверх"
                         i == 0 -> fmtInt(a.target)
                         else -> "${a.percent}%"
                     },
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = if (over != null) FontWeight.SemiBold else null,
-                    color = if (over != null) cs.error else cs.onSurfaceVariant,
+                    fontWeight = if (over != null) FontWeight.Medium else null,
+                    color = if (over != null) LocalHues.current.plum.content else cs.onSurfaceVariant,
                     maxLines = 1,
                 )
             }

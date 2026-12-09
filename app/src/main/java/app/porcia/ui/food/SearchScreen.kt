@@ -498,7 +498,7 @@ private fun SearchField(
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
     val bar = if (dark) cs.surfaceContainerHigh else cs.surfaceContainerLowest
-    val style = TextStyle(fontFamily = Golos, fontSize = 17.sp, lineHeight = 22.sp, color = cs.onSurface)
+    val style = TextStyle(fontFamily = Golos, fontSize = 17.sp, lineHeight = 22.sp, color = cs.onSurface, fontFeatureSettings = "tnum")
     BasicTextField(
         value = value,
         onValueChange = onValueChange,

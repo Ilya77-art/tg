@@ -248,6 +248,8 @@ private fun geologica(weight: FontWeight, size: Int, line: Int, tracking: Double
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = tracking.em,
+    // Цифры одинаковой ширины везде: счётчики не дёргаются, столбцы выравниваются.
+    fontFeatureSettings = "tnum",
 )
 
 private fun golos(weight: FontWeight, size: Int, line: Int) = TextStyle(
@@ -256,6 +258,7 @@ private fun golos(weight: FontWeight, size: Int, line: Int) = TextStyle(
     fontSize = size.sp,
     lineHeight = line.sp,
     letterSpacing = 0.sp,
+    fontFeatureSettings = "tnum",
 )
 
 private val AppTypography = Typography(
@@ -279,11 +282,11 @@ private val AppTypography = Typography(
     labelSmall = golos(FontWeight.Medium, 12, 16),
 )
 
-/** Цифры одинаковой ширины — только там, где числа выравниваются в столбик (оси, списки). */
+/** Цифры одинаковой ширины. Уже включены во все стили приложения; нужен для стилей Material по умолчанию. */
 val TabularNumbers = TextStyle(fontFeatureSettings = "tnum")
 
 /** Название продукта в списках: на полшага крупнее обычного текста, среднее начертание. */
-val ItemTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp)
+val ItemTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 22.sp, fontFeatureSettings = "tnum")
 
 /** Заголовок экрана в верхней панели. */
 val ScreenTitle = TextStyle(

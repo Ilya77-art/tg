@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Дуги КБЖУ как в макете: 1 166 из 1 470 ккал, жиры чуть сверх нормы. */
+/** Дуги КБЖУ как в макете: 1 166 из 1 470 ккал, жиры на грамм больше нормы (спокойно), и день с заметным перебором. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -53,12 +53,14 @@ class DayArcsShots {
         )
         val full = DiaryUi(entries = listOf(e(1166.0, 78.0, 47.0, 108.0)), plan = plan)
         val morning = DiaryUi(entries = listOf(e(410.0, 15.0, 12.0, 60.0)), plan = plan)
+        val heavy = DiaryUi(entries = listOf(e(1720.0, 90.0, 62.0, 170.0)), plan = plan)
         compose.setContent {
             PorciaTheme(darkTheme = dark) {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 8.dp)) {
                     DayArcs(full, plan)
                     ArcLegend(full, plan, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                     DayArcs(morning, plan)
+                    ArcLegend(heavy, plan, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 }
             }
         }

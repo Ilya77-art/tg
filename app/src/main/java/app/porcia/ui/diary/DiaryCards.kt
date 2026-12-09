@@ -114,10 +114,10 @@ private val time = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Белый текст поверх фото: лёгкая тень, чтобы он читался и на светлой тарелке. */
 private val OnPhoto = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1.5f), blurRadius = 6f)
-private val PhotoTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, shadow = OnPhoto)
-private val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp, shadow = OnPhoto)
-private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp)
-private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em)
+private val PhotoTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
+private val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
+private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum")
+private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em, fontFeatureSettings = "tnum")
 
 /**
  * Фото, на фоне которого показывается приём пищи: самое «весомое» своё фото из записей приёма,
@@ -594,7 +594,7 @@ internal fun DiarySearchBar(
                 // подсказка короче — кнопки голоса и камеры рядом говорят сами за себя.
                 androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
                     val measurer = rememberTextMeasurer()
-                    val style = TextStyle(fontFamily = Golos, fontSize = 16.5.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant)
+                    val style = TextStyle(fontFamily = Golos, fontSize = 16.5.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, fontFeatureSettings = "tnum")
                     val room = constraints.maxWidth
                     // Самая полная подсказка, что помещается целиком хотя бы мелким кеглем, — без «…» посреди слова.
                     val hint = remember(room, style) {

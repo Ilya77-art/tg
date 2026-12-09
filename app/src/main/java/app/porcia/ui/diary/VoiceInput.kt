@@ -285,8 +285,8 @@ internal fun voiceClock(ms: Long): String {
 }
 
 private val ClockText = TextStyle(fontFamily = Geologica, fontWeight = FontWeight.Normal, fontSize = 17.sp, lineHeight = 22.sp, fontFeatureSettings = "tnum")
-private val CancelText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 20.sp)
-private val SaidText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 19.sp, lineHeight = 26.sp)
+private val CancelText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum")
+private val SaidText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 19.sp, lineHeight = 26.sp, fontFeatureSettings = "tnum")
 
 /** Цвета свечения — продукты на тарелке: шалфей, мята, шафран, терракота. */
 @Composable
