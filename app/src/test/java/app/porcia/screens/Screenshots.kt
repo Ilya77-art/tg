@@ -34,6 +34,7 @@ import app.porcia.ui.theme.PorciaTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.geometry.Offset
 import kotlinx.coroutines.runBlocking
@@ -121,6 +122,11 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.onNode(hasSetTextAction()).performTextInput("суп")
         settle()
         shot("04b_search_query")
+        // Набрано в английской раскладке: «гречка», найденное подсвечено.
+        compose.onNode(hasSetTextAction()).performTextClearance()
+        compose.onNode(hasSetTextAction()).performTextInput("uhtxrf")
+        settle()
+        shot("04c_search_layout")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         settle()
 

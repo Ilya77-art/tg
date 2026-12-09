@@ -65,7 +65,7 @@ class FoodCatalog(val foods: List<CatalogFood>) {
     private val byId = foods.associateBy { it.id }
 
     /** Слова для поиска считаем один раз: на 15 тысяч записей нормализация на каждый символ запроса заметна. */
-    private val index: List<Indexed> by lazy { foods.map { Indexed.of(it) } }
+    private val index: List<Indexed> by lazy { foods.mapIndexed { i, f -> Indexed.of(f, i) } }
 
     operator fun get(id: String): CatalogFood? = byId[id]
 
@@ -77,16 +77,34 @@ class FoodCatalog(val foods: List<CatalogFood>) {
      * хотя бы по основе («курица» находит «куриная», «гречка» — «гречневая»).
      * Выше — точные совпадения слов, совпадение в начале названия, подобранные вручную блюда и короткие названия.
      */
-    fun search(query: String, limit: Int = 30): List<CatalogFood> {
-        val tokens = normalize(query).split(' ').filter { it.isNotBlank() }
-        if (tokens.isEmpty()) return emptyList()
+    fun search(query: String, limit: Int = 30): List<CatalogFood> = find(query, limit).foods
+
+    /**
+     * Поиск, который прощает ошибки: английская раскладка («ujhxrf» — «гречка»), опечатки («малако»),
+     * разговорные и уменьшительные слова («курочка», «макарошки») и общие слова («фрукты», «газировка»).
+     */
+    fun find(query: String, limit: Int = 30): CatalogHits {
+        val tokens = tokensOf(query)
+        if (tokens.isEmpty()) return CatalogHits.EMPTY
+        val converted = KeyboardLayout.toCyrillic(query)
+        // Латиница: сначала как есть (английские названия базы), не нашлось — как русские буквы.
+        val direct = findTokens(tokens, limit, fuzzy = converted == null)
+        if (direct.foods.isNotEmpty() || converted == null) return direct
+        val viaLayout = findTokens(tokensOf(converted), limit, fuzzy = true)
+        return if (viaLayout.foods.isEmpty()) direct else viaLayout.copy(shownFor = viaLayout.shownFor ?: converted)
+    }
+
+    private fun tokensOf(query: String) = normalize(query).split(' ').filter { it.isNotBlank() }
+
+    private fun findTokens(tokens: List<String>, limit: Int, fuzzy: Boolean): CatalogHits {
         val stems = tokens.map { stem(it) }
-        val scored = ArrayList<Pair<Indexed, Int>>()
+        val alts = tokens.map { FoodWords.alternatives(it) }
+        val scored = LinkedHashMap<Indexed, Int>()
         for (item in index) {
             var score = 0
             var ok = true
             for (i in tokens.indices) {
-                val s = item.match(tokens[i], stems[i])
+                val s = item.match(tokens[i], stems[i], alts[i])
                 if (s == 0) {
                     ok = false
                     break
@@ -95,40 +113,120 @@ class FoodCatalog(val foods: List<CatalogFood>) {
             }
             if (!ok) continue
             if (item.nameWords.firstOrNull()?.startsWith(stems[0]) == true) score += 3
-            if (!item.food.fromDatabase) score += 3
-            if (item.food.isGeneric) score -= 4
-            scored += item to score
+            scored[item] = score + bonus(item)
         }
-        return scored
-            .sortedWith(compareByDescending<Pair<Indexed, Int>> { it.second }.thenBy { it.first.food.name.length })
+        // Общее слово («фрукты») — ещё и то, что в него входит; подобранные блюда — выше случайных совпадений базы.
+        // Ищут общее слово — значит, выбирают из того, что в него входит: такие блюда выше случайных совпадений
+        // базы («Фрукты страсти»), но ниже точного названия из подобранных блюд.
+        val concept = FoodWords.concept(tokens)
+        if (concept != null) {
+            for (item in index) {
+                if (item.nameWords.any { w -> concept.any { w.startsWith(it) } }) {
+                    scored[item] = maxOf(scored[item] ?: 0, 15 + bonus(item))
+                }
+            }
+        }
+        var terms = tokens + stems + alts.flatten() + concept.orEmpty()
+        var shownFor: String? = null
+        if (fuzzy && scored.size < 3) {
+            val fixes = tokens.map { corrections(it) }
+            if (fixes.any { it.isNotEmpty() }) {
+                for (item in index) {
+                    if (item in scored) continue
+                    var score = 0
+                    var ok = true
+                    for (i in tokens.indices) {
+                        // Самое частое исправление весомее остальных: «малако» — скорее «молоко», чем «малая».
+                        val s = item.match(tokens[i], stems[i], alts[i]).takeIf { it > 0 }
+                            ?: fixes[i].firstOrNull()?.let { item.match("", "", listOf(it)) }?.takeIf { it > 0 }?.let { it + 1 }
+                            ?: item.match("", "", fixes[i]).takeIf { it > 0 }?.let { 1 }
+                            ?: 0
+                        if (s == 0) {
+                            ok = false
+                            break
+                        }
+                        score += s
+                    }
+                    if (ok) scored[item] = score + bonus(item)
+                }
+                terms = terms + fixes.flatten()
+                shownFor = tokens.indices.joinToString(" ") { fixes[it].firstOrNull() ?: tokens[it] }
+            }
+        }
+        val foods = scored.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<Indexed, Int>> { it.value }.thenBy { it.key.food.name.length }.thenBy { it.key.order },
+            )
             .take(limit)
-            .map { it.first.food }
+            .map { it.key.food }
+        return CatalogHits(foods, terms.filter { it.length >= 2 }.distinct(), shownFor.takeIf { foods.isNotEmpty() })
     }
 
-    private class Indexed(val food: CatalogFood, val nameWords: List<String>, val otherWords: List<String>) {
+    private fun bonus(item: Indexed): Int = (if (!item.food.fromDatabase) 3 else 0) - (if (item.food.isGeneric) 4 else 0)
+
+    /** Все слова справочника и сколько раз они встречаются — для исправления опечаток. */
+    private val vocabulary: Map<String, Int> by lazy {
+        val m = HashMap<String, Int>()
+        for (item in index) for (w in item.nameWords + item.otherWords) {
+            if (w.length >= 3 && w.first() in 'а'..'я') m[w] = (m[w] ?: 0) + 1
+        }
+        m
+    }
+
+    /**
+     * Как, вероятно, хотели написать слово: ближайшие слова справочника (и начала слов — пока его набирают).
+     * Пусто, если слово и так находится или ошибок слишком много.
+     */
+    internal fun corrections(token: String): List<String> {
+        val max = Typos.allowed(token.length)
+        if (max == 0 || token.first() !in 'а'..'я') return emptyList()
+        if (vocabulary.keys.any { it.startsWith(token) }) return emptyList()
+        // Сначала целые слова («малако» → «молоко»); нет таких — начала слов: слово ещё набирают («гречь» → «гречка»).
+        return closest(token, max) { it }.ifEmpty {
+            closest(token, max) { w -> if (w.length > token.length) w.substring(0, token.length) else w }
+        }
+    }
+
+    private inline fun closest(token: String, max: Int, part: (String) -> String): List<String> {
+        var best = max + 1
+        val found = ArrayList<Pair<String, Int>>()
+        for ((w, n) in vocabulary) {
+            val d = Typos.distance(token, part(w), best)
+            if (d < best) {
+                best = d
+                found.clear()
+            }
+            if (d == best && d <= max) found += w to n
+        }
+        return found.sortedByDescending { it.second }.take(8).map { it.first }
+    }
+
+    private class Indexed(val food: CatalogFood, val nameWords: List<String>, val otherWords: List<String>, val order: Int) {
         /** 0 — слово не найдено; иначе вес совпадения: точное слово в названии выше основы в синонимах. */
-        fun match(token: String, stem: String): Int {
+        fun match(token: String, stem: String, alts: List<String> = emptyList()): Int {
             var best = 0
             for (w in nameWords) {
-                val x = weight(w, token, stem)
+                val x = weight(w, token, stem, alts)
                 if (x > 0) best = maxOf(best, x + 1) // в названии весомее, чем в синонимах
             }
-            for (w in otherWords) best = maxOf(best, weight(w, token, stem))
+            for (w in otherWords) best = maxOf(best, weight(w, token, stem, alts))
             return best
         }
 
-        private fun weight(word: String, token: String, stem: String) = when {
-            word == token -> 6
-            word.startsWith(token) -> 4
-            word.startsWith(stem) -> 2
+        private fun weight(word: String, token: String, stem: String, alts: List<String>) = when {
+            token.isNotEmpty() && word == token -> 6
+            token.isNotEmpty() && word.startsWith(token) -> 4
+            stem.isNotEmpty() && word.startsWith(stem) -> 2
+            alts.any { word.startsWith(it) } -> 2
             else -> 0
         }
 
         companion object {
-            fun of(f: CatalogFood) = Indexed(
+            fun of(f: CatalogFood, order: Int) = Indexed(
                 f,
                 words(f.name),
                 words(f.keywords) + words(f.nameEn),
+                order,
             )
 
             private fun words(s: String) = if (s.isBlank()) emptyList() else normalize(s).split(' ').filter { it.isNotEmpty() }

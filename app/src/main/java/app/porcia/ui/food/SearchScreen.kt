@@ -45,6 +45,15 @@ import app.porcia.data.db.ProductSource
 
 import app.porcia.domain.food.Spread
 import app.porcia.domain.food.CatalogFood
+import app.porcia.domain.food.highlightRanges
+import app.porcia.domain.food.KeyboardLayout
+import app.porcia.domain.food.FoodCatalog
+import app.porcia.domain.food.CatalogHits
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.AnnotatedString
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -124,7 +133,13 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     var meal by mutableStateOf(meal)
 
     val results: StateFlow<List<ProductEntity>> = query
-        .flatMapLatest { q -> if (q.isBlank()) container.diary.recentProducts() else container.diary.searchProducts(q.trim()) }
+        .flatMapLatest { q ->
+            if (q.isBlank()) return@flatMapLatest container.diary.recentProducts()
+            val direct = container.diary.searchProducts(q.trim())
+            // Набрали в английской раскладке — свои продукты ищем и русскими буквами.
+            val converted = KeyboardLayout.toCyrillic(q.trim()) ?: return@flatMapLatest direct
+            combine(direct, container.diary.searchProducts(converted)) { a, b -> a.ifEmpty { b } }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val retry = MutableStateFlow(0)
@@ -133,6 +148,11 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
     @OptIn(FlowPreview::class)
     val online: StateFlow<OnlineState> = combine(query, retry) { q, _ -> q.trim() }
         .debounce(700)
+        // «uhtxrf» в интернете ищем как «гречка», если справочник понял запрос так.
+        .mapLatest { q ->
+            val converted = KeyboardLayout.toCyrillic(q) ?: return@mapLatest q
+            withContext(Dispatchers.Default) { converted.takeIf { container.fullCatalog().find(q, 1).shownFor == it } } ?: q
+        }
         .transformLatest { q ->
             if (q.length < 3) {
                 emit(OnlineState.Idle)
@@ -160,12 +180,12 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
      * чтобы поле не подтормаживало на каждой букве.
      */
     @OptIn(FlowPreview::class)
-    val catalog: StateFlow<List<CatalogFood>> = query
+    val catalog: StateFlow<CatalogHits> = query
         .debounce { if (it.isBlank()) 0L else 120L }
         .mapLatest { q ->
-            if (q.isBlank()) emptyList() else withContext(Dispatchers.Default) { container.fullCatalog().search(q, limit = 40) }
+            if (q.isBlank()) CatalogHits.EMPTY else withContext(Dispatchers.Default) { container.fullCatalog().find(q, limit = 40) }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CatalogHits.EMPTY)
 
     /** Блюдо справочника становится своим продуктом: дальше — обычный экран продукта с выбором граммов. */
     suspend fun fromCatalog(food: CatalogFood): String {
@@ -228,7 +248,10 @@ fun SearchScreen(
     val results by vm.results.collectAsState()
     val online by vm.online.collectAsState()
     var quick by remember { mutableStateOf(false) }
-    val catalog by vm.catalog.collectAsState()
+    val hits by vm.catalog.collectAsState()
+    val catalog = hits.foods
+    // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
+    val ownTerms = remember(query) { FoodCatalog.normalize(KeyboardLayout.toCyrillic(query) ?: query).split(' ').filter { it.length >= 2 } }
     val scope = rememberCoroutineScope()
     // Пришли искать — клавиатура уже открыта (один раз: после возврата с карточки продукта не навязываемся).
     // Пришли с голосом — запрос уже есть, сразу видны результаты, клавиатура не закрывает их.
@@ -324,11 +347,27 @@ fun SearchScreen(
                         onClick = { onProduct(p.id) },
                         leadingContent = { DishThumb(p.name, catalogId = catalogIdOf(p.id), barcode = p.barcode) },
                         supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
-                    ) { Text(p.name) }
+                    ) { Text(highlighted(p.name, ownTerms + FoodCatalog.normalize(query).split(' '))) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (query.isNotBlank()) {
                     item { ListHeader("Справочник · блюда и ${CATALOG_SIZE_LABEL} продуктов") }
+                    hits.shownFor?.let { fixed ->
+                        item(key = "shownFor") {
+                            // Как в поиске на телефоне: честно говорим, что исправили, и не заставляем перепечатывать.
+                            Text(
+                                buildAnnotatedString {
+                                    append("Показаны результаты для ")
+                                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)) {
+                                        append("«$fixed»")
+                                    }
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.animateItem().padding(horizontal = 16.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     if (catalog.isEmpty()) {
                         item {
                             NoteText(
@@ -350,7 +389,7 @@ fun SearchScreen(
                                     ).joinToString(" · "),
                                 )
                             },
-                        ) { Text(f.name) }
+                        ) { Text(highlighted(f.name, hits.terms)) }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
 
@@ -533,4 +572,17 @@ private fun SearchField(
             }
         },
     )
+}
+
+/** Название с выделенными буквами, по которым нашлось: «**Греч**ка отварная». */
+@Composable
+private fun highlighted(name: String, terms: List<String>): AnnotatedString {
+    val color = MaterialTheme.colorScheme.primary
+    return remember(name, terms, color) {
+        val ranges = highlightRanges(name, terms)
+        buildAnnotatedString {
+            append(name)
+            ranges.forEach { r -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = color), r.first, r.last + 1) }
+        }
+    }
 }
