@@ -1,5 +1,9 @@
 package app.porcia.ui.diary
 
+import app.porcia.ui.components.gramTick
+import app.porcia.ui.components.stepGrams
+import app.porcia.ui.components.gramStep
+import app.porcia.ui.components.RepeatStepButton
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -495,13 +499,6 @@ internal class VoicePick(val line: VoiceMeal.Line, grams: Double) {
     val kcal: Double get() = line.food?.let { it.kcal100 * grams / 100 } ?: 0.0
 }
 
-/** Шаг граммов: мелкие порции — по 5 г, обычные — по 10, большие — по 25. */
-internal fun gramStep(g: Double): Double = when {
-    g < 50 -> 5.0
-    g < 200 -> 10.0
-    else -> 25.0
-}
-
 /**
  * Лист «Записать сказанное»: фраза с подсветкой выбранных слов, найденные блюда с граммами
  * (− и + меняют порцию, − на последнем шаге убирает строку), выбор приёма и «Добавить».
@@ -552,13 +549,15 @@ internal fun VoiceSheet(
             picks.forEach { p ->
                 VoiceRow(
                     p,
-                    onStep = { up ->
-                        haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        val step = gramStep(if (up) p.grams else p.grams - 0.1)
-                        p.grams = if (up) {
-                            if (p.grams <= 0) p.line.grams.coerceAtLeast(step) else p.grams + step
-                        } else {
-                            (p.grams - step).coerceAtLeast(0.0)
+                    onStep = { up, phase ->
+                        val next = when {
+                            up && p.grams <= 0 -> p.line.grams.coerceAtLeast(gramStep(0.0))
+                            else -> stepGrams(p.grams, up, phase)
+                        }
+                        // Удержанием до нуля не уводим: убрать строку — отдельным нажатием на корзину.
+                        if (next != p.grams && !(phase > 0 && next <= 0)) {
+                            p.grams = next
+                            haptics.gramTick(next)
                         }
                     },
                     onSearch = { onSearch(p.line.query) },
@@ -590,7 +589,7 @@ internal fun VoiceSheet(
 }
 
 @Composable
-private fun VoiceRow(p: VoicePick, onStep: (up: Boolean) -> Unit, onSearch: () -> Unit) {
+private fun VoiceRow(p: VoicePick, onStep: (up: Boolean, phase: Int) -> Unit, onSearch: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val food = p.line.food
     val off = food != null && p.grams <= 0
@@ -634,7 +633,7 @@ private fun VoiceRow(p: VoicePick, onStep: (up: Boolean) -> Unit, onSearch: () -
 
 /** − 200 г +: на последнем шаге «−» превращается в корзину — строку можно убрать. */
 @Composable
-private fun Stepper(grams: Double, onStep: (up: Boolean) -> Unit) {
+private fun Stepper(grams: Double, onStep: (up: Boolean, phase: Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
         Modifier
@@ -643,29 +642,35 @@ private fun Stepper(grams: Double, onStep: (up: Boolean) -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val last = grams > 0 && grams <= gramStep(grams - 0.1)
-        StepButton(if (last) PlateIcons.Trash else PlateIcons.Minus, if (last) "Не добавлять" else "Меньше", enabled = grams > 0) { onStep(false) }
-        Text(
-            if (grams > 0) "${fmtInt(grams)} г" else "—",
-            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-            color = cs.onSurface,
-            modifier = Modifier.widthIn(min = 52.dp),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        RepeatStepButton(
+            if (last) PlateIcons.Trash else PlateIcons.Minus,
+            if (last) "Не добавлять" else "Меньше",
+            enabled = grams > 0,
+            onStep = { onStep(false, it) },
         )
-        StepButton(PlateIcons.Plus, "Больше", enabled = true) { onStep(true) }
-    }
-}
-
-@Composable
-private fun StepButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, enabled: Boolean, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .size(44.dp)
-            .clip(CircleShape)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outline)
+        // Число прокручивается в сторону изменения: больше — въезжает снизу, меньше — сверху.
+        androidx.compose.animation.AnimatedContent(
+            targetState = grams,
+            transitionSpec = {
+                val up = targetState > initialState
+                val enter = androidx.compose.animation.slideInVertically(tween(140)) { h -> if (up) h / 2 else -h / 2 } +
+                    androidx.compose.animation.fadeIn(tween(140))
+                val exit = androidx.compose.animation.slideOutVertically(tween(110)) { h -> if (up) -h / 2 else h / 2 } +
+                    androidx.compose.animation.fadeOut(tween(90))
+                enter togetherWith exit
+            },
+            contentAlignment = Alignment.Center,
+            label = "grams",
+        ) { g ->
+            Text(
+                if (g > 0) "${fmtInt(g)} г" else "—",
+                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                color = cs.onSurface,
+                modifier = Modifier.widthIn(min = 52.dp),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        RepeatStepButton(PlateIcons.Plus, "Больше", enabled = true, onStep = { onStep(true, it) })
     }
 }
 

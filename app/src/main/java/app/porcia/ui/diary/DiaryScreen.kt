@@ -1,5 +1,6 @@
 package app.porcia.ui.diary
 
+import app.porcia.ui.components.GramField
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableLongStateOf
@@ -975,20 +976,29 @@ private fun EntrySheet(
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(entry.name, style = MaterialTheme.typography.titleLarge)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                NumberField(
-                    if (byGrams) "Масса" else "Калории",
-                    value,
-                    { value = it },
-                    Modifier.width(150.dp),
-                    suffix = if (byGrams) "г" else "ккал",
-                    error = if (v == null) "Введите число" else null,
-                    decimal = false,
-                )
-                Spacer(Modifier.width(16.dp))
-                Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                    Text(fmtKcal(entry.kcal * k), style = MaterialTheme.typography.titleLarge)
+            if (byGrams) {
+                // Граммы — степпером: держать «+» — порция растёт всё быстрее, круглые 100 и 200 г чувствуются щелчком.
+                GramField(value, { value = it }, Modifier.fillMaxWidth(), start = entry.grams, error = if (v == null) "Введите число" else null)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(fmtKcal(entry.kcal * k), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     MacroLegendInline(entry.protein * k, entry.fat * k, entry.carbs * k)
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    NumberField(
+                        "Калории",
+                        value,
+                        { value = it },
+                        Modifier.width(150.dp),
+                        suffix = "ккал",
+                        error = if (v == null) "Введите число" else null,
+                        decimal = false,
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
+                        Text(fmtKcal(entry.kcal * k), style = MaterialTheme.typography.titleLarge)
+                        MacroLegendInline(entry.protein * k, entry.fat * k, entry.carbs * k)
+                    }
                 }
             }
             MealChoice(meal, { meal = it })

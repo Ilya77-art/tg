@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.components.GramField
 import app.porcia.ui.components.SkeletonCard
 import androidx.compose.material.icons.outlined.Inventory2
 import app.porcia.ui.theme.LocalHues
@@ -781,7 +782,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         is ProductAnalysis.Ready -> HarmSummaryCard(a.harm)
                     }
                     SectionCard(title = "Сколько съели", icon = PlateIcons.Scale, hue = LocalHues.current.sage) {
-                        NumberField("Масса", vm.grams, { vm.grams = it }, suffix = "г", decimal = false)
+                        GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val presets = listOfNotNull(p.servingGrams) + listOf(50.0, 100.0, 150.0, 200.0)
                             presets.distinct().forEach { g ->

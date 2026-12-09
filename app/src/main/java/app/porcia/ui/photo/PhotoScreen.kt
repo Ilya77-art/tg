@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.GramField
 import androidx.compose.foundation.layout.Box
 import app.porcia.ui.components.ScanSweep
 import app.porcia.ui.theme.ScreenTitle
@@ -853,8 +854,8 @@ private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            NumberField("Масса", item.grams, { item.grams = it }, Modifier.width(132.dp), suffix = "г", decimal = false)
-            Spacer(Modifier.width(16.dp))
+            GramField(item.grams, { item.grams = it }, Modifier.width(212.dp), start = food.portionGrams)
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
                 Text("${fmtApprox(item.kcal, Spread.photo(food))} ккал", style = MaterialTheme.typography.titleLarge)
                 MacroLegendInline(item.protein, item.fat, item.carbs)
