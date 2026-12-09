@@ -49,6 +49,8 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.runtime.DisposableEffect
 import app.porcia.ui.components.HueBadge
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalReducedMotion
@@ -684,13 +686,28 @@ fun DiaryScreen(
         if (!reduced) list.animateScrollToItem(index) else list.scrollToItem(index)
     }
 
+    // Потянуть дневник вниз от самого верха — открыть поиск с клавиатурой.
+    val pull = rememberPullToSearch(scope)
+    pull.canPull = { !list.canScrollBackward && editing == null }
+    pull.onOpen = { onAdd(AddMethod.MANUAL, day, addMeal) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) pull.reset()
+        }
+        lifecycle.lifecycle.addObserver(observer)
+        onDispose { lifecycle.lifecycle.removeObserver(observer) }
+    }
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 96.dp + navBottom)) },
     ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
+        Box(Modifier.fillMaxSize().padding(padding).nestedScroll(pull.connection)) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { if (!reduced) translationY = pull.visual },
                 state = list,
                 contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom),
             ) {
@@ -853,6 +870,7 @@ fun DiaryScreen(
                     }
                 }
             }
+            PullSearchCapsule(pull, top = topSpace, reduced = reduced, modifier = Modifier.align(Alignment.TopCenter))
             // Открыт прошлый день — над строкой поиска кнопка «К сегодня», как в календаре.
             AnimatedVisibility(
                 visible = day != today,
@@ -897,6 +915,7 @@ fun DiaryScreen(
                         onVoice = ::listen,
                         onCamera = { onAdd(AddMethod.PHOTO, day, addMeal) },
                         onScan = { onAdd(AddMethod.BARCODE, day, addMeal) },
+                        morph = !pull.armed && !pull.opened,
                     )
                 }
             }

@@ -38,7 +38,8 @@ private val Glide = BoundsTransform { _: Rect, _: Rect -> spring(dampingRatio = 
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-internal fun Modifier.searchMorph(): Modifier {
+internal fun Modifier.searchMorph(enabled: Boolean = true): Modifier {
+    if (!enabled) return this
     val shared = LocalSharedScope.current ?: return this
     val nav = LocalNavScope.current ?: return this
     if (LocalReducedMotion.current) return this

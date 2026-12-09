@@ -8,6 +8,8 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
@@ -69,6 +71,18 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.setContent { PorciaTheme(darkTheme = dark) { AppRoot() } }
         settle()
         shot("01_diary")
+        // Потянуть дневник вниз от самого верха: в щели вытягивается капсула поиска («Отпустите — поиск»).
+        compose.onRoot().performTouchInput {
+            down(Offset(centerX, bottom * 0.3f))
+            repeat(14) { moveBy(Offset(0f, 30f)) }
+        }
+        compose.mainClock.advanceTimeBy(300)
+        compose.onRoot().captureRoboImage("build/screens/$folder/01_pull_search.png")
+        compose.onRoot().performTouchInput { up() }
+        screen("01_pull_opened")
+        compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        shot("01_pull_back")
         // Ниже дуг — карточки приёмов с фото, быстрые кнопки и строка поиска.
         scroll(0.45f)
         shot("01a_diary_meals")
@@ -79,8 +93,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         compose.mainClock.advanceTimeBy(350)
         compose.onRoot().captureRoboImage("build/screens/$folder/01a3_quick_added.png")
         tapText("Отменить")
-        repeat(3) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
-        settle()
+        toTop()
 
         // Вечером над приёмами пищи стоит итог дня — докручиваем до записи.
         reveal("Кофе с молоком")
@@ -161,8 +174,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("01e_diary_tip")
 
         // Прошлый день: дуги смахиваются вправо — вчера, там итог дня.
-        repeat(3) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
-        settle()
+        toTop()
         compose.onRoot().performTouchInput {
             val y = height * 0.3f
             swipe(Offset(width * 0.15f, y), Offset(width * 0.85f, y), durationMillis = 250)
@@ -170,8 +182,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("01f_past_day")
         scroll(0.7f)
         shot("01g_past_day_review")
-        repeat(2) { compose.onRoot().performTouchInput { swipeDown(startY = bottom * 0.2f, endY = bottom * 0.95f) } }
-        settle()
+        toTop()
         // Плашка даты открывает календарь; «Сегодня» возвращает в текущий день.
         compose.onNodeWithContentDescription("Выбрать другой день", substring = true).performClick()
         screen("01h_day_picker")
@@ -271,6 +282,12 @@ abstract class ScreenshotTour(private val dark: Boolean) {
 
     private fun tapText(text: String) {
         compose.onAllNodes(hasText(text))[0].performClick()
+        settle()
+    }
+
+    /** Дневник в самое начало — без жеста: смахивание вниз у верха открыло бы поиск. */
+    private fun toTop() {
+        compose.onAllNodes(hasScrollToIndexAction())[0].performScrollToIndex(0)
         settle()
     }
 

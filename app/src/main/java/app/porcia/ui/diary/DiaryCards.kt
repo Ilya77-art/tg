@@ -547,6 +547,8 @@ internal fun DiarySearchBar(
     onCamera: () -> Unit,
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Перетекать ли в поле поиска (нет — когда поиск открыт оттяжкой дневника сверху). */
+    morph: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
@@ -563,7 +565,7 @@ internal fun DiarySearchBar(
             Modifier
                 .fillMaxWidth()
                 // Открыли поиск — эта капсула поднимается наверх и становится полем поиска.
-                .searchMorph()
+                .searchMorph(enabled = morph)
                 .pressScale(searchSource, 0.985f)
                 .shadow(16.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x38000000))
                 .clip(CircleShape)
