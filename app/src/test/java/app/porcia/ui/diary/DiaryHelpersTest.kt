@@ -83,6 +83,9 @@ class DiaryHelpersTest {
         assertEquals("🍷", foodEmoji("Вино красное"))
         assertEquals("☕", foodEmoji("Кофе с молоком"))
         assertEquals("🍽️", foodEmoji("Что-то новое"))
+        // «Сырая» — не сыр.
+        assertEquals("🥕", foodEmoji("Морковь сырая"))
+        assertEquals("🧀", foodEmoji("Сыр российский"))
     }
 
     @Test

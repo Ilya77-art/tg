@@ -269,6 +269,7 @@ fun SearchScreen(
     onBack: () -> Unit,
     onProduct: (String) -> Unit,
     onNewProduct: () -> Unit,
+    onRecipe: () -> Unit = {},
     onAdded: () -> Unit,
 ) {
     val query by vm.query.collectAsState()
@@ -361,27 +362,12 @@ fun SearchScreen(
                     modifier = Modifier.fillMaxWidth().searchMorph(),
                 )
                 Spacer(Modifier.height(12.dp))
+                // Три способа завести своё: продукт с этикетки, блюдо из ингредиентов, только калории.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = onNewProduct,
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = LocalHues.current.sage.container, contentColor = LocalHues.current.sage.content),
-                    ) {
-                        Icon(Icons.Outlined.Add, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Новый продукт", maxLines = 1)
-                    }
-                    FilledTonalButton(
-                        onClick = { quick = true },
-                        modifier = Modifier.weight(1f).height(48.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(containerColor = LocalHues.current.saffron.container, contentColor = LocalHues.current.saffron.content),
-                    ) {
-                        Icon(Icons.Outlined.Bolt, contentDescription = null)
-                        Spacer(Modifier.width(4.dp))
-                        Text("Только калории", maxLines = 1)
-                    }
+                    val hues = LocalHues.current
+                    CreateButton("Продукт", Icons.Outlined.Add, hues.sage, onNewProduct, "Новый продукт", Modifier.weight(1f))
+                    CreateButton("Рецепт", PlateIcons.Pot, hues.clay, onRecipe, "Рецепт из ингредиентов", Modifier.weight(1f))
+                    CreateButton("Калории", Icons.Outlined.Bolt, hues.saffron, { quick = true }, "Только калории", Modifier.weight(1f))
                 }
                 // «Вставить из буфера» и «Записать списком»: появляются мягко, не сдвигая поле поиска.
                 AnimatedVisibility(
@@ -688,5 +674,26 @@ private fun highlighted(name: String, terms: List<String>): AnnotatedString {
             append(name)
             ranges.forEach { r -> addStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = color), r.first, r.last + 1) }
         }
+    }
+}
+
+@Composable
+private fun CreateButton(
+    text: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    hue: app.porcia.ui.theme.Hue,
+    onClick: () -> Unit,
+    description: String,
+    modifier: Modifier = Modifier,
+) {
+    FilledTonalButton(
+        onClick = onClick,
+        modifier = modifier.height(48.dp).semantics { contentDescription = description },
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.filledTonalButtonColors(containerColor = hue.container, contentColor = hue.content),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(text, maxLines = 1, softWrap = false)
     }
 }

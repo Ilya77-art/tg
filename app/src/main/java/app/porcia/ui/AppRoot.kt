@@ -66,6 +66,9 @@ import app.porcia.ui.food.AdditivesScreen
 import app.porcia.domain.food.AdditiveBook
 import androidx.compose.runtime.produceState
 import app.porcia.ui.food.ProductViewModel
+import app.porcia.ui.food.RECIPE_SAVED
+import app.porcia.ui.food.RecipeScreen
+import app.porcia.ui.food.RecipeViewModel
 import app.porcia.ui.food.SearchScreen
 import app.porcia.ui.food.SearchViewModel
 import app.porcia.ui.onboarding.OnboardingScreen
@@ -160,6 +163,7 @@ internal object Routes {
     const val SCAN = "scan/{day}/{meal}"
     const val SEARCH = "search/{day}/{meal}?q={q}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
+    const val RECIPE = "recipe/{day}/{meal}?id={id}"
     const val NUTRIENTS = "nutrients/{day}"
     const val SOURCES = "sources"
     const val ADDITIVES = "additives"
@@ -172,6 +176,7 @@ internal object Routes {
     fun nutrients(day: LocalDate) = "nutrients/${day.toEpochDay()}"
     fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
         "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
+    fun recipe(day: LocalDate, meal: Meal, id: String? = null) = "recipe/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}"
 }
 
 private val dayMealArgs = listOf(
@@ -369,6 +374,7 @@ internal fun MainNav(
                         onBack = { nav.popBackStack() },
                         onProduct = { id -> nav.navigate(Routes.product(day, vm.meal, id = id)) },
                         onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
+                        onRecipe = { nav.navigate(Routes.recipe(day, vm.meal)) },
                         onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
                     )
                 }
@@ -388,11 +394,41 @@ internal fun MainNav(
                 val id = e.arguments?.getString("id").orEmpty().ifEmpty { null }
                 val barcode = e.arguments?.getString("barcode").orEmpty().ifEmpty { null }
                 val vm = viewModel { ProductViewModel(container, day, meal, id, barcode) }
+                // Вернулись из редактора рецепта — перечитываем продукт: цифры на 100 г и порция могли поменяться.
+                val recipeSaved by e.savedStateHandle.getStateFlow<String?>(RECIPE_SAVED, null).collectAsState()
+                LaunchedEffect(recipeSaved) {
+                    if (recipeSaved != null) {
+                        e.savedStateHandle[RECIPE_SAVED] = null
+                        vm.load()
+                    }
+                }
                 ProductScreen(
                     vm,
                     onBack = { nav.popBackStack() },
                     onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
                     onAdditives = { nav.navigate(Routes.ADDITIVES) },
+                    onEditRecipe = { pid -> nav.navigate(Routes.recipe(day, vm.meal, pid)) },
+                )
+            }
+            composable(
+                Routes.RECIPE,
+                arguments = dayMealArgs + navArgument("id") { type = NavType.StringType; defaultValue = "" },
+            ) { e ->
+                val (day, meal) = e.dayMeal()
+                val id = e.arguments?.getString("id").orEmpty().ifEmpty { null }
+                val vm = viewModel { RecipeViewModel(container, id) }
+                RecipeScreen(
+                    vm,
+                    onBack = { nav.popBackStack() },
+                    onSaved = { pid ->
+                        if (id != null) {
+                            // Правили рецепт с карточки продукта — возвращаемся к ней, она перечитает цифры.
+                            nav.previousBackStackEntry?.savedStateHandle?.set(RECIPE_SAVED, pid)
+                            nav.popBackStack()
+                        } else {
+                            nav.navigate(Routes.product(day, meal, id = pid)) { popUpTo(Routes.RECIPE) { inclusive = true } }
+                        }
+                    },
                 )
             }
         }

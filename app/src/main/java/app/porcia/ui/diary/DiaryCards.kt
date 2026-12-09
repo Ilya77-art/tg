@@ -750,7 +750,10 @@ private val EMOJI: List<Pair<List<String>, String>> = listOf(
     listOf("орех", "миндал", "арахис", "фисташ", "кешью") to "🥜",
 )
 
+/** «Сырой» — не «сыр»: морковь сырая не должна получать кусок сыра. «С сыром» не трогаем. */
+private val RAW = Regex("сыр(ой|ая|ое|ые|ого|ых|ую)")
+
 internal fun foodEmoji(name: String): String {
-    val n = name.lowercase() + " "
+    val n = name.lowercase().replace(RAW, "") + " "
     return EMOJI.firstOrNull { (keys, _) -> keys.any { it in n } }?.second ?: "🍽️"
 }

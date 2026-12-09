@@ -92,6 +92,7 @@ import app.porcia.domain.food.HarmInput
 import app.porcia.domain.food.HarmScore
 import app.porcia.domain.food.HarmScoring
 import app.porcia.domain.food.ProductComposition
+import app.porcia.domain.food.Recipe
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
@@ -671,7 +672,13 @@ internal fun fieldText(v: Double): String {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit, onAdditives: (() -> Unit)? = null) {
+fun ProductScreen(
+    vm: ProductViewModel,
+    onBack: () -> Unit,
+    onAdded: () -> Unit,
+    onAdditives: (() -> Unit)? = null,
+    onEditRecipe: ((String) -> Unit)? = null,
+) {
     val context = LocalContext.current
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var permissionDenied by remember { mutableStateOf(false) }
@@ -721,9 +728,11 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                     }
                 },
                 actions = {
-                    if (vm.state is ProductState.Ready) {
-                        IconButton(onClick = vm::edit) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "Исправить данные продукта")
+                    (vm.state as? ProductState.Ready)?.product?.let { p ->
+                        // Блюдо по рецепту правят в редакторе рецепта: цифры на 100 г считаются из ингредиентов.
+                        val recipe = p.recipe != null && onEditRecipe != null
+                        IconButton(onClick = { if (recipe) onEditRecipe?.invoke(p.id) else vm.edit() }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = if (recipe) "Изменить рецепт" else "Исправить данные продукта")
                         }
                     }
                 },
@@ -756,6 +765,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
 
                 is ProductState.Ready -> {
                     val p = s.product
+                    val recipe = remember(p.recipe) { Recipe.decode(p.recipe)?.takeUnless { it.isEmpty } }
                     SectionCard {
                         val code = p.barcode
                         if (code != null) ProductPhoto(code) else DishPhoto(p)
@@ -773,17 +783,25 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         m[Nutrient.FIBER]?.let { KeyValueRow("Клетчатка", "${fieldText(it)} г") }
                         m[Nutrient.SAT_FAT]?.let { KeyValueRow("Насыщенные жиры", "${fieldText(it)} г") }
                         m[Nutrient.SODIUM]?.let { KeyValueRow("Соль", "${fieldText(it * LabelParser.SALT_PER_SODIUM / 1000)} г") }
+                        if (recipe != null) {
+                            NoteText("Свой рецепт · ${recipe.portionCount} ${plural(recipe.portionCount, "порция", "порции", "порций")} по ${fmtInt(recipe.portionGrams)} г")
+                        }
                         if (p.source == ProductSource.OPEN_FOOD_FACTS) {
                             NoteText("Карточку заполнили покупатели. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
                         }
                     }
-                    when (val a = vm.analysis) {
-                        ProductAnalysis.Loading -> SkeletonCard(label = "Считаем вредность")
-                        is ProductAnalysis.Ready -> HarmSummaryCard(a.harm)
+                    // Оценка вредности — для покупного; у домашнего блюда нет ни состава с упаковки, ни добавок.
+                    if (recipe == null) {
+                        when (val a = vm.analysis) {
+                            ProductAnalysis.Loading -> SkeletonCard(label = "Считаем вредность")
+                            is ProductAnalysis.Ready -> HarmSummaryCard(a.harm)
+                        }
                     }
                     SectionCard(title = "Сколько съели", icon = PlateIcons.Scale, hue = LocalHues.current.sage) {
                         GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0)
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (recipe != null) {
+                            PortionChips(recipe, vm.grams) { vm.grams = it }
+                        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             val presets = listOfNotNull(p.servingGrams) + listOf(50.0, 100.0, 150.0, 200.0)
                             presets.distinct().forEach { g ->
                                 val text = fmtInt(g).replace(" ", "")
@@ -804,7 +822,8 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                         Spacer(Modifier.height(6.dp))
                         MealChoice(vm.meal, { vm.meal = it })
                     }
-                    (vm.analysis as? ProductAnalysis.Ready)?.takeIf { it.composition?.ingredients.isNullOrBlank() && !it.offline }?.let {
+                    if (recipe != null) RecipeIngredientsCard(recipe, onEdit = onEditRecipe?.let { { it(p.id) } })
+                    (vm.analysis as? ProductAnalysis.Ready)?.takeIf { recipe == null && it.composition?.ingredients.isNullOrBlank() && !it.offline }?.let {
                         SectionCard(title = "Нет состава", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
                             NoteText(
                                 "Без состава не видно добавок, аллергенов и степени обработки. Снимите состав на упаковке — " +
@@ -819,7 +838,7 @@ fun ProductScreen(vm: ProductViewModel, onBack: () -> Unit, onAdded: () -> Unit,
                             )
                         }
                     }
-                    (vm.analysis as? ProductAnalysis.Ready)?.let { a ->
+                    (vm.analysis as? ProductAnalysis.Ready)?.takeIf { recipe == null }?.let { a ->
                         HarmBreakdownCard(a.harm, onAdditive = { vm.openAdditive = it }, offline = a.offline, onRetry = vm::retryComposition)
                         CompositionCard(a.composition, a.book, onAdditive = { vm.openAdditive = it }, onEdit = vm::edit)
                         AdditivesCard(a.harm.additives, onAdditive = { vm.openAdditive = it })
@@ -1096,3 +1115,39 @@ private fun ProductPhoto(barcode: String) {
 }
 
 internal fun isStoreCode(code: String): Boolean = code.length == 13 && code[0] == '2' && code.all { it in '0'..'9' }
+
+/** Порции блюда по рецепту: ½, 1, 1½, 2 — с граммами, чтобы было видно, сколько это на весах. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PortionChips(recipe: Recipe, grams: String, onGrams: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(0.5 to "½ порции", 1.0 to "1 порция", 1.5 to "1½ порции", 2.0 to "2 порции").forEach { (k, label) ->
+            val g = (recipe.portionGrams * k).let(Math::round).toDouble()
+            if (g <= 0) return@forEach
+            val text = fmtInt(g).replace(" ", "").replace("\u00A0", "")
+            FilterChip(
+                selected = grams == text,
+                onClick = { onGrams(text) },
+                label = { Text("$label · $text г") },
+            )
+        }
+    }
+}
+
+/** Из чего блюдо: ингредиенты с граммами и калориями, вес до и после готовки. */
+@Composable
+private fun RecipeIngredientsCard(recipe: Recipe, onEdit: (() -> Unit)?) {
+    SectionCard(title = "Из чего", icon = PlateIcons.Pot, hue = LocalHues.current.clay) {
+        recipe.ingredients.forEach { i ->
+            KeyValueRow("${i.name} · ${fmtInt(i.grams)} г", fmtKcal(i.kcal))
+        }
+        HorizontalDivider(color = LocalPlateColors.current.rowDivider, modifier = Modifier.padding(vertical = 4.dp))
+        KeyValueRow("Сырые продукты", "${fmtInt(recipe.rawGrams)} г")
+        recipe.cookedGrams?.let { KeyValueRow("Готовое блюдо", "${fmtInt(it)} г") }
+        cookNote(recipe)?.let { NoteText(it) }
+        if (onEdit != null) {
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(onClick = onEdit, modifier = Modifier.height(48.dp)) { Text("Изменить рецепт") }
+        }
+    }
+}
