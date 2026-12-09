@@ -105,6 +105,23 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         screen("02b_entry_sheet")
         tapText("Сохранить")
 
+        // Долгое нажатие и, не отпуская, повести: сверху док приёмов, запись «в руке» над целью.
+        val coffee = compose.onAllNodes(hasText("Кофе с молоком"))[0].fetchSemanticsNode().boundsInRoot.center
+        compose.onRoot().performTouchInput { down(coffee) }
+        compose.mainClock.advanceTimeBy(800)
+        compose.onRoot().performTouchInput { repeat(4) { moveBy(Offset(0f, -40f)) } }
+        compose.mainClock.advanceTimeBy(400)
+        val lunch = compose.onAllNodes(hasText("Обед")).fetchSemanticsNodes().minBy { it.boundsInRoot.top }.boundsInRoot.center
+        compose.onRoot().performTouchInput {
+            val from = currentPosition()!!
+            repeat(8) { i -> moveTo(from + (lunch - from) * ((i + 1) / 8f)) }
+        }
+        compose.mainClock.advanceTimeBy(400)
+        compose.onRoot().captureRoboImage("build/screens/$folder/01c2_entry_drag.png")
+        compose.onRoot().performTouchInput { up() }
+        shot("01c3_entry_moved")
+        tapText("Вернуть")
+
         // Нижняя строка: камера, штрихкод и поиск — с любого места дневника.
         compose.onNodeWithContentDescription("Сфотографировать еду").performClick()
         shot("03_photo")

@@ -365,6 +365,16 @@ class DiaryViewModel(
     fun restore(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.add(entry.copy(id = 0)) }
 
     fun update(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.update(entry) }
+
+    /**
+     * Перенести запись в другой приём того же дня. Встаёт последней в нём: время записи — сразу
+     * после последней записи приёма (у приёма остаётся его время), в пустой приём — своё прежнее.
+     */
+    fun move(entry: FoodEntryEntity, to: Meal) = viewModelScope.launch {
+        if (entry.meal == to) return@launch
+        val last = ui.value.entries.filter { it.meal == to && it.id != entry.id }.maxOfOrNull { it.createdAt }
+        container.diary.update(entry.copy(meal = to, createdAt = last?.plus(1) ?: entry.createdAt))
+    }
 }
 
 /** Приём пищи по времени суток — чтобы не выбирать вручную каждый раз. */
@@ -543,6 +553,17 @@ fun DiaryScreen(
             snackbar.currentSnackbarData?.dismiss()
             val r = snackbar.showSnackbar(message, actionLabel = "Отменить", duration = SnackbarDuration.Short)
             if (r == SnackbarResult.ActionPerformed) vm.undoRepeat(ids)
+        }
+    }
+
+    /** Запись перенесли в другой приём — внизу «Вернуть» на прежнее место. */
+    fun moveWithUndo(entry: FoodEntryEntity, to: Meal) {
+        if (entry.meal == to) return
+        vm.move(entry, to)
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar("«${entry.name}» — в ${to.title.lowercase()}", actionLabel = "Вернуть", duration = SnackbarDuration.Short)
+            if (r == SnackbarResult.ActionPerformed) vm.update(entry)
         }
     }
 
@@ -774,6 +795,7 @@ fun DiaryScreen(
                                     }
                                 },
                                 onDelete = ::deleteWithUndo,
+                                onMove = ::moveWithUndo,
                                 onAdd = { sheetMeal = meal },
                                 modifier = cardModifier,
                             )

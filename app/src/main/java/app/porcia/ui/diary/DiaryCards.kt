@@ -8,8 +8,10 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.lerp
@@ -104,7 +106,7 @@ internal val Meal.icon: ImageVector
  * Подложка приёма без фото: глубокий градиент своей «кухни» — завтрак медовый, обед травяной,
  * ужин черничный, перекус коралловый. Тёмный настолько, чтобы белый текст читался (≥ 4,5:1).
  */
-private val Meal.backdrop: List<Color>
+internal val Meal.backdrop: List<Color>
     get() = when (this) {
         Meal.BREAKFAST -> listOf(Color(0xFFB9692A), Color(0xFF7E4220))
         Meal.LUNCH -> listOf(Color(0xFF4E8340), Color(0xFF2D5634))
@@ -116,8 +118,8 @@ private val time = DateTimeFormatter.ofPattern("HH:mm")
 
 /** Белый текст поверх фото: лёгкая тень, чтобы он читался и на светлой тарелке. */
 private val OnPhoto = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1.5f), blurRadius = 6f)
-private val PhotoTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
-private val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
+internal val PhotoTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 20.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
+internal val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Normal, fontSize = 12.5.sp, lineHeight = 16.sp, shadow = OnPhoto, fontFeatureSettings = "tnum")
 private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum")
 private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em, fontFeatureSettings = "tnum")
 
@@ -162,13 +164,14 @@ internal fun MealPhotoCard(
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     onAgain: (FoodEntryEntity) -> Unit = {},
+    onMove: (FoodEntryEntity, Meal) -> Unit = { _, _ -> },
 ) {
     val photo = mealPhoto(entries)
     val kcal = entries.sumOf { it.kcal }
     val spread = Spread.ofSum(entries.map { it.kcal to it.spread })
     val first = entries.minOfOrNull { it.createdAt }
     val clock = first?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(time) }
-    CardShell(meal, photo, modifier) {
+    CardShell(meal, photo, modifier.liftTarget(LocalLift.current, meal)) {
         Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
             CardHeader(listOfNotNull(clock, meal.title.uppercase(), "${fmtApprox(kcal, spread)} ккал").joinToString(" • "), meal, onAdd)
             entries.forEach { e ->
@@ -181,6 +184,7 @@ internal fun MealPhotoCard(
                             onClick = { onOpen(e) },
                             onAgain = { onAgain(e) },
                             onDelete = { onDelete(e) },
+                            onMove = { onMove(e, it) },
                         )
                     }
                 }
@@ -282,7 +286,7 @@ internal fun EmptyMealCard(
     onRepeat: (RepeatMeal) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CardShell(meal, photo = null, modifier) {
+    CardShell(meal, photo = null, modifier.liftTarget(LocalLift.current, meal)) {
         Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 12.dp)) {
             CardHeader(meal.title.uppercase(), meal, onAdd)
             Text(
@@ -338,11 +342,16 @@ private fun PhotoEntryRow(
     onClick: () -> Unit,
     onAgain: () -> Unit = {},
     onDelete: () -> Unit = {},
+    onMove: (Meal) -> Unit = {},
 ) {
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
-    // Долгое нажатие — короткое меню у самой строки: изменить, ещё порция, удалить.
-    var menu by remember { mutableStateOf(false) }
+    // Долгое нажатие поднимает строку над размытым дневником с меню рядом; не отпуская — унести в другой приём.
+    val lift = LocalLift.current
+    val lifted = lift?.lifted?.entry?.id == e.id
+    var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    val grab = remember { floatArrayOf(0f, 0f) }
+    val actions = LiftActions(onEdit = onClick, onAgain = onAgain, onDelete = onDelete, onMove = onMove)
     // Только что записанное на миг подсвечивается — глаз сразу находит, куда легла еда.
     val glow = remember { Animatable(if (fresh && !reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
@@ -351,32 +360,52 @@ private fun PhotoEntryRow(
             glow.animateTo(0f, tween(1800, easing = PorciaMotion.EmphasizedDecelerate))
         }
     }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { coords = it }
+            // Пока запись «в руке», на её месте пусто — она сама парит над дневником.
+            .graphicsLayer { alpha = if (lifted) 0f else 1f }
+            .clip(RoundedCornerShape(14.dp))
+            .drawBehind {
+                if (glow.value > 0f) drawRect(Color.White.copy(alpha = 0.22f * glow.value))
+            }
+            .semantics {
+                customActions = Meal.entries.filter { it != e.meal }.map { m ->
+                    CustomAccessibilityAction("Перенести в «${m.title.lowercase()}»") { onMove(m); true }
+                }
+            }
+            .combinedClickable(
+                role = Role.Button,
+                onLongClickLabel = "Ещё действия",
+                onLongClick = {
+                    val c = coords
+                    if (lift != null && c != null) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        lift.open(e, c, Offset(grab[0], grab[1]), actions)
+                    }
+                },
+                onClick = onClick,
+            )
+            // Где палец лёг — оттуда и тянем: запись не прыгает центром под палец.
+            .liftDrag(lift, e.id, coords = { coords }, onDown = { grab[0] = it.x; grab[1] = it.y })
+            .heightIn(min = 48.dp),
+    ) {
+        EntryRowContent(e)
+    }
+}
+
+/** Содержимое строки записи — одно и то же в карточке и в «поднятой» копии над дневником. */
+@Composable
+internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier) {
     val details = listOfNotNull(
         if (e.grams > 0) "${fmtInt(e.grams)} г" else null,
         "Б ${fmtInt(e.protein)}",
         "Ж ${fmtInt(e.fat)}",
         "У ${fmtInt(e.carbs)}",
     ).joinToString(" · ")
-    Box {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .drawBehind {
-                if (glow.value > 0f) drawRect(Color.White.copy(alpha = 0.22f * glow.value))
-                if (menu) drawRect(Color.White.copy(alpha = 0.14f))
-            }
-            .combinedClickable(
-                role = Role.Button,
-                onLongClickLabel = "Ещё действия",
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    menu = true
-                },
-                onClick = onClick,
-            )
-            .heightIn(min = 48.dp)
-            .padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+        modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         EntryBadge(e)
@@ -387,39 +416,6 @@ private fun PhotoEntryRow(
         }
         Spacer(Modifier.width(10.dp))
         Text("${fmtApprox(e.kcal, e.spread)} ккал", style = PhotoTitle, color = Color.White, maxLines = 1)
-    }
-    DropdownMenu(
-        expanded = menu,
-        onDismissRequest = { menu = false },
-        offset = androidx.compose.ui.unit.DpOffset(12.dp, 0.dp),
-        shape = RoundedCornerShape(18.dp),
-    ) {
-        DropdownMenuItem(
-            text = { Text("Изменить порцию") },
-            leadingIcon = { Icon(PlateIcons.Pencil, contentDescription = null) },
-            onClick = {
-                menu = false
-                onClick()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Ещё порция · ${fmtInt(e.kcal)} ккал") },
-            leadingIcon = { Icon(PlateIcons.Repeat, contentDescription = null) },
-            onClick = {
-                menu = false
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                onAgain()
-            },
-        )
-        DropdownMenuItem(
-            text = { Text("Удалить", color = MaterialTheme.colorScheme.error) },
-            leadingIcon = { Icon(PlateIcons.Trash, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            onClick = {
-                menu = false
-                onDelete()
-            },
-        )
-    }
     }
 }
 

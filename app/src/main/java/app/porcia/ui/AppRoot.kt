@@ -59,6 +59,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import app.porcia.ui.diary.DiaryScreen
+import app.porcia.ui.diary.LiftHost
 import app.porcia.ui.diary.DiaryViewModel
 import app.porcia.ui.food.ProductScreen
 import app.porcia.ui.food.AdditivesScreen
@@ -223,7 +224,8 @@ internal fun MainNav(
     val selected = Tab.entries.indexOfFirst { it.route == route }
     // Ушли из раздела или в другой раздел — шапка снова на месте.
     LaunchedEffect(route) { chrome.show() }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    // Над всем — слой «поднятой» записи дневника: под ним дневник с шапкой размываются.
+    LiftHost(Modifier.background(MaterialTheme.colorScheme.background)) {
         val tabs = remember { Tab.entries.map { it.route }.toSet() }
         fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabs && targetState.destination.route in tabs
