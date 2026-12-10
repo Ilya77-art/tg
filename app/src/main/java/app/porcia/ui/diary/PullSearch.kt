@@ -48,7 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import app.porcia.ui.components.PlateIcons
-import app.porcia.ui.searchMorph
+import app.porcia.ui.sheet.sheetOrigin
 import app.porcia.ui.theme.PorciaMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -191,8 +191,8 @@ internal fun PullSearchCapsule(pull: PullToSearch, top: Dp, reduced: Boolean, mo
                     scaleY = (0.62f + 0.38f * ease) * pulse.value
                 }
             }
-            // Отпустили за порогом — эта капсула и становится полем поиска.
-            .searchMorph(enabled = pull.armed || pull.opened)
+            // Отпустили за порогом — лист поиска вырастает из этой капсулы.
+            .sheetOrigin("pull")
             .shadow(12.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x30000000))
             .clip(CircleShape)
             .background(bar)

@@ -1,5 +1,8 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.sheet.SheetNavIcon
+import app.porcia.ui.sheet.sheetBarColors
+import app.porcia.ui.sheet.sheetBarInsets
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,9 +62,9 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
         topBar = {
             TopAppBar(
                 title = { Text("Справочник добавок", style = ScreenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-                },
+                navigationIcon = { SheetNavIcon(onBack) },
+                windowInsets = sheetBarInsets(),
+                colors = sheetBarColors(),
             )
         },
     ) { padding ->

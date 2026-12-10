@@ -16,8 +16,8 @@ import app.porcia.domain.Sex
 import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
 import app.porcia.ui.MainNav
-import app.porcia.ui.Routes
-import app.porcia.ui.openScannedProduct
+import app.porcia.ui.sheet.Sheet
+import app.porcia.ui.sheet.Sheets
 import app.porcia.ui.scan.ScanScreen
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -37,8 +37,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 
 /**
- * Сканирование штрихкода без камеры: экран сканера, переход после распознанного кода
- * (тот же код навигации, что вызывает камера), карточка продукта и запись в дневник.
+ * Сканирование штрихкода без камеры: лист сканера поверх дневника, переход после распознанного
+ * кода (тот же, что вызывает камера), карточка продукта и запись в дневник.
  * Ручной ввод кода здесь не проверить: окна-диалоги с полем ввода в Robolectric не доходят до покоя.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -61,24 +61,23 @@ class ScanFlowTest {
             )
         }
         lateinit var nav: NavHostController
+        val sheets = Sheets()
         compose.setContent {
             PorciaTheme(darkTheme = false) {
                 nav = rememberNavController()
-                MainNav(app.container, nav)
+                MainNav(app.container, nav, sheets = sheets)
             }
         }
         settle()
         val today = LocalDate.now()
-        compose.runOnUiThread { nav.navigate(Routes.scan(today, Meal.SNACK)) }
+        compose.runOnUiThread { sheets.open(Sheet.Scan(today, Meal.SNACK)) }
         waitForText("Ввести цифры")
 
-        compose.runOnUiThread { nav.openScannedProduct(today, Meal.SNACK, code) }
+        compose.runOnUiThread { sheets.replaceTop(Sheet.Product(today, Meal.SNACK, barcode = code)) }
         waitForText("Добавить в дневник", substring = true)
         shot("30_scan_product")
-        assertTrue(
-            "сканер должен уйти из истории переходов",
-            nav.currentBackStack.value.none { it.destination.route == Routes.SCAN },
-        )
+        assertEquals("сканер заменён карточкой: одна страница в листе", 1, sheets.depth)
+        assertEquals("diary", nav.currentDestination?.route)
 
         compose.onAllNodes(hasText("Добавить в дневник", substring = true))[0].performClick()
         // Подсказка строки поиска зависит от ширины («Поиск, голос…» или «Поиск еды…»).

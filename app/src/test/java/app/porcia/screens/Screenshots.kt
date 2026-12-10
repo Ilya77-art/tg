@@ -136,7 +136,7 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         shot("01c3_entry_moved")
         tapText("Вернуть")
 
-        // Нижняя строка: камера, штрихкод и поиск — с любого места дневника.
+        // Нижняя строка: камера, штрихкод и поиск — листом поверх дневника. Камера сразу снимает.
         compose.onNodeWithContentDescription("Сфотографировать еду").performClick()
         shot("03_photo")
         compose.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -147,12 +147,12 @@ abstract class ScreenshotTour(private val dark: Boolean) {
             it.getSystemService(android.content.ClipboardManager::class.java)
                 .setPrimaryClip(android.content.ClipData.newPlainText("еда", "гречка 200 г, курица 150 г"))
         }
-        // Капсула поиска перетекает наверх: кадр посреди перехода.
+        // Лист поиска вырастает из капсулы: кадр посреди раскрытия.
         compose.mainClock.autoAdvance = false
         compose.onNodeWithContentDescription("Поиск еды").performClick()
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
-        compose.mainClock.advanceTimeBy(110)
-        compose.onRoot().captureRoboImage("build/screens/$folder/04a_search_morph.png")
+        compose.mainClock.advanceTimeBy(260)
+        compose.onRoot().captureRoboImage("build/screens/$folder/04a_search_opening.png")
         compose.mainClock.autoAdvance = true
         shot("04_search")
         compose.onNode(hasSetTextAction()).performTextInput("суп")

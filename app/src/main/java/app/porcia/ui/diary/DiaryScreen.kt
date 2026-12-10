@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import app.porcia.ui.sheet.LocalSheets
 import app.porcia.domain.food.Spread
 import app.porcia.domain.food.VoiceMeal
 import kotlinx.coroutines.withContext
@@ -118,6 +119,7 @@ import app.porcia.domain.advice.AdvicePlace
 import app.porcia.domain.advice.DayReview
 import app.porcia.domain.advice.Tip
 import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.Dispatchers
 import app.porcia.domain.food.PantryMatch
@@ -711,7 +713,18 @@ fun DiaryScreen(
     // Потянуть дневник вниз от самого верха — открыть поиск с клавиатурой.
     val pull = rememberPullToSearch(scope)
     pull.canPull = { !list.canScrollBackward && editing == null }
-    pull.onOpen = { onAdd(AddMethod.MANUAL, day, addMeal) }
+    val sheets = LocalSheets.current
+    pull.onOpen = {
+        sheets?.markOrigin("pull")
+        onAdd(AddMethod.MANUAL, day, addMeal)
+    }
+    // Лист поиска закрыл дневник целиком — оттянутый дневник незаметно встаёт на место под ним.
+    LaunchedEffect(sheets?.visible) {
+        if (sheets?.visible == true && pull.opened) {
+            snapshotFlow { sheets.coverage }.first { it > 0.95f }
+            pull.reset()
+        }
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycle) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
@@ -938,7 +951,6 @@ fun DiaryScreen(
                         onVoice = ::listen,
                         onCamera = { onAdd(AddMethod.PHOTO, day, addMeal) },
                         onScan = { onAdd(AddMethod.BARCODE, day, addMeal) },
-                        morph = !pull.armed && !pull.opened,
                     )
                 }
             }

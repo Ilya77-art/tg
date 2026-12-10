@@ -1,5 +1,8 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.sheet.SheetNavIcon
+import app.porcia.ui.sheet.sheetBarColors
+import app.porcia.ui.sheet.sheetBarInsets
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
@@ -16,7 +19,8 @@ import androidx.compose.ui.semantics.contentDescription
 import app.porcia.ui.theme.Golos
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.navAccent
-import app.porcia.ui.searchMorph
+import app.porcia.ui.sheet.LocalSheets
+import app.porcia.ui.sheet.sheetShared
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -281,6 +285,7 @@ fun SearchScreen(
     // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
     val ownTerms = remember(query) { FoodCatalog.normalize(KeyboardLayout.toCyrillic(query) ?: query).split(' ').filter { it.length >= 2 } }
     val scope = rememberCoroutineScope()
+    val sheets = LocalSheets.current
     val context = LocalContext.current
     // Скопировали недавно текст — предложим вставить его списком; сам текст читаем только по нажатию.
     var pasteOffer by remember { mutableStateOf(false) }
@@ -343,9 +348,9 @@ fun SearchScreen(
         topBar = {
             TopAppBar(
                 title = { Text("Добавить еду", style = ScreenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
-                },
+                navigationIcon = { SheetNavIcon(onBack) },
+                windowInsets = sheetBarInsets(),
+                colors = sheetBarColors(),
             )
         },
     ) { padding ->
@@ -359,7 +364,7 @@ fun SearchScreen(
                         keyboard?.hide()
                         focusManager.clearFocus()
                     },
-                    modifier = Modifier.fillMaxWidth().searchMorph(),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(12.dp))
                 // Три способа завести своё: продукт с этикетки, блюдо из ингредиентов, только калории.
@@ -412,11 +417,15 @@ fun SearchScreen(
                     }
                 }
                 items(results, key = { it.id }) { p ->
+                    val share = "own:" + p.id
                     ListItem(
-                        onClick = { onProduct(p.id) },
-                        leadingContent = { DishThumb(p.name, catalogId = catalogIdOf(p.id), barcode = p.barcode) },
+                        onClick = {
+                            sheets?.handoff = share
+                            onProduct(p.id)
+                        },
+                        leadingContent = { DishThumb(p.name, Modifier.sheetShared("photo-$share"), catalogId = catalogIdOf(p.id), barcode = p.barcode) },
                         supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
-                    ) { Text(highlighted(p.name, ownTerms + FoodCatalog.normalize(query).split(' '))) }
+                    ) { Text(highlighted(p.name, ownTerms + FoodCatalog.normalize(query).split(' ')), Modifier.sheetShared("name-$share", text = true)) }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (query.isNotBlank()) {
@@ -446,9 +455,16 @@ fun SearchScreen(
                         }
                     }
                     items(catalog, key = { "c:" + it.id }) { f ->
+                        val share = "c:" + f.id
                         ListItem(
-                            onClick = { scope.launch { onProduct(vm.fromCatalog(f)) } },
-                            leadingContent = { DishThumb(f.name, catalogId = f.id) },
+                            onClick = {
+                                scope.launch {
+                                    val id = vm.fromCatalog(f)
+                                    sheets?.handoff = share
+                                    onProduct(id)
+                                }
+                            },
+                            leadingContent = { DishThumb(f.name, Modifier.sheetShared("photo-$share"), catalogId = f.id) },
                             supportingContent = {
                                 Text(
                                     listOfNotNull(
@@ -458,7 +474,7 @@ fun SearchScreen(
                                     ).joinToString(" · "),
                                 )
                             },
-                        ) { Text(highlighted(f.name, hits.terms)) }
+                        ) { Text(highlighted(f.name, hits.terms), Modifier.sheetShared("name-$share", text = true)) }
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
 
@@ -505,13 +521,20 @@ fun SearchScreen(
                                 }
                             }
                             items(fresh, key = { "o:" + it.id }) { p ->
+                                val share = "o:" + p.id
                                 ListItem(
-                                    onClick = { scope.launch { onProduct(vm.fromOnline(p)) } },
-                                    leadingContent = { DishThumb(p.name, barcode = p.barcode) },
+                                    onClick = {
+                                        scope.launch {
+                                            val id = vm.fromOnline(p)
+                                            sheets?.handoff = share
+                                            onProduct(id)
+                                        }
+                                    },
+                                    leadingContent = { DishThumb(p.name, Modifier.sheetShared("photo-$share"), barcode = p.barcode) },
                                     supportingContent = {
                                         Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · "))
                                     },
-                                ) { Text(p.name) }
+                                ) { Text(p.name, Modifier.sheetShared("name-$share", text = true)) }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                             if (fresh.isNotEmpty()) {

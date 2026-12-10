@@ -4,6 +4,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.Job
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateDecay
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
@@ -46,7 +47,9 @@ import kotlinx.coroutines.delay
  *    следуют за главной с запаздыванием, а не все разом.
  * 4. Под пальцем — никакой анимации: жест ведёт элемент 1:1, физика включается после
  *    отпускания. Действие срабатывает только за порогом — с щелчком и видимой «защёлкой».
- * 5. Уход быстрее появления: исчезающее не задерживает взгляд.
+ * 5. Уход быстрее появления: исчезающее не задерживает взгляд. Закрытие и «назад» — почти без
+ *    анимации: лист или экран коротко сворачивается и гаснет, а не уезжает долгой дорогой обратно.
+ * 6. Открытие «тугое»: тяжёлый старт, без дрожи и отскока в конце — как выдвинуть плотный ящик.
  * Если в системе отключены анимации, остаются только смены состояний без украшений.
  */
 object PorciaMotion {
@@ -59,8 +62,8 @@ object PorciaMotion {
     /** Уход: разгоняется и исчезает, не тормозя в конце. */
     val EmphasizedAccelerate = CubicBezierEasing(0.42f, 0f, 0.85f, 0.25f)
 
-    /** Большие поверхности (экраны, листы): дольше разгон, скольжение и посадка. */
-    val Heavy = CubicBezierEasing(0.5f, 0f, 0.1f, 1f)
+    /** Большие поверхности (экраны, листы): долгий тугой разгон, скольжение и плотная посадка. */
+    val Heavy = CubicBezierEasing(0.62f, 0f, 0.08f, 1f)
 
     /** Смена цвета, исчезновение мелочей. */
     const val QUICK = 150
@@ -73,6 +76,15 @@ object PorciaMotion {
 
     /** Шаг «лесенки»: следующая часть трогается на столько позже предыдущей. */
     const val STAGGER = 70L
+
+    /** Закрытие, «назад»: коротко свернуть и погасить — не дольше этого. */
+    const val CLOSE = 140
+
+    /** Открытие листа поверх экрана: тяжёлое и тугое — без перелёта, долгая плотная посадка. */
+    fun <T> sheetOpen(): SpringSpec<T> = spring(dampingRatio = 0.96f, stiffness = 130f)
+
+    /** Лист после жеста возвращается на место — так же туго, но быстрее: он уже был открыт. */
+    fun <T> sheetSettle(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 260f)
 
     /** Положение и размер: с массой — трогается не мгновенно и чуть перелетает перед посадкой. */
     fun <T> spatial(): SpringSpec<T> = spring(dampingRatio = 0.8f, stiffness = 240f)
@@ -219,4 +231,38 @@ fun AnimatedNumber(
     // В конце — точное значение, а не округлённый Float.
     val shown = if (kotlin.math.abs(anim.value - value.toFloat()) < 1e-3f) value else anim.value.toDouble()
     Text(format(shown), modifier, style = style.merge(TabularNumbers), color = color, maxLines = maxLines)
+}
+
+/**
+ * Прокрутка с весом: тот же системный «бросок», но список тяжелее — после взмаха проезжает меньше
+ * и раньше останавливается. Под пальцем прокрутка по-прежнему идёт ровно за ним.
+ */
+@Composable
+fun heavyFling(): androidx.compose.foundation.gestures.FlingBehavior {
+    val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
+    val reduced = LocalReducedMotion.current
+    return remember(decay, reduced) { HeavyFling(decay, if (reduced) 1f else HEAVY_FLING) }
+}
+
+/** Какая доля скорости пальца уходит в бросок: меньше — список «тяжелее». */
+private const val HEAVY_FLING = 0.72f
+
+private class HeavyFling(
+    private val decay: androidx.compose.animation.core.DecayAnimationSpec<Float>,
+    private val share: Float,
+) : androidx.compose.foundation.gestures.FlingBehavior {
+    override suspend fun androidx.compose.foundation.gestures.ScrollScope.performFling(initialVelocity: Float): Float {
+        if (kotlin.math.abs(initialVelocity) < 1f) return initialVelocity
+        var left = initialVelocity * share
+        var last = 0f
+        androidx.compose.animation.core.AnimationState(0f, left).animateDecay(decay) {
+            val delta = value - last
+            val used = scrollBy(delta)
+            last = value
+            left = velocity
+            // Упёрлись в край — остаток скорости отдаём дальше (эффекту края), не крутим вхолостую.
+            if (kotlin.math.abs(delta - used) > 0.5f) cancelAnimation()
+        }
+        return left
+    }
 }

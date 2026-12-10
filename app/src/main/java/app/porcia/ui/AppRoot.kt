@@ -8,7 +8,12 @@ import app.porcia.ui.update.updateBadge
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.EnterTransition
+import androidx.compose.ui.graphics.graphicsLayer
+import app.porcia.ui.sheet.LocalSheets
+import app.porcia.ui.sheet.Sheet
+import app.porcia.ui.sheet.SheetLayer
+import app.porcia.ui.sheet.Sheets
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.animation.core.tween
@@ -171,9 +176,6 @@ class MainNavViewModel : ViewModel() {
 }
 
 internal object Routes {
-    const val PHOTO = "photo/{day}/{meal}"
-    const val SCAN = "scan/{day}/{meal}"
-    const val SEARCH = "search/{day}/{meal}?q={q}"
     const val PRODUCT = "product/{day}/{meal}?id={id}&barcode={barcode}"
     const val RECIPE = "recipe/{day}/{meal}?id={id}"
     const val COMPARE = "compare?a={a}&b={b}"
@@ -184,10 +186,6 @@ internal object Routes {
     const val ADDITIVES = "additives"
     const val PROFILE = "profile"
 
-    fun photo(day: LocalDate, meal: Meal) = "photo/${day.toEpochDay()}/${meal.name}"
-    fun scan(day: LocalDate, meal: Meal) = "scan/${day.toEpochDay()}/${meal.name}"
-    fun search(day: LocalDate, meal: Meal, query: String = "") =
-        "search/${day.toEpochDay()}/${meal.name}?q=${android.net.Uri.encode(query)}"
     fun nutrients(day: LocalDate) = "nutrients/${day.toEpochDay()}"
     fun product(day: LocalDate, meal: Meal, id: String? = null, barcode: String? = null) =
         "product/${day.toEpochDay()}/${meal.name}?id=${id.orEmpty()}&barcode=${barcode.orEmpty()}"
@@ -208,6 +206,8 @@ internal fun MainNav(
     nav: NavHostController = rememberNavController(),
     quick: QuickAction? = null,
     onQuickHandled: () -> Unit = {},
+    /** Листы поверх приложения: поиск, камера, сканер и карточка продукта из них. */
+    sheets: Sheets = remember { Sheets() },
 ) {
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
@@ -251,7 +251,7 @@ internal fun MainNav(
                 val today = LocalDate.now()
                 shared.diaryDay.value = today
                 nav.switchTab(Tab.DIARY.route)
-                nav.navigate(if (q == QuickAction.PHOTO) Routes.photo(today, defaultMeal()) else Routes.scan(today, defaultMeal()))
+                sheets.open(if (q == QuickAction.PHOTO) Sheet.Camera(today, defaultMeal()) else Sheet.Scan(today, defaultMeal()))
             }
             QuickAction.WEIGH -> {
                 shared.weighNow.value = true
@@ -265,21 +265,23 @@ internal fun MainNav(
     // Ушли из раздела или в другой раздел — шапка снова на месте.
     LaunchedEffect(route) { chrome.show() }
     // Над всем — слой «поднятой» записи дневника: под ним дневник с шапкой размываются.
+    CompositionLocalProvider(LocalSheets provides sheets) {
     LiftHost(Modifier.background(MaterialTheme.colorScheme.background)) {
         val tabs = remember { Tab.entries.map { it.route }.toSet() }
         fun AnimatedContentTransitionScope<NavBackStackEntry>.isTabSwitch() =
             initialState.destination.route in tabs && targetState.destination.route in tabs
-        // Дневник ↔ поиск: экраны лишь проявляются, а движение даёт капсула поиска, перетекающая между ними.
-        fun AnimatedContentTransitionScope<NavBackStackEntry>.isSearchMorph(): Boolean {
-            val from = initialState.destination.route
-            val to = targetState.destination.route
-            return from == Tab.DIARY.route && to == Routes.SEARCH || from == Routes.SEARCH && to == Tab.DIARY.route
-        }
-        // Сканер → карточка: рамка уже стала карточкой на месте будущей — экраны лишь сменяются проявлением.
-        fun AnimatedContentTransitionScope<NavBackStackEntry>.isScanToProduct(): Boolean =
-            initialState.destination.route == Routes.SCAN && targetState.destination.route == Routes.PRODUCT
-        SharedTransitionLayout {
-        CompositionLocalProvider(LocalChrome provides chrome, LocalSharedScope provides this) {
+        // Открыт лист — приложение под ним чуть отступает вглубь.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val d = sheets.depthFraction()
+                    val k = 1f - 0.06f * d
+                    scaleX = k
+                    scaleY = k
+                },
+        ) {
+        CompositionLocalProvider(LocalChrome provides chrome) {
         NavHost(
             nav,
             startDestination = Tab.DIARY.route,
@@ -290,11 +292,7 @@ internal fun MainNav(
             // а старый отступает назад — смещается, уменьшается и темнеет, как лист под листом.
             // Назад — всё в обратном порядке, уход быстрее прихода.
             enterTransition = {
-                if (isScanToProduct()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 40, easing = PorciaMotion.EmphasizedDecelerate))
-                } else if (isSearchMorph()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 90, easing = PorciaMotion.EmphasizedDecelerate))
-                } else if (isTabSwitch()) {
+                if (isTabSwitch()) {
                     fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 110, easing = PorciaMotion.EmphasizedDecelerate)) +
                         scaleIn(tween(PorciaMotion.LONG - 100, delayMillis = 110, easing = PorciaMotion.EmphasizedDecelerate), initialScale = 0.955f)
                 } else {
@@ -303,11 +301,7 @@ internal fun MainNav(
                 }
             },
             exitTransition = {
-                if (isScanToProduct()) {
-                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 100))
-                } else if (isSearchMorph()) {
-                    fadeOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate))
-                } else if (isTabSwitch()) {
+                if (isTabSwitch()) {
                     fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)) +
                         scaleOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate), targetScale = 0.985f)
                 } else {
@@ -316,32 +310,21 @@ internal fun MainNav(
                         fadeOut(tween(PorciaMotion.MEDIUM, delayMillis = 160, easing = PorciaMotion.EmphasizedAccelerate))
                 }
             },
-            popEnterTransition = {
-                if (isSearchMorph()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 90, easing = PorciaMotion.EmphasizedDecelerate))
-                } else {
-                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Heavy)) { -it / 7 } +
-                        scaleIn(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Heavy), initialScale = 0.95f) +
-                        fadeIn(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate))
-                }
-            },
+            // Назад — почти без анимации: прежний экран уже на месте, верхний коротко гаснет и
+            // чуть сжимается. Жест «назад» ведёт это же сжатие за пальцем.
+            popEnterTransition = { EnterTransition.None },
             popExitTransition = {
-                if (isSearchMorph()) {
-                    fadeOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate))
-                } else {
-                    slideOutHorizontally(tween(PorciaMotion.MEDIUM + 60, easing = PorciaMotion.EmphasizedAccelerate)) { it / 3 } +
-                        fadeOut(tween(PorciaMotion.SHORT, delayMillis = 120))
-                }
+                fadeOut(tween(PorciaMotion.CLOSE, easing = PorciaMotion.EmphasizedAccelerate)) +
+                    scaleOut(tween(PorciaMotion.CLOSE, easing = PorciaMotion.EmphasizedAccelerate), targetScale = 0.94f)
             },
         ) {
             composable(Tab.DIARY.route) {
                 val vm = viewModel { DiaryViewModel(container, shared.diaryDay) }
-                CompositionLocalProvider(LocalNavScope provides this) {
                 DiaryScreen(
                     vm,
                     onNutrients = { nav.navigate(Routes.nutrients(it)) },
                     onEnableSummary = enableSummary,
-                    onSay = { text, day, meal -> nav.navigate(Routes.search(day, meal, text)) },
+                    onSay = { text, day, meal -> sheets.open(Sheet.Search(day, meal, text), from = "search") },
                     onPantry = { nav.navigate(Routes.PANTRY) { launchSingleTop = true } },
                 ) { method, day, meal ->
                     // Лаунчер учится, чем человек пользуется чаще, и выше ставит этот ярлык.
@@ -350,14 +333,11 @@ internal fun MainNav(
                         AddMethod.BARCODE -> QuickAction.BARCODE
                         AddMethod.MANUAL -> null
                     }?.let { reportShortcut(context, it) }
-                    nav.navigate(
-                        when (method) {
-                            AddMethod.PHOTO -> Routes.photo(day, meal)
-                            AddMethod.BARCODE -> Routes.scan(day, meal)
-                            AddMethod.MANUAL -> Routes.search(day, meal)
-                        },
-                    )
-                }
+                    when (method) {
+                        AddMethod.PHOTO -> sheets.open(Sheet.Camera(day, meal), from = "camera")
+                        AddMethod.BARCODE -> sheets.open(Sheet.Scan(day, meal), from = "scan")
+                        AddMethod.MANUAL -> sheets.open(Sheet.Search(day, meal), from = "search")
+                    }
                 }
             }
             composable(Tab.PROGRESS.route) {
@@ -384,7 +364,7 @@ internal fun MainNav(
                     viewModel { PantryViewModel(container) },
                     onBack = { nav.popBackStack() },
                     onScan = { nav.navigate(Routes.PANTRY_SCAN) },
-                    onDish = { name -> nav.navigate(Routes.search(LocalDate.now(), defaultMeal(), name)) },
+                    onDish = { name -> sheets.open(Sheet.Search(LocalDate.now(), defaultMeal(), name)) },
                 )
             }
             composable(Routes.PANTRY_SCAN) {
@@ -404,41 +384,6 @@ internal fun MainNav(
                 book?.let { AdditivesScreen(it, onBack = { nav.popBackStack() }) }
             }
 
-            composable(Routes.PHOTO, arguments = dayMealArgs) { e ->
-                val (day, meal) = e.dayMeal()
-                val vm = viewModel { PhotoViewModel(container, day, meal) }
-                PhotoScreen(
-                    vm,
-                    onBack = { nav.popBackStack() },
-                    onDone = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
-                )
-            }
-            composable(Routes.SCAN, arguments = dayMealArgs) { e ->
-                val (day, meal) = e.dayMeal()
-                ScanScreen(
-                    onBack = { nav.popBackStack() },
-                    onCode = { code -> nav.openScannedProduct(day, meal, code) },
-                )
-            }
-            composable(
-                Routes.SEARCH,
-                arguments = dayMealArgs + navArgument("q") { type = NavType.StringType; defaultValue = "" },
-            ) { e ->
-                val (day, meal) = e.dayMeal()
-                // Пришли с голосом — поиск сразу по сказанному.
-                val said = e.arguments?.getString("q").orEmpty()
-                val vm = viewModel { SearchViewModel(container, day, meal).also { if (said.isNotBlank()) it.query.value = said } }
-                CompositionLocalProvider(LocalNavScope provides this) {
-                    SearchScreen(
-                        vm,
-                        onBack = { nav.popBackStack() },
-                        onProduct = { id -> nav.navigate(Routes.product(day, vm.meal, id = id)) },
-                        onNewProduct = { nav.navigate(Routes.product(day, vm.meal)) },
-                        onRecipe = { nav.navigate(Routes.recipe(day, vm.meal)) },
-                        onAdded = { nav.popBackStack(Tab.DIARY.route, inclusive = false) },
-                    )
-                }
-            }
             composable(Routes.NUTRIENTS, arguments = listOf(navArgument("day") { type = NavType.LongType })) { e ->
                 val day = e.arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
                 NutrientsScreen(viewModel { NutrientsViewModel(container, day) }, onBack = { nav.popBackStack() })
@@ -505,7 +450,6 @@ internal fun MainNav(
             }
         }
         }
-        }
         // Шапка разделов: поверх содержимого, уходит вверх при прокрутке вниз.
         var shownTab by remember { mutableStateOf(0) }
         if (selected >= 0) shownTab = selected
@@ -542,6 +486,10 @@ internal fun MainNav(
                 }
             }
         }
+        }
+        // Над всем — листы: поиск, камера, сканер. Дневник остаётся под ними.
+        SheetLayer(sheets) { sheet -> SheetPage(sheet, sheets, container, nav) }
+    }
     }
     if (pickingDay) {
         DayPickerDialog(
@@ -558,10 +506,58 @@ private fun androidx.navigation.NavBackStackEntry.dayMeal(): Pair<LocalDate, Mea
     return day to meal
 }
 
-/** После сканирования: карточка продукта вместо сканера, «Назад» ведёт туда, откуда пришли. */
-internal fun NavHostController.openScannedProduct(day: LocalDate, meal: Meal, code: String) {
-    navigate(Routes.product(day, meal, barcode = code)) {
-        popUpTo(Routes.SCAN) { inclusive = true }
+/** Страница листа: экран по её описанию. Всё, что открывается дальше, — следующей страницей того же листа. */
+@Composable
+private fun SheetPage(sheet: Sheet, sheets: Sheets, container: AppContainer, nav: NavHostController) {
+    when (sheet) {
+        is Sheet.Search -> {
+            // Пришли с голосом — поиск сразу по сказанному.
+            val vm = viewModel { SearchViewModel(container, sheet.day, sheet.meal).also { if (sheet.query.isNotBlank()) it.query.value = sheet.query } }
+            SearchScreen(
+                vm,
+                onBack = sheets::back,
+                onProduct = { id -> sheets.push(Sheet.Product(sheet.day, vm.meal, id = id, share = sheets.takeHandoff())) },
+                onNewProduct = { sheets.push(Sheet.Product(sheet.day, vm.meal)) },
+                onRecipe = {
+                    sheets.close()
+                    nav.navigate(Routes.recipe(sheet.day, vm.meal))
+                },
+                onAdded = sheets::close,
+            )
+        }
+        is Sheet.Camera -> {
+            val vm = viewModel { PhotoViewModel(container, sheet.day, sheet.meal).also { it.mode = sheet.mode } }
+            PhotoScreen(vm, onBack = sheets::back, onDone = sheets::close)
+        }
+        // Код прочитан — карточка встаёт на место сканера: «назад» с неё закрывает лист.
+        is Sheet.Scan -> ScanScreen(
+            onBack = sheets::back,
+            onCode = { code -> sheets.replaceTop(Sheet.Product(sheet.day, sheet.meal, barcode = code)) },
+        )
+        is Sheet.Product -> {
+            val vm = viewModel { ProductViewModel(container, sheet.day, sheet.meal, sheet.id, sheet.barcode) }
+            ProductScreen(
+                vm,
+                onBack = sheets::back,
+                onAdded = sheets::close,
+                onAdditives = { sheets.push(Sheet.Additives) },
+                // Редактор рецепта и сравнение — полноценные экраны: лист уступает им место.
+                onEditRecipe = { pid ->
+                    sheets.close()
+                    nav.navigate(Routes.product(sheet.day, vm.meal, id = pid))
+                    nav.navigate(Routes.recipe(sheet.day, vm.meal, pid))
+                },
+                onCompare = { pid ->
+                    sheets.close()
+                    nav.navigate(Routes.compare(pid))
+                },
+                share = sheet.share,
+            )
+        }
+        Sheet.Additives -> {
+            val book by produceState<AdditiveBook?>(null) { value = container.additiveBook() }
+            book?.let { AdditivesScreen(it, onBack = sheets::back) }
+        }
     }
 }
 

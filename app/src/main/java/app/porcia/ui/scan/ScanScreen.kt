@@ -1,5 +1,8 @@
 package app.porcia.ui.scan
 
+import app.porcia.ui.sheet.SheetNavIcon
+import app.porcia.ui.sheet.sheetBarColors
+import app.porcia.ui.sheet.sheetBarInsets
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -242,11 +245,9 @@ fun ScanScreen(
         topBar = {
             TopAppBar(
                 title = { Text(title, style = ScreenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
+                navigationIcon = { SheetNavIcon(onBack) },
+                windowInsets = sheetBarInsets(),
+                colors = sheetBarColors(),
                 actions = {
                     if (granted && failure == null) {
                         IconButton(onClick = { torch = !torch }) {

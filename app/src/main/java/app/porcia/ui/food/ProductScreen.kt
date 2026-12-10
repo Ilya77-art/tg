@@ -1,5 +1,9 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.sheet.sheetShared
+import app.porcia.ui.sheet.SheetNavIcon
+import app.porcia.ui.sheet.sheetBarColors
+import app.porcia.ui.sheet.sheetBarInsets
 import app.porcia.ui.components.GramField
 import app.porcia.ui.components.SkeletonCard
 import androidx.compose.material.icons.outlined.Inventory2
@@ -679,6 +683,8 @@ fun ProductScreen(
     onAdditives: (() -> Unit)? = null,
     onEditRecipe: ((String) -> Unit)? = null,
     onCompare: ((String) -> Unit)? = null,
+    /** Ключ строки поиска, из которой открыли карточку: её картинка и название перелетают в шапку. */
+    share: String? = null,
 ) {
     val context = LocalContext.current
     var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
@@ -723,11 +729,9 @@ fun ProductScreen(
                         style = ScreenTitle,
                     )
                 },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
+                navigationIcon = { SheetNavIcon(onBack) },
+                windowInsets = sheetBarInsets(),
+                colors = sheetBarColors(),
                 actions = {
                     (vm.state as? ProductState.Ready)?.product?.let { p ->
                         if (onCompare != null) {
@@ -774,8 +778,14 @@ fun ProductScreen(
                     val recipe = remember(p.recipe) { Recipe.decode(p.recipe)?.takeUnless { it.isEmpty } }
                     SectionCard {
                         val code = p.barcode
-                        if (code != null) ProductPhoto(code) else DishPhoto(p)
-                        Text(p.name, style = MaterialTheme.typography.titleLarge)
+                        // Пришли из строки поиска — картинка и название перелетают оттуда сюда.
+                        val photo = if (share != null) Modifier.sheetShared("photo-$share") else Modifier
+                        if (code != null) ProductPhoto(code, photo) else DishPhoto(p, photo)
+                        Text(
+                            p.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            modifier = if (share != null) Modifier.sheetShared("name-$share", text = true) else Modifier,
+                        )
                         p.brand?.let { NoteText(it) }
                         p.barcode?.let { NoteText("Штрихкод $it") }
                         Spacer(Modifier.height(12.dp))
@@ -1100,7 +1110,7 @@ private fun AddBar(vm: ProductViewModel, p: ProductEntity, onAdded: () -> Unit) 
  * Нет фото или нет интернета — карточка просто без картинки.
  */
 @Composable
-private fun ProductPhoto(barcode: String) {
+private fun ProductPhoto(barcode: String, modifier: Modifier = Modifier) {
     val pictures = androidx.compose.ui.platform.LocalContext.current.container.pictures
     val file by androidx.compose.runtime.produceState(pictures.cachedProduct(barcode), barcode) {
         if (value == null) value = pictures.product(barcode)
@@ -1110,7 +1120,7 @@ private fun ProductPhoto(barcode: String) {
         model = f,
         contentDescription = "Фото упаковки",
         contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(190.dp)
             .clip(MaterialTheme.shapes.medium)

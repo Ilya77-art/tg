@@ -90,7 +90,8 @@ import app.porcia.ui.components.PlateIcons
 import app.porcia.domain.food.Spread
 import app.porcia.ui.fmtApprox
 import app.porcia.ui.fmtInt
-import app.porcia.ui.searchMorph
+import app.porcia.ui.sheet.LocalSheets
+import app.porcia.ui.sheet.sheetOrigin
 import app.porcia.ui.theme.Golos
 import app.porcia.ui.theme.LocalReducedMotion
 import app.porcia.ui.theme.PorciaMotion
@@ -590,12 +591,11 @@ internal fun DiarySearchBar(
     onCamera: () -> Unit,
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
-    /** Перетекать ли в поле поиска (нет — когда поиск открыт оттяжкой дневника сверху). */
-    morph: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val dark = cs.background.luminance() < 0.4f
     val bar = if (dark) cs.surfaceContainerHigh else cs.surfaceContainerLowest
+    val sheets = LocalSheets.current
     Box(
         modifier
             .fillMaxWidth()
@@ -607,8 +607,8 @@ internal fun DiarySearchBar(
         Row(
             Modifier
                 .fillMaxWidth()
-                // Открыли поиск — эта капсула поднимается наверх и становится полем поиска.
-                .searchMorph(enabled = morph)
+                // Открыли поиск — лист поиска вырастает из этой капсулы.
+                .sheetOrigin("search")
                 .pressScale(searchSource, 0.985f)
                 .shadow(16.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x38000000))
                 .clip(CircleShape)
@@ -627,7 +627,10 @@ internal fun DiarySearchBar(
                         indication = androidx.compose.material3.ripple(),
                         role = Role.Button,
                         onClickLabel = "Искать",
-                        onClick = onSearch,
+                        onClick = {
+                            sheets?.markOrigin("search")
+                            onSearch()
+                        },
                     )
                     .semantics { contentDescription = "Поиск еды" }
                     .padding(start = 14.dp, end = 2.dp),
@@ -656,10 +659,10 @@ internal fun DiarySearchBar(
                 }
             }
             Tool(PlateIcons.Mic, "Сказать, что съели", onVoice)
-            Tool(PlateIcons.Camera, "Сфотографировать еду", onCamera)
+            Tool(PlateIcons.Camera, "Сфотографировать еду", onCamera, origin = "camera")
             // Последняя кнопка стоит у скругления капсулы: отступ справа больше, чтобы её углы шли
             // по дуге капсулы на том же расстоянии, что верх и низ, — иначе она кажется зажатой.
-            Tool(PlateIcons.Scan, "Сканировать штрихкод", onScan, trailing = ToolEndInset)
+            Tool(PlateIcons.Scan, "Сканировать штрихкод", onScan, trailing = ToolEndInset, origin = "scan")
         }
     }
 }
@@ -676,8 +679,16 @@ private val ToolEndInset = 8.dp
 
 /** Кнопка в строке поиска: скруглённый квадрат 48 dp, нажимается вся зона вокруг. */
 @Composable
-private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit, trailing: androidx.compose.ui.unit.Dp = 0.dp) {
+private fun Tool(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    trailing: androidx.compose.ui.unit.Dp = 0.dp,
+    /** Лист, который открывает кнопка, вырастает из её квадрата. */
+    origin: String? = null,
+) {
     val cs = MaterialTheme.colorScheme
+    val sheets = LocalSheets.current
     val dark = cs.background.luminance() < 0.4f
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val shape = RoundedCornerShape(16.dp)
@@ -686,7 +697,10 @@ private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit, trailing
             .height(56.dp)
             .width(56.dp + trailing)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+            .clickable(interactionSource = source, indication = null, role = Role.Button) {
+                if (origin != null) sheets?.markOrigin(origin)
+                onClick()
+            }
             .semantics { contentDescription = label }
             .padding(start = 4.dp, end = 4.dp + trailing),
         contentAlignment = Alignment.Center,
@@ -694,6 +708,7 @@ private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit, trailing
         Box(
             Modifier
                 .size(48.dp)
+                .then(if (origin != null) Modifier.sheetOrigin(origin) else Modifier)
                 .pressScale(source, 0.9f)
                 .shadow(if (dark) 0.dp else 2.dp, shape, ambientColor = Color(0x10000000), spotColor = Color(0x1A000000))
                 .clip(shape)

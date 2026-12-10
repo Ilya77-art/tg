@@ -1,5 +1,9 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.sheet.CameraMode
+import app.porcia.ui.sheet.SheetNavIcon
+import app.porcia.ui.sheet.sheetBarColors
+import app.porcia.ui.sheet.sheetBarInsets
 import app.porcia.ui.components.GramField
 import androidx.compose.foundation.layout.Box
 import app.porcia.ui.components.ScanSweep
@@ -165,6 +169,8 @@ sealed interface NanoUi {
 class PhotoViewModel(private val container: AppContainer, private val day: LocalDate, meal: Meal) : ViewModel() {
     var state by mutableStateOf<PhotoState>(PhotoState.Pick)
         private set
+    /** Что снимаем: тарелку, меню кафе или чек. */
+    var mode by mutableStateOf(CameraMode.FOOD)
     var meal by mutableStateOf(meal)
     val items = mutableStateListOf<PlateItem>()
     var nano by mutableStateOf<NanoUi>(NanoUi.Hidden)
@@ -411,39 +417,38 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var cameraUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    var permissionDenied by remember { mutableStateOf(false) }
     // null — поиск закрыт; иначе — с чего начать (ответ Gemini Nano, которого нет в справочнике).
     var searching by remember { mutableStateOf<String?>(null) }
 
-    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val uri = cameraUri
-        if (ok && uri != null) vm.onPhoto(context, uri)
-    }
-    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            val uri = ImageTools.newCameraUri(context)
-            cameraUri = uri
-            takePicture.launch(uri)
-        } else {
-            permissionDenied = true
-        }
-    }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.onPhoto(context, uri)
     }
-    val camera = { cameraPermission.launch(Manifest.permission.CAMERA) }
     val gallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
+
+    // Сразу камера: снять можно в первую же секунду, галерея — у края.
+    if (vm.state == PhotoState.Pick) {
+        CameraCapture(
+            mode = vm.mode,
+            onMode = { vm.mode = it },
+            onClose = onBack,
+            onShot = { vm.onPhoto(context, it) },
+            onGallery = gallery,
+            notice = if (vm.model !is ModelState.Ready && vm.mode == CameraMode.FOOD) {
+                { FoodModelCard(vm.model, onDownload = vm::downloadModel, onCancel = vm::cancelModel) }
+            } else {
+                null
+            },
+        )
+        return
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Еда по фото", style = ScreenTitle) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
-                    }
-                },
+                navigationIcon = { SheetNavIcon(onBack) },
+                windowInsets = sheetBarInsets(),
+                colors = sheetBarColors(),
             )
         },
     ) { padding ->
@@ -457,10 +462,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             when (val s = vm.state) {
-                PhotoState.Pick -> {
-                    FoodModelCard(vm.model, onDownload = vm::downloadModel, onCancel = vm::cancelModel)
-                    PickContent(camera, gallery, permissionDenied)
-                }
+                PhotoState.Pick -> Unit
 
                 is PhotoState.NeedsModel -> {
                     PhotoPreview(s.file)
@@ -563,47 +565,6 @@ private fun NoThanks(vm: PhotoViewModel, onSearch: (String) -> Unit, onSave: () 
     )
     vm.items.forEach { item -> PlateItemCard(item, onRemove = { vm.remove(item) }) }
     if (vm.items.isNotEmpty()) PlateTotal(vm, onSave = onSave)
-}
-
-@Composable
-private fun PickContent(camera: () -> Unit, gallery: () -> Unit, permissionDenied: Boolean) {
-    SectionCard {
-        Text("Как снять, чтобы узнать точнее", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(8.dp))
-        Tip("1", "Блюдо крупно, сверху или под небольшим углом.")
-        Tip("2", "Несколько блюд — снимите тарелку целиком: поищем и второе.")
-        Tip("3", "Дневной свет без вспышки.")
-        Spacer(Modifier.height(16.dp))
-        Button(onClick = camera, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Outlined.PhotoCamera, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Сфотографировать")
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = gallery, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Outlined.PhotoLibrary, contentDescription = null)
-            Spacer(Modifier.width(8.dp))
-            Text("Выбрать из галереи")
-        }
-        if (permissionDenied) {
-            Spacer(Modifier.height(12.dp))
-            ErrorMessage("Без доступа к камере можно выбрать готовое фото из галереи.")
-        }
-    }
-    OnDeviceNote()
-}
-
-@Composable
-private fun Tip(n: String, text: String) {
-    Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.Top) {
-        Text(
-            n,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.width(20.dp),
-        )
-        Text(text, style = MaterialTheme.typography.bodyMedium)
-    }
 }
 
 @Composable

@@ -64,14 +64,14 @@ internal fun DishThumb(
 
 /** Большая картинка блюда в карточке продукта из справочника. Нет картинки — карточка без неё. */
 @Composable
-internal fun DishPhoto(product: ProductEntity) {
+internal fun DishPhoto(product: ProductEntity, modifier: Modifier = Modifier) {
     val pictures = LocalContext.current.container.pictures
     val url = remember(product.id, product.name) { pictures.dish(catalogIdOf(product.id)) ?: pictures.dishByName(product.name) } ?: return
     AsyncImage(
         model = url,
         contentDescription = null,
         contentScale = ContentScale.Crop,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(190.dp)
             .clip(MaterialTheme.shapes.medium)

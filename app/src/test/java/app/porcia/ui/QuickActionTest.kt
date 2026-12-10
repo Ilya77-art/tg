@@ -16,6 +16,7 @@ import app.porcia.ui.theme.PorciaTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +33,7 @@ class QuickActionTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var nav: NavHostController
+    private val sheets = app.porcia.ui.sheet.Sheets()
     private var pending by mutableStateOf<QuickAction?>(null)
 
     private fun open(action: QuickAction) {
@@ -42,7 +44,7 @@ class QuickActionTest {
         compose.setContent {
             PorciaTheme {
                 nav = rememberNavController()
-                MainNav(container, nav, quick = pending, onQuickHandled = { pending = null })
+                MainNav(container, nav, quick = pending, onQuickHandled = { pending = null }, sheets = sheets)
             }
         }
         repeat(6) { compose.mainClock.advanceTimeBy(400) }
@@ -56,9 +58,12 @@ class QuickActionTest {
     }
 
     @Test
-    fun photoShortcutOpensPhotoScreen() {
+    fun photoShortcutOpensCameraOverDiary() {
         open(QuickAction.PHOTO)
-        assertEquals(Routes.PHOTO, nav.currentDestination?.route)
+        // Камера открывается листом поверх дневника, а не отдельным экраном.
+        assertEquals("diary", nav.currentDestination?.route)
+        assertTrue(sheets.visible)
+        assertTrue(sheets.top is app.porcia.ui.sheet.Sheet.Camera)
         assertNull(pending)
     }
 
