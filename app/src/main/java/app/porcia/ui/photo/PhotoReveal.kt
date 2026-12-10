@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -64,7 +65,7 @@ internal fun BoxScope.PhotoReveal(photoKey: String, labels: List<RevealLabel>) {
     LaunchedEffect(photoKey) {
         if (!played) {
             // Ровный ход с мягкими краями: волну видно на всём пути, а не только в первые кадры.
-            wave.animateTo(1f, tween(900, easing = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.25f, 1f)))
+            wave.animateTo(1f, tween(PorciaMotion.XLONG + 250, easing = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.25f, 1f)))
             played = true
         }
     }
@@ -75,7 +76,7 @@ internal fun BoxScope.PhotoReveal(photoKey: String, labels: List<RevealLabel>) {
         while (shown < labels.size) {
             shown++
             haptics.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
-            delay(120)
+            delay(PorciaMotion.STAGGER * 2 + 20)
         }
     }
     if (wave.value < 1f) {
@@ -120,7 +121,8 @@ internal fun BoxScope.PhotoReveal(photoKey: String, labels: List<RevealLabel>) {
 @Composable
 private fun LabelPill(label: RevealLabel, animate: Boolean) {
     val p = remember { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 520f)) }
+    // Подпись «выпрыгивает» с массой: трогается, слегка перелетает и садится.
+    LaunchedEffect(Unit) { p.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 260f)) }
     Box(
         Modifier
             .graphicsLayer {

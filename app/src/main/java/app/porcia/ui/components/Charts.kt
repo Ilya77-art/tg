@@ -132,7 +132,7 @@ fun TimeSeriesChart(
     // Линии прорисовываются слева направо при первом показе и при смене периода.
     val reduced = LocalReducedMotion.current
     val reveal = remember(series.map { it.points.size }, from, to) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(900, easing = PorciaMotion.Emphasized)) }
+    LaunchedEffect(reveal) { reveal.animateTo(1f, tween(PorciaMotion.XLONG + 150, easing = PorciaMotion.Heavy)) }
     val shownDate = selected ?: dates.lastOrNull()
 
     Column(modifier.fillMaxWidth()) {
@@ -281,7 +281,7 @@ fun BarChart(
     // Столбцы вырастают волной слева направо.
     val reduced = LocalReducedMotion.current
     val grow = remember(bars.size, bars.firstOrNull()?.date) { Animatable(if (reduced) 1f else 0f) }
-    LaunchedEffect(grow) { grow.animateTo(1f, tween(900, easing = PorciaMotion.Emphasized)) }
+    LaunchedEffect(grow) { grow.animateTo(1f, tween(PorciaMotion.XLONG, easing = PorciaMotion.Heavy)) }
 
     Column(modifier.fillMaxWidth()) {
         Readout(

@@ -539,9 +539,9 @@ fun DiaryScreen(
         shownDay = ui.day
         if (prev != null && prev != ui.day && !reduced) {
             dayShift.snapTo(if (ui.day.isAfter(prev)) 1f else -1f)
-            dayShift.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 300f))
+            dayShift.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 150f))
         } else if (dayShift.value != 0f) {
-            dayShift.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 500f))
+            dayShift.animateTo(0f, PorciaMotion.settle())
         }
     }
     val daySlide = Modifier.graphicsLayer {
@@ -750,10 +750,10 @@ fun DiaryScreen(
                                             when {
                                                 total <= -limit && day.isBefore(today) -> goTo(day.plusDays(1))
                                                 total >= limit -> goTo(day.minusDays(1))
-                                                else -> scope.launch { dayShift.animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 500f)) }
+                                                else -> scope.launch { dayShift.animateTo(0f, spring(dampingRatio = 0.66f, stiffness = 260f)) }
                                             }
                                         },
-                                        onDragCancel = { scope.launch { dayShift.animateTo(0f) } },
+                                        onDragCancel = { scope.launch { dayShift.animateTo(0f, PorciaMotion.settle()) } },
                                     ) { change, dx ->
                                         change.consume()
                                         total += dx

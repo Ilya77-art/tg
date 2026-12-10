@@ -99,6 +99,19 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+
+/**
+ * Сколько держать палец, чтобы поднять запись. Дольше системных 400 мс: меню не открывается
+ * случайно, когда палец просто задержался перед прокруткой, а «зарядка» строки успевает быть видна.
+ */
+internal const val LIFT_HOLD_MS = 520L
+
+/** Настройки касаний для строки записи: всё как в системе, кроме длительности удержания. */
+internal class HoldConfig(private val base: androidx.compose.ui.platform.ViewConfiguration) :
+    androidx.compose.ui.platform.ViewConfiguration by base {
+    override val longPressTimeoutMillis: Long get() = LIFT_HOLD_MS
+}
+
 /** Что можно сделать с поднятой записью. */
 internal class LiftActions(
     val onEdit: () -> Unit,
@@ -173,11 +186,12 @@ internal class LiftState(private val scope: CoroutineScope) {
                 menu.snapTo(1f)
                 return@launch
             }
-            launch { backdrop.animateTo(1f, tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate)) }
-            // Строка «отрывается» с лёгким перелётом — как вещь, которую взяли со стола.
-            launch { raise.animateTo(1f, spring(dampingRatio = 0.55f, stiffness = 420f)) }
-            delay(50)
-            menu.animateTo(1f, spring(dampingRatio = 0.74f, stiffness = 520f))
+            // Три фазы. Дневник уходит в глубину; строка «отрывается» тяжело, с одним перелётом —
+            // как вещь, которую взяли со стола; меню раскрывается следом, когда строка уже в руке.
+            launch { backdrop.animateTo(1f, tween(PorciaMotion.LONG, easing = PorciaMotion.EmphasizedDecelerate)) }
+            launch { raise.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 230f)) }
+            delay(140)
+            menu.animateTo(1f, spring(dampingRatio = 0.76f, stiffness = 250f))
         }
     }
 
@@ -191,9 +205,9 @@ internal class LiftState(private val scope: CoroutineScope) {
             haptics?.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
             settling?.cancel()
             settling = scope.launch {
-                launch { menu.animateTo(0f, tween(110)) }
-                launch { raise.animateTo(1f, spring(dampingRatio = 0.8f, stiffness = 600f)) }
-                backdrop.animateTo(0f, tween(PorciaMotion.SHORT + 60, easing = PorciaMotion.Emphasized))
+                launch { menu.animateTo(0f, tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)) }
+                launch { raise.animateTo(1f, PorciaMotion.settle()) }
+                backdrop.animateTo(0f, tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized))
             }
         }
         drag = p - start
@@ -236,11 +250,12 @@ internal class LiftState(private val scope: CoroutineScope) {
             if (reduced || goal == null) {
                 fade.animateTo(0f, tween(PorciaMotion.SHORT))
             } else {
-                launch { menu.animateTo(0f, tween(110)) }
-                launch { backdrop.animateTo(0f, tween(PorciaMotion.SHORT)) }
-                launch { fade.animateTo(0f, tween(PorciaMotion.SHORT + 40, delayMillis = 120)) }
+                launch { menu.animateTo(0f, tween(PorciaMotion.QUICK)) }
+                launch { backdrop.animateTo(0f, tween(PorciaMotion.MEDIUM)) }
+                // Долетает, и только у цели растворяется — видно, куда легла запись.
+                launch { fade.animateTo(0f, tween(PorciaMotion.SHORT + 60, delayMillis = 300)) }
                 val fly = Animatable(drag, Offset.VectorConverter)
-                fly.animateTo(goal - l.bounds.center, tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) { drag = value }
+                fly.animateTo(goal - l.bounds.center, tween(PorciaMotion.MEDIUM + 140, easing = PorciaMotion.Heavy)) { drag = value }
             }
             finish()
         }
@@ -249,11 +264,12 @@ internal class LiftState(private val scope: CoroutineScope) {
     private fun settleBack() {
         settling?.cancel()
         settling = scope.launch {
-            launch { backdrop.animateTo(0f, tween(PorciaMotion.SHORT)) }
-            launch { raise.animateTo(0f, spring(dampingRatio = 0.9f, stiffness = 500f)) }
+            launch { backdrop.animateTo(0f, tween(PorciaMotion.MEDIUM)) }
+            launch { raise.animateTo(0f, PorciaMotion.settle()) }
             if (!reduced) {
+                // Возвращается на своё место тяжело, с одним перелётом — как отпущенная резинка.
                 val back = Animatable(drag, Offset.VectorConverter)
-                back.animateTo(Offset.Zero, spring(dampingRatio = 0.78f, stiffness = 420f)) { drag = value }
+                back.animateTo(Offset.Zero, spring(dampingRatio = 0.74f, stiffness = 190f)) { drag = value }
             }
             finish()
         }
@@ -268,10 +284,12 @@ internal class LiftState(private val scope: CoroutineScope) {
                 finish()
                 return@launch
             }
-            launch { menu.animateTo(0f, tween(120, easing = PorciaMotion.EmphasizedAccelerate)) }
-            launch { backdrop.animateTo(0f, tween(PorciaMotion.SHORT + 60, easing = PorciaMotion.EmphasizedAccelerate)) }
-            if (vanish) launch { fade.animateTo(0f, tween(PorciaMotion.SHORT)) }
-            raise.animateTo(0f, spring(dampingRatio = 1f, stiffness = 700f))
+            // Сначала складывается меню, потом строка опускается на стол и дневник проясняется.
+            launch { menu.animateTo(0f, tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate)) }
+            launch { backdrop.animateTo(0f, tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.Emphasized)) }
+            if (vanish) launch { fade.animateTo(0f, tween(PorciaMotion.MEDIUM)) }
+            delay(80)
+            raise.animateTo(0f, PorciaMotion.settle())
             finish()
         }
     }
@@ -415,7 +433,7 @@ private fun HoverRing(lift: LiftState) {
     val density = LocalDensity.current
     key(meal) {
         val shown = remember { Animatable(if (lift.reduced) 1f else 0f) }
-        LaunchedEffect(Unit) { shown.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = 700f)) }
+        LaunchedEffect(Unit) { shown.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = 320f)) }
         val pad = with(density) { 5.dp.toPx() }
         val box = r.inflate(pad)
         Box(
@@ -445,7 +463,7 @@ private fun LiftedCopy(lift: LiftState, l: Lifted) {
             lift.dragging -> 0.95f
             else -> 1f
         },
-        spring(dampingRatio = 0.7f, stiffness = 500f),
+        spring(dampingRatio = 0.7f, stiffness = 260f),
         label = "held",
     )
     val target = lift.hovered
@@ -521,8 +539,8 @@ private fun LiftMenu(lift: LiftState, l: Lifted) {
             transitionSpec = {
                 val dir = if (targetState) 1 else -1
                 (fadeIn(tween(PorciaMotion.SHORT, delayMillis = 50)) + androidx.compose.animation.slideInHorizontally(PorciaMotion.spatial()) { dir * it / 5 })
-                    .togetherWith(fadeOut(tween(90)))
-                    .using(SizeTransform(clip = true) { _, _ -> spring(dampingRatio = 0.9f, stiffness = 650f) })
+                    .togetherWith(fadeOut(tween(PorciaMotion.QUICK)))
+                    .using(SizeTransform(clip = true) { _, _ -> PorciaMotion.settle() })
             },
             label = "submenu",
         ) { sub ->
@@ -641,7 +659,7 @@ private fun MealDock(lift: LiftState, l: Lifted, modifier: Modifier) {
             Meal.entries.forEach { m ->
                 val here = m == l.entry.meal
                 val over = lift.hovered == m
-                val grow by animateFloatAsState(if (over) 1.08f else 1f, spring(dampingRatio = 0.55f, stiffness = 700f), label = "grow")
+                val grow by animateFloatAsState(if (over) 1.1f else 1f, PorciaMotion.detent(), label = "grow")
                 Column(
                     Modifier
                         .onGloballyPositioned { c -> lift.host?.takeIf { it.isAttached }?.let { lift.docks[m] = it.localBoundingBoxOf(c) } }

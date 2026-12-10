@@ -300,7 +300,7 @@ private fun ProfileButton(onClick: () -> Unit, badge: Boolean = false) {
     // Точка «есть новое» не выскакивает, а вырастает с лёгкой отдачей.
     val dot by animateFloatAsState(
         if (badge) 1f else 0f,
-        if (LocalReducedMotion.current) snap() else spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow),
+        if (LocalReducedMotion.current) snap() else PorciaMotion.detent(),
         label = "badge",
     )
     Box(
@@ -371,8 +371,8 @@ internal fun TopPill(
                 targetState = text to order,
                 transitionSpec = {
                     val forward = targetState.second >= initialState.second
-                    (slideInVertically(PorciaMotion.spatial()) { h -> if (forward) h / 2 else -h / 2 } + fadeIn(tween(PorciaMotion.SHORT)))
-                        .togetherWith(slideOutVertically(PorciaMotion.spatial()) { h -> if (forward) -h / 2 else h / 2 } + fadeOut(tween(110)))
+                    (slideInVertically(PorciaMotion.spatial()) { h -> if (forward) h / 2 else -h / 2 } + fadeIn(tween(PorciaMotion.SHORT, delayMillis = 60)))
+                        .togetherWith(slideOutVertically(PorciaMotion.spatial()) { h -> if (forward) -h / 2 else h / 2 } + fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)))
                         .using(SizeTransform(clip = true))
                 },
                 label = "pill",

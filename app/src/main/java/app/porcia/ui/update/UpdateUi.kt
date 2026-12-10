@@ -98,7 +98,16 @@ object ReleaseNotes {
         WhatsNewItem(PlateIcons.Spark, { it.clay }, "Обновления здесь же", "Новая версия скачивается и ставится из настроек — с проверкой подписи."),
     )
 
+    val V2_8 = listOf(
+        WhatsNewItem(PlateIcons.Spark, { it.clay }, "Движение с весом", "Анимации стали плавнее и неторопливее: всё трогается, разгоняется и мягко садится на место."),
+        WhatsNewItem(PlateIcons.Trash, { it.berry }, "Удаление — только нарочно", "Смахнуть запись теперь нужно за середину: на пороге щелчок и красная «защёлка», вернули палец — передумали."),
+        WhatsNewItem(PlateIcons.Diary, { it.plum }, "Запись в руке", "Удерживайте запись: она «заряжается» под пальцем, поднимается и плавно опускает остальное в тень."),
+        WhatsNewItem(PlateIcons.Plus, { it.sage }, "Кнопки «−» и «+»", "Короткое нажатие — один шаг, удержание — счёт побежит сам. Случайное касание при прокрутке ничего не меняет."),
+        WhatsNewItem(PlateIcons.Scan, { it.mint }, "Экраны слоями", "Новый экран наезжает поверх, а прежний отступает в глубину; сканер ловит код в несколько фаз."),
+    )
+
     fun forVersion(version: String): List<WhatsNewItem>? = when (AppUpdates.versionOf(version)?.split('.')?.take(2)?.joinToString(".")) {
+        "2.8" -> V2_8
         "2.7" -> V2_7
         else -> null
     }
@@ -176,7 +185,7 @@ private fun Appear(order: Int, reduced: Boolean, content: @Composable () -> Unit
     val p = remember { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (reduced) return@LaunchedEffect
-        delay(90L + order * 55L)
+        delay(140L + order * PorciaMotion.STAGGER)
         p.animateTo(1f, tween(PorciaMotion.LONG, easing = PorciaMotion.EmphasizedDecelerate))
     }
     Box(

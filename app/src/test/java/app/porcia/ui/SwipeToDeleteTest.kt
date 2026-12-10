@@ -61,6 +61,29 @@ class SwipeToDeleteTest {
     }
 
     @Test
+    fun quickBrushOverShortDistanceDoesNotDelete() {
+        row()
+        // Палец быстро чиркнул вбок на 12% — это случайность при прокрутке, а не решение удалить.
+        compose.onNodeWithText("Строка").performTouchInput { swipeLeft(startX = right - 10f, endX = right - 10f - width * 0.12f, durationMillis = 30) }
+        compose.waitForIdle()
+        assertEquals(0, deleted)
+    }
+
+    @Test
+    fun slowDragShortOfHalfSnapsBack() {
+        row()
+        // 45% и остановка — ещё не за серединой: строка возвращается.
+        compose.onNodeWithText("Строка").performTouchInput {
+            down(centerRight - Offset(10f, 0f))
+            repeat(9) { moveBy(Offset(-width * 0.05f, 0f), delayMillis = 40) }
+            repeat(4) { moveBy(Offset(0f, 0f), delayMillis = 40) }
+            up()
+        }
+        compose.waitForIdle()
+        assertEquals(0, deleted)
+    }
+
+    @Test
     fun longSlowDragPastThresholdDeletes() {
         row()
         compose.onNodeWithText("Строка").performTouchInput {

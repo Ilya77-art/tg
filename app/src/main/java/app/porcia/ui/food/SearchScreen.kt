@@ -372,8 +372,8 @@ fun SearchScreen(
                 // «Вставить из буфера» и «Записать списком»: появляются мягко, не сдвигая поле поиска.
                 AnimatedVisibility(
                     visible = query.isBlank() && pasteOffer || typedList,
-                    enter = fadeIn(tween(220)) + expandVertically(tween(260, easing = PorciaMotion.EmphasizedDecelerate)),
-                    exit = fadeOut(tween(150)) + shrinkVertically(tween(200)),
+                    enter = fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 80, easing = PorciaMotion.EmphasizedDecelerate)) + expandVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)),
+                    exit = fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)) + shrinkVertically(tween(PorciaMotion.SHORT + 60, delayMillis = 60, easing = PorciaMotion.Emphasized)),
                 ) {
                     Row(Modifier.padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (typedList) {

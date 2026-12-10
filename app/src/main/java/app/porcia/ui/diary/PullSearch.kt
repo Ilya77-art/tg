@@ -95,7 +95,8 @@ internal class PullToSearch(private val scope: CoroutineScope) {
     private fun settle() {
         settling?.cancel()
         settling = scope.launch {
-            animate(raw, 0f, animationSpec = spring(dampingRatio = 0.82f, stiffness = 380f)) { v, _ -> raw = v }
+            // Не дотянули — дневник тяжело, без суеты оседает на место.
+            animate(raw, 0f, animationSpec = spring(dampingRatio = 0.86f, stiffness = 210f)) { v, _ -> raw = v }
             armed = false
         }
     }
@@ -145,7 +146,7 @@ internal class PullToSearch(private val scope: CoroutineScope) {
 }
 
 @Composable
-internal fun rememberPullToSearch(scope: CoroutineScope, max: Dp = 180.dp, threshold: Dp = 72.dp): PullToSearch {
+internal fun rememberPullToSearch(scope: CoroutineScope, max: Dp = 200.dp, threshold: Dp = 88.dp): PullToSearch {
     val pull = remember { PullToSearch(scope) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     pull.maxPx = with(density) { max.toPx() }
@@ -169,8 +170,9 @@ internal fun PullSearchCapsule(pull: PullToSearch, top: Dp, reduced: Boolean, mo
     LaunchedEffect(pull.armed) {
         if (pull.armed && !reduced) {
             pulse.snapTo(1f)
-            pulse.animateTo(1.045f, tween(90))
-            pulse.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = 600f))
+            // Вдох и выдох: капсула набирает объём и с одной отдачей садится — порог «щёлкнул».
+            pulse.animateTo(1.06f, tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate))
+            pulse.animateTo(1f, PorciaMotion.detent())
         }
     }
     val edge = if (pull.armed) cs.primary else cs.outlineVariant.copy(alpha = 0.6f)
@@ -213,7 +215,7 @@ internal fun PullSearchCapsule(pull: PullToSearch, top: Dp, reduced: Boolean, mo
             targetState = pull.armed,
             transitionSpec = {
                 (fadeIn(tween(PorciaMotion.SHORT)) + slideInVertically(PorciaMotion.spatial()) { it / 2 })
-                    .togetherWith(fadeOut(tween(90)) + slideOutVertically(tween(PorciaMotion.SHORT)) { -it / 2 })
+                    .togetherWith(fadeOut(tween(PorciaMotion.QUICK)) + slideOutVertically(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate)) { -it / 2 })
             },
             label = "pull-hint",
         ) { ready ->

@@ -1,18 +1,20 @@
 package app.porcia.ui.theme
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.animation.core.tween
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,31 +36,64 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
 /*
- * Движение «Порции». Три правила:
- * 1. Пространственное движение (размер, положение, поворот) — пружиной: её можно перехватить
- *    на полпути, и она продолжит с текущей скоростью, без рывка.
- * 2. Появление — короткое замедление: элемент «приезжает» и мягко встаёт на место.
- * 3. Под пальцем — никакой анимации: жест ведёт элемент 1:1, физика включается после отпускания.
+ * Движение «Порции». Правила:
+ * 1. У всего есть масса. Предмет не срывается с места мгновенно: сначала трогается, потом
+ *    разгоняется и долго, мягко садится. Большое — тяжелее и медленнее малого.
+ * 2. Пространственное движение (размер, положение, поворот) — пружиной: её можно перехватить
+ *    на полпути, и она продолжит с текущей скоростью, без рывка. Посадка — с одним едва
+ *    заметным перелётом, как у настоящего предмета, а не «в стенку».
+ * 3. Переход — в несколько фаз: замах или нажатие, движение, посадка; соседние части
+ *    следуют за главной с запаздыванием, а не все разом.
+ * 4. Под пальцем — никакой анимации: жест ведёт элемент 1:1, физика включается после
+ *    отпускания. Действие срабатывает только за порогом — с щелчком и видимой «защёлкой».
+ * 5. Уход быстрее появления: исчезающее не задерживает взгляд.
  * Если в системе отключены анимации, остаются только смены состояний без украшений.
  */
 object PorciaMotion {
-    /** Резкий старт, мягкая посадка — для появления и переходов. */
-    val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
-    val EmphasizedDecelerate = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
-    val EmphasizedAccelerate = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
+    /** Инерция: неторопливый старт (предмет надо стронуть), длинная мягкая посадка. */
+    val Emphasized = CubicBezierEasing(0.3f, 0f, 0.08f, 1f)
 
-    const val SHORT = 160
-    const val MEDIUM = 280
-    const val LONG = 520
+    /** Появление: въезжает уверенно и долго доводится до места. */
+    val EmphasizedDecelerate = CubicBezierEasing(0.12f, 0.6f, 0.08f, 1f)
 
-    /** Положение и размер: быстро и почти без отскока. */
-    fun <T> spatial(): SpringSpec<T> = spring(dampingRatio = 0.86f, stiffness = 420f)
+    /** Уход: разгоняется и исчезает, не тормозя в конце. */
+    val EmphasizedAccelerate = CubicBezierEasing(0.42f, 0f, 0.85f, 0.25f)
 
-    /** Числа и заливки: плавно, без отскока, чуть дольше — чтобы глаз успел заметить изменение. */
-    fun <T> gentle(): SpringSpec<T> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 140f)
+    /** Большие поверхности (экраны, листы): дольше разгон, скольжение и посадка. */
+    val Heavy = CubicBezierEasing(0.5f, 0f, 0.1f, 1f)
 
-    /** Отклик на нажатие: быстрая пружина с лёгким отскоком на отпускании. */
-    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 0.6f, stiffness = 900f)
+    /** Смена цвета, исчезновение мелочей. */
+    const val QUICK = 150
+    const val SHORT = 240
+    const val MEDIUM = 420
+    const val LONG = 760
+
+    /** Большая хореография: раскрытие экрана, прорисовка графика. */
+    const val XLONG = 1150
+
+    /** Шаг «лесенки»: следующая часть трогается на столько позже предыдущей. */
+    const val STAGGER = 70L
+
+    /** Положение и размер: с массой — трогается не мгновенно и чуть перелетает перед посадкой. */
+    fun <T> spatial(): SpringSpec<T> = spring(dampingRatio = 0.8f, stiffness = 240f)
+
+    /** Большое и тяжёлое (поднятая карточка, лист, экран): медленнее, один заметный перелёт. */
+    fun <T> heavy(): SpringSpec<T> = spring(dampingRatio = 0.72f, stiffness = 150f)
+
+    /** Посадка после жеста: без отскока, но с инерцией — не «прилипает» к месту. */
+    fun <T> settle(): SpringSpec<T> = spring(dampingRatio = 0.92f, stiffness = 190f)
+
+    /** Числа и заливки: плавно, без отскока, долго — чтобы глаз успел заметить изменение. */
+    fun <T> gentle(): SpringSpec<T> = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 80f)
+
+    /** Нажатие: элемент вдавливается ровно, без дрожи. */
+    fun <T> press(): SpringSpec<T> = spring(dampingRatio = 1f, stiffness = 520f)
+
+    /** Отпускание: возвращается с отдачей — чуть больше исходного, потом на место. */
+    fun <T> release(): SpringSpec<T> = spring(dampingRatio = 0.46f, stiffness = 300f)
+
+    /** «Защёлка» порога жеста: значок или подложка коротко вздрагивают. */
+    fun <T> detent(): SpringSpec<T> = spring(dampingRatio = 0.4f, stiffness = 520f)
 }
 
 /** Системная настройка «Отключить анимацию» (масштаб длительности 0). */
@@ -77,27 +112,51 @@ internal fun rememberReducedMotion(): Boolean {
 fun <T> motionSpec(spec: AnimationSpec<T>): AnimationSpec<T> = if (LocalReducedMotion.current) snap() else spec
 
 /**
- * Нажатие чуть сжимает элемент: обратная связь видна даже под пальцем, где не видно ripple.
- * Сжатие и возврат — пружиной, поэтому быстрое касание не обрывает анимацию.
+ * Нажатие в две фазы. Палец лёг — элемент ровно вдавливается. Палец отпущен — возвращается
+ * с отдачей, чуть больше исходного, и садится на место. Короткое касание сначала «дожимается»
+ * до конца, иначе быстрый тап был бы невидим и не ощущался. Если касание отменено (начали
+ * листать), элемент просто тихо возвращается — без отдачи: нажатия не было.
  */
-fun Modifier.pressScale(source: MutableInteractionSource, pressed: Float = 0.96f): Modifier = composed {
-    val isPressed by source.collectIsPressedAsState()
+fun Modifier.pressScale(source: MutableInteractionSource, pressed: Float = 0.95f): Modifier = composed {
     val reduced = LocalReducedMotion.current
-    val scale by animateFloatAsState(
-        if (isPressed && !reduced) pressed else 1f,
-        PorciaMotion.press(),
-        label = "press",
-    )
+    val scale = remember { Animatable(1f) }
+    LaunchedEffect(source, reduced, pressed) {
+        if (reduced) {
+            scale.snapTo(1f)
+            return@LaunchedEffect
+        }
+        var job: Job? = null
+        source.interactions.collect { i ->
+            when (i) {
+                is PressInteraction.Press -> {
+                    job?.cancel()
+                    job = launch { scale.animateTo(pressed, PorciaMotion.press()) }
+                }
+                is PressInteraction.Release -> {
+                    job?.cancel()
+                    job = launch {
+                        val depth = (1f - scale.value) / (1f - pressed)
+                        if (depth < 0.75f) scale.animateTo(pressed, tween(110, easing = PorciaMotion.EmphasizedAccelerate))
+                        scale.animateTo(1f, PorciaMotion.release())
+                    }
+                }
+                is PressInteraction.Cancel -> {
+                    job?.cancel()
+                    job = launch { scale.animateTo(1f, PorciaMotion.settle()) }
+                }
+            }
+        }
+    }
     graphicsLayer {
-        scaleX = scale
-        scaleY = scale
+        scaleX = scale.value
+        scaleY = scale.value
     }
 }
 
 /** Нажимаемый элемент со сжатием и стандартной волной. */
 fun Modifier.springClickable(
     role: Role = Role.Button,
-    pressed: Float = 0.96f,
+    pressed: Float = 0.95f,
     onClickLabel: String? = null,
     onClick: () -> Unit,
 ): Modifier = composed {
@@ -108,27 +167,31 @@ fun Modifier.springClickable(
 }
 
 /**
- * Однократное появление: прозрачность и сдвиг снизу на 20 dp, с задержкой по номеру —
- * карточки экрана выезжают «лесенкой», а не все разом. Посадка — пружиной, без отскока:
- * карточка не «тормозит об пол», а мягко встаёт. Проигрывается один раз за жизнь экрана:
- * при возврате на вкладку или назад карточки уже на месте, двигается только сам переход.
+ * Однократное появление в три фазы: карточка проступает, поднимается снизу на 28 dp и садится
+ * с едва заметным перелётом, а заодно «дорастает» из 97,5% до полного размера. Задержка по
+ * номеру — карточки экрана выезжают лесенкой, а не все разом. Проигрывается один раз за жизнь
+ * экрана: при возврате на вкладку или назад карточки уже на месте, двигается только сам переход.
  */
 fun Modifier.appear(index: Int = 0): Modifier = composed {
     val reduced = LocalReducedMotion.current
     var played by rememberSaveable { mutableStateOf(reduced) }
-    val progress = remember { Animatable(if (played) 1f else 0f) }
+    val rise = remember { Animatable(if (played) 1f else 0f) }
+    val fade = remember { Animatable(if (played) 1f else 0f) }
     LaunchedEffect(Unit) {
-        if (progress.value < 1f) {
-            delay(index.coerceIn(0, 8) * 45L)
-            progress.animateTo(1f, spring(dampingRatio = 0.92f, stiffness = 240f))
+        if (rise.value < 1f) {
+            delay(index.coerceIn(0, 8) * PorciaMotion.STAGGER)
+            launch { fade.animateTo(1f, tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate)) }
+            rise.animateTo(1f, spring(dampingRatio = 0.78f, stiffness = 150f))
         }
         played = true
     }
     graphicsLayer {
-        val p = progress.value
-        // Проявляется быстрее, чем доезжает: к середине пути карточка уже читается.
-        alpha = (p * 1.6f).coerceIn(0f, 1f)
-        translationY = (1f - p) * 20.dp.toPx()
+        val p = rise.value
+        alpha = fade.value
+        translationY = (1f - p) * 28.dp.toPx()
+        val s = 0.975f + 0.025f * p.coerceAtMost(1f)
+        scaleX = s
+        scaleY = s
     }
 }
 
@@ -151,7 +214,7 @@ fun AnimatedNumber(
     LaunchedEffect(value) {
         // Пружина, а не отрезок времени: если число поменялось на ходу (две записи подряд),
         // счёт продолжается с текущей скоростью, без рывка.
-        if (reduced) anim.snapTo(value.toFloat()) else anim.animateTo(value.toFloat(), spring(dampingRatio = 1f, stiffness = 65f))
+        if (reduced) anim.snapTo(value.toFloat()) else anim.animateTo(value.toFloat(), spring(dampingRatio = 1f, stiffness = 42f))
     }
     // В конце — точное значение, а не округлённый Float.
     val shown = if (kotlin.math.abs(anim.value - value.toFloat()) < 1e-3f) value else anim.value.toDouble()

@@ -167,7 +167,7 @@ fun ScanScreen(
                 haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                 scope.launch {
                     beep.snapTo(1f)
-                    beep.animateTo(0f, tween(if (reduced) 0 else 520, easing = PorciaMotion.EmphasizedDecelerate))
+                    beep.animateTo(0f, tween(if (reduced) 0 else PorciaMotion.LONG, easing = PorciaMotion.EmphasizedDecelerate))
                 }
                 onCode(code)
             }

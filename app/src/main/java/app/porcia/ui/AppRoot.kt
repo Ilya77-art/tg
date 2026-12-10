@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.navigation.NavBackStackEntry
@@ -284,48 +285,52 @@ internal fun MainNav(
             startDestination = Tab.DIARY.route,
             // Шапка лежит поверх экранов; прокрутка любого из них решает, видна ли она.
             modifier = Modifier.fillMaxSize().nestedScroll(chrome.connection),
-            // Между вкладками — «проявление»: старый экран быстро гаснет, новый проступает с лёгким
-            // увеличением. Вглубь — общий горизонтальный сдвиг: новый экран приезжает справа,
-            // назад — уезжает вправо, туда же, откуда пришёл.
+            // Между вкладками — «проявление»: старый экран быстро гаснет и чуть оседает, новый с паузой
+            // проступает из глубины. Вглубь — экраны лежат слоями: новый тяжело наезжает справа,
+            // а старый отступает назад — смещается, уменьшается и темнеет, как лист под листом.
+            // Назад — всё в обратном порядке, уход быстрее прихода.
             enterTransition = {
                 if (isScanToProduct()) {
-                    fadeIn(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedDecelerate))
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 40, easing = PorciaMotion.EmphasizedDecelerate))
                 } else if (isSearchMorph()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 70, easing = PorciaMotion.EmphasizedDecelerate))
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 90, easing = PorciaMotion.EmphasizedDecelerate))
                 } else if (isTabSwitch()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate)) +
-                        scaleIn(tween(PorciaMotion.MEDIUM, delayMillis = 60, easing = PorciaMotion.EmphasizedDecelerate), initialScale = 0.97f)
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 110, easing = PorciaMotion.EmphasizedDecelerate)) +
+                        scaleIn(tween(PorciaMotion.LONG - 100, delayMillis = 110, easing = PorciaMotion.EmphasizedDecelerate), initialScale = 0.955f)
                 } else {
-                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { it / 4 } +
-                        fadeIn(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate))
+                    slideInHorizontally(tween(PorciaMotion.LONG, easing = PorciaMotion.Heavy)) { it / 3 } +
+                        fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 30, easing = PorciaMotion.EmphasizedDecelerate))
                 }
             },
             exitTransition = {
                 if (isScanToProduct()) {
-                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+                    fadeOut(tween(PorciaMotion.SHORT, delayMillis = 100))
                 } else if (isSearchMorph()) {
-                    fadeOut(tween(PorciaMotion.SHORT))
+                    fadeOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate))
                 } else if (isTabSwitch()) {
-                    fadeOut(tween(90, easing = PorciaMotion.EmphasizedAccelerate))
+                    fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)) +
+                        scaleOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate), targetScale = 0.985f)
                 } else {
-                    slideOutHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
-                        fadeOut(tween(PorciaMotion.SHORT))
+                    slideOutHorizontally(tween(PorciaMotion.LONG, easing = PorciaMotion.Heavy)) { -it / 7 } +
+                        scaleOut(tween(PorciaMotion.LONG, easing = PorciaMotion.Heavy), targetScale = 0.95f) +
+                        fadeOut(tween(PorciaMotion.MEDIUM, delayMillis = 160, easing = PorciaMotion.EmphasizedAccelerate))
                 }
             },
             popEnterTransition = {
                 if (isSearchMorph()) {
-                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 70, easing = PorciaMotion.EmphasizedDecelerate))
+                    fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 90, easing = PorciaMotion.EmphasizedDecelerate))
                 } else {
-                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Emphasized)) { -it / 10 } +
-                        fadeIn(tween(PorciaMotion.MEDIUM))
+                    slideInHorizontally(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Heavy)) { -it / 7 } +
+                        scaleIn(tween(PorciaMotion.LONG - 120, easing = PorciaMotion.Heavy), initialScale = 0.95f) +
+                        fadeIn(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate))
                 }
             },
             popExitTransition = {
                 if (isSearchMorph()) {
-                    fadeOut(tween(PorciaMotion.SHORT))
+                    fadeOut(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedAccelerate))
                 } else {
-                    slideOutHorizontally(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedAccelerate)) { it / 4 } +
-                        fadeOut(tween(PorciaMotion.SHORT, delayMillis = 60))
+                    slideOutHorizontally(tween(PorciaMotion.MEDIUM + 60, easing = PorciaMotion.EmphasizedAccelerate)) { it / 3 } +
+                        fadeOut(tween(PorciaMotion.SHORT, delayMillis = 120))
                 }
             },
         ) {

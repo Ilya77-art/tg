@@ -1,5 +1,6 @@
 package app.porcia.ui
 
+import app.porcia.ui.theme.PorciaMotion
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -28,8 +29,8 @@ private const val SEARCH_BAR = "search-bar"
 /** Держится до 60 % пути, потом быстро гаснет — под уже проявившимся новым содержимым. */
 private val LateFade = Easing { t -> ((t - 0.6f) / 0.4f).coerceIn(0f, 1f) }
 
-/** Пружина без отскока: капсула едет снизу вверх и растягивается одним движением. */
-private val Glide = BoundsTransform { _: Rect, _: Rect -> spring(dampingRatio = 0.92f, stiffness = 420f) }
+/** Тяжёлая пружина с едва заметной посадкой: капсула трогается, плывёт снизу вверх и растягивается одним движением. */
+private val Glide = BoundsTransform { _: Rect, _: Rect -> spring(dampingRatio = 0.86f, stiffness = 175f) }
 
 /**
  * Строка поиска внизу дневника и поле на экране поиска — одна капсула: при открытии поиска она
@@ -49,8 +50,8 @@ internal fun Modifier.searchMorph(enabled: Boolean = true): Modifier {
             animatedVisibilityScope = nav,
             // Уходящая капсула остаётся под приходящей до конца перехода: капсула всё время сплошная,
             // а новое содержимое проступает поверх старого.
-            enter = fadeIn(tween(240, delayMillis = 40)),
-            exit = fadeOut(tween(380, easing = LateFade)),
+            enter = fadeIn(tween(PorciaMotion.SHORT + 80, delayMillis = 70)),
+            exit = fadeOut(tween(PorciaMotion.MEDIUM + 80, easing = LateFade)),
             boundsTransform = Glide,
             resizeMode = SharedTransitionScope.ResizeMode.RemeasureToBounds,
             clipInOverlayDuringTransition = OverlayClip(CircleShape),

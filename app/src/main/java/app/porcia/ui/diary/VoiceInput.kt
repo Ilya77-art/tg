@@ -1,5 +1,6 @@
 package app.porcia.ui.diary
 
+import app.porcia.ui.theme.PorciaMotion
 import app.porcia.ui.components.gramTick
 import app.porcia.ui.components.stepGrams
 import app.porcia.ui.components.gramStep
@@ -653,10 +654,10 @@ private fun Stepper(grams: Double, onStep: (up: Boolean, phase: Int) -> Unit) {
             targetState = grams,
             transitionSpec = {
                 val up = targetState > initialState
-                val enter = androidx.compose.animation.slideInVertically(tween(140)) { h -> if (up) h / 2 else -h / 2 } +
-                    androidx.compose.animation.fadeIn(tween(140))
-                val exit = androidx.compose.animation.slideOutVertically(tween(110)) { h -> if (up) -h / 2 else h / 2 } +
-                    androidx.compose.animation.fadeOut(tween(90))
+                val enter = androidx.compose.animation.slideInVertically(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedDecelerate)) { h -> if (up) h / 2 else -h / 2 } +
+                    androidx.compose.animation.fadeIn(tween(PorciaMotion.SHORT, easing = PorciaMotion.EmphasizedDecelerate))
+                val exit = androidx.compose.animation.slideOutVertically(tween(PorciaMotion.QUICK + 30, easing = PorciaMotion.EmphasizedAccelerate)) { h -> if (up) -h / 2 else h / 2 } +
+                    androidx.compose.animation.fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate))
                 enter togetherWith exit
             },
             contentAlignment = Alignment.Center,

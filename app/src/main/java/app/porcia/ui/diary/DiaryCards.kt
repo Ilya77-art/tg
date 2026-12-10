@@ -1,5 +1,12 @@
 package app.porcia.ui.diary
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalViewConfiguration
+import kotlinx.coroutines.launch
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
@@ -352,23 +359,55 @@ private fun PhotoEntryRow(
     var coords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val grab = remember { floatArrayOf(0f, 0f) }
     val actions = LiftActions(onEdit = onClick, onAgain = onAgain, onDelete = onDelete, onMove = onMove)
+    // Удержание «заряжается»: пока палец лежит, строка постепенно вдавливается и темнеет — видно,
+    // что сейчас что-то случится. Отпустили раньше — пружинит обратно, и это был обычный тап.
+    val press = remember { MutableInteractionSource() }
+    val charge = remember { Animatable(0f) }
+    LaunchedEffect(press, reduced) {
+        if (reduced) return@LaunchedEffect
+        var job: kotlinx.coroutines.Job? = null
+        press.interactions.collect { i ->
+            when (i) {
+                is PressInteraction.Press -> {
+                    job?.cancel()
+                    job = launch { charge.animateTo(1f, tween(LIFT_HOLD_MS.toInt(), easing = PorciaMotion.EmphasizedAccelerate)) }
+                }
+                is PressInteraction.Release, is PressInteraction.Cancel -> {
+                    job?.cancel()
+                    job = launch { charge.animateTo(0f, PorciaMotion.release()) }
+                }
+            }
+        }
+    }
     // Только что записанное на миг подсвечивается — глаз сразу находит, куда легла еда.
     val glow = remember { Animatable(if (fresh && !reduced) 1f else 0f) }
     LaunchedEffect(Unit) {
         if (glow.value > 0f) {
-            kotlinx.coroutines.delay(450)
-            glow.animateTo(0f, tween(1800, easing = PorciaMotion.EmphasizedDecelerate))
+            kotlinx.coroutines.delay(600)
+            glow.animateTo(0f, tween(2400, easing = PorciaMotion.EmphasizedDecelerate))
         }
     }
+    val baseConfig = LocalViewConfiguration.current
+    val holdConfig = remember(baseConfig) { HoldConfig(baseConfig) }
+    CompositionLocalProvider(LocalViewConfiguration provides holdConfig) {
     Row(
         Modifier
             .fillMaxWidth()
             .onGloballyPositioned { coords = it }
             // Пока запись «в руке», на её месте пусто — она сама парит над дневником.
-            .graphicsLayer { alpha = if (lifted) 0f else 1f }
+            .graphicsLayer {
+                alpha = if (lifted) 0f else 1f
+                val sq = 1f - 0.03f * charge.value
+                scaleX = sq
+                scaleY = sq
+            }
             .clip(RoundedCornerShape(14.dp))
             .drawBehind {
                 if (glow.value > 0f) drawRect(Color.White.copy(alpha = 0.22f * glow.value))
+            }
+            .drawWithContent {
+                drawContent()
+                if (charge.value > 0.01f) drawRect(Color.Black.copy(alpha = 0.14f * charge.value))
             }
             .semantics {
                 customActions = Meal.entries.filter { it != e.meal }.map { m ->
@@ -376,6 +415,8 @@ private fun PhotoEntryRow(
                 }
             }
             .combinedClickable(
+                interactionSource = press,
+                indication = LocalIndication.current,
                 role = Role.Button,
                 onLongClickLabel = "Ещё действия",
                 onLongClick = {
@@ -392,6 +433,7 @@ private fun PhotoEntryRow(
             .heightIn(min = 48.dp),
     ) {
         EntryRowContent(e)
+    }
     }
 }
 
@@ -489,8 +531,9 @@ internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onM
                 AnimatedContent(
                     targetState = added,
                     transitionSpec = {
-                        (scaleIn(PorciaMotion.press(), initialScale = 0.3f) + fadeIn(tween(120)))
-                            .togetherWith(scaleOut(tween(120), targetScale = 0.3f) + fadeOut(tween(100)))
+                        // Галочка «впрыгивает» с отдачей, плюс уходит быстрее, чем она появляется.
+                        (scaleIn(PorciaMotion.detent(), initialScale = 0.3f) + fadeIn(tween(PorciaMotion.SHORT)))
+                            .togetherWith(scaleOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate), targetScale = 0.3f) + fadeOut(tween(PorciaMotion.QUICK)))
                     },
                     label = "chipIcon",
                 ) { yes ->

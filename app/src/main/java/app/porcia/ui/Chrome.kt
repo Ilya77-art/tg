@@ -125,9 +125,10 @@ internal fun rememberChromeState(): ChromeState {
     }
     state.pinned = rememberTouchExploration()
     LaunchedEffect(state, reduced) {
-        // Пружина без отскока и помягче: шапка чуть отстаёт от пальца и не дёргается от его дрожи.
+        // Пружина без отскока и тяжёлая: шапка заметно отстаёт от пальца, не дёргается от его дрожи
+        // и выплывает/уходит одним длинным движением.
         snapshotFlow { state.target }.collectLatest { to ->
-            if (reduced) state.progress.snapTo(to) else state.progress.animateTo(to, spring(dampingRatio = 1f, stiffness = 260f))
+            if (reduced) state.progress.snapTo(to) else state.progress.animateTo(to, spring(dampingRatio = 1f, stiffness = 150f))
         }
     }
     return state

@@ -299,7 +299,7 @@ private fun FatScale(sex: Sex, percent: Double) {
     // Метка «въезжает» на своё место по шкале.
     val slide = remember { Animatable(if (reduced) v.toFloat() else bounds.first().toFloat()) }
     LaunchedEffect(v) {
-        if (reduced) slide.snapTo(v.toFloat()) else slide.animateTo(v.toFloat(), spring(dampingRatio = 0.8f, stiffness = 90f))
+        if (reduced) slide.snapTo(v.toFloat()) else slide.animateTo(v.toFloat(), spring(dampingRatio = 0.78f, stiffness = 70f))
     }
     Canvas(
         Modifier

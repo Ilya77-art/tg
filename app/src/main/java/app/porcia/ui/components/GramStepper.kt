@@ -1,5 +1,7 @@
 package app.porcia.ui.components
 
+import app.porcia.ui.theme.PorciaMotion
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
@@ -66,9 +68,14 @@ fun HapticFeedback.gramTick(g: Double) {
     performHapticFeedback(if (g > 0 && g % 100.0 == 0.0) HapticFeedbackType.GestureThresholdActivate else HapticFeedbackType.SegmentFrequentTick)
 }
 
+/** Сколько держать «−»/«+», прежде чем шаги пойдут сами. */
+private const val HOLD_REPEAT_MS = 480L
+
 /**
- * Кнопка «−» или «+», которую можно держать: первый шаг — сразу при касании (phase 0), через 0,4 с —
- * повтор (phase 1–3), всё чаще и всё крупнее ([stepGrams]). Кнопка чуть утапливается под пальцем.
+ * Кнопка «−» или «+», которую можно держать. Короткое нажатие — один шаг (phase 0) в момент
+ * отпускания: палец, скользнувший по кнопке при прокрутке, ничего не меняет. Удержание дольше
+ * [HOLD_REPEAT_MS] — щелчок, шаг и повтор (phase 1–3), всё чаще и всё крупнее ([stepGrams]).
+ * Кнопка тяжело утапливается под пальцем и с отдачей возвращается.
  */
 @Composable
 fun RepeatStepButton(
@@ -83,7 +90,12 @@ fun RepeatStepButton(
     val step by rememberUpdatedState(onStep)
     val scope = rememberCoroutineScope()
     var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(if (pressed) 0.86f else 1f, spring(dampingRatio = 0.55f, stiffness = 900f), label = "stepScale")
+    val haptics = LocalHapticFeedback.current
+    val scale by animateFloatAsState(
+        if (pressed) 0.86f else 1f,
+        if (pressed) PorciaMotion.press() else PorciaMotion.release(),
+        label = "stepScale",
+    )
     val cs = MaterialTheme.colorScheme
     Box(
         modifier
@@ -109,9 +121,14 @@ fun RepeatStepButton(
                 awaitEachGesture {
                     awaitFirstDown().consume()
                     pressed = true
-                    step(0)
+                    var holding = false
                     val repeat = scope.launch {
-                        delay(400)
+                        delay(HOLD_REPEAT_MS)
+                        holding = true
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        step(0)
+                        // Пауза после первого шага: видно, что «поехало», прежде чем побежит счёт.
+                        delay(320)
                         var n = 0
                         while (true) {
                             val phase = when {
@@ -121,12 +138,13 @@ fun RepeatStepButton(
                             }
                             step(phase)
                             n++
-                            delay(if (phase == 3) 90 else 120)
+                            delay(if (phase == 3) 100 else 140)
                         }
                     }
                     // Отпустили, увели палец или кнопка стала недоступной — повтор останавливается.
                     try {
-                        waitForUpOrCancellation()
+                        val up = waitForUpOrCancellation()
+                        if (up != null && !holding) step(0)
                     } finally {
                         repeat.cancel()
                         pressed = false

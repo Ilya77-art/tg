@@ -69,17 +69,18 @@ internal fun ScanLock(hit: ScanHit, preview: Rect, guide: Rect, card: Rect, onDo
     val veil = remember { Animatable(0f) }
     val done by rememberUpdatedState(onDone)
     LaunchedEffect(hit) {
-        // Уголки «хватают» код с лёгким перелётом.
-        launch { lock.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = 520f)) }
-        delay(110)
+        // Четыре фазы. Захват: уголки «хватают» код с перелётом. Вспышка: код подсвечивается.
+        // Пауза: кадр замер — видно, что именно поймано. Перетекание: рамка тяжело растёт в карточку.
+        launch { lock.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 300f)) }
+        delay(160)
         launch {
             flash.snapTo(1f)
-            flash.animateTo(0f, tween(420, easing = PorciaMotion.EmphasizedDecelerate))
+            flash.animateTo(0f, tween(PorciaMotion.LONG - 160, easing = PorciaMotion.EmphasizedDecelerate))
         }
-        delay(300)
-        launch { veil.animateTo(1f, tween(420, easing = PorciaMotion.EmphasizedDecelerate)) }
-        morph.animateTo(1f, tween(460, easing = PorciaMotion.Emphasized))
-        delay(80)
+        delay(380)
+        launch { veil.animateTo(1f, tween(PorciaMotion.MEDIUM + 120, easing = PorciaMotion.EmphasizedDecelerate)) }
+        morph.animateTo(1f, tween(PorciaMotion.LONG - 100, easing = PorciaMotion.Heavy))
+        delay(120)
         done()
     }
     val pad = with(density) { 10.dp.toPx() }

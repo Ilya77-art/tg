@@ -1,5 +1,6 @@
 package app.porcia.ui.diary
 
+import app.porcia.ui.theme.PorciaMotion
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.SweepGradient
@@ -202,7 +203,7 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
     val shown = arcs.mapIndexed { i, a ->
         val anim = remember { Animatable(if (reduced) a.fraction else 0f) }
         LaunchedEffect(a.fraction, reduced) {
-            if (reduced) anim.snapTo(a.fraction) else anim.animateTo(a.fraction, spring(dampingRatio = 0.9f, stiffness = 60f - i * 8f))
+            if (reduced) anim.snapTo(a.fraction) else anim.animateTo(a.fraction, spring(dampingRatio = 0.9f, stiffness = 42f - i * 6f))
         }
         anim
     }
@@ -221,9 +222,9 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
         newly.forEachIndexed { k, i ->
             launch {
-                delay(k * 140L)
+                delay(k * 180L)
                 glints[i].snapTo(0f)
-                glints[i].animateTo(1f, tween(1100, easing = LinearOutSlowInEasing))
+                glints[i].animateTo(1f, tween(PorciaMotion.XLONG + 250, easing = LinearOutSlowInEasing))
                 glints[i].snapTo(0f)
             }
         }

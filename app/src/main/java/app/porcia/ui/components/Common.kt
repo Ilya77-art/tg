@@ -330,7 +330,7 @@ fun Meter(
     val reduced = LocalReducedMotion.current
     val anim = remember { Animatable(if (reduced) target else 0f) }
     LaunchedEffect(target) {
-        if (reduced) anim.snapTo(target) else anim.animateTo(target, tween(650, easing = PorciaMotion.Emphasized))
+        if (reduced) anim.snapTo(target) else anim.animateTo(target, tween(PorciaMotion.LONG + 140, easing = PorciaMotion.Heavy))
     }
     val track = LocalPlateColors.current.meterTrack
     Canvas(modifier.fillMaxWidth().height(height)) {
@@ -450,8 +450,8 @@ fun Disclosure(title: String, modifier: Modifier = Modifier, content: @Composabl
         }
         AnimatedVisibility(
             open,
-            enter = expandVertically(PorciaMotion.spatial<IntSize>()) + fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 60)),
-            exit = shrinkVertically(PorciaMotion.spatial<IntSize>()) + fadeOut(tween(PorciaMotion.SHORT)),
+            enter = expandVertically(PorciaMotion.settle<IntSize>()) + fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 120, easing = PorciaMotion.EmphasizedDecelerate)),
+            exit = shrinkVertically(PorciaMotion.settle<IntSize>()) + fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)),
         ) { Column(content = content) }
     }
 }

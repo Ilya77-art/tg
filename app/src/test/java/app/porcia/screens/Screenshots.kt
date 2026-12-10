@@ -100,13 +100,14 @@ abstract class ScreenshotTour(private val dark: Boolean) {
         // Смахивание записи: палец ещё на экране — видна подложка удаления.
         compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput {
             down(centerRight - Offset(20f, 0f))
-            moveBy(Offset(-width * 0.25f, 0f))
-            moveBy(Offset(-width * 0.25f, 0f))
+            moveBy(Offset(-width * 0.3f, 0f))
+            moveBy(Offset(-width * 0.3f, 0f))
         }
-        compose.mainClock.advanceTimeBy(300)
+        // За серединой — «защёлка»: подложка налилась красным, корзина вздрогнула и стала крупнее.
+        compose.mainClock.advanceTimeBy(400)
         compose.onRoot().captureRoboImage("build/screens/$folder/01b_diary_swipe.png")
         compose.onAllNodes(hasText("Кофе с молоком"))[0].performTouchInput {
-            moveBy(Offset(width * 0.5f, 0f))
+            moveBy(Offset(width * 0.6f, 0f))
             up()
         }
         settle()
