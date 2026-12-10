@@ -113,6 +113,15 @@ interface PhotoChoiceDao {
     suspend fun record(label: String, foodId: String, time: Long = System.currentTimeMillis()) {
         if (increment(label, foodId, time) == 0) insert(PhotoChoiceEntity(label, foodId, 1, time))
     }
+
+    @Query("SELECT * FROM photo_choices ORDER BY count DESC, updatedAt DESC")
+    suspend fun all(): List<PhotoChoiceEntity>
+
+    @Query("DELETE FROM photo_choices WHERE label = :label AND foodId = :foodId")
+    suspend fun forget(label: String, foodId: String)
+
+    @Query("DELETE FROM photo_choices")
+    suspend fun clear()
 }
 
 @Dao
@@ -128,6 +137,9 @@ interface PhotoMemoryDao {
 
     @Query("DELETE FROM photo_memory")
     suspend fun clear()
+
+    @Query("SELECT COUNT(*) FROM photo_memory")
+    suspend fun count(): Int
 }
 
 /** Продукты в кладовой вместе с их карточками — для списка «Дома» и идей, что приготовить. */

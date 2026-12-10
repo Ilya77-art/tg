@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
 import app.porcia.ui.sheet.sheetBarInsets
@@ -401,7 +402,7 @@ fun SearchScreen(
                 }
                 pasteNote?.let { NoteText(it, Modifier.padding(bottom = 10.dp)) }
             }
-            LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp)) {
+            LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp), flingBehavior = heavyFling()) {
                 item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
                 if (results.isEmpty()) {
                     item {

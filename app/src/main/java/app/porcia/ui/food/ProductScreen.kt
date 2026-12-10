@@ -1,5 +1,7 @@
 package app.porcia.ui.food
 
+import kotlinx.coroutines.flow.first
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.sheet.sheetShared
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
@@ -208,9 +210,16 @@ class ProductViewModel(
     /** Код не нашёлся или нашлось только название: показываем поиск похожего. */
     val showFinder: Boolean get() = barcode != null && state is ProductState.Form && productId == null
 
+    /** Мерка руки под рост из профиля: порция «ладонью», когда весов нет. */
+    var handScale by mutableStateOf(1.0)
+        private set
+
     init {
         load()
         watchPreview()
+        viewModelScope.launch {
+            handScale = app.porcia.domain.food.HandPortions.scale(container.profileStore.profile.first()?.heightCm)
+        }
     }
 
     /** Пересчитываем оценку, когда в форме меняется состав или цифры (с паузой, чтобы не на каждую букву). */
@@ -758,7 +767,7 @@ fun ProductScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .then(if (bar) Modifier else Modifier.imePadding())
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), flingBehavior = heavyFling())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -828,6 +837,7 @@ fun ProductScreen(
                                 )
                             }
                         }
+                        if (recipe == null) HandChips(p, vm.handScale, vm.grams) { vm.grams = it }
                         val g = parseNumber(vm.grams) ?: 0.0
                         val f = g / 100.0
                         Spacer(Modifier.height(8.dp))
@@ -1131,6 +1141,39 @@ private fun ProductPhoto(barcode: String, modifier: Modifier = Modifier) {
 }
 
 internal fun isStoreCode(code: String): Boolean = code.length == 13 && code[0] == '2' && code.all { it in '0'..'9' }
+
+/**
+ * Без весов — меркой руки: «Ладонь ≈ 110 г», «Кулак ≈ 190 г». Граммы — по типу продукта и
+ * росту из профиля (рука растёт вместе с человеком). Под чипами — как мерить выбранной меркой.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HandChips(p: ProductEntity, scale: Double, grams: String, onGrams: (String) -> Unit) {
+    val hands = remember(p.id, p.name, scale) {
+        app.porcia.domain.food.HandPortions.suggest(p.name, p.kcal100, p.protein100, p.fat100, p.carbs100, scale)
+    }
+    if (hands.isEmpty()) return
+    Spacer(Modifier.height(10.dp))
+    Text("Без весов", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Spacer(Modifier.height(4.dp))
+    var chosen by remember(p.id) { mutableStateOf<app.porcia.domain.food.HandPortions.Hand?>(null) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        hands.forEach { (hand, g) ->
+            val text = fmtInt(g).replace(" ", "").replace("\u00A0", "")
+            FilterChip(
+                selected = grams == text && chosen == hand,
+                onClick = {
+                    chosen = hand
+                    onGrams(text)
+                },
+                label = { Text("${hand.title} ≈ $text г") },
+            )
+        }
+    }
+    chosen?.takeIf { c -> hands.any { it.first == c && fmtInt(it.second).replace(" ", "").replace("\u00A0", "") == grams } }?.let {
+        NoteText("${it.title}: ${it.hint}. Это оценка — весы точнее.")
+    }
+}
 
 /** Порции блюда по рецепту: ½, 1, 1½, 2 — с граммами, чтобы было видно, сколько это на весах. */
 @OptIn(ExperimentalLayoutApi::class)

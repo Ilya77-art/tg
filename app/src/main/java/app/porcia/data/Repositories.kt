@@ -20,6 +20,7 @@ import app.porcia.data.remote.BarcodeLookup
 import app.porcia.data.remote.OpenFoodFactsClient
 import app.porcia.data.remote.ProductSearch
 import app.porcia.domain.DayIntake
+import app.porcia.domain.food.FoodRanking
 import app.porcia.domain.food.Nutrient
 import app.porcia.domain.food.Nutrients
 import app.porcia.domain.food.PhotoMemory
@@ -36,6 +37,9 @@ import java.io.File
 import java.time.LocalDate
 
 /** Записанная еда: [ids] — номера новых строк дневника, [seq] растёт с каждой записью. */
+/** Чему научилось распознавание: модель видела [seenId], человек записал [chosenId] — [count] раз. */
+data class LearnedCorrection(val seenId: String, val chosenId: String, val count: Int)
+
 data class LoggedFood(val seq: Long, val entries: List<FoodEntryEntity>, val ids: Set<Long>, val at: Long)
 
 class DiaryRepository(
@@ -92,6 +96,28 @@ class DiaryRepository(
     suspend fun rememberPhotoChoice(labels: List<String>, foodIds: List<String>) {
         val dao = photoChoices ?: return
         labels.forEach { label -> foodIds.forEach { id -> dao.record(label, id) } }
+    }
+
+    /**
+     * Исправления распознавания: модель первой назвала [seenId], а записали [chosenId].
+     * Совпадения (модель угадала) не показываем — это не исправление.
+     */
+    suspend fun photoCorrections(): List<LearnedCorrection> =
+        photoChoices?.all().orEmpty()
+            .filter { it.label.startsWith("z:") && it.label.removePrefix("z:") != it.foodId }
+            .map { LearnedCorrection(it.label.removePrefix("z:"), it.foodId, it.count) }
+
+    suspend fun forgetCorrection(c: LearnedCorrection) {
+        photoChoices?.forget(FoodRanking.choiceKey(c.seenId), c.chosenId)
+    }
+
+    /** Сколько снимков помнит личная память распознавания. */
+    suspend fun rememberedPhotos(): Int = photoMemory?.count() ?: 0
+
+    /** Забыть всё, чему распознавание научилось: исправления и прошлые снимки. */
+    suspend fun forgetPhotoLearning() {
+        photoChoices?.clear()
+        photoMemory?.clear()
     }
 
     /** Добавить без подсказки — например, вернуть удалённую запись. */

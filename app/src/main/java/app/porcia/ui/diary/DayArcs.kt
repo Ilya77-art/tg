@@ -69,6 +69,7 @@ import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalReducedMotion
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -229,6 +230,34 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
             }
         }
     }
+    // Добавили еду — дуга «наливается»: по её концу пробегает волна, как по жидкости в сосуде,
+    // и конец на миг набухает каплей. Перебор калорий — один глухой удар вместо тревоги.
+    val porcia = app.porcia.ui.theme.rememberPorciaHaptics()
+    val waves = remember { List(arcs.size) { Animatable(0f) } }
+    val eaten = arcs.map { it.eaten }
+    val over = arcs.first().overBy != null
+    val before = remember { arrayOfNulls<Triple<java.time.LocalDate, List<Double>, Boolean>>(1) }
+    LaunchedEffect(day, eaten, over) {
+        val prev = before[0]
+        before[0] = Triple(day, eaten, over)
+        if (prev == null || prev.first != day) return@LaunchedEffect
+        if (over && !prev.third) {
+            launch {
+                delay(500)
+                porcia.over()
+            }
+        }
+        if (reduced) return@LaunchedEffect
+        eaten.indices.filter { eaten[it] > prev.second.getOrElse(it) { 0.0 } + 0.5 && arcs[it].target > 0 }.forEachIndexed { k, i ->
+            launch {
+                // Волна догоняет заливку, когда та уже поехала.
+                delay(160L + k * 110L)
+                waves[i].snapTo(0.001f)
+                waves[i].animateTo(1f, tween(1500, easing = androidx.compose.animation.core.LinearEasing))
+                waves[i].snapTo(0f)
+            }
+        }
+    }
     Canvas(Modifier.fillMaxSize()) {
         val cx = size.width / 2
         val cy = g.centerY.toPx()
@@ -268,6 +297,8 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
                         c.drawArc(RectF(cx - hr, cy - hr, cx + hr, cy + hr), START + inset, fill - inset * 2, false, gloss)
                     }
                 }
+                val wv = waves[i].value
+                if (wv > 0f && wv < 1f && fill > 4f) drawWave(c, oval, cx, cy, r, sw, fill, wv, light)
                 drawLabels(c, a, cx, cy, r, sw, fill, text, strong, faint, dark)
                 val gl = glints[i].value
                 if (gl > 0f && gl < 1f) {
@@ -285,6 +316,33 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
             }
         }
     }
+}
+
+/**
+ * Волна у конца заливки: поверхность «жидкости» вздымается гребнями, бегущими к концу дуги,
+ * и затухает; сам конец набухает каплей и оседает. [wv] — ход волны от 0 до 1.
+ */
+private fun drawWave(c: android.graphics.Canvas, oval: RectF, cx: Float, cy: Float, r: Float, sw: Float, fill: Float, wv: Float, light: Color) {
+    val fade = 1f - wv
+    val amp = sw * 0.3f * fade * fade
+    val span = minOf(42f, fill)
+    val head = START + fill
+    val steps = 18
+    val seg = span / steps
+    val paint = strokePaint(sw).apply { strokeCap = Paint.Cap.BUTT }
+    for (k in 0 until steps) {
+        val t = (k + 0.5f) / steps
+        val phase = (t * 2.2f - wv * 4.2f) * 2f * PI.toFloat()
+        // Гребни растут к концу дуги — там «жидкость» только что прибыла.
+        val bump = sin(phase) * t
+        if (bump <= 0f) continue
+        paint.strokeWidth = sw + 2f * amp * bump
+        paint.color = light.copy(alpha = 0.45f + 0.55f * t).toArgb()
+        c.drawArc(oval, head - span + k * seg, seg + 0.4f, false, paint)
+    }
+    val rad = Math.toRadians(head.toDouble())
+    val drop = sw / 2f * (1f + 0.32f * sin(wv * PI.toFloat() * 3f) * fade)
+    c.drawCircle(cx + r * cos(rad).toFloat(), cy + r * kotlin.math.sin(rad).toFloat(), drop, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = light.toArgb() })
 }
 
 private fun strokePaint(width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {

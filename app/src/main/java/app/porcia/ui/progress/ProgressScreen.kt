@@ -1,5 +1,6 @@
 package app.porcia.ui.progress
 
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.reportShortcut
 import app.porcia.QuickAction
 import androidx.compose.runtime.LaunchedEffect
@@ -233,6 +234,7 @@ fun ProgressScreen(
     val insights by vm.insights.collectAsStateWithLifecycle()
     val challenges by vm.challenges.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val porcia = app.porcia.ui.theme.rememberPorciaHaptics()
     // Диалог веса: сегодня (новое взвешивание) или правка записи из списка.
     var weightDay by remember { mutableStateOf<LocalDate?>(null) }
     var fromList by remember { mutableStateOf(false) }
@@ -258,7 +260,7 @@ fun ProgressScreen(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(scroll)
+                .verticalScroll(scroll, flingBehavior = heavyFling())
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = app.porcia.ui.chromeTopSpace() + 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -336,8 +338,15 @@ fun ProgressScreen(
                 challenges,
                 onStart = vm::startChallenge,
                 onStop = vm::stopChallenge,
-                onFinish = vm::finishChallenge,
-                onRepeat = vm::repeatChallenge,
+                // Пройденный челлендж — рекорд: нарастающая волна вибрации.
+                onFinish = { p ->
+                    if (p.passed) porcia.record()
+                    vm.finishChallenge(p)
+                },
+                onRepeat = { p ->
+                    if (p.passed) porcia.record()
+                    vm.repeatChallenge(p)
+                },
                 modifier = Modifier.appear(4),
             )
 
@@ -449,6 +458,7 @@ fun ProgressScreen(
             confirmButton = {
                 TextButton(enabled = value != null, onClick = {
                     value?.let {
+                        if (isWeightRecord(it, day, ui.allWeights, ui.profile)) porcia.record()
                         vm.setWeight(day, it)
                         if (!fromList) reportShortcut(context, QuickAction.WEIGH)
                     }
@@ -539,4 +549,15 @@ private fun calorieBars(ui: ProgressUi): List<BarDatum> {
         val values = (0L until 7L).mapNotNull { byDay[start.plusDays(it).toEpochDay()] }.filter { it > 0 }
         BarDatum(start, "нед. ${fmtShortDate(start)}", if (values.isEmpty()) 0.0 else values.average())
     }
+}
+
+/**
+ * Новый рекорд веса: меньше всех прежних взвешиваний, если цель — похудеть (больше всех — если
+ * набрать). Нужны хотя бы два прежних взвешивания, иначе «рекордом» станет второе же.
+ */
+internal fun isWeightRecord(kg: Double, day: LocalDate, all: List<WeightEntity>, profile: StoredProfile?): Boolean {
+    val p = profile ?: return false
+    val before = all.filter { it.epochDay != day.toEpochDay() }.map { it.weightKg }
+    if (before.size < 2 || p.targetWeightKg == p.startWeightKg) return false
+    return if (p.targetWeightKg < p.startWeightKg) kg < before.min() - 0.05 else kg > before.max() + 0.05
 }

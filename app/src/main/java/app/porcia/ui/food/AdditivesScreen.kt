@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
 import app.porcia.ui.sheet.sheetBarInsets
@@ -68,7 +69,7 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
             )
         },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding), flingBehavior = heavyFling()) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp)) {
                     OutlinedTextField(

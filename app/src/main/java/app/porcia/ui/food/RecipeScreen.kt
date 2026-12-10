@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.theme.heavyFling
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
@@ -248,7 +249,7 @@ fun RecipeScreen(vm: RecipeViewModel, onBack: () -> Unit, onSaved: (String) -> U
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), flingBehavior = heavyFling())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {

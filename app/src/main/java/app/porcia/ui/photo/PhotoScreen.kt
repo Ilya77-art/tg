@@ -1,5 +1,8 @@
 package app.porcia.ui.photo
 
+import androidx.compose.material.icons.outlined.Gesture
+import androidx.compose.material.icons.outlined.Straighten
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.sheet.CameraMode
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
@@ -362,6 +365,59 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         if (!isOnPlate(food)) items += PlateItem(food)
     }
 
+    /** Что нашлось в обведённом месте снимка. */
+    var lasso by mutableStateOf<LassoState>(LassoState.Idle)
+        private set
+    private var lassoJob: Job? = null
+
+    /** Обведённые блюда: вектор кусочка снимка и что это оказалось — запомним при записи. */
+    private val learned = mutableListOf<Pair<FloatArray, String>>()
+
+    /** Разглядеть только обведённое: кусок снимка [box] (в долях кадра) с небольшим запасом по краям. */
+    fun lookAt(file: File, box: androidx.compose.ui.geometry.Rect) {
+        lassoJob?.cancel()
+        lasso = LassoState.Looking
+        lassoJob = viewModelScope.launch {
+            lasso = try {
+                val crop = withContext(Dispatchers.Default) {
+                    val src = photo ?: android.graphics.BitmapFactory.decodeFile(file.path) ?: error("снимок не читается")
+                    val padX = box.width * 0.08f
+                    val padY = box.height * 0.08f
+                    val l = ((box.left - padX).coerceAtLeast(0f) * src.width).toInt()
+                    val t = ((box.top - padY).coerceAtLeast(0f) * src.height).toInt()
+                    val r = ((box.right + padX).coerceAtMost(1f) * src.width).toInt().coerceAtLeast(l + 8).coerceAtMost(src.width)
+                    val b = ((box.bottom + padY).coerceAtMost(1f) * src.height).toInt().coerceAtLeast(t + 8).coerceAtMost(src.height)
+                    Bitmap.createBitmap(src, l, t, r - l, b - t)
+                }
+                val found = container.foodRecognizer.recognize(crop)
+                LassoState.Found(if (found.notFood) emptyList() else found.candidates, found.embedding)
+            } catch (e: ModelMissingException) {
+                LassoState.Failed("Модель распознавания ещё не скачана. Найдите блюдо в справочнике.")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                LassoState.Failed("Не получилось разглядеть: ${e.message ?: "ошибка"}. Найдите блюдо в справочнике.")
+            }
+        }
+    }
+
+    fun resetLasso() {
+        lassoJob?.cancel()
+        lasso = LassoState.Idle
+    }
+
+    /** Блюдо из обведённого места — на тарелку; его вид запомним, чтобы в следующий раз узнать сразу. */
+    fun addFromLasso(food: CatalogFood, embedding: FloatArray?) {
+        add(food)
+        embedding?.let { learned += it to food.id }
+        lasso = LassoState.Idle
+    }
+
+    /** Граммы по мерке на снимке. */
+    fun setGrams(item: PlateItem, grams: Double) {
+        item.grams = fmtInt(grams).replace(" ", "").replace("\u00A0", "")
+    }
+
     fun remove(item: PlateItem) {
         items.remove(item)
     }
@@ -409,6 +465,8 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         val ids = items.filter { it.g > 0 }.map { it.food.id }
         recognition.choiceKey?.let { container.diary.rememberPhotoChoice(listOf(it), ids) }
         recognition.embedding?.let { container.diary.rememberPhoto(it, ids) }
+        // Обведённое вручную — отдельная память: так соус или хлеб с краю узнаются и в целом кадре.
+        learned.filter { it.second in ids }.forEach { (e, id) -> container.diary.rememberPhoto(e, listOf(id)) }
     }
 }
 
@@ -457,7 +515,7 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), flingBehavior = heavyFling())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -619,6 +677,37 @@ private fun ResultContent(
     Box {
         PhotoPreview(s.file)
         PhotoReveal(s.file.path, labels)
+    }
+    // Поправить снимок рукой: обвести то, что не заметили, и измерить порцию по вилке или карте.
+    var markup by remember { mutableStateOf<String?>(null) }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilledTonalButton(
+            onClick = { markup = "lasso" },
+            modifier = Modifier.weight(1f).height(44.dp),
+            contentPadding = PaddingValues(horizontal = 10.dp),
+        ) {
+            Icon(Icons.Outlined.Gesture, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Обвести пропущенное", maxLines = 1)
+        }
+        if (vm.items.isNotEmpty()) {
+            androidx.compose.material3.FilledTonalButton(
+                onClick = { markup = "measure" },
+                modifier = Modifier.weight(1f).height(44.dp),
+                contentPadding = PaddingValues(horizontal = 10.dp),
+            ) {
+                Icon(Icons.Outlined.Straighten, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Мерка: карта, вилка", maxLines = 1)
+            }
+        }
+    }
+    when (markup) {
+        "lasso" -> LassoDialog(vm, s.file, onDismiss = { markup = null }, onSearch = {
+            markup = null
+            onSearch("")
+        })
+        "measure" -> MeasureDialog(s.file, vm.items.toList(), onDismiss = { markup = null }, onGrams = vm::setGrams)
     }
 
     SectionCard(Modifier.appear(1)) {

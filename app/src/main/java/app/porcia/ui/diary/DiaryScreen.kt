@@ -529,6 +529,7 @@ fun DiaryScreen(
     val logged by vm.lastLogged.collectAsStateWithLifecycle()
     val reduced = LocalReducedMotion.current
     val haptics = LocalHapticFeedback.current
+    val porcia = app.porcia.ui.theme.rememberPorciaHaptics()
     // Только что записанное (последние секунды) — эти строки на миг подсвечиваются.
     val freshIds = logged?.takeIf { System.currentTimeMillis() - it.at < 8_000 }?.ids.orEmpty()
 
@@ -699,6 +700,8 @@ fun DiaryScreen(
         }
         val target = ui.entries.firstOrNull { it.id in l.ids } ?: return@LaunchedEffect
         handledSeq = l.seq
+        // Запись легла — мягкий двойной щелчок, откуда бы её ни добавили.
+        porcia.added()
         delay(260)
         val key = target.meal.name
         val info = list.layoutInfo
@@ -745,6 +748,8 @@ fun DiaryScreen(
                     .graphicsLayer { if (!reduced) translationY = pull.visual },
                 state = list,
                 contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom),
+                // Список с весом: после взмаха проезжает меньше и раньше оседает.
+                flingBehavior = app.porcia.ui.theme.heavyFling(),
             ) {
                 item(key = "hero") {
                     ui.plan?.let { plan ->

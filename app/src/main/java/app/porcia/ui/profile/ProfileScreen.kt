@@ -1,5 +1,6 @@
 package app.porcia.ui.profile
 
+import app.porcia.ui.theme.heavyFling
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.porcia.ui.update.updateSubtitle
 import app.porcia.ui.update.updateBadge
@@ -61,11 +62,22 @@ import app.porcia.ui.theme.LocalPlateColors
 import app.porcia.ui.theme.appear
 import app.porcia.ui.components.SectionCard
 import app.porcia.ui.fmtKg
+import app.porcia.ui.plural
+import app.porcia.data.LearnedCorrection
+import androidx.compose.foundation.layout.Row
+import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+/** Чему научилось распознавание по фото. [rows] — «видела → записали» с названиями. */
+data class PhotoLearning(val photos: Int, val rows: List<LearnedRow>) {
+    val isEmpty get() = photos == 0 && rows.isEmpty()
+}
+
+data class LearnedRow(val correction: LearnedCorrection, val seen: String, val chosen: String)
 
 data class ProfileUi(
     val loaded: Boolean = false,
@@ -96,6 +108,33 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
     fun cancelFoodModel() = container.cancelFoodModel()
 
     fun deleteFoodModel() = container.deleteFoodModel()
+
+    var learning by mutableStateOf<PhotoLearning?>(null)
+        private set
+
+    init {
+        loadLearning()
+    }
+
+    fun loadLearning() = viewModelScope.launch {
+        val names = { id: String -> container.catalog[id]?.name }
+        val rows = container.diary.photoCorrections().mapNotNull { c ->
+            val seen = names(c.seenId) ?: return@mapNotNull null
+            val chosen = names(c.chosenId) ?: return@mapNotNull null
+            LearnedRow(c, seen, chosen)
+        }
+        learning = PhotoLearning(container.diary.rememberedPhotos(), rows.take(12))
+    }
+
+    fun forget(row: LearnedRow) = viewModelScope.launch {
+        container.diary.forgetCorrection(row.correction)
+        learning = learning?.let { it.copy(rows = it.rows - row) }
+    }
+
+    fun forgetAll() = viewModelScope.launch {
+        container.diary.forgetPhotoLearning()
+        learning = PhotoLearning(0, emptyList())
+    }
 
     val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
@@ -151,7 +190,7 @@ fun ProfileScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(rememberScrollState(), flingBehavior = heavyFling())
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -271,6 +310,9 @@ fun ProfileScreen(
                     onClick = { updateSheet = true },
                 )
             }
+            vm.learning?.takeUnless { it.isEmpty }?.let { learning ->
+                PhotoLearningCard(learning, onForget = vm::forget, onForgetAll = vm::forgetAll)
+            }
             if (updateSheet) {
                 UpdateSheet(context.container.updates, onDismiss = { updateSheet = false })
             }
@@ -302,6 +344,53 @@ private fun ModelState.describe(): String {
 }
 
 /** Скачать, отменить или удалить модель — по тому, в каком она состоянии. */
+/**
+ * Видно, чему распознавание научилось на ваших исправлениях: «Рис → Булгур · 3 раза».
+ * Всё хранится только на телефоне; любое исправление можно забыть.
+ */
+@Composable
+private fun PhotoLearningCard(
+    learning: PhotoLearning,
+    onForget: (LearnedRow) -> Unit,
+    onForgetAll: () -> Unit,
+) {
+    var confirm by remember { mutableStateOf(false) }
+    SectionCard(Modifier.appear(4), title = "Распознавание учится", icon = PlateIcons.Camera, hue = LocalHues.current.berry) {
+        Text(
+            buildString {
+                append("Запомнено снимков: ${learning.photos}")
+                if (learning.rows.isNotEmpty()) append(" · исправлений: ${learning.rows.size}")
+            },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        learning.rows.forEach { row ->
+            HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("${row.seen} → ${row.chosen}", style = MaterialTheme.typography.bodyLarge, maxLines = 2)
+                    Text(
+                        "${row.correction.count} ${plural(row.correction.count, "раз", "раза", "раз")}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = { onForget(row) }) { Text("Забыть") }
+            }
+        }
+        NoteText("Без интернета: исправления и отпечатки снимков (не сами фото) хранятся только на телефоне.")
+        TextButton(onClick = { confirm = true }) { Text("Забыть всё") }
+    }
+    if (confirm) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Забыть всё?") },
+            text = { Text("Распознавание перестанет учитывать ваши прошлые фото и исправления.") },
+            confirmButton = { TextButton(onClick = { onForgetAll(); confirm = false }) { Text("Забыть") } },
+            dismissButton = { TextButton(onClick = { confirm = false }) { Text("Отмена") } },
+        )
+    }
+}
+
 @Composable
 private fun FoodModelDialog(
     state: ModelState,

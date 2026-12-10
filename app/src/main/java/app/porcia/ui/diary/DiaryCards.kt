@@ -522,7 +522,7 @@ internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onM
             val added = done == f.name
             Pill(
                 onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    // Отклик — двойной «тук-тук» дневника, когда запись ляжет.
                     done = f.name
                     onAdd(f)
                 },

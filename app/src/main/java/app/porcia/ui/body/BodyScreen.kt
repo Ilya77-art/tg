@@ -1,5 +1,6 @@
 package app.porcia.ui.body
 
+import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.components.ScanSweep
 import app.porcia.domain.advice.AdviceAction
 import app.porcia.domain.advice.AdvicePlace
@@ -163,7 +164,7 @@ fun BodyScreen(vm: BodyViewModel, onAction: (AdviceAction) -> Unit = {}) {
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(scroll)
+                .verticalScroll(scroll, flingBehavior = heavyFling())
                 .navigationBarsPadding()
                 .padding(start = 16.dp, end = 16.dp, top = app.porcia.ui.chromeTopSpace() + 4.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

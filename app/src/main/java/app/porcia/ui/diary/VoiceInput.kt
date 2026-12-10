@@ -574,10 +574,7 @@ internal fun VoiceSheet(
                     }
                 }
                 Button(
-                    onClick = {
-                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                        onAdd(picks.filter { it.included })
-                    },
+                    onClick = { onAdd(picks.filter { it.included }) },
                     enabled = count > 0,
                     modifier = Modifier.weight(1f).height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = navAccent(), contentColor = Color.White),
