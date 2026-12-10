@@ -174,6 +174,8 @@ sealed interface PhotoState {
 
 /** Длинная сторона снимка для чтения текста: мелкий шрифт чека должен остаться читаемым. */
 private const val TEXT_SIDE = 2400
+private const val PRINTED_FOLDER = "printed"
+private const val PRINTED_KEEP_MS = 24L * 60 * 60 * 1000
 
 /** Покупка из чека: что напечатано, что нашли в справочнике, брать ли и сколько штук. */
 class ReceiptRow(val item: ReceiptText.Item, food: CatalogFood?) {
@@ -254,7 +256,9 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
     private suspend fun readPrinted(context: Context, uri: Uri, what: CameraMode) {
         val app = context.applicationContext
         val (file, bitmap) = try {
-            ImageTools.prepare(app, uri, "food").file to ImageTools.decode(app, uri, TEXT_SIDE)
+            // Меню и чек в дневник не попадают: держим их отдельно от фото еды и стираем через сутки.
+            withContext(Dispatchers.IO) { ImageTools.forgetOlder(app, PRINTED_FOLDER, PRINTED_KEEP_MS) }
+            ImageTools.prepare(app, uri, PRINTED_FOLDER).file to ImageTools.decode(app, uri, TEXT_SIDE)
         } catch (e: Exception) {
             state = PhotoState.Failed(null, ImageTools.describe(e))
             return

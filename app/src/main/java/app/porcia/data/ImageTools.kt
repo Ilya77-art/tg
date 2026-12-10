@@ -46,7 +46,7 @@ object ImageTools {
 
     /**
      * Читает фото, поворачивает по EXIF, уменьшает и сохраняет копию в папку приложения
-     * ([folder] — «food» или «body»). Возвращает файл и картинку для распознавания на телефоне.
+     * ([folder] — «food», «body» или «printed»). Возвращает файл и картинку для распознавания на телефоне.
      * Ошибки — [PhotoException] с понятным текстом.
      */
     suspend fun prepare(context: Context, uri: Uri, folder: String): PreparedPhoto = withContext(Dispatchers.IO) {
@@ -58,6 +58,14 @@ object ImageTools {
         val dir = File(context.filesDir, "photos/$folder").apply { mkdirs() }
         val file = File(dir, "${UUID.randomUUID()}.jpg").apply { writeBytes(bytes) }
         PreparedPhoto(file, opaque.copy(Bitmap.Config.ARGB_8888, false))
+    }
+
+    /** Стирает из папки снимков [folder] файлы старше [maxAgeMs]: для временных снимков меню и чеков. */
+    fun forgetOlder(context: Context, folder: String, maxAgeMs: Long) {
+        val now = System.currentTimeMillis()
+        File(context.filesDir, "photos/$folder").listFiles()
+            ?.filter { it.isFile && now - it.lastModified() > maxAgeMs }
+            ?.forEach { it.delete() }
     }
 
     /**
