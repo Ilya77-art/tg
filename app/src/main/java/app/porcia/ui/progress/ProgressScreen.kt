@@ -94,6 +94,7 @@ import app.porcia.ui.components.SectionCard
 import app.porcia.ui.components.SeriesStyle
 import app.porcia.ui.components.TimeSeriesChart
 import app.porcia.ui.fmt1
+import app.porcia.ui.diaryToday
 import app.porcia.ui.fmtDate
 import app.porcia.ui.fmtInt
 import app.porcia.ui.fmtKcal
@@ -124,8 +125,8 @@ enum class Range(val days: Long?, val title: String) {
 
 data class ProgressUi(
     val range: Range = Range.MONTH,
-    val from: LocalDate = LocalDate.now().minusDays(29),
-    val to: LocalDate = LocalDate.now(),
+    val from: LocalDate = diaryToday().minusDays(29),
+    val to: LocalDate = diaryToday(),
     val weights: List<WeightEntity> = emptyList(),
     val allWeights: List<WeightEntity> = emptyList(),
     val measurements: List<BodyMeasurementEntity> = emptyList(),
@@ -139,7 +140,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
     val range = MutableStateFlow(Range.MONTH)
 
     private val window = combine(range, container.body.weights, container.profileStore.profile) { r, w, p ->
-        val today = LocalDate.now()
+        val today = diaryToday()
         val from = r.days?.let { today.minusDays(it - 1) } ?: listOfNotNull(
             w.firstOrNull()?.let { LocalDate.ofEpochDay(it.epochDay) },
             p?.startEpochDay?.takeIf { it > 0 }?.let { LocalDate.ofEpochDay(it) },
@@ -174,7 +175,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
 
     /** Челленджи: записи дневника с первого дня самого раннего из них. */
     val challenges: StateFlow<ChallengesUi> = container.profileStore.challenges.flatMapLatest { list ->
-        val today = LocalDate.now()
+        val today = diaryToday()
         val from = list.minOfOrNull { it.startDay }?.let(LocalDate::ofEpochDay)?.coerceAtMost(today) ?: today
         combine(
             container.diary.entriesBetween(from, today),
@@ -197,7 +198,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ChallengesUi())
 
     fun startChallenge(kind: ChallengeKind, days: Int) = viewModelScope.launch {
-        container.profileStore.startChallenge(newChallenge(kind, days, LocalDate.now().toEpochDay()))
+        container.profileStore.startChallenge(newChallenge(kind, days, diaryToday().toEpochDay()))
     }
 
     fun stopChallenge(kind: ChallengeKind) = viewModelScope.launch { container.profileStore.removeChallenge(kind, completed = false) }
@@ -209,7 +210,7 @@ class ProgressViewModel(private val container: AppContainer) : ViewModel() {
     /** Ещё раз с сегодняшнего дня; законченный и засчитанный — в копилку. */
     fun repeatChallenge(p: ChallengeProgress) = viewModelScope.launch {
         if (p.passed) container.profileStore.removeChallenge(p.challenge.kind, completed = true)
-        container.profileStore.startChallenge(newChallenge(p.challenge.kind, p.challenge.days, LocalDate.now().toEpochDay()))
+        container.profileStore.startChallenge(newChallenge(p.challenge.kind, p.challenge.days, diaryToday().toEpochDay()))
     }
 
     fun calibrate(i: Insights) = viewModelScope.launch {
@@ -437,7 +438,7 @@ fun ProgressScreen(
 
     weightDay?.let { day ->
         val existing = ui.allWeights.firstOrNull { it.epochDay == day.toEpochDay() }
-        val isToday = day == LocalDate.now()
+        val isToday = day == LocalDate.now() // вес — по календарю, как и weightDay
         var text by remember(day) {
             mutableStateOf((existing ?: ui.allWeights.lastOrNull())?.let { fmt1(it.weightKg) } ?: "")
         }
@@ -485,7 +486,7 @@ fun ProgressScreen(
 @Composable
 private fun StatsGrid(ui: ProgressUi, current: Double?, kgPerWeek: Double?, insights: Insights?) {
     val profile = ui.profile ?: return
-    val today = LocalDate.now()
+    val today = diaryToday()
     val forecast = insights?.trend?.date?.takeIf { it.isAfter(today) }
         ?: current?.let { ProgressMath.forecast(it, profile.targetWeightKg, kgPerWeek, today) }
     val h = LocalHues.current

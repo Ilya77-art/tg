@@ -110,10 +110,13 @@ private val DayOfWeek.short: String
         DayOfWeek.SUNDAY -> "Вс"
     }
 
-/** «Вт, 8 дек»; на узком экране — «8 дек»; в другом году — «8 дек 2025». */
-internal fun pillDate(d: LocalDate, today: LocalDate = LocalDate.now(), compact: Boolean = false): String {
+/** «Сегодня», «Вчера», «Вт, 8 дек»; на узком экране — «8 дек»; в другом году — «8 дек 2025». */
+internal fun pillDate(d: LocalDate, today: LocalDate = diaryToday(), compact: Boolean = false): String {
     val date = "${d.dayOfMonth} ${SHORT_MONTHS[d.monthValue - 1]}"
     return when {
+        compact -> if (d.year != today.year) "$date ${d.year}" else date
+        d == today -> "Сегодня"
+        d == today.minusDays(1) -> "Вчера"
         d.year != today.year -> "$date ${d.year}"
         compact -> date
         else -> "${d.dayOfWeek.short}, $date"
@@ -121,7 +124,7 @@ internal fun pillDate(d: LocalDate, today: LocalDate = LocalDate.now(), compact:
 }
 
 /** Для TalkBack: «Сегодня, 8 декабря», «Вчера, 7 декабря», «5 декабря». */
-internal fun spokenDate(d: LocalDate, today: LocalDate = LocalDate.now()): String {
+internal fun spokenDate(d: LocalDate, today: LocalDate = diaryToday()): String {
     val date = "${d.dayOfMonth} ${LONG_MONTHS[d.monthValue - 1]}" + if (d.year != today.year) " ${d.year}" else ""
     return when (d) {
         today -> "Сегодня, $date"
@@ -387,14 +390,16 @@ internal fun TopPill(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun DayPickerDialog(day: LocalDate, onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val today = LocalDate.now()
-    val lastMillis = today.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    val today = diaryToday()
+    // После полуночи календарный сегодняшний день тоже можно открыть.
+    val last = LocalDate.now()
+    val lastMillis = last.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
-        yearRange = (today.year - 5)..today.year,
+        yearRange = (today.year - 5)..last.year,
         selectableDates = object : SelectableDates {
             override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= lastMillis
-            override fun isSelectableYear(year: Int) = year <= today.year
+            override fun isSelectableYear(year: Int) = year <= last.year
         },
     )
     DatePickerDialog(

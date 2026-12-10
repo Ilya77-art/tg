@@ -16,6 +16,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -67,6 +69,7 @@ import app.porcia.ui.theme.Golos
 import app.porcia.ui.theme.LocalDataColors
 import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.LocalReducedMotion
+import app.porcia.ui.theme.rememberPorciaHaptics
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -91,9 +94,6 @@ internal class DayArc(
      * не повод для тревоги: такие дни показываются спокойно, процентом, как обычный.
      */
     val overBy: Double? get() = overBy(eaten, target.toDouble(), if (unit == "г") 3.0 else 50.0)
-
-    /** «+12 г сверх» — на конце дуги и в подписи под ней. Без восклицаний и без красного. */
-    val overText: String? get() = overBy?.let { "+${fmtInt(it)}" + (if (unit == "г") " г" else "") + " сверх" }
 }
 
 /** Сколько сверх нормы, если перебор заметный: больше чем на 10% и не меньше [floor]. Иначе null. */
@@ -124,11 +124,18 @@ internal val LegendNumber = TextStyle(fontFamily = Golos, fontWeight = FontWeigh
 
 /**
  * Сводка дня: четыре дуги, вложенные друг в друга, — калории снаружи, затем белки, жиры, углеводы.
- * Подпись идёт прямо по дуге («Белки • 78 / 107 г»), процент — на конце заливки, заметный перебор — «+12 г сверх».
- * В центре — полупрозрачная плашка «сколько осталось», под ней — цель и съеденное.
+ * На дуге — только название («Белки»): цифры и перебор — в строке под кольцами, чтобы не повторяться.
+ * В центре — полупрозрачная плашка «сколько осталось» или «сколько съедено» (касание переключает,
+ * [onToggle] запоминает выбор), под ней — цель.
  */
 @Composable
-internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modifier) {
+internal fun DayArcs(
+    ui: DiaryUi,
+    plan: NutritionPlan,
+    modifier: Modifier = Modifier,
+    eaten: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+) {
     val data = LocalDataColors.current
     val arcs = dayArcs(ui, plan, data.kcal, data.protein, data.fat, data.carbs)
     val remaining = plan.targetKcal - ui.kcal
@@ -141,20 +148,25 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
                 .fillMaxWidth()
                 .height(g.height)
                 .clearAndSetSemantics {
+                    val ate = range?.let { "примерно от ${fmtInt(it.first)} до ${fmtInt(it.last)}" } ?: fmtInt(ui.kcal)
+                    val left = if (remaining < 0) "сверх цели ${fmtInt(-remaining)} ккал" else "осталось ${fmtInt(remaining)} ккал"
                     contentDescription = buildString {
-                        append(if (remaining < 0) "Сверх цели ${fmtInt(-remaining)} ккал" else "Осталось ${fmtInt(remaining)} ккал")
-                        append(". Цель ${fmtInt(plan.targetKcal)}, съедено ")
-                        append(range?.let { "примерно от ${fmtInt(it.first)} до ${fmtInt(it.last)}" } ?: fmtInt(ui.kcal))
+                        if (eaten) append("Съедено $ate ккал. Цель ${fmtInt(plan.targetKcal)}, $left")
+                        else append(left.replaceFirstChar { it.uppercase() } + ". Цель ${fmtInt(plan.targetKcal)}, съедено $ate")
                         arcs.drop(1).forEach { a ->
                             append(". ${a.name}: ${fmtInt(a.eaten)} из ${fmtInt(a.target)} г")
                             a.overBy?.let { append(", на ${fmtInt(it)} больше") }
                         }
+                    }
+                    if (onToggle != null) {
+                        onClick(label = if (eaten) "Показать остаток" else "Показать съеденное") { onToggle(); true }
                     }
                 },
         ) {
             ArcsCanvas(arcs, g, ui.day)
             RemainingCard(
                 remaining,
+                ui.kcal,
                 plan.targetKcal,
                 Modifier
                     .align(Alignment.TopCenter)
@@ -162,9 +174,11 @@ internal fun DayArcs(ui: DiaryUi, plan: NutritionPlan, modifier: Modifier = Modi
                     .width(g.cardWidth)
                     .height(CardHeight),
                 approx = range != null,
+                eaten = eaten,
+                onToggle = onToggle,
             )
             Text(
-                "цель ${fmtInt(plan.targetKcal)} · съедено " + (range?.let { "${fmtInt(it.first)}–${fmtInt(it.last)}" } ?: fmtInt(ui.kcal)),
+                "цель ${fmtInt(plan.targetKcal)}",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = g.cardTop + CardHeight + 8.dp),
@@ -199,7 +213,6 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
     val reduced = LocalReducedMotion.current
     val context = LocalContext.current
     val strong = remember { ResourcesCompat.getFont(context, R.font.golos_semibold) ?: Typeface.DEFAULT_BOLD }
-    val faint = remember { ResourcesCompat.getFont(context, R.font.golos_medium) ?: Typeface.DEFAULT }
     // Каждая дуга доезжает до значения своей пружиной; разная жёсткость — естественная лесенка.
     val shown = arcs.mapIndexed { i, a ->
         val anim = remember { Animatable(if (reduced) a.fraction else 0f) }
@@ -299,7 +312,7 @@ private fun ArcsCanvas(arcs: List<DayArc>, g: ArcGeometry, day: java.time.LocalD
                 }
                 val wv = waves[i].value
                 if (wv > 0f && wv < 1f && fill > 4f) drawWave(c, oval, cx, cy, r, sw, fill, wv, light)
-                drawLabels(c, a, cx, cy, r, sw, fill, text, strong, faint, dark)
+                drawLabels(c, a, cx, cy, r, sw, fill, text, strong, dark)
                 val gl = glints[i].value
                 if (gl > 0f && gl < 1f) {
                     // Блик: светлая полоска бежит от начала дуги к концу, ярче всего на середине пути.
@@ -352,8 +365,8 @@ private fun strokePaint(width: Float) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
 }
 
 /**
- * Подписи по дуге: название и съеденное — по центру верха, норма — бледнее; процент или перебор —
- * на конце заливки. Где подпись выходит за заливку, текст темнеет — на бледной дорожке белый не читался бы.
+ * Подпись по дуге — только название, по центру верха: цифры есть в строке под кольцами и в центре.
+ * Где подпись выходит за заливку, текст темнеет — на бледной дорожке белый не читался бы.
  */
 private fun drawLabels(
     c: android.graphics.Canvas,
@@ -365,79 +378,20 @@ private fun drawLabels(
     fill: Float,
     size: Float,
     strong: Typeface,
-    faint: Typeface,
     dark: Boolean,
 ) {
     val path = android.graphics.Path().apply { addArc(RectF(cx - r, cy - r, cx + r, cy + r), START, SWEEP) }
     fun dist(deg: Float) = (r * deg * PI / 180).toFloat()
-    val total = dist(SWEEP)
-    val fillEnd = dist(fill)
     val onFill = Color.White
     val onTrack = lerp(a.color, Color.Black, if (dark) 0f else 0.45f).let { if (dark) lerp(a.color, Color.White, 0.35f) else it }
     val head = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = strong
         textSize = size
     }
-    val tail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = faint
-        textSize = size
-    }
     val bounds = android.graphics.Rect()
     head.getTextBounds("Кк0", 0, 3, bounds)
     val v = bounds.height() / 2f
-
-    val first = "${a.name} • ${fmtInt(a.eaten)}"
-    val second = " / ${fmtInt(a.target)} ${a.unit}"
-    val firstW = head.measureText(first)
-    var secondW = tail.measureText(second)
-    var withSecond = true
-
-    // Процент — на конце заливки, у самого скругления; перебор — сразу за подписью, продолжением фразы.
-    val end = if (a.overBy != null) a.overText!! else "${a.percent}%"
-    val endW = head.measureText(end)
-    val pad = sw * 0.45f
-    val gap = sw * 0.6f
-    var labelW = firstW + secondW
-    var start = dist(270f - START) - labelW / 2
-    var endStart: Float? = when {
-        a.overBy != null -> null
-        fill <= 0.5f -> null
-        fillEnd - endW - pad * 0.3f >= pad -> fillEnd - endW + sw * 0.12f
-        fillEnd + sw * 0.7f + endW <= total -> fillEnd + sw * 0.7f
-        else -> null
-    }
-    if (a.overBy != null) {
-        // Подпись и перебор вместе — по центру верха; не помещаются — сначала без нормы.
-        fun place(): Boolean {
-            val whole = labelW + gap + endW
-            start = (dist(270f - START) - whole / 2).coerceIn(pad, maxOf(pad, total - pad - whole))
-            return start + whole <= total - pad
-        }
-        if (!place()) {
-            withSecond = false
-            secondW = 0f
-            labelW = firstW
-        }
-        endStart = if (place()) start + labelW + gap else null.also { start = dist(270f - START) - labelW / 2 }
-    } else endStart?.let { es ->
-        val ee = es + endW
-        if (start < ee + gap && start + labelW + gap > es) {
-            if (es > start + labelW / 2) {
-                // Процент справа: подпись сдвигается левее; не помещается — без нормы; и так тесно — без процента.
-                start = es - gap - labelW
-                if (start < pad) {
-                    withSecond = false
-                    secondW = 0f
-                    labelW = firstW
-                    start = maxOf(pad, minOf(dist(270f - START) - labelW / 2, es - gap - labelW))
-                    if (start + labelW + gap > es) endStart = null
-                }
-            } else {
-                start = ee + gap
-                if (start + labelW > total - pad) endStart = null.also { start = dist(270f - START) - labelW / 2 }
-            }
-        }
-    }
+    val start = dist(270f - START) - head.measureText(a.name) / 2
 
     // Белый — на заливке, тёмный — на дорожке: делим холст клином по концу заливки.
     val wedge = android.graphics.Path().apply {
@@ -452,27 +406,28 @@ private fun drawLabels(
     for (onFillPass in listOf(true, false)) {
         c.save()
         if (onFillPass) c.clipPath(wedge) else c.clipOutPath(wedge)
-        val color = (if (onFillPass) onFill else onTrack).toArgb()
-        head.color = color
-        tail.color = color
-        tail.alpha = if (onFillPass) 205 else 190
-        if (onFillPass) {
-            head.setShadowLayer(1.5f * sw / 22f * 2f, 0f, sw * 0.03f, shadow)
-            tail.setShadowLayer(1.5f * sw / 22f * 2f, 0f, sw * 0.03f, shadow)
-        } else {
-            head.clearShadowLayer()
-            tail.clearShadowLayer()
-        }
-        c.drawTextOnPath(first, path, start, v, head)
-        if (withSecond) c.drawTextOnPath(second, path, start + firstW, v, tail)
-        endStart?.let { c.drawTextOnPath(end, path, it, v, head) }
+        head.color = (if (onFillPass) onFill else onTrack).toArgb()
+        if (onFillPass) head.setShadowLayer(1.5f * sw / 22f * 2f, 0f, sw * 0.03f, shadow) else head.clearShadowLayer()
+        c.drawTextOnPath(a.name, path, start, v, head)
         c.restore()
     }
 }
 
-/** Плашка в центре: сколько ккал осталось (или сколько сверх) — крупно, как в макете. */
+/**
+ * Плашка в центре: сколько ккал осталось (или сколько сверх) — крупно, как в макете; при [eaten] —
+ * сколько съедено. Касание переключает одно на другое с лёгким тиком.
+ */
 @Composable
-private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = Modifier, approx: Boolean = false) {
+private fun RemainingCard(
+    remaining: Double,
+    ate: Double,
+    target: Int,
+    modifier: Modifier = Modifier,
+    approx: Boolean = false,
+    eaten: Boolean = false,
+    onToggle: (() -> Unit)? = null,
+) {
+    val haptics = rememberPorciaHaptics()
     val cs = MaterialTheme.colorScheme
     val data = LocalDataColors.current
     val dark = cs.background.luminance() < 0.4f
@@ -491,20 +446,29 @@ private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = M
                     listOf(data.protein.copy(alpha = 0.10f), Color.Transparent, data.fat.copy(alpha = 0.08f)),
                 ),
             )
-            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.25f else 1f), Color.White.copy(alpha = if (dark) 0.06f else 0.5f))), shape),
+            .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (dark) 0.25f else 1f), Color.White.copy(alpha = if (dark) 0.06f else 0.5f))), shape)
+            .then(
+                if (onToggle != null) {
+                    Modifier.clickable {
+                        haptics.tick()
+                        onToggle()
+                    }
+                } else Modifier,
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
+            val shown = if (eaten) ate else abs(remaining)
             // Четыре цифры не помещаются крупно — число чуть мельче, чтобы «ккал» осталось рядом.
-            val long = abs(remaining) >= 999.5
+            val long = shown >= 999.5
             // Примерный день — без ложной точности: «≈ 300», а не «304»; знак — размером с «ккал».
             if (approx) {
                 Text("≈", style = HeroUnit, color = cs.onSurfaceVariant, modifier = Modifier.alignByBaseline().padding(end = 4.dp))
             }
             AnimatedNumber(
-                abs(remaining),
-                { (if (over) "+" else "") + fmtInt(if (approx) Spread.round(it) else it) },
+                shown,
+                { (if (over && !eaten) "+" else "") + fmtInt(if (approx) Spread.round(it) else it) },
                 style = if (long) HeroNumber.copy(fontSize = 38.sp, lineHeight = 44.sp) else HeroNumber,
                 color = if (clearlyOver) LocalHues.current.plum.content else cs.onSurface,
                 modifier = Modifier.alignByBaseline(),
@@ -513,6 +477,7 @@ private fun RemainingCard(remaining: Double, target: Int, modifier: Modifier = M
         }
         Text(
             when {
+                eaten -> "съедено"
                 clearlyOver -> "сверх цели"
                 over -> "чуть больше цели"
                 else -> "осталось до цели"

@@ -5,6 +5,8 @@ import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
 import app.porcia.domain.food.CatalogFood
 import app.porcia.domain.food.FoodCatalog
+import app.porcia.ui.diaryToday
+import app.porcia.ui.isAfterMidnight
 import app.porcia.ui.pillDate
 import app.porcia.ui.spokenDate
 import java.time.LocalDate
@@ -94,11 +96,29 @@ class DiaryHelpersTest {
     @Test
     fun datePill() {
         val today = LocalDate.of(2026, 12, 8)
-        assertEquals("Вт, 8 дек", pillDate(today, today))
+        assertEquals("Сегодня", pillDate(today, today))
+        assertEquals("Вчера", pillDate(today.minusDays(1), today))
+        assertEquals("Вс, 6 дек", pillDate(today.minusDays(2), today))
         assertEquals("8 дек", pillDate(today, today, compact = true))
+        assertEquals("7 дек", pillDate(today.minusDays(1), today, compact = true))
+        // 1 января вчерашний день — «Вчера», хоть год и другой.
+        assertEquals("Вчера", pillDate(LocalDate.of(2025, 12, 31), LocalDate.of(2026, 1, 1)))
         assertEquals("31 дек 2025", pillDate(LocalDate.of(2025, 12, 31), today))
         assertEquals("Сегодня, 8 декабря", spokenDate(today, today))
         assertEquals("Вчера, 7 декабря", spokenDate(today.minusDays(1), today))
         assertTrue(spokenDate(LocalDate.of(2025, 5, 1), today).endsWith("2025"))
+    }
+
+    @Test
+    fun diaryDayStartsAtFour() {
+        val day = LocalDate.of(2026, 12, 10)
+        assertEquals(day.minusDays(1), diaryToday(day.atTime(0, 0)))
+        assertEquals(day.minusDays(1), diaryToday(day.atTime(3, 59, 59)))
+        assertEquals(day, diaryToday(day.atTime(4, 0)))
+        assertEquals(day, diaryToday(day.atTime(23, 59)))
+        // 1 января в 01:00 — ещё 31 декабря прошлого года.
+        assertEquals(LocalDate.of(2025, 12, 31), diaryToday(LocalDate.of(2026, 1, 1).atTime(1, 0)))
+        assertTrue(isAfterMidnight(java.time.LocalTime.of(3, 59)))
+        assertTrue(!isAfterMidnight(java.time.LocalTime.of(4, 0)))
     }
 }

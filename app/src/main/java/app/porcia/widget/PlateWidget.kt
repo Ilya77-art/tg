@@ -21,6 +21,8 @@ import app.porcia.container
 import app.porcia.data.db.FoodEntryEntity
 import app.porcia.domain.NutritionCalculator
 import app.porcia.domain.NutritionPlan
+import app.porcia.ui.DAY_START_HOUR
+import app.porcia.ui.diaryToday
 import app.porcia.ui.fmtInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -105,7 +106,7 @@ class PlateWidget : AppWidgetProvider() {
             val ids = manager.getAppWidgetIds(ComponentName(context, PlateWidget::class.java))
             if (ids.isEmpty()) return
             val c = context.container
-            val entries = c.diary.entries(LocalDate.now()).first()
+            val entries = c.diary.entries(diaryToday()).first()
             val plan = c.userProfile.first()?.let { NutritionCalculator.plan(it) }
             val day = WidgetDay.of(entries, plan)
             ids.forEach { id ->
@@ -115,7 +116,7 @@ class PlateWidget : AppWidgetProvider() {
 
         /**
          * Пока приложение запущено: виджет меняется сразу, как только что-то записали, изменили
-         * норму или наступила полночь.
+         * норму или начался новый день дневника (в 04:00).
          */
         @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
         suspend fun follow(context: Context) {
@@ -123,8 +124,9 @@ class PlateWidget : AppWidgetProvider() {
             val days = flow {
                 while (true) {
                     val now = LocalDateTime.now()
-                    emit(now.toLocalDate())
-                    delay(Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis() + 1_000)
+                    val day = diaryToday(now)
+                    emit(day)
+                    delay(Duration.between(now, day.plusDays(1).atTime(DAY_START_HOUR, 0)).toMillis() + 1_000)
                 }
             }
             days.flatMapLatest { d -> combine(c.diary.entries(d), c.userProfile) { _, _ -> d } }

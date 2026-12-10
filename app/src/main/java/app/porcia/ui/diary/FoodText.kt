@@ -11,6 +11,7 @@ import app.porcia.data.db.FoodSource
 import app.porcia.data.db.Meal
 import app.porcia.domain.food.Nutrients
 import app.porcia.domain.food.VoiceMeal
+import app.porcia.ui.diaryToday
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -22,7 +23,7 @@ import java.time.LocalDate
  */
 internal suspend fun AppContainer.understandFood(text: String): VoiceMeal.Result = withContext(Dispatchers.Default) {
     val catalog = fullCatalog()
-    val history = diary.entriesBetween(LocalDate.now().minusDays(60), LocalDate.now()).first()
+    val history = diary.entriesBetween(diaryToday().minusDays(60), diaryToday()).first()
     val mine = history.asSequence()
         .filter { it.grams > 0 && it.kcal > 0 && it.name.isNotBlank() && it.source != FoodSource.PHOTO }
         .groupBy { it.name.trim().lowercase() }

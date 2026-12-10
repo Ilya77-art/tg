@@ -31,10 +31,10 @@ import app.porcia.data.dayReview
 import app.porcia.data.insights
 import app.porcia.domain.NutritionCalculator
 import app.porcia.domain.advice.AdvicePlace
+import app.porcia.ui.diaryToday
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.concurrent.TimeUnit
@@ -89,7 +89,7 @@ object EveningSummary {
     suspend fun post(context: Context) {
         if (!canPost(context)) return
         val c = context.container
-        val today = LocalDate.now()
+        val today = diaryToday()
         val entries = c.diary.entries(today).first().filter { it.epochDay == today.toEpochDay() }
         if (entries.isEmpty()) return
         val profile = c.userProfile.first() ?: return

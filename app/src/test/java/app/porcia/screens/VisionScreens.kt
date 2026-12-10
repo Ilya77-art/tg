@@ -90,7 +90,7 @@ abstract class VisionTour(private val dark: Boolean) {
         val extras = FoodRanking.rank(mapOf("rye_bread" to 0.4f), catalog)
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
         vm.show(file, FoodRecognition(FoodRanking.rank(probabilities, catalog), extras = extras), 420)
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         shot("20_photo_result")
         scroll()
         shot("21_photo_result_scrolled")
@@ -110,7 +110,7 @@ abstract class VisionTour(private val dark: Boolean) {
         val probabilities = mapOf("shchi" to 0.31f, "borscht" to 0.27f, "gen_soup" to 0.4f, "kharcho" to 0.1f)
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
         vm.show(file, FoodRecognition(FoodRanking.rank(probabilities, app.container.catalog)), 410, bitmap = plate())
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         settle()
         compose.onNode(hasText("Попробовать с Gemini Nano")).performScrollTo()
         shot("20c_photo_nano_offer")
@@ -136,7 +136,7 @@ abstract class VisionTour(private val dark: Boolean) {
         val file = runBlocking { ImageTools.save(app, plate(), "food") }
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
         vm.show(file, FoodRecognition(FoodRanking.rank(mapOf("borscht" to 0.62f, "shchi" to 0.08f), app.container.catalog)), 380, bitmap = plate())
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         settle()
         assertTrue(vm.nano is NanoUi.Unavailable)
         compose.onNode(hasText("Как включить")).performScrollTo().performClick()

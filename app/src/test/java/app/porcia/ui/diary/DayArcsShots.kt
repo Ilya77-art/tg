@@ -26,7 +26,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Дуги КБЖУ как в макете: 1 166 из 1 470 ккал, жиры на грамм больше нормы (спокойно), и день с заметным перебором. */
+/** Дуги КБЖУ как в макете: 1 166 из 1 470 ккал, жиры на грамм больше нормы (спокойно); в центре — остаток и съеденное (≈); день с заметным перебором. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w393dp-h852dp-xxhdpi")
@@ -59,7 +59,7 @@ class DayArcsShots {
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 8.dp)) {
                     DayArcs(full, plan)
                     ArcLegend(full, plan, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
-                    DayArcs(morning, plan)
+                    DayArcs(morning, plan, eaten = true)
                     ArcLegend(heavy, plan, Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
                 }
             }

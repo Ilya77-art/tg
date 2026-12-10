@@ -49,11 +49,11 @@ abstract class UpdateTour(private val dark: Boolean) {
     private val app get() = ApplicationProvider.getApplicationContext<PorciaApp>()
 
     private val info = ReleaseInfo(
-        version = "3.0",
-        title = "Порция 3.0",
+        version = "3.1",
+        title = "Порция 3.1",
         notes = "## Что нового\n- Меню сетей кафе с КБЖУ\n- Виджет воды на главном экране\n- Быстрее открывается дневник\n\nИсправлены ошибки в кладовой.",
-        apkUrl = "https://github.com/Ilya77-art/tg/releases/download/v3.0/porcia-3.0.apk",
-        apkName = "porcia-3.0.apk",
+        apkUrl = "https://github.com/Ilya77-art/tg/releases/download/v3.1/porcia-3.1.apk",
+        apkName = "porcia-3.1.apk",
         apkSize = 19_400_000,
         sha256 = "0".repeat(64),
         pageUrl = null,
@@ -72,11 +72,11 @@ abstract class UpdateTour(private val dark: Boolean) {
                             // Строка в настройках профиля, с меткой «Новое».
                             Column(Modifier.padding(horizontal = 16.dp)) {
                                 val s by updates.state.collectAsState()
-                                SettingsRow(PlateIcons.Spark, LocalHues.current.clay, "Обновления", updateSubtitle(s, "2.9"), updateBadge(s)) {}
+                                SettingsRow(PlateIcons.Spark, LocalHues.current.clay, "Обновления", updateSubtitle(s, "3.0"), updateBadge(s)) {}
                             }
                             UpdateContent(updates)
                         }
-                        1 -> WhatsNewContent("2.9", ReleaseNotes.V2_9, onDone = {})
+                        1 -> WhatsNewContent("3.0", ReleaseNotes.V3_0, onDone = {})
                         else -> Column(Modifier.padding(top = 24.dp)) { UpdateContent(updates) }
                     }
                 }

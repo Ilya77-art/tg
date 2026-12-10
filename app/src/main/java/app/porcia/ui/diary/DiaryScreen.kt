@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import app.porcia.ui.ChromeScroll
+import app.porcia.ui.LocalChrome
 import app.porcia.ui.TopBarHeight
 import app.porcia.ui.chromeTopSpace
 import kotlinx.coroutines.delay
@@ -94,6 +95,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -139,7 +141,9 @@ import app.porcia.ui.components.MacroLegendInline
 import app.porcia.ui.components.MealChoice
 import app.porcia.ui.components.NumberField
 import app.porcia.ui.components.PlateIcons
+import app.porcia.ui.diaryToday
 import app.porcia.ui.fmtInt
+import app.porcia.ui.isAfterMidnight
 import app.porcia.ui.fmtKcal
 import app.porcia.ui.parseNumber
 import app.porcia.domain.food.NutrientReport
@@ -160,7 +164,7 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 
 data class DiaryUi(
-    val day: LocalDate = LocalDate.now(),
+    val day: LocalDate = diaryToday(),
     val entries: List<FoodEntryEntity> = emptyList(),
     val plan: NutritionPlan? = null,
     /** Витамины и минералы за день — для короткой строки под приёмами пищи. */
@@ -212,7 +216,7 @@ const val REVIEW_HOUR = 19
 class DiaryViewModel(
     private val container: AppContainer,
     /** Выбранный день — общий с кнопкой «+» на панели: она добавляет в тот день, что открыт. */
-    val day: MutableStateFlow<LocalDate> = MutableStateFlow(LocalDate.now()),
+    val day: MutableStateFlow<LocalDate> = MutableStateFlow(diaryToday()),
 ) : ViewModel() {
     private val weekly = container.insights().map { i -> i?.report?.at(AdvicePlace.DIARY).orEmpty() }
 
@@ -230,8 +234,10 @@ class DiaryViewModel(
         val entries = all.filter { it.epochDay == d.toEpochDay() }
         val plan = profile?.let { NutritionCalculator.plan(it) }
         val report = dayNutrients(entries, profile, plan)
-        val today = LocalDate.now()
-        val evening = d.isBefore(today) || (d == today && LocalTime.now().hour >= REVIEW_HOUR)
+        val today = diaryToday()
+        // После полуночи и до 04:00 — всё ещё вечер вчерашнего дня.
+        val now = LocalTime.now()
+        val evening = d.isBefore(today) || (d == today && (now.hour >= REVIEW_HOUR || isAfterMidnight(now)))
         val review = if (evening && plan != null) dayReview(entries, plan, report, week, isToday = d == today) else null
         DiaryUi(d, entries, plan, report, review, rep)
     }
@@ -239,6 +245,12 @@ class DiaryViewModel(
 
     val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    /** В центре колец — съеденное вместо остатка; касание переключает, выбор запоминается. */
+    val heroEaten: StateFlow<Boolean> = container.profileStore.heroEaten
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun toggleHero() = viewModelScope.launch { container.profileStore.setHeroEaten(!heroEaten.value) }
 
     private val lastTip = MutableStateFlow<ShownTip?>(null)
 
@@ -257,7 +269,7 @@ class DiaryViewModel(
             container.diary.lastLogged.collect { logged ->
                 if (logged == null || logged.seq <= lastSeq) return@collect
                 lastSeq = logged.seq
-                val today = LocalDate.now()
+                val today = diaryToday()
                 if (logged.entries.any { it.epochDay != today.toEpochDay() }) return@collect
                 val profile = container.userProfile.first() ?: return@collect
                 val plan = NutritionCalculator.plan(profile)
@@ -286,12 +298,12 @@ class DiaryViewModel(
     /** «Что съесть на оставшееся» — только за сегодня, пока норма не набрана. */
     val ideas: StateFlow<IdeasUi?> = combine(
         ui,
-        container.diary.entriesBetween(LocalDate.now().minusDays(45), LocalDate.now().minusDays(1)),
+        container.diary.entriesBetween(diaryToday().minusDays(45), diaryToday().minusDays(1)),
         container.diary.recentProducts(),
         container.pantry.items(),
     ) { u, history, products, pantry ->
         val plan = u.plan ?: return@combine null
-        if (u.day != LocalDate.now()) return@combine null
+        if (u.day != diaryToday()) return@combine null
         val left = Leftover(plan.targetKcal - u.kcal, plan.proteinG - u.protein, plan.fatG - u.fat, plan.carbsG - u.carbs)
         val fromDiary = MealIdeas.mineFromDiary(
             history.map { MealIdeas.Logged(it.name, it.grams, it.kcal, it.protein, it.fat, it.carbs, it.meal.slot, it.micros, it.spread) },
@@ -334,7 +346,7 @@ class DiaryViewModel(
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Быстрое добавление: свои частые блюда за месяц, а пока их мало — простые продукты. */
-    val quick: StateFlow<List<QuickFood>> = container.diary.entriesBetween(LocalDate.now().minusDays(30), LocalDate.now())
+    val quick: StateFlow<List<QuickFood>> = container.diary.entriesBetween(diaryToday().minusDays(30), diaryToday())
         .map { quickFoods(it, container.catalog) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -357,7 +369,7 @@ class DiaryViewModel(
 
     /** Записать вариант в сегодняшний дневник; вернёт номера строк для «Отменить». */
     suspend fun addIdea(idea: MealIdea, meal: Meal): Set<Long> =
-        container.diary.log(idea.entries(LocalDate.now().toEpochDay(), meal))
+        container.diary.log(idea.entries(diaryToday().toEpochDay(), meal))
 
     /** Повторить приём из недавнего дня в выбранный день; вернёт номера новых строк для «Отменить». */
     suspend fun repeat(meal: Meal, from: RepeatMeal, into: LocalDate): Set<Long> {
@@ -381,7 +393,7 @@ class DiaryViewModel(
     }
 
     fun today() {
-        day.value = LocalDate.now()
+        day.value = diaryToday()
     }
 
     fun delete(entry: FoodEntryEntity) = viewModelScope.launch { container.diary.delete(entry) }
@@ -524,6 +536,7 @@ fun DiaryScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val tip by vm.tip.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
+    val heroEaten by vm.heroEaten.collectAsStateWithLifecycle()
     val ideas by vm.ideas.collectAsStateWithLifecycle()
     val quick by vm.quick.collectAsStateWithLifecycle()
     val logged by vm.lastLogged.collectAsStateWithLifecycle()
@@ -556,7 +569,8 @@ fun DiaryScreen(
     val scope = rememberCoroutineScope()
     var sheetMeal by remember { mutableStateOf<Meal?>(null) }
     var editing by remember { mutableStateOf<FoodEntryEntity?>(null) }
-    val today = LocalDate.now()
+    val today = diaryToday()
+    val afterMidnight = day == today && isAfterMidnight()
     // Нижняя строка и быстрые кнопки добавляют в приём по времени суток; в прошлый день — в обед.
     val addMeal = if (day == today) defaultMeal() else Meal.LUNCH
 
@@ -673,8 +687,8 @@ fun DiaryScreen(
     ) {
         if (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0) {
             list.animateScrollToItem(0)
-        } else if (vm.day.value != LocalDate.now()) {
-            goTo(LocalDate.now())
+        } else if (vm.day.value != diaryToday()) {
+            goTo(diaryToday())
         }
     }
 
@@ -747,7 +761,8 @@ fun DiaryScreen(
                     .fillMaxSize()
                     .graphicsLayer { if (!reduced) translationY = pull.visual },
                 state = list,
-                contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom),
+                // Открыт прошлый день — снизу ещё и «К сегодня»: последняя карточка не прячется под ней.
+                contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom + if (day != today) TodayPillHeight else 0.dp),
                 // Список с весом: после взмаха проезжает меньше и раньше оседает.
                 flingBehavior = app.porcia.ui.theme.heavyFling(),
             ) {
@@ -801,7 +816,7 @@ fun DiaryScreen(
                                 }
                                 .then(daySlide),
                         ) {
-                            DayArcs(ui, plan)
+                            DayArcs(ui, plan, eaten = heroEaten, onToggle = vm::toggleHero)
                             ArcLegend(ui, plan, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp))
                         }
                     }
@@ -831,9 +846,20 @@ fun DiaryScreen(
                         )
                     }
                 }
+                // Ночью над первым приёмом — почему запись уходит во вчерашний день.
+                if (afterMidnight) {
+                    item(key = "afterMidnight") {
+                        Text(
+                            "До 4:00 записи идут во вчерашний день",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.animateItem().padding(start = 20.dp, end = 20.dp, top = 16.dp).then(daySlide),
+                        )
+                    }
+                }
                 meals.forEachIndexed { i, meal ->
                     val entries = byMeal[meal]
-                    val top = if (i == 0) 16.dp else 12.dp
+                    val top = if (i == 0) (if (afterMidnight) 8.dp else 16.dp) else 12.dp
                     item(key = meal.name) {
                         val cardModifier = Modifier
                             .animateItem()
@@ -912,15 +938,19 @@ fun DiaryScreen(
                 }
             }
             PullSearchCapsule(pull, top = topSpace, reduced = reduced, modifier = Modifier.align(Alignment.TopCenter))
-            // Открыт прошлый день — над строкой поиска кнопка «К сегодня», как в календаре.
+            // Открыт прошлый день — над строкой поиска кнопка «К сегодня», как в календаре. Листают вниз —
+            // она уезжает вместе с шапкой, вверх — возвращается.
+            val chrome = LocalChrome.current
+            val chromeHidden by remember(chrome) { derivedStateOf { chrome != null && chrome.target > 0.5f } }
             AnimatedVisibility(
-                visible = day != today,
+                visible = day != today && !chromeHidden,
                 enter = fadeIn(tween(PorciaMotion.MEDIUM)) + scaleIn(PorciaMotion.spatial(), initialScale = 0.85f) +
                     androidx.compose.animation.slideInVertically(PorciaMotion.spatial()) { it / 2 },
-                exit = fadeOut(tween(PorciaMotion.SHORT)) + scaleOut(tween(PorciaMotion.SHORT), targetScale = 0.9f),
+                exit = fadeOut(tween(PorciaMotion.SHORT)) + scaleOut(tween(PorciaMotion.SHORT), targetScale = 0.9f) +
+                    androidx.compose.animation.slideOutVertically(tween(PorciaMotion.SHORT)) { it / 2 },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp + navBottom),
             ) {
-                TodayPill(onClick = { goTo(LocalDate.now()) })
+                TodayPill(onClick = { goTo(diaryToday()) })
             }
             // Говорят — над строкой сказанное, крупно и с подсветкой понятых слов.
             AnimatedVisibility(

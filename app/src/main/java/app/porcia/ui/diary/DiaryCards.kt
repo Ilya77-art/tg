@@ -447,28 +447,26 @@ internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier) 
         "Ж ${fmtInt(e.fat)}",
         "У ${fmtInt(e.carbs)}",
     ).joinToString(" · ")
-    Row(
-        modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        EntryBadge(e)
+    // Длинное название — в две строки; калории стоят вровень с первой.
+    Row(modifier.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp)) {
+        EntryBadge(e, Modifier.align(Alignment.CenterVertically))
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.weight(1f)) {
-            Text(e.name, style = PhotoTitle, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).alignByBaseline()) {
+            Text(e.name, style = PhotoTitle, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(details, style = PhotoDetails, color = Color.White.copy(alpha = 0.84f), maxLines = 1)
         }
         Spacer(Modifier.width(10.dp))
-        Text("${fmtApprox(e.kcal, e.spread)} ккал", style = PhotoTitle, color = Color.White, maxLines = 1)
+        Text("${fmtApprox(e.kcal, e.spread)} ккал", style = PhotoTitle, color = Color.White, maxLines = 1, modifier = Modifier.alignByBaseline())
     }
 }
 
 /** Значок записи: фото продукта или картинка блюда в кружке, а без них — эмодзи блюда, как в макете. */
 @Composable
-private fun EntryBadge(e: FoodEntryEntity) {
+private fun EntryBadge(e: FoodEntryEntity, modifier: Modifier = Modifier) {
     val pictures = LocalContext.current.container.pictures
     val dish = remember(e.name) { pictures.dishByName(e.name) }
     val picture: Any? = e.barcode?.let { entryPicture(e) } ?: dish
-    Box(Modifier.size(26.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.size(26.dp), contentAlignment = Alignment.Center) {
         if (picture != null) {
             AsyncImage(
                 model = picture,
@@ -513,8 +511,35 @@ internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onM
         }
     }
     val ok = app.porcia.ui.navAccent()
+    // Края ряда мягко тают, пока за ними есть кнопки: видно, что ряд листается, и ничего не обрезано ножом.
+    val state = androidx.compose.foundation.lazy.rememberLazyListState()
+    val fadeStart by androidx.compose.animation.core.animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(PorciaMotion.SHORT), label = "fadeStart")
+    val fadeEnd by androidx.compose.animation.core.animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(PorciaMotion.SHORT), label = "fadeEnd")
     LazyRow(
-        modifier.fillMaxWidth(),
+        modifier
+            .fillMaxWidth()
+            .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
+            .drawWithContent {
+                drawContent()
+                val edge = 24.dp.toPx()
+                val dstIn = androidx.compose.ui.graphics.BlendMode.DstIn
+                if (fadeStart > 0f) {
+                    drawRect(
+                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - fadeStart), 1f to Color.Black, startX = 0f, endX = edge),
+                        size = androidx.compose.ui.geometry.Size(edge, size.height),
+                        blendMode = dstIn,
+                    )
+                }
+                if (fadeEnd > 0f) {
+                    drawRect(
+                        Brush.horizontalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - fadeEnd), startX = size.width - edge, endX = size.width),
+                        topLeft = Offset(size.width - edge, 0f),
+                        size = androidx.compose.ui.geometry.Size(edge, size.height),
+                        blendMode = dstIn,
+                    )
+                }
+            },
+        state = state,
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -722,12 +747,15 @@ private fun Tool(
     }
 }
 
+/** Высота «К сегодня» вместе с полями: на столько больше отступ под списком, пока она видна. */
+internal val TodayPillHeight = 48.dp
+
 /** «К сегодня» — над строкой поиска, когда открыт прошлый день. */
 @Composable
 internal fun TodayPill(onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
+    Box(Modifier.height(TodayPillHeight), contentAlignment = Alignment.Center) {
         Row(
             Modifier
                 .pressScale(source, 0.95f)

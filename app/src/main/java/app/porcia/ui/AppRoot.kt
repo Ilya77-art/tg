@@ -169,7 +169,7 @@ private enum class Tab(val route: String, val title: String) {
 
 /** Состояние на всё приложение: выбранный в дневнике день показывает и меняет плашка даты вверху. */
 class MainNavViewModel : ViewModel() {
-    val diaryDay = MutableStateFlow(LocalDate.now())
+    val diaryDay = MutableStateFlow(diaryToday())
 
     /** Пришли с ярлыка «Записать вес»: Прогресс сразу открывает окно веса. */
     val weighNow = MutableStateFlow(false)
@@ -248,7 +248,7 @@ internal fun MainNav(
         onQuickHandled()
         when (q) {
             QuickAction.PHOTO, QuickAction.BARCODE -> {
-                val today = LocalDate.now()
+                val today = diaryToday()
                 shared.diaryDay.value = today
                 nav.switchTab(Tab.DIARY.route)
                 sheets.open(if (q == QuickAction.PHOTO) Sheet.Camera(today, defaultMeal()) else Sheet.Scan(today, defaultMeal()))
@@ -364,7 +364,7 @@ internal fun MainNav(
                     viewModel { PantryViewModel(container) },
                     onBack = { nav.popBackStack() },
                     onScan = { nav.navigate(Routes.PANTRY_SCAN) },
-                    onDish = { name -> sheets.open(Sheet.Search(LocalDate.now(), defaultMeal(), name)) },
+                    onDish = { name -> sheets.open(Sheet.Search(diaryToday(), defaultMeal(), name)) },
                 )
             }
             composable(Routes.PANTRY_SCAN) {
@@ -375,7 +375,7 @@ internal fun MainNav(
                     vm,
                     onBack = { nav.popBackStack() },
                     onDone = { nav.popBackStack() },
-                    onFill = { code -> nav.navigate(Routes.product(LocalDate.now(), defaultMeal(), barcode = code)) },
+                    onFill = { code -> nav.navigate(Routes.product(diaryToday(), defaultMeal(), barcode = code)) },
                 )
             }
             composable(Routes.SOURCES) { SourcesScreen(onBack = { nav.popBackStack() }) }
@@ -385,7 +385,7 @@ internal fun MainNav(
             }
 
             composable(Routes.NUTRIENTS, arguments = listOf(navArgument("day") { type = NavType.LongType })) { e ->
-                val day = e.arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
+                val day = e.arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: diaryToday()
                 NutrientsScreen(viewModel { NutrientsViewModel(container, day) }, onBack = { nav.popBackStack() })
             }
             composable(
@@ -501,7 +501,7 @@ internal fun MainNav(
 }
 
 private fun androidx.navigation.NavBackStackEntry.dayMeal(): Pair<LocalDate, Meal> {
-    val day = arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: LocalDate.now()
+    val day = arguments?.getLong("day")?.let(LocalDate::ofEpochDay) ?: diaryToday()
     val meal = arguments?.getString("meal")?.let { runCatching { Meal.valueOf(it) }.getOrNull() } ?: Meal.SNACK
     return day to meal
 }

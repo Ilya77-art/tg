@@ -90,7 +90,7 @@ abstract class PrintedTour(private val dark: Boolean) {
         vm.mode = CameraMode.MENU
         val file = runBlocking { ImageTools.save(app, page(), "food") }
         vm.showPrinted(PhotoState.Menu(file, dishes))
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         shot("40_menu")
         compose.onNode(hasText("Сначала лёгкие")).performClick()
         vm.toggleDish(dishes.first { it.dish.name.startsWith("Куриный") })
@@ -124,7 +124,7 @@ abstract class PrintedTour(private val dark: Boolean) {
         vm.mode = CameraMode.RECEIPT
         val file = runBlocking { ImageTools.save(app, page(), "food") }
         vm.showPrinted(PhotoState.Receipt(file, qr, rows))
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         shot("41_receipt")
         compose.onNode(hasText("Снять ещё раз")).performScrollTo()
         shot("41b_receipt_bottom")
@@ -199,7 +199,7 @@ abstract class PrintedTour(private val dark: Boolean) {
         val file = runBlocking { ImageTools.save(app, page(Color.rgb(236, 226, 210)), "food") }
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
         vm.show(file, FoodRecognition(FoodRanking.rank(mapOf("borscht" to 0.62f, "shchi" to 0.08f), app.container.catalog)), 400)
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         shot("44_photo_tools")
         compose.onNode(hasText("Обвести пропущенное")).performScrollTo().performClick()
         settle()
@@ -211,7 +211,7 @@ abstract class PrintedTour(private val dark: Boolean) {
         val file = runBlocking { ImageTools.save(app, page(Color.rgb(236, 226, 210)), "food") }
         val vm = PhotoViewModel(app.container, LocalDate.now(), Meal.LUNCH)
         vm.show(file, FoodRecognition(FoodRanking.rank(mapOf("borscht" to 0.62f, "shchi" to 0.08f), app.container.catalog)), 400)
-        compose.setContent { PorciaTheme(darkTheme = dark) { PhotoScreen(vm, {}, {}) } }
+        compose.setContent { PorciaTheme(darkTheme = dark) { InSheetPage { PhotoScreen(vm, {}, {}) } } }
         settle()
         compose.onNode(hasText("Мерка: карта или вилка")).performScrollTo().performClick()
         settle()

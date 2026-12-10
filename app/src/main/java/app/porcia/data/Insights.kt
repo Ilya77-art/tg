@@ -12,6 +12,7 @@ import app.porcia.domain.WeightProjection
 import app.porcia.domain.advice.AdviceInput
 import app.porcia.domain.advice.AdviceReport
 import app.porcia.domain.advice.Recommendations
+import app.porcia.ui.diaryToday
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import java.time.LocalDate
@@ -35,7 +36,7 @@ data class Insights(
 /** Первые 2 недели после начала уходят вода и гликоген — по ним расход не считаем. */
 private const val WATER_WEEKS_DAYS = 14L
 
-fun AppContainer.insights(today: LocalDate = LocalDate.now()): Flow<Insights?> = combine(
+fun AppContainer.insights(today: LocalDate = diaryToday()): Flow<Insights?> = combine(
     profileStore.profile,
     userProfile,
     body.weights,

@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalView
  * - [added] — запись легла в дневник: мягкий двойной щелчок «тук-тук».
  * - [over] — норма перебрана: один глухой удар, без тревоги.
  * - [record] — рекорд (новый минимум веса, пройденный челлендж): нарастающая волна и щелчок.
+ * - [tick] — переключили вид: один лёгкий тик.
  *
  * На телефонах без тонкого вибромотора — простые замены той же длины; если в системе отклик
  * касаний выключен, молчит.
@@ -60,6 +61,13 @@ class PorciaHaptics internal constructor(private val context: Context, private v
         timings = longArrayOf(0, 30, 30, 30, 30, 20, 40, 14),
         amplitudes = intArrayOf(0, 40, 80, 130, 190, 0, 0, 255),
         fallback = HapticFeedbackConstants.CONFIRM,
+    )
+
+    fun tick() = play(
+        primitives = listOf(Prim(VibrationEffect.Composition.PRIMITIVE_TICK, 0.6f, 0)),
+        timings = longArrayOf(0, 8),
+        amplitudes = intArrayOf(0, 70),
+        fallback = HapticFeedbackConstants.CLOCK_TICK,
     )
 
     private class Prim(val id: Int, val scale: Float, val delay: Int)
