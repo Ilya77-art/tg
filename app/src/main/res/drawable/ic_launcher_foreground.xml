@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- 3x3 сетка блоков -->
+    <path android:fillColor="#FFFF4EBA" android:pathData="M32,32h13v13h-13z" />
+    <path android:fillColor="#FFFF4EBA" android:pathData="M47.5,32h13v13h-13z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M63,32h13v13h-13z" />
+    <path android:fillColor="#FFFF4EBA" android:pathData="M32,47.5h13v13h-13z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M47.5,47.5h13v13h-13z" />
+    <path android:fillColor="#FF33D6FF" android:pathData="M63,47.5h13v13h-13z" />
+    <path android:fillColor="#33FFFFFF" android:pathData="M32,63h13v13h-13z" />
+    <path android:fillColor="#FF33D6FF" android:pathData="M47.5,63h13v13h-13z" />
+    <path android:fillColor="#FF33D6FF" android:pathData="M63,63h13v13h-13z" />
+    <!-- зелёная рамка-подсказка -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M63,32h13v13h-13z M47.5,47.5h13v13h-13z"
+        android:strokeWidth="2.5"
+        android:strokeColor="#FF00E676" />
+</vector>

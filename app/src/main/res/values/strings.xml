@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Блок Помощник</string>
+    <string name="service_label">Блок Помощник</string>
+    <string name="test_title">Проверка по скриншоту</string>
+    <string name="service_description">Смотрит на экран игры с блоками 8×8, подсказывает лучшие ходы и может играть сам: делает снимки экрана и перетаскивает фигуры. Работает только когда вы включили подсказки или автоигру на плавающей панели.</string>
+</resources>
