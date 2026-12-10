@@ -1,0 +1,436 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/engine/engine_presets.dart';
+import '../../core/llm/gemini_provider.dart';
+import '../../core/llm/llm_provider.dart';
+import '../../core/llm/qwen_model_catalog.dart';
+import '../../core/settings/app_settings.dart';
+import '../../core/settings/secure_key_store.dart';
+import '../../state/llm_registry.dart';
+import '../../state/model_manager.dart';
+import '../theme.dart';
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppSettings>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Настройки')),
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 32),
+        children: [
+          const _Header('Языковая модель'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SegmentedButton<LlmMode>(
+              segments: const [
+                ButtonSegment(value: LlmMode.localQwen, icon: Icon(Icons.phone_android), label: Text('Qwen')),
+                ButtonSegment(value: LlmMode.gemini, icon: Icon(Icons.cloud_outlined), label: Text('Gemini')),
+                ButtonSegment(value: LlmMode.off, icon: Icon(Icons.rule), label: Text('Без LLM')),
+              ],
+              selected: {s.llmMode},
+              onSelectionChanged: (v) => s.setLlmMode(v.first),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(
+              switch (s.llmMode) {
+                LlmMode.localQwen =>
+                  'Оффлайн: квантованная Qwen2.5 работает на телефоне через llama.cpp. Интернет не нужен после загрузки модели.',
+                LlmMode.gemini =>
+                  'Облако: ранжирование и объяснения делает Gemini API по вашему ключу. В сеть уходят только запрос и признаки вариантов (FEN и ходы), Stockfish считает локально.',
+                LlmMode.off =>
+                  'Варианты ранжируются детерминированно по признакам позиции — быстро и без модели, но объяснения шаблонные.',
+              },
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white60),
+            ),
+          ),
+          if (s.llmMode == LlmMode.localQwen) const _QwenSection(),
+          if (s.llmMode == LlmMode.gemini) const _GeminiSection(),
+          const _Header('Результаты поиска'),
+          _SliderTile(
+            title: 'Сценариев в выдаче',
+            value: s.maxResults,
+            min: 3,
+            max: 8,
+            onChanged: s.setMaxResults,
+          ),
+          if (s.llmMode == LlmMode.localQwen)
+            _SliderTile(
+              title: 'Кандидатов для локальной модели',
+              subtitle: 'Меньше — быстрее ответ на слабом телефоне',
+              value: s.localCandidates,
+              min: 3,
+              max: 12,
+              onChanged: s.setLocalCandidates,
+            ),
+          const _Header('Stockfish'),
+          RadioGroup<EnginePreset>(
+            groupValue: s.preset,
+            onChanged: (v) => s.setPreset(v!),
+            child: Column(
+              children: [
+                for (final p in EnginePreset.values)
+                  RadioListTile<EnginePreset>(
+                    value: p,
+                    title: Text(p.title),
+                    subtitle: Text(
+                      p == EnginePreset.custom
+                          ? p.description
+                          : '${p.description}\n${p.config(cores: s.cores)}'
+                              .replaceAll('EngineConfig(', '')
+                              .replaceAll(')', ''),
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (s.preset == EnginePreset.custom) const _CustomEngine(),
+        ],
+      ),
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+        child: Text(text.toUpperCase(),
+            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppTheme.accent, letterSpacing: 1.1)),
+      );
+}
+
+class _QwenSection extends StatelessWidget {
+  const _QwenSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppSettings>();
+    final models = context.watch<ModelManager>();
+    return RadioGroup<QwenModelSpec>(
+      groupValue: s.qwenModel,
+      onChanged: (v) => s.setQwenModel(v!),
+      child: Column(
+        children: [
+          for (final spec in QwenModelSpec.values)
+            _ModelTile(spec: spec, state: models.stateOf(spec), selected: s.qwenModel == spec),
+        ],
+      ),
+    );
+  }
+}
+
+class _ModelTile extends StatelessWidget {
+  const _ModelTile({required this.spec, required this.state, required this.selected});
+  final QwenModelSpec spec;
+  final ModelState state;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    final models = context.read<ModelManager>();
+    final t = Theme.of(context).textTheme;
+    final p = state.progress;
+    return Card(
+      color: selected ? AppTheme.accent.withValues(alpha: 0.08) : null,
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Radio<QwenModelSpec>(value: spec),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(spec.title, style: t.titleSmall),
+                      Text(spec.subtitle, style: t.bodySmall?.copyWith(color: Colors.white60)),
+                    ],
+                  ),
+                ),
+                if (state.installed) const Icon(Icons.check_circle, color: AppTheme.good),
+              ],
+            ),
+            if (p != null) ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(value: p.verifying ? null : p.fraction),
+              const SizedBox(height: 4),
+              Text(
+                p.verifying
+                    ? 'Проверка контрольной суммы SHA-256…'
+                    : '${(p.received / 1048576).toStringAsFixed(0)} / ${(p.total / 1048576).toStringAsFixed(0)} МБ',
+                style: t.labelSmall,
+              ),
+            ],
+            if (state.error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(state.error!, style: t.bodySmall?.copyWith(color: AppTheme.bad)),
+              ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (state.downloading)
+                  TextButton(onPressed: () => models.cancel(spec), child: const Text('Пауза'))
+                else if (!state.installed)
+                  FilledButton.tonalIcon(
+                    onPressed: () => models.download(spec),
+                    icon: const Icon(Icons.download, size: 18),
+                    label: Text(state.partialBytes > 0
+                        ? 'Продолжить (${(state.partialBytes * 100 / spec.sizeBytes).round()}%)'
+                        : 'Скачать ${spec.sizeLabel}'),
+                  ),
+                if (state.installed || state.partialBytes > 0)
+                  TextButton(
+                    onPressed: state.downloading ? null : () => models.delete(spec),
+                    child: const Text('Удалить'),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GeminiSection extends StatefulWidget {
+  const _GeminiSection();
+
+  @override
+  State<_GeminiSection> createState() => _GeminiSectionState();
+}
+
+class _GeminiSectionState extends State<_GeminiSection> {
+  final _key = TextEditingController();
+  bool _hasKey = false;
+  bool _obscure = true;
+  bool _busy = false;
+  String? _message;
+  bool _ok = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<ApiKeyStore>().readGeminiKey().then((k) {
+      if (mounted) setState(() => _hasKey = k != null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _key.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final key = _key.text.trim();
+    if (key.isEmpty) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final s = context.read<AppSettings>();
+    final store = context.read<ApiKeyStore>();
+    final error = await GeminiProvider(apiKey: () async => key, model: s.geminiModel).verifyKey(key);
+    if (error == null) {
+      await store.writeGeminiKey(key);
+      _key.clear();
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = error == null;
+      _hasKey = _hasKey || error == null;
+      _message = error ?? 'Ключ проверен и сохранён в защищённом хранилище';
+    });
+    if (mounted) context.read<LlmRegistry>().refresh();
+  }
+
+  Future<void> _delete() async {
+    await context.read<ApiKeyStore>().deleteGeminiKey();
+    setState(() {
+      _hasKey = false;
+      _message = 'Ключ удалён';
+      _ok = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppSettings>();
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<String>(
+            isExpanded: true,
+            initialValue: GeminiProvider.knownModels.contains(s.geminiModel) ? s.geminiModel : null,
+            decoration: const InputDecoration(labelText: 'Модель'),
+            items: [
+              for (final m in GeminiProvider.knownModels) DropdownMenuItem(value: m, child: Text(m)),
+            ],
+            onChanged: (v) => s.setGeminiModel(v!),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Icon(_hasKey ? Icons.lock : Icons.lock_open, size: 16, color: _hasKey ? AppTheme.good : Colors.white54),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(_hasKey ? 'Ключ сохранён (Keystore/Keychain)' : 'Ключ не задан', style: t.bodySmall),
+              ),
+              if (_hasKey) TextButton(onPressed: _delete, child: const Text('Удалить ключ')),
+            ],
+          ),
+          const SizedBox(height: 6),
+          TextField(
+            key: const Key('gemini-key-field'),
+            controller: _key,
+            obscureText: _obscure,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: _hasKey ? 'Заменить API-ключ' : 'API-ключ Google AI Studio',
+              suffixIcon: IconButton(
+                icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const Key('gemini-save'),
+            onPressed: _busy ? null : _save,
+            child: _busy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Проверить и сохранить'),
+          ),
+          if (_message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_message!, style: t.bodySmall?.copyWith(color: _ok ? AppTheme.good : AppTheme.bad)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomEngine extends StatelessWidget {
+  const _CustomEngine();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppSettings>();
+    final c = s.customConfig;
+    return Column(
+      children: [
+        _SliderTile(
+          title: 'MultiPV (число вариантов)',
+          value: c.multiPv,
+          min: EngineLimits.minMultiPv,
+          max: EngineLimits.maxMultiPv,
+          onChanged: (v) => s.setCustom(multiPv: v),
+        ),
+        SwitchListTile(
+          title: const Text('Ограничение по времени вместо глубины'),
+          value: s.useMovetime,
+          onChanged: s.setUseMovetime,
+        ),
+        if (s.useMovetime)
+          _SliderTile(
+            title: 'Время на ход, с',
+            value: (c.movetimeMs ?? 5000) ~/ 1000,
+            min: 1,
+            max: 60,
+            onChanged: (v) => s.setCustom(movetimeMs: v * 1000),
+          )
+        else
+          _SliderTile(
+            title: 'Глубина (depth)',
+            value: c.depth ?? 18,
+            min: EngineLimits.minDepth,
+            max: EngineLimits.maxDepth,
+            onChanged: (v) => s.setCustom(depth: v),
+          ),
+        _SliderTile(
+          title: 'Потоки (Threads)',
+          subtitle: 'Ядер на устройстве: ${s.cores}',
+          value: c.threads.clamp(1, s.cores),
+          min: 1,
+          max: s.cores < 2 ? 2 : s.cores,
+          onChanged: (v) => s.setCustom(threads: v),
+        ),
+        ListTile(
+          title: const Text('Хеш (Hash)'),
+          trailing: DropdownButton<int>(
+            value: EngineLimits.hashOptionsMb.contains(c.hashMb) ? c.hashMb : 64,
+            items: [
+              for (final h in EngineLimits.hashOptionsMb) DropdownMenuItem(value: h, child: Text('$h МБ')),
+            ],
+            onChanged: (v) => s.setCustom(hashMb: v),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SliderTile extends StatelessWidget {
+  const _SliderTile({
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+    this.subtitle,
+  });
+
+  final String title;
+  final String? subtitle;
+  final int value;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final v = value.clamp(min, max);
+    return ListTile(
+      title: Row(
+        children: [
+          Expanded(child: Text(title)),
+          Text('$v', style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent)),
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (subtitle != null) Text(subtitle!, style: Theme.of(context).textTheme.bodySmall),
+          Slider(
+            value: v.toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max - min,
+            onChanged: (d) => onChanged(d.round()),
+          ),
+        ],
+      ),
+    );
+  }
+}

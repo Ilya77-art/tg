@@ -1,0 +1,193 @@
+import 'dart:math' as math;
+
+import '../features/feature_tags.dart';
+import '../features/position_features.dart';
+import 'query_intents.dart';
+
+class HeuristicResult {
+  const HeuristicResult({
+    required this.lineId,
+    required this.score,
+    required this.matched,
+  });
+
+  final int lineId;
+
+  /// 0..100
+  final int score;
+
+  /// Intents this line satisfies well (>= 0.6), strongest first.
+  final List<QueryIntent> matched;
+}
+
+/// Deterministic ranker: scores each line profile against the intents
+/// parsed from the query.
+///
+/// It is used (1) as the complete fallback when no LLM is available or the
+/// LLM fails, (2) to pre-select candidates for the small on-device model and
+/// (3) as a grounding term blended into the LLM relevance score, so that a
+/// model cannot push a line to the top that plainly contradicts the facts.
+abstract final class HeuristicRanker {
+  static List<HeuristicResult> rank(List<QueryIntent> intents, List<LineProfile> profiles) {
+    final out = [for (final p in profiles) scoreLine(intents, p)];
+    out.sort((a, b) {
+      final c = b.score.compareTo(a.score);
+      return c != 0 ? c : a.lineId.compareTo(b.lineId);
+    });
+    return out;
+  }
+
+  static HeuristicResult scoreLine(List<QueryIntent> intents, LineProfile p) {
+    // Soundness: how close the line is to the engine's best (0..1).
+    final soundness = 1 - math.min(1.0, p.evalLossCp / 300);
+    if (intents.isEmpty) {
+      return HeuristicResult(
+        lineId: p.lineId,
+        score: (25 + 60 * soundness).round(),
+        matched: const [],
+      );
+    }
+
+    var sum = 0.0, wsum = 0.0;
+    final matched = <(QueryIntent, double)>[];
+    for (final i in intents) {
+      var s = intentScore(i, p).clamp(0.0, 1.0);
+      if (i.negated) s = 1 - s;
+      sum += s * i.weight;
+      wsum += i.weight;
+      if (s >= 0.6) matched.add((i, s));
+    }
+    final match = wsum == 0 ? 0.0 : sum / wsum;
+    matched.sort((a, b) => b.$2.compareTo(a.$2));
+    final score = (85 * match + 15 * soundness).round().clamp(0, 100);
+    return HeuristicResult(
+      lineId: p.lineId,
+      score: score,
+      matched: [for (final m in matched) m.$1],
+    );
+  }
+
+  /// How well [p] satisfies a single (non-negated) intent, 0..1.
+  static double intentScore(QueryIntent i, LineProfile p) {
+    final mw = p.moverWhite;
+    final sacs = p.material.sacrifices.where((s) => s.byWhite == mw).toList();
+    final enemyKing = p.king(!mw);
+    final ownKing = p.king(mw);
+    final moverChecks = p.tactics.checksBy(mw);
+    final balMover = mw ? p.material.balanceEnd : -p.material.balanceEnd;
+    double has(String tag) => p.hasTag(tag) ? 1 : 0;
+
+    double sacOfKind(String kind) {
+      if (sacs.any((s) => s.kind == kind && !s.temporary)) return 1;
+      if (sacs.any((s) => s.kind == kind)) return 0.75;
+      if (kind == 'piece' && sacs.any((s) => s.kind == 'rook')) return 0.9;
+      return sacs.isNotEmpty ? 0.45 : 0;
+    }
+
+    switch (i.id) {
+      case Intents.sacrifice:
+        if (sacs.isEmpty) return 0;
+        return sacs.any((s) => !s.temporary) ? 1 : 0.8;
+      case Intents.pawnSacrifice:
+        return sacOfKind('pawn');
+      case Intents.exchangeSacrifice:
+        return sacOfKind('exchange');
+      case Intents.pieceSacrifice:
+        return sacOfKind('piece');
+      case Intents.queenSacrifice:
+        return sacOfKind('queen');
+      case Intents.kingAttack:
+        if (p.hasTag(FeatureTags.mate)) return 1;
+        if (p.hasTag(FeatureTags.kingAttack)) return 0.75 + 0.08 * math.min(3, moverChecks);
+        return math.min(0.55, enemyKing.exposure / 10 * 0.6 + moverChecks * 0.1);
+      case Intents.mate:
+        return has(FeatureTags.mate);
+      case Intents.initiative:
+        return math.min(
+          1,
+          p.tactics.density * 0.6 +
+              (moverChecks > 0 ? 0.2 : 0) +
+              has(FeatureTags.kingAttack) * 0.3 +
+              (sacs.isNotEmpty ? 0.2 : 0),
+        );
+      case Intents.queensTraded:
+        return has(FeatureTags.queensTraded);
+      case Intents.queensKept:
+        return p.material.queensOnBoardEnd ? 1 : 0;
+      case Intents.simplification:
+        final t = p.material.totalTrades;
+        return t >= 3 ? 1 : (t == 2 ? 0.8 : (t == 1 ? 0.4 : 0));
+      case Intents.endgame:
+        if (p.phaseEnd == 'endgame') return 1;
+        if (p.material.queensTraded) return 0.6;
+        return 0;
+      case Intents.extraPawn:
+        if (p.hasTag(FeatureTags.extraPawn)) return 1;
+        if (balMover >= 2) return 0.6;
+        return balMover >= 1 ? 0.5 : 0;
+      case Intents.materialAdvantage:
+        if (balMover >= 2) return 1;
+        return balMover >= 1 ? 0.6 : 0;
+      case Intents.quiet:
+        if (p.hasTag(FeatureTags.quiet)) return 1;
+        var q = 1 - p.tactics.density;
+        if (p.material.sacrifices.isNotEmpty) q -= 0.4;
+        q -= 0.1 * (p.tactics.checksWhite + p.tactics.checksBlack);
+        return q.clamp(0.0, 0.8);
+      case Intents.sharp:
+        if (p.hasTag(FeatureTags.sharp)) return 1;
+        return math.min(0.7, p.tactics.density * 1.4);
+      case Intents.centerOpened:
+        if (p.pawns.centerOpened) return 1;
+        return p.pawns.centerPawnsStart - p.pawns.centerPawnsEnd >= 1 ? 0.45 : 0;
+      case Intents.openFile:
+        final f = i.arg;
+        if (f == null) return has(FeatureTags.fileOpened);
+        if (p.pawns.filesOpened.contains(f)) return 1;
+        if (p.pawns.openFilesEnd.contains(f)) return 0.6;
+        if (enemyKing.openFilesNearKing.contains(f)) return 0.4;
+        return 0;
+      case Intents.fileOpened:
+        return has(FeatureTags.fileOpened);
+      case Intents.pawnStorm:
+        if (p.hasTag(FeatureTags.pawnStorm)) return 1;
+        return p.pawns.of(mw).stormMoves == 1 ? 0.4 : 0;
+      case Intents.passedPawn:
+        if (p.pawns.of(mw).newPassed.isNotEmpty) return 1;
+        return p.pawns.of(mw).passed.isNotEmpty ? 0.6 : 0;
+      case Intents.isolatedPawn:
+        if (p.pawns.of(!mw).isolated.isNotEmpty) return 1;
+        return p.pawns.of(mw).isolated.isNotEmpty ? 0.7 : 0;
+      case Intents.doubledPawns:
+        if (p.pawns.of(!mw).doubledFiles.isNotEmpty) return 1;
+        return p.pawns.of(mw).doubledFiles.isNotEmpty ? 0.6 : 0;
+      case Intents.pin:
+        if (p.tactics.ofType('pin').any((m) => m.byWhite == mw)) return 1;
+        return p.tactics.ofType('pin').isNotEmpty ? 0.4 : 0;
+      case Intents.fork:
+        if (p.tactics.ofType('fork').any((m) => m.byWhite == mw)) return 1;
+        return 0;
+      case Intents.checks:
+        return math.min(1, moverChecks / 2);
+      case Intents.castles:
+        if (ownKing.castledInLine) return 1;
+        return ownKing.status.startsWith('castled') ? 0.5 : 0;
+      case Intents.promotion:
+        return has(FeatureTags.promotion);
+      case Intents.bishopPair:
+        final pair = p.material.bishopPairEnd;
+        return pair == sideName(mw) ? 1 : (pair == 'both' ? 0.5 : 0);
+      case Intents.best:
+        return p.rank == 1 ? 1 : (1 - math.min(1.0, p.evalLossCp / 120)) * 0.9;
+      case Intents.winning:
+        if (p.evalForMoverCp >= 200) return 1;
+        return (p.evalForMoverCp / 200).clamp(0.0, 1.0);
+      case Intents.equal:
+        final e = p.evalForMoverCp.abs();
+        return e <= 30 ? 1 : (e <= 80 ? 0.6 : 0.2);
+      case Intents.ownKingSafe:
+        return 1 - ownKing.exposure / 10;
+    }
+    return 0;
+  }
+}
