@@ -49,7 +49,9 @@ class MealIdeasShots {
         val dinnerLeft = Leftover(560.0, 42.0, 18.0, 60.0)
         val dinner = MealIdeas.plan(dinnerLeft, 18, setOf(Slot.BREAKFAST, Slot.LUNCH), foods, mine)!!
         val snackLeft = Leftover(230.0, 24.0, 8.0, 20.0)
-        val snack = MealIdeas.plan(snackLeft, 21, setOf(Slot.BREAKFAST, Slot.LUNCH, Slot.DINNER), foods, emptyList())!!
+        // Дома творог и яйца: советы поднимают их и помечают «Есть дома».
+        val home = foods.map { f -> if (f.name.startsWith("Творог") || f.name.startsWith("Яйц")) f.copy(atHome = true) else f }
+        val snack = MealIdeas.plan(snackLeft, 21, setOf(Slot.BREAKFAST, Slot.LUNCH, Slot.DINNER), home, emptyList())!!
         compose.setContent {
             PorciaTheme(darkTheme = dark) {
                 Column(
@@ -57,7 +59,7 @@ class MealIdeasShots {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     MealIdeasCard(IdeasUi(dinner, dinnerLeft.kcal, dinnerLeft.protein), onAdd = {})
-                    MealIdeasCard(IdeasUi(snack, snackLeft.kcal, snackLeft.protein), onAdd = {})
+                    MealIdeasCard(IdeasUi(snack, snackLeft.kcal, snackLeft.protein, pantry = 4), onAdd = {}, onPantry = {})
                 }
             }
         }

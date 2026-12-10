@@ -48,6 +48,22 @@ class AppUpdatesTest {
     }
 
     @Test
+    fun picksApkForThisPhone() {
+        val names = listOf("porcia-2.8-armeabi-v7a.apk", "porcia-2.8-arm64-v8a.apk", "notes.txt")
+        assertEquals("porcia-2.8-arm64-v8a.apk", AppUpdates.pickApk(names, listOf("arm64-v8a", "armeabi-v7a", "armeabi")))
+        assertEquals("porcia-2.8-armeabi-v7a.apk", AppUpdates.pickApk(names, listOf("armeabi-v7a", "armeabi")))
+        // Эмулятор x86_64: подходящей сборки нет, а «x86» не путается с «x86_64».
+        assertNull(AppUpdates.pickApk(names, listOf("x86_64", "x86")))
+        assertEquals("porcia-x86_64.apk", AppUpdates.pickApk(listOf("porcia-x86.apk", "porcia-x86_64.apk"), listOf("x86_64", "x86")))
+        // Общая сборка — запасной вариант для любого телефона.
+        assertEquals("porcia-2.8.apk", AppUpdates.pickApk(listOf("porcia-2.8-arm64-v8a.apk", "porcia-2.8.apk"), listOf("armeabi-v7a")))
+        val two = """[{"name":"porcia-2.8-arm64-v8a.apk","size":2,"browser_download_url":"https://x/64.apk"},""" +
+            """{"name":"porcia-2.8-armeabi-v7a.apk","size":1,"browser_download_url":"https://x/32.apk"}]"""
+        assertEquals("https://x/32.apk", AppUpdates.parseRelease(release(assets = two), listOf("armeabi-v7a", "armeabi"))!!.apkUrl)
+        assertEquals(2L, AppUpdates.parseRelease(release(assets = two), listOf("arm64-v8a"))!!.apkSize)
+    }
+
+    @Test
     fun versions() {
         assertEquals("2.7", AppUpdates.versionOf("v2.7"))
         assertEquals("2.7.1", AppUpdates.versionOf("Порция-2.7.1"))

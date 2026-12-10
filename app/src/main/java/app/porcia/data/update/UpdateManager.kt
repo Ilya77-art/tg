@@ -63,6 +63,8 @@ class UpdateManager(
     private val http: OkHttpClient = defaultClient(),
     private val dir: File = File(context.cacheDir, "updates"),
     private val verifier: ApkVerifier = SignatureVerifier(context),
+    /** Архитектуры телефона, от лучшей к запасной: по ним выбирается APK из релиза. */
+    private val abis: List<String> = Build.SUPPORTED_ABIS.toList(),
 ) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
 
@@ -87,7 +89,7 @@ class UpdateManager(
 
     init {
         // Уже знаем о новой версии с прошлой проверки — точка на профиле видна и без сети.
-        prefs.getString(KEY_RELEASE, null)?.let(AppUpdates::parseRelease)?.let { info ->
+        prefs.getString(KEY_RELEASE, null)?.let { AppUpdates.parseRelease(it, abis) }?.let { info ->
             if (AppUpdates.isNewer(info.version, installedVersion)) _state.value = UpdateState.Available(info)
         }
         // Скачанные установщики старых версий больше не нужны.
@@ -255,7 +257,7 @@ class UpdateManager(
             if (r.code == 403 || r.code == 429) throw IOException("GitHub просит подождать: слишком много проверок. Попробуйте через час.")
             if (!r.isSuccessful) throw IOException("GitHub ответил ${r.code}.")
             val body = r.body.string()
-            AppUpdates.parseRelease(body)?.let { it to body }
+            AppUpdates.parseRelease(body, abis)?.let { it to body }
         }
     }
 

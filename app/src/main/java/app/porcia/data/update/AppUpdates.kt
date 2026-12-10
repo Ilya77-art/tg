@@ -39,14 +39,32 @@ object AppUpdates {
     private val json = Json { ignoreUnknownKeys = true }
     private val SHA_IN_TEXT = Regex("""(?i)sha-?256[^0-9a-f]{1,8}([0-9a-f]{64})""")
 
-    /** Ответ `releases/latest`. Черновик, предварительная версия или релиз без APK — не обновление. */
-    fun parseRelease(body: String): ReleaseInfo? {
+    /** Архитектуры, под которые собираются отдельные APK (имя файла содержит одну из них). */
+    private val KNOWN_ABIS = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+
+    private fun abiRx(abi: String) = Regex("(?<![a-z0-9_])" + Regex.escape(abi) + "(?![a-z0-9_])", RegexOption.IGNORE_CASE)
+
+    /**
+     * Какой APK из релиза ставить на этот телефон: сборку под первую подходящую архитектуру из [abis]
+     * (Build.SUPPORTED_ABIS — от лучшей к запасной), иначе общую без архитектуры в имени.
+     * 64-битная сборка на 32-битный телефон не встанет — такой файл не предлагаем.
+     */
+    fun pickApk(names: List<String>, abis: List<String>): String? {
+        val apks = names.filter { it.endsWith(".apk", ignoreCase = true) }
+        if (abis.isEmpty()) return apks.firstOrNull()
+        for (abi in abis) apks.firstOrNull { abiRx(abi).containsMatchIn(it) }?.let { return it }
+        return apks.firstOrNull { n -> KNOWN_ABIS.none { abiRx(it).containsMatchIn(n) } }
+    }
+
+    /** Ответ `releases/latest`. Черновик, предварительная версия или релиз без подходящего APK — не обновление. */
+    fun parseRelease(body: String, abis: List<String> = emptyList()): ReleaseInfo? {
         val root = runCatching { json.parseToJsonElement(body).jsonObject }.getOrNull() ?: return null
         if (root.bool("draft") == true || root.bool("prerelease") == true) return null
         val tag = root.str("tag_name") ?: return null
         val version = versionOf(tag) ?: return null
         val assets = (root["assets"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }
-        val apk = assets.firstOrNull { it.str("name")?.endsWith(".apk", ignoreCase = true) == true } ?: return null
+        val chosen = pickApk(assets.mapNotNull { it.str("name") }, abis) ?: return null
+        val apk = assets.first { it.str("name") == chosen }
         val url = apk.str("browser_download_url")?.takeIf { it.startsWith("https://") } ?: return null
         val notes = root.str("body").orEmpty().replace("\r\n", "\n").trim()
         val digest = apk.str("digest")?.lowercase()?.removePrefix("sha256:")?.takeIf { it.isSha256() }
