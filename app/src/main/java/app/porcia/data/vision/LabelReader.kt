@@ -9,6 +9,7 @@ import app.porcia.domain.food.IngredientsText
 import app.porcia.domain.food.LabelParser
 import app.porcia.domain.food.LabelReading
 import app.porcia.domain.food.OcrLine
+import app.porcia.domain.food.PrintedRows
 import app.porcia.domain.food.Point
 import app.porcia.domain.food.Quad
 import com.google.mlkit.vision.common.InputImage
@@ -36,6 +37,34 @@ class LabelReader(private val cyrillic: CyrillicReader) {
 
     /** Снимок состава: читаем русский текст всего снимка, даже без слова «Состав». */
     suspend fun readIngredients(bitmap: Bitmap): LabelScanResult = scan(bitmap, ingredientsOnly = true)
+
+    /**
+     * Весь текст снимка строками по порядку чтения — для чека и меню. Строки находит ML Kit,
+     * читает модель русского текста; название и цена на одной высоте склеиваются в одну строку.
+     */
+    suspend fun readLines(bitmap: Bitmap, maxLines: Int = 90): List<String> = withContext(Dispatchers.Default) {
+        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+        try {
+            var best: Pair<Bitmap, Text>? = null
+            var bestScore = -1f
+            for (rotation in listOf(0, 90, 270, 180)) {
+                val image = if (rotation == 0) bitmap else rotate(bitmap, rotation)
+                val text = recognizer.process(InputImage.fromBitmap(image, 0)).await()
+                if (text.text.isBlank()) continue
+                val score = 2f * upright(text) + clean(text.text)
+                if (score > bestScore) {
+                    best = image to text
+                    bestScore = score
+                }
+                if (upright(text) > 0.7f && clean(text.text) > 0.8f) break
+            }
+            val (image, text) = best ?: return@withContext emptyList()
+            val quads = text.textBlocks.flatMap { it.lines }.mapNotNull { quadOf(it) }.sortedBy { it.top }.take(maxLines)
+            PrintedRows.rows(cyrillic.read(gray(image), quads))
+        } finally {
+            recognizer.close()
+        }
+    }
 
     private suspend fun scan(bitmap: Bitmap, ingredientsOnly: Boolean): LabelScanResult = withContext(Dispatchers.Default) {
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)

@@ -55,6 +55,19 @@ object BarcodeReader {
         }
     }
 
+    /** Все коды на снимке как есть — для QR кассового чека. Ничего не нашли или не вышло — пусто. */
+    suspend fun readRaw(bitmap: Bitmap): List<String> = withContext(Dispatchers.Default) {
+        val scanner = BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())
+        try {
+            listOf(0, 90).flatMap { rotation ->
+                runCatching { scanner.process(InputImage.fromBitmap(bitmap, rotation)).await() }.getOrDefault(emptyList())
+                    .mapNotNull { it.rawValue }
+            }.distinct()
+        } finally {
+            scanner.close()
+        }
+    }
+
     /** Короткое техническое описание ошибки: его можно показать и переслать разработчику. */
     fun describe(e: Throwable): String {
         var root: Throwable = e

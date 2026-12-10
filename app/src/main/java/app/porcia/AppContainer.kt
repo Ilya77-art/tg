@@ -105,6 +105,9 @@ class AppContainer(private val context: Context) {
         IngredientLexicon.parse(context.assets.open(CyrillicReader.LEXICON_ASSET).bufferedReader().use { it.readText() })
     }
 
+    /** Рецепт со страницы сайта по ссылке, которую вставил человек. */
+    var recipeFetcher: app.porcia.data.remote.RecipeFetcher = app.porcia.data.remote.RecipeFetcher()
+
     /** Компьютерное зрение на телефоне: модели грузятся при первом фото. */
     val labelReader = LabelReader(
         CyrillicReader(

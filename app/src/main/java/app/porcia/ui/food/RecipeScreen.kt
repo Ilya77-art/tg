@@ -1,5 +1,16 @@
 package app.porcia.ui.food
 
+import app.porcia.data.remote.RecipeLinkException
+import app.porcia.domain.food.RecipePage
+import app.porcia.domain.food.PrintedFood
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withContext
 import app.porcia.ui.theme.heavyFling
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
@@ -108,6 +119,14 @@ import kotlin.math.roundToInt
 @Immutable
 data class RecipeLine(val key: Long, val item: Recipe.Ingredient, val grams: String)
 
+/** Рецепт по ссылке: ещё не загружали, грузим, готово (сколько добавили и чего не нашли) или ошибка. */
+sealed interface LinkImport {
+    data object Idle : LinkImport
+    data object Loading : LinkImport
+    data class Done(val added: Int, val missing: List<String>) : LinkImport
+    data class Failed(val message: String) : LinkImport
+}
+
 /** Ключ в savedStateHandle карточки продукта: рецепт сохранили — перечитать продукт. */
 const val RECIPE_SAVED = "recipeSaved"
 
@@ -181,6 +200,59 @@ class RecipeViewModel(private val container: AppContainer, private val id: Strin
         if (next == portions) return false
         portions = next
         return true
+    }
+
+    /** Ссылка на рецепт с сайта и что из неё вышло. */
+    var link by mutableStateOf("")
+    var linkState by mutableStateOf<LinkImport>(LinkImport.Idle)
+        private set
+
+    /**
+     * Ингредиенты со страницы рецепта: читаем разметку schema.org, граммы — из строк («2 ст. л.» = 30 г),
+     * продукты — из справочника. Чего не нашли — показываем списком, чтобы добавить вручную.
+     */
+    fun importLink() = viewModelScope.launch {
+        if (linkState == LinkImport.Loading) return@launch
+        linkState = LinkImport.Loading
+        linkState = try {
+            val page = container.recipeFetcher.fetch(link)
+            val catalog = container.fullCatalog()
+            val parsed = withContext(Dispatchers.Default) {
+                page.ingredients.map { RecipePage.line(it) }.map { it to PrintedFood.match(it.name, catalog, raw = true) }
+            }
+            var added = 0
+            val missing = ArrayList<String>()
+            for ((l, food) in parsed) {
+                if (food == null) {
+                    if (!l.optional) missing += l.text
+                    continue
+                }
+                val g = RecipePage.gramsFor(l, food)
+                if (g <= 0) continue
+                val hit = food.asIngredient()
+                val at = lines.indexOfFirst { it.item.ref == hit.ref }
+                if (at >= 0) {
+                    val sum = (parseNumber(lines[at].grams) ?: 0.0) + g
+                    lines[at] = lines[at].copy(grams = gramsText(sum))
+                } else {
+                    lines += RecipeLine(
+                        nextKey++,
+                        Recipe.Ingredient(hit.name, g, hit.kcal100, hit.protein100, hit.fat100, hit.carbs100, hit.ref),
+                        gramsText(g),
+                    )
+                }
+                added++
+            }
+            if (name.isBlank()) page.title?.let { name = it.take(80) }
+            page.servings?.let { portions = it.coerceIn(1, Recipe.MAX_PORTIONS) }
+            LinkImport.Done(added, missing)
+        } catch (e: RecipeLinkException) {
+            LinkImport.Failed(e.message.orEmpty())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            LinkImport.Failed("Не получилось разобрать страницу. Добавьте ингредиенты вручную.")
+        }
     }
 
     /** Свои продукты (без запроса — недавние), затем справочник; без самого рецепта. */
@@ -273,6 +345,7 @@ fun RecipeScreen(vm: RecipeViewModel, onBack: () -> Unit, onSaved: (String) -> U
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (!vm.editing) LinkCard(vm)
             IngredientsCard(vm, onAdd = { picking = true })
             YieldCard(vm, recipe)
             if (!recipe.isEmpty) RecipeTotals(recipe)
@@ -289,6 +362,75 @@ fun RecipeScreen(vm: RecipeViewModel, onBack: () -> Unit, onSaved: (String) -> U
             },
             onDismiss = { picking = false },
         )
+    }
+}
+
+/** «Рецепт с сайта»: вставили ссылку — ингредиенты и граммы подтянулись в список ниже. */
+@Composable
+private fun LinkCard(vm: RecipeViewModel) {
+    val hues = LocalHues.current
+    val clipboard = LocalClipboardManager.current
+    val state = vm.linkState
+    SectionCard(
+        Modifier.animateContentSize(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)),
+        title = "Рецепт с сайта",
+        icon = PlateIcons.Book,
+        hue = hues.berry,
+    ) {
+        OutlinedTextField(
+            value = vm.link,
+            onValueChange = { vm.link = it.take(500) },
+            label = { Text("Ссылка на рецепт") },
+            placeholder = { Text("https://…") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            keyboardActions = KeyboardActions(onGo = { if (vm.link.isNotBlank()) vm.importLink() }),
+            trailingIcon = if (vm.link.isBlank()) {
+                {
+                    TextButton(onClick = { clipboard.getText()?.text?.let { vm.link = it.trim().take(500) } }) { Text("Вставить") }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Button(
+                onClick = vm::importLink,
+                enabled = vm.link.isNotBlank() && state != LinkImport.Loading,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                if (state == LinkImport.Loading) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Читаем страницу…")
+                } else {
+                    Text("Подтянуть ингредиенты")
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        when (state) {
+            LinkImport.Idle, LinkImport.Loading -> NoteText(
+                "Почти все кулинарные сайты размечают рецепт для поисковиков — по этой разметке и берём список. " +
+                    "Страница открывается только по вашей ссылке.",
+            )
+            is LinkImport.Done -> {
+                Text(
+                    if (state.added > 0) {
+                        "Добавили ${state.added} ${plural(state.added, "ингредиент", "ингредиента", "ингредиентов")} — проверьте граммы"
+                    } else {
+                        "Ингредиенты не сопоставились со справочником"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (state.missing.isNotEmpty()) {
+                    NoteText("Не нашли, добавьте вручную: " + state.missing.joinToString("; ").take(300))
+                }
+            }
+            is LinkImport.Failed -> Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+        }
     }
 }
 

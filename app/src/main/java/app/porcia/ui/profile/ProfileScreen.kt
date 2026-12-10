@@ -362,7 +362,9 @@ private fun PhotoLearningCard(
                 if (learning.rows.isNotEmpty()) append(" · исправлений: ${learning.rows.size}")
             },
             style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
+        Spacer(Modifier.height(4.dp))
         learning.rows.forEach { row ->
             HorizontalDivider(color = LocalPlateColors.current.rowDivider)
             Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {

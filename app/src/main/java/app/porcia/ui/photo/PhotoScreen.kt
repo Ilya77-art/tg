@@ -28,6 +28,14 @@ import app.porcia.data.vision.NanoStatus
 import app.porcia.domain.food.Spread
 import app.porcia.domain.food.NanoPick
 import kotlinx.coroutines.Job
+import app.porcia.domain.food.MenuText
+import app.porcia.domain.food.ReceiptText
+import app.porcia.domain.food.PrintedFood
+import app.porcia.data.vision.BarcodeReader
+import app.porcia.ui.food.asIngredient
+import app.porcia.ui.food.productOf
+import androidx.compose.runtime.mutableIntStateOf
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onEach
@@ -48,6 +56,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -152,6 +161,25 @@ sealed interface PhotoState {
 
     /** Фото есть, а модели распознавания ещё нет: качаем и распознаём, как только она будет. */
     data class NeedsModel(val file: File) : PhotoState
+
+    /** Меню кафе: блюда с оценкой КБЖУ на порцию. */
+    data class Menu(val file: File, val dishes: List<MenuText.Estimate>) : PhotoState
+
+    /** Кассовый чек: покупки для кладовой; [qr] — дата и сумма из QR, если он попал в кадр. */
+    data class Receipt(val file: File, val qr: ReceiptText.Qr?, val rows: List<ReceiptRow>) : PhotoState
+
+    /** Покупки из чека легли в кладовую. */
+    data class Stored(val count: Int) : PhotoState
+}
+
+/** Длинная сторона снимка для чтения текста: мелкий шрифт чека должен остаться читаемым. */
+private const val TEXT_SIDE = 2400
+
+/** Покупка из чека: что напечатано, что нашли в справочнике, брать ли и сколько штук. */
+class ReceiptRow(val item: ReceiptText.Item, food: CatalogFood?) {
+    var food by mutableStateOf(food)
+    var picked by mutableStateOf(food != null)
+    var count by mutableIntStateOf(item.count.coerceIn(1, 99))
 }
 
 /** Второе мнение Gemini Nano о том же снимке. */
@@ -205,6 +233,10 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 
     fun onPhoto(context: Context, uri: Uri) = viewModelScope.launch {
         state = PhotoState.Working(null)
+        if (mode != CameraMode.FOOD) {
+            readPrinted(context, uri, mode)
+            return@launch
+        }
         val photo = try {
             ImageTools.prepare(context, uri, "food")
         } catch (e: Exception) {
@@ -213,6 +245,85 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         }
         this@PhotoViewModel.photo = photo.bitmap
         recognize(photo.file, photo.bitmap)
+    }
+
+    /**
+     * Меню или чек: читаем весь текст снимка на телефоне (ML Kit находит строки, модель русского текста
+     * их читает) и сопоставляем строки со справочником. Для текста берём снимок крупнее, чем для еды.
+     */
+    private suspend fun readPrinted(context: Context, uri: Uri, what: CameraMode) {
+        val app = context.applicationContext
+        val (file, bitmap) = try {
+            ImageTools.prepare(app, uri, "food").file to ImageTools.decode(app, uri, TEXT_SIDE)
+        } catch (e: Exception) {
+            state = PhotoState.Failed(null, ImageTools.describe(e))
+            return
+        }
+        state = PhotoState.Working(file)
+        try {
+            val catalog = container.fullCatalog()
+            state = when (what) {
+                CameraMode.MENU -> {
+                    val lines = container.labelReader.readLines(bitmap)
+                    val dishes = withContext(Dispatchers.Default) { MenuText.estimate(MenuText.dishes(lines), catalog) }
+                    if (dishes.isEmpty()) {
+                        PhotoState.Failed(file, "Блюд на снимке не нашли. Снимите страницу меню ближе и ровнее, при хорошем свете.")
+                    } else {
+                        PhotoState.Menu(file, dishes)
+                    }
+                }
+                else -> {
+                    val qr = BarcodeReader.readRaw(bitmap).firstNotNullOfOrNull { ReceiptText.parseQr(it) }
+                    val lines = container.labelReader.readLines(bitmap, maxLines = 140)
+                    val rows = withContext(Dispatchers.Default) {
+                        ReceiptText.items(lines).map { ReceiptRow(it, PrintedFood.match(it.name, catalog, raw = true)) }
+                    }
+                    if (rows.isEmpty()) {
+                        PhotoState.Failed(
+                            file,
+                            if (qr != null) {
+                                "QR-код прочитали, а строки покупок — нет. Снимите чек целиком, ровно и без бликов."
+                            } else {
+                                "Покупок на снимке не нашли. Снимите чек целиком, ровно и без бликов."
+                            },
+                        )
+                    } else {
+                        PhotoState.Receipt(file, qr, rows)
+                    }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            state = PhotoState.Failed(file, "Не получилось прочитать текст на снимке. Попробуйте снять ещё раз.")
+        }
+    }
+
+    /** Блюдо из меню на тарелку — с выходом из меню; уже лежит — убрать. */
+    fun toggleDish(e: MenuText.Estimate) {
+        val food = e.food ?: return
+        val at = items.indexOfFirst { it.food.id == food.id }
+        if (at >= 0) items.removeAt(at) else items += PlateItem(food, e.grams.takeIf { it > 0 } ?: food.portionGrams)
+    }
+
+    /** Отмеченные покупки — в кладовую: блюдо справочника сначала становится своим продуктом. */
+    fun storeReceipt() = viewModelScope.launch {
+        val rows = (state as? PhotoState.Receipt)?.rows ?: return@launch
+        var stored = 0
+        for (r in rows) {
+            val food = r.food ?: continue
+            if (!r.picked) continue
+            val p = container.productOf(food.asIngredient()) ?: continue
+            if (container.diary.product(p.id) == null) container.diary.saveProduct(p)
+            container.pantry.add(p.id, r.count)
+            stored++
+        }
+        state = PhotoState.Stored(stored)
+    }
+
+    @VisibleForTesting
+    internal fun showPrinted(next: PhotoState) {
+        state = next
     }
 
     private suspend fun recognize(file: File, bitmap: Bitmap) {
@@ -441,6 +552,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
             is PhotoState.Result -> st.file
             is PhotoState.Failed -> st.file
             is PhotoState.NeedsModel -> st.file
+            // Снимок меню — не фото еды: в дневник его не кладём.
             else -> null
         }
         val entries = items.filter { it.g > 0 }.map {
@@ -477,6 +589,8 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     val scope = rememberCoroutineScope()
     // null — поиск закрыт; иначе — с чего начать (ответ Gemini Nano, которого нет в справочнике).
     var searching by remember { mutableStateOf<String?>(null) }
+    // Покупка из чека, для которой выбирают продукт поиском.
+    var picking by remember { mutableStateOf<ReceiptRow?>(null) }
 
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) vm.onPhoto(context, uri)
@@ -503,7 +617,16 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Еда по фото", style = ScreenTitle) },
+                title = {
+                    Text(
+                        when (vm.mode) {
+                            CameraMode.FOOD -> "Еда по фото"
+                            CameraMode.MENU -> "Меню кафе"
+                            CameraMode.RECEIPT -> "Чек в кладовую"
+                        },
+                        style = ScreenTitle,
+                    )
+                },
                 navigationIcon = { SheetNavIcon(onBack) },
                 windowInsets = sheetBarInsets(),
                 colors = sheetBarColors(),
@@ -549,7 +672,12 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                         if (s.file == null) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp)
                         if (s.file == null) Spacer(Modifier.width(16.dp))
                         Text(
-                            if (s.file == null) "Готовим фото…" else "Распознаём на телефоне…",
+                            when {
+                                s.file == null -> "Готовим фото…"
+                                vm.mode == CameraMode.MENU -> "Читаем меню на телефоне…"
+                                vm.mode == CameraMode.RECEIPT -> "Читаем чек на телефоне…"
+                                else -> "Распознаём на телефоне…"
+                            },
                             style = MaterialTheme.typography.bodyLarge,
                         )
                     }
@@ -558,8 +686,34 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
                 is PhotoState.Failed -> {
                     s.file?.let { PhotoPreview(it) }
                     ErrorMessage(s.message)
-                    NoThanks(vm, onSearch = { searching = it }, onSave = { scope.launch { vm.save(); onDone() } })
+                    if (vm.mode == CameraMode.FOOD) {
+                        NoThanks(vm, onSearch = { searching = it }, onSave = { scope.launch { vm.save(); onDone() } })
+                    } else {
+                        Button(onClick = vm::reset, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Снять ещё раз") }
+                    }
                 }
+
+                is PhotoState.Menu -> MenuResult(
+                    vm,
+                    s,
+                    onSearch = { searching = it },
+                    onRetake = vm::reset,
+                    onSave = {
+                        scope.launch {
+                            vm.save()
+                            onDone()
+                        }
+                    },
+                )
+
+                is PhotoState.Receipt -> ReceiptResult(
+                    s,
+                    onPick = { row -> picking = row },
+                    onRetake = vm::reset,
+                    onStore = vm::storeReceipt,
+                )
+
+                is PhotoState.Stored -> StoredResult(s, onAnother = vm::reset, onDone = onDone)
 
                 is PhotoState.Result -> ResultContent(
                     vm,
@@ -577,12 +731,26 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
         }
     }
 
+    picking?.let { row ->
+        CatalogSearchSheet(
+            search = vm::search,
+            isAdded = { it.id == row.food?.id },
+            onPick = { food ->
+                row.food = food
+                row.picked = true
+                picking = null
+            },
+            onDismiss = { picking = null },
+            initial = row.item.name,
+        )
+    }
+
     searching?.let { initial ->
         CatalogSearchSheet(
             search = vm::search,
             isAdded = vm::isOnPlate,
             onPick = { food ->
-                if (vm.state !is PhotoState.Result && vm.state !is PhotoState.Failed && vm.state !is PhotoState.NeedsModel) vm.reset()
+                if (vm.state !is PhotoState.Result && vm.state !is PhotoState.Failed && vm.state !is PhotoState.NeedsModel && vm.state !is PhotoState.Menu) vm.reset()
                 vm.add(food)
                 searching = null
             },
@@ -645,7 +813,7 @@ private fun OnDeviceNote(extra: String? = null) {
 }
 
 @Composable
-private fun PhotoPreview(file: File, modifier: Modifier = Modifier) {
+internal fun PhotoPreview(file: File, modifier: Modifier = Modifier) {
     AsyncImage(
         model = file,
         contentDescription = "Ваше фото",
@@ -680,25 +848,25 @@ private fun ResultContent(
     }
     // Поправить снимок рукой: обвести то, что не заметили, и измерить порцию по вилке или карте.
     var markup by remember { mutableStateOf<String?>(null) }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.compose.material3.FilledTonalButton(
             onClick = { markup = "lasso" },
-            modifier = Modifier.weight(1f).height(44.dp),
-            contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = Modifier.heightIn(min = 44.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp),
         ) {
             Icon(Icons.Outlined.Gesture, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
-            Text("Обвести пропущенное", maxLines = 1)
+            Text("Обвести пропущенное")
         }
         if (vm.items.isNotEmpty()) {
             androidx.compose.material3.FilledTonalButton(
                 onClick = { markup = "measure" },
-                modifier = Modifier.weight(1f).height(44.dp),
-                contentPadding = PaddingValues(horizontal = 10.dp),
+                modifier = Modifier.heightIn(min = 44.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp),
             ) {
                 Icon(Icons.Outlined.Straighten, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Мерка: карта, вилка", maxLines = 1)
+                Text("Мерка: карта или вилка")
             }
         }
     }
@@ -771,7 +939,7 @@ private fun ResultContent(
 
 /** Итог тарелки, приём пищи и кнопка записи. */
 @Composable
-private fun PlateTotal(vm: PhotoViewModel, onSave: () -> Unit) {
+internal fun PlateTotal(vm: PhotoViewModel, onSave: () -> Unit) {
     run {
         val total = vm.items
         SectionCard {
@@ -913,13 +1081,12 @@ private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
             onSelect = { m -> item.grams = fmtInt(roundPortion(food.portionGrams * m)).replace(" ", "") },
         )
         Spacer(Modifier.height(8.dp))
+        // Граммы во всю ширину, итог — строкой ниже: на узком экране макросы не ломаются в столбик.
+        GramField(item.grams, { item.grams = it }, Modifier.fillMaxWidth(), start = food.portionGrams)
+        Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            GramField(item.grams, { item.grams = it }, Modifier.width(212.dp), start = food.portionGrams)
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                Text("${fmtApprox(item.kcal, Spread.photo(food))} ккал", style = MaterialTheme.typography.titleLarge)
-                MacroLegendInline(item.protein, item.fat, item.carbs)
-            }
+            Text("${fmtApprox(item.kcal, Spread.photo(food))} ккал", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+            MacroLegendInline(item.protein, item.fat, item.carbs)
         }
     }
 }
