@@ -99,3 +99,15 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# llamadart build hook: ship only what the app uses. GGUF models run through
+# llama.cpp (the LiteRT-LM runtime adds ~41 MB), and on Android the CPU
+# backend is used — Vulkan is experimental there and adds ~25 MB.
+hooks:
+  user_defines:
+    llamadart:
+      llamadart_native_runtimes: [llama_cpp]
+      llamadart_native_backends:
+        platforms:
+          android-arm64: [cpu]
+          android-x64: [cpu]

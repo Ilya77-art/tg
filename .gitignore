@@ -49,3 +49,6 @@ app.*.map.json
 
 # Local SDK paths
 /local.properties
+
+# Kotlin compiler cache (Gradle)
+/android/.kotlin/
