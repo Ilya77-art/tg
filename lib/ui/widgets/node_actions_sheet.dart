@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/chess/game_tree.dart';
 import '../../core/chess/line_validator.dart';
 import '../../state/analysis_controller.dart';
+import '../screens/search_screen.dart';
 import '../theme.dart';
 
 /// Long-press menu of a move in the tree: glyph, comment, promote, delete.
@@ -89,6 +90,20 @@ class _NodeActionsSheetState extends State<NodeActionsSheet> {
               decoration: const InputDecoration(hintText: 'Комментарий', prefixIcon: Icon(Icons.notes)),
               onSubmitted: (_) => _close(),
             ),
+            if (!n.isRoot) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const Key('why-not-node'),
+                onPressed: () {
+                  final nav = Navigator.of(context);
+                  nav.pop();
+                  c.whyNotNode(n);
+                  SearchScreen.push(nav, c);
+                },
+                icon: const Icon(Icons.help_outline),
+                label: const Text('Почему этот ход плохой?'),
+              ),
+            ],
             const SizedBox(height: 8),
             OverflowBar(
               alignment: MainAxisAlignment.spaceBetween,

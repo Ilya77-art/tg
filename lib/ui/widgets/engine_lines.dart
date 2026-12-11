@@ -9,6 +9,7 @@ import '../../core/engine/engine_models.dart';
 import '../../core/settings/app_settings.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../screens/search_screen.dart';
 import 'engine_settings_sheet.dart';
 
 /// Stockfish lines of the current position, one row each: evaluation,
@@ -167,6 +168,25 @@ class _EngineLinesState extends State<EngineLines> {
             ],
           ),
         ),
+        if (c.whyNotOffer case final offer?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: ActionChip(
+                key: const Key('why-not-offer'),
+                avatar: const Icon(Icons.help_outline, size: 20, color: AppTheme.red),
+                label: Text(
+                  'Почему ${SanFormatter.moveLabel(offer.node.parent!.fen, 0)} ${offer.node.san} плохо? '
+                  '−${AppTheme.pawns(offer.lossCp)}',
+                ),
+                onPressed: () {
+                  c.whyNotNode(offer.node);
+                  SearchScreen.open(context);
+                },
+              ),
+            ),
+          ),
         if (c.engineError != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),

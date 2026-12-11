@@ -25,9 +25,12 @@ class SearchScreen extends StatefulWidget {
   /// Show the query field even if there are results.
   final bool edit;
 
-  static Future<void> open(BuildContext context, {bool listen = false, bool edit = false}) {
-    final c = context.read<AnalysisController>();
-    return Navigator.of(context).push(
+  static Future<void> open(BuildContext context, {bool listen = false, bool edit = false}) =>
+      push(Navigator.of(context), context.read<AnalysisController>(), listen: listen, edit: edit);
+
+  /// [open] from a context that is going away (a closing sheet).
+  static Future<void> push(NavigatorState navigator, AnalysisController c, {bool listen = false, bool edit = false}) {
+    return navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ChangeNotifierProvider.value(
           value: c,
@@ -347,6 +350,16 @@ class _QueryInput extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final e in SearchScreen.examples[scope]!) ActionChip(label: Text(e), onPressed: () => onSubmit(e)),
+              // A move of this position goes after it: fill, do not search.
+              ActionChip(
+                key: const Key('why-not-example'),
+                avatar: const Icon(Icons.help_outline, size: 20),
+                label: const Text('почему нельзя …?'),
+                onPressed: () => controller.value = const TextEditingValue(
+                  text: 'почему нельзя ',
+                  selection: TextSelection.collapsed(offset: 14),
+                ),
+              ),
             ],
           ),
         ],
@@ -463,12 +476,7 @@ class _ProgressCard extends StatelessWidget {
           if (scan != null)
             _Cells(total: scan.$2, done: scan.$1, found: c.scanFound)
           else
-            _Cells(
-              total: AnalysisController.engineSteps.length,
-              done: c.searchStep ?? 0,
-              found: const {},
-              labels: AnalysisController.engineSteps,
-            ),
+            _Cells(total: c.searchSteps.length, done: c.searchStep ?? 0, found: const {}, labels: c.searchSteps),
           const SizedBox(height: 12),
           Wrap(
             spacing: 12,
@@ -598,6 +606,7 @@ class _Results extends StatelessWidget {
               text: 'Модель не составила задание (${outcome!.planNote}) — Stockfish искал по распознанным темам.',
             ),
           ),
+        if (c.whyNotResult != null && !c.searching) SliverToBoxAdapter(child: WhyNotCard(result: c.whyNotResult!)),
         if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)
           SliverToBoxAdapter(
             child: InfoBanner(

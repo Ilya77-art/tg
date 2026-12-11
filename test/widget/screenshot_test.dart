@@ -108,7 +108,18 @@ void main() {
       localFactory: (_) => FakeLlmProvider(jsonResponse: '{"matches":[]}'),
     );
     final controller = AnalysisController(
-      engine: StockfishService(_transport = FakeUciTransport(infoLinesFor: _lines)),
+      engine: StockfishService(
+        _transport = FakeUciTransport(
+          infoLinesFor: _lines,
+          // 6. Bb5? Qxg5: the knight on g5 falls (Stockfish, depth 18).
+          searchLinesFor: (fen, moves) => fen.startsWith(_afterNxd5.substring(0, 40)) && moves.first == 'c4b5'
+              ? const [
+                  'info depth 22 multipv 1 score cp -510 wdl 5 40 955 '
+                      'pv c4b5 d8g5 e1g1 g5g4 b1c3 d5c3 d2c3 g4d1 f1d1 c8e6',
+                ]
+              : null,
+        ),
+      ),
       settings: settings,
       llm: llm,
       runner: inlineRunner,
@@ -216,6 +227,28 @@ void main() {
     await shot('flight');
     await frames(12);
     await shot('preview');
+    expect(tester.takeException(), isNull);
+
+    // «Почему нельзя Сb5?»: the refutation and why.
+    await tester.tap(find.byKey(const Key('back-to-results')));
+    await frames(12);
+    await tester.tap(find.byKey(const Key('query-title')));
+    await frames(4);
+    await tester.enterText(find.byKey(const Key('query-field')), 'почему нельзя Сb5?');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await tester.runAsync(() async {
+      while (controller.searching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await frames(20);
+    await shot('why_not');
+    expect(find.byKey(const Key('why-not-card')), findsOneWidget);
+    // ignore: avoid_print
+    print(controller.whyNotResult!.toJson());
+    await tester.tap(find.byKey(const Key('why-not-show')));
+    await frames(16);
+    await shot('why_not_board');
     expect(tester.takeException(), isNull);
     controller.dispose();
   });

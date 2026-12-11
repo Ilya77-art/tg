@@ -5,6 +5,7 @@ import '../../core/chess/line_validator.dart';
 import '../../core/features/feature_tags.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/matching/match_models.dart';
+import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import 'board_view.dart';
@@ -73,10 +74,12 @@ class _Head extends StatelessWidget {
     required this.title,
     required this.eval,
     required this.loss,
+    this.overlineColor,
   });
 
   final Widget board;
   final String overline;
+  final Color? overlineColor;
   final String title;
   final String eval;
   final String? loss;
@@ -92,7 +95,13 @@ class _Head extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(overline, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTheme.overline),
+              Text(
+                overline,
+                key: const Key('card-overline'),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: overlineColor == null ? AppTheme.overline : AppTheme.overline.copyWith(color: overlineColor),
+              ),
               const SizedBox(height: 4),
               Text(title, style: AppTheme.body(20, weight: FontWeight.w800, height: 1.2)),
               const SizedBox(height: 6),
@@ -290,6 +299,137 @@ class MomentCard extends StatelessWidget {
                 : 'Соседние моменты ${merged.join(', ')} объединены с этим',
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// The answer to «почему нельзя …?»: the verdict, the refutation, the
+/// reasons from the extractor, and buttons to see it on the board.
+class WhyNotCard extends StatelessWidget {
+  const WhyNotCard({super.key, required this.result});
+
+  final WhyNotResult result;
+
+  static const heroTag = 'board-why-not';
+
+  static Color colorOf(WhyNotVerdict v) => switch (v) {
+    WhyNotVerdict.best || WhyNotVerdict.fine => AppTheme.green,
+    WhyNotVerdict.inaccuracy => AppTheme.orange,
+    _ => AppTheme.red,
+  };
+
+  static IconData iconOf(String kind) => switch (kind) {
+    'mate' => Icons.dangerous_outlined,
+    'hanging' || 'unguarded' || 'undefended' => Icons.front_hand_outlined,
+    'material' => Icons.remove_circle_outline,
+    'tactic' => Icons.bolt,
+    'king' => Icons.shield_outlined,
+    'positional' => Icons.grid_view,
+    'only_reply' => Icons.looks_one_outlined,
+    _ => Icons.trending_down,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AnalysisController>();
+    final r = result;
+    final color = colorOf(r.verdict);
+    final good = r.verdict.index <= WhyNotVerdict.fine.index;
+    final after = r.line.fens.isEmpty ? r.fen : r.line.fens.first;
+    final reply = r.line.uci.length > 1 ? r.line.uci[1] : null;
+    final bestLabel = '${SanFormatter.moveLabel(r.fen, 0)} ${r.bestSan}';
+    void open({bool best = false}) => _openOnBoard(context, (
+      tag: heroTag,
+      fen: best ? r.fen : after,
+      lastMove: best ? null : r.uci,
+      arrow: best ? (r.best.uci.firstOrNull) : reply,
+    ), () => c.openWhyNot(best: best));
+    return Padding(
+      key: const Key('why-not-card'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      child: Material(
+        color: AppTheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(24),
+          side: BorderSide(color: color, width: 2.5),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: open,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _Head(
+                  board: Hero(
+                    tag: heroTag,
+                    flightShuttleBuilder: (_, _, _, _, _) => BoardHero.shuttle(after, r.uci, reply, c.flipped),
+                    child: MiniBoard(fen: after, lastMove: r.uci, arrow: reply, flipped: c.flipped, size: 116),
+                  ),
+                  overline: [r.verdict.label, if (!good) r.lossText].join(' · ').toUpperCase(),
+                  overlineColor: color,
+                  title: '${r.moveLabel}${r.verdict.glyph}',
+                  eval: AppTheme.eval(r.line.score),
+                  loss: r.isBest ? null : 'лучше $bestLabel',
+                ),
+                if (r.refutation.isNotEmpty && !r.isBest) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    good ? 'Дальше' : 'Опровержение',
+                    style: AppTheme.body(14.5, color: AppTheme.muted, weight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    r.refutation,
+                    key: const Key('why-not-refutation'),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.notation.copyWith(fontSize: 19),
+                  ),
+                ],
+                for (final reason in r.reasons)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(iconOf(reason.kind), size: 22, color: color),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(reason.text, style: AppTheme.body(16.5, color: const Color(0xFF2B2D35))),
+                        ),
+                      ],
+                    ),
+                  ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    if (!r.isBest)
+                      FilledButton.icon(
+                        key: const Key('why-not-show'),
+                        onPressed: open,
+                        icon: const Icon(Icons.play_arrow, size: 24),
+                        label: Text(good ? 'Показать ход' : 'Показать опровержение'),
+                      ),
+                    OutlinedButton.icon(
+                      key: const Key('why-not-best'),
+                      onPressed: () => open(best: true),
+                      icon: const Icon(Icons.star_outline, size: 22),
+                      label: Text(r.isBest ? 'Показать на доске' : 'Лучший ход $bestLabel'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

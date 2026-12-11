@@ -360,6 +360,64 @@ void main() {
     expect(h.controller.current.startsVariation, isFalse);
   });
 
+  testWidgets('«почему нельзя Сxf7?»: the answer card, then the refutation on the board', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.length == 3);
+    await openSearch(tester);
+
+    // The example chip only starts the question: the move is the user's.
+    await tester.ensureVisible(find.byKey(const Key('why-not-example')));
+    await tester.tap(find.byKey(const Key('why-not-example')));
+    await tester.pump();
+    expect(tester.widget<TextField>(find.byKey(const Key('query-field'))).controller!.text, 'почему нельзя ');
+    expect(h.controller.searching, isFalse);
+
+    await tester.enterText(find.byKey(const Key('query-field')), 'почему нельзя Сxf7?');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
+    expect(h.controller.outcome, isNull);
+    expect(find.byKey(const Key('why-not-card')), findsOneWidget);
+    expect(find.text('4. Bxf7+?'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('card-overline'))).data, 'ОШИБКА · ХУЖЕ НА 1,1');
+    expect(find.text('лучше 4. O-O'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const Key('why-not-refutation'))).data, startsWith('4... Kxf7 5. Nxe5+'));
+    expect(find.textContaining('опровергнуть ход 4. Bxf7+'), findsOneWidget);
+
+    // «Показать опровержение»: back to the board, after the move, the reply next.
+    await tester.ensureVisible(find.byKey(const Key('why-not-show')));
+    await tester.tap(find.byKey(const Key('why-not-show')));
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(h.controller.previewLine!.uci.first, 'c4f7');
+    expect(h.controller.previewPly, 1);
+    expect(h.controller.previewNextMove, 'e8f7');
+    expect(tester.takeException(), isNull);
+
+    // A move of the game: «Почему этот ход плохой?» in its menu.
+    await tester.tap(find.byKey(const Key('back-to-results')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    h.controller.closeResults();
+    h.controller.playMove(NormalMove(from: Square.c4, to: Square.f7));
+    await pumpUntil(tester, () => !h.controller.analysing);
+    await tester.ensureVisible(find.text('Bxf7+', findRichText: true).first);
+    await settle(tester);
+    await tester.longPress(find.text('Bxf7+', findRichText: true).first);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('why-not-node')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsOneWidget);
+    expect(h.controller.fen, evansFen);
+    expect(find.byKey(const Key('why-not-card')), findsOneWidget);
+    expect(find.text('«почему не 4. Bxf7+?»'), findsOneWidget);
+  });
+
   testWidgets('variation tree: branches, glyphs, comments, promote, delete; opening name', (tester) async {
     phone(tester);
     final book = OpeningBook.parse(File('assets/openings.tsv').readAsStringSync());

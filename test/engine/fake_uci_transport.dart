@@ -15,8 +15,9 @@ class FakeUciTransport implements UciTransport {
   /// Info lines to emit for a `go` on the given FEN.
   final List<String> Function(String fen) infoLinesFor;
 
-  /// Info lines for a `go` restricted to [moves], if the test scripts them.
-  final List<String> Function(String fen, List<String> moves)? searchLinesFor;
+  /// Info lines for a `go` restricted to [moves], if the test scripts them
+  /// (`null`: as without it).
+  final List<String>? Function(String fen, List<String> moves)? searchLinesFor;
   bool holdSearch;
 
   /// The `searchmoves` of every restricted search, in order.

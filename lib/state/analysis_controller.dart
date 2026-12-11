@@ -25,6 +25,7 @@ import '../core/matching/result_filters.dart';
 import '../core/matching/scenario_matcher_service.dart';
 import '../core/search/search_plan.dart';
 import '../core/search/targeted_search.dart';
+import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
 import 'llm_registry.dart';
@@ -214,11 +215,34 @@ class AnalysisController extends ChangeNotifier {
   /// Plays [move] from the current position; an existing continuation is
   /// followed, a new one becomes a variation.
   bool playMove(Move move) {
+    // The evaluation before the move, to tell afterwards whether it was bad.
+    final before = _liveLines.isNotEmpty && _liveLines.first.startFen == fen && _liveLines.first.depth >= 10
+        ? _liveLines.first.score
+        : null;
     final next = _tree.addMove(_node, move);
     if (next == null) return false;
     _node = next;
+    _played = before == null ? null : (node: next, before: before);
     _onPositionChanged();
     return true;
+  }
+
+  /// The move just played on the board and the evaluation before it.
+  ({MoveNode node, EngineScore before})? _played;
+
+  /// When the move just played on the board is clearly worse than the
+  /// engine's best (by a pawn or more, at depth 10+): the move and the
+  /// loss, to offer «почему?».
+  ({MoveNode node, int lossCp})? get whyNotOffer {
+    final p = _played;
+    if (p == null || !identical(p.node, _node) || _liveLines.isEmpty) return null;
+    final now = _liveLines.first;
+    if (now.startFen != fen || now.depth < 10) return null;
+    final white = Setup.parseFen(p.node.parent!.fen).turn == Side.white;
+    final loss =
+        p.before.pov(white: white).sortValue.clamp(-10000, 10000) -
+        now.score.pov(white: white).sortValue.clamp(-10000, 10000);
+    return loss >= 100 ? (node: p.node, lossCp: loss) : null;
   }
 
   void goTo(MoveNode node) {
@@ -380,6 +404,7 @@ class AnalysisController extends ChangeNotifier {
       _searchError = null;
     }
     _outcome = null;
+    _whyNot = null;
     _resultLines.clear();
     _fragments.clear();
     _mastersInfo = null;
@@ -587,7 +612,14 @@ class AnalysisController extends ChangeNotifier {
   /// Steps of a search in the current position, for the progress cells.
   static const engineSteps = ['План', 'Лучшие ходы', 'Ходы под запрос', 'Проверка', 'Глубже', 'Ещё ходы', 'Объяснение'];
 
-  /// Index into [engineSteps] of the running step.
+  /// Steps of «почему нельзя …?».
+  static const whyNotSteps = ['Лучший ход', 'Опровержение', 'Ответы', 'Объяснение'];
+  List<String> _steps = engineSteps;
+
+  /// The steps of the running search, for the progress cells.
+  List<String> get searchSteps => _steps;
+
+  /// Index into [searchSteps] of the running step.
   int? get searchStep => searching ? _step : null;
 
   /// Moves Stockfish is examining because of the query right now.
@@ -643,7 +675,7 @@ class AnalysisController extends ChangeNotifier {
       _phase == SearchPhase.scanning;
 
   /// Whether the results area should be shown instead of the engine lines.
-  bool get showsResults => searching || _searchError != null || _outcome != null || _moments != null;
+  bool get showsResults => searching || _searchError != null || _outcome != null || _moments != null || _whyNot != null;
 
   LineProfile? profileFor(int lineId) => _profiles.where((p) => p.lineId == lineId).firstOrNull;
   MasterFragment? fragmentFor(int lineId) => _fragments[lineId];
@@ -689,6 +721,7 @@ class AnalysisController extends ChangeNotifier {
     _scanToken = null;
     _outcome = null;
     _moments = null;
+    _whyNot = null;
     _gameQuery = null;
     _searchError = null;
     _scan = null;
@@ -705,6 +738,9 @@ class AnalysisController extends ChangeNotifier {
     if (q.isEmpty) return;
     if (scope != null) _scope = scope;
     unawaited(settings.markSearchTried());
+    // «Почему нельзя Nxe5?», «а если Кf6»: a move of this position to refute.
+    final asked = whyNotMoveIn(q, fen);
+    if (asked != null) return _searchWhyNot(q, fen, asked);
     switch (_scope) {
       case SearchScope.engine:
         return _searchEngine(q);
@@ -724,6 +760,7 @@ class AnalysisController extends ChangeNotifier {
     _query = q;
     _outcome = null;
     _moments = null;
+    _whyNot = null;
     _gameQuery = null;
     _searchError = null;
     _explanations.clear();
@@ -734,6 +771,7 @@ class AnalysisController extends ChangeNotifier {
     _percent = 0;
     _stage = null;
     _step = 0;
+    _steps = engineSteps;
     _examining = const [];
     _reading = null;
     _readingByModel = false;
@@ -1074,6 +1112,136 @@ class AnalysisController extends ChangeNotifier {
     ],
   );
 
+  // --------------------------------------------------------------- why not
+
+  WhyNotResult? _whyNot;
+
+  /// The answer to «почему нельзя …?», when that was the last search.
+  WhyNotResult? get whyNotResult => _whyNot;
+
+  static final _whyNotQuery = RegExp(
+    r'^(?:а\s+)?(?:почему\s+(?:нельзя|не|плохо|бы\s+не)(?:\s+сыграть)?|что\s+(?:если|будет\s+после)|если)\s+(.+?)\s*[?!.]*$',
+    caseSensitive: false,
+  );
+
+  /// The move (UCI) that a query like «почему нельзя Nxe5?» or «а если
+  /// Кf6» asks about, if it is legal in [fen].
+  static String? whyNotMoveIn(String query, String fen) {
+    final m = _whyNotQuery.firstMatch(query.trim());
+    if (m == null) return null;
+    final rest = m[1]!.toLowerCase();
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    // «рокировка», «длинная рокировка», «рокироваться».
+    if (RegExp(r'рокиров').hasMatch(rest)) {
+      final long = rest.contains('длинн');
+      return WhyNotService.parseMove(fen, long ? 'O-O-O' : 'O-O');
+    }
+    // «взять на e5», «бить на f7»: a capture there, by the cheapest piece.
+    final take = RegExp(r'(?:взять|брать|бить|побить|съесть|размен\w*)\s+(?:на\s+)?([a-hасе][1-8])').firstMatch(rest);
+    if (take != null) {
+      final to = Square.parse(
+        take[1]!.replaceAllMapped(RegExp('[асе]'), (x) => const {'а': 'a', 'с': 'c', 'е': 'e'}[x[0]]!),
+      );
+      if (to != null && pos.board.pieceAt(to) != null) {
+        NormalMove? cheapest;
+        int value(Role r) =>
+            const {Role.pawn: 1, Role.knight: 3, Role.bishop: 3, Role.rook: 5, Role.queen: 9, Role.king: 99}[r]!;
+        for (final e in pos.legalMoves.entries) {
+          if (!e.value.has(to)) continue;
+          final mv = NormalMove(from: e.key, to: to);
+          final role = pos.board.roleAt(e.key)!;
+          if (cheapest == null || value(role) < value(pos.board.roleAt(cheapest.from)!)) cheapest = mv;
+        }
+        if (cheapest != null) {
+          final promo =
+              pos.board.roleAt(cheapest.from) == Role.pawn && (to.rank == Rank.first || to.rank == Rank.eighth);
+          return (promo ? NormalMove(from: cheapest.from, to: to, promotion: Role.queen) : cheapest).uci;
+        }
+      }
+    }
+    final words = m[1]!.split(RegExp(r'\s+'));
+    // «почему нельзя 12. f4», «почему не Кf6 сразу»: try the move words.
+    for (var i = 0; i < words.length; i++) {
+      final w = words[i];
+      final uci =
+          WhyNotService.parseMove(fen, w) ??
+          (i + 1 < words.length && RegExp(r'^\d+\.+$').hasMatch(w) ? WhyNotService.parseMove(fen, words[i + 1]) : null);
+      if (uci != null) return uci;
+    }
+    return null;
+  }
+
+  /// Explains why the move of [node] is worse than the engine's best:
+  /// goes to the position before it and refutes it there.
+  Future<void> whyNotNode(MoveNode node) async {
+    final parent = node.parent;
+    if (parent == null) return;
+    goTo(parent);
+    final label = SanFormatter.moveLabel(parent.fen, 0);
+    await _searchWhyNot('почему не $label ${node.san}?', fen, node.uci);
+  }
+
+  Future<void> _searchWhyNot(String q, String target, String uci) async {
+    final token = _beginPositionSearch(q);
+    _steps = whyNotSteps;
+    _phase = SearchPhase.analysing;
+    _reading = 'опровергнуть ход ${SanFormatter.moveLabel(target, 0)} ${_sanOf(target, uci)}';
+    _setProgress(0.05, 'Stockfish считает лучший ход');
+    try {
+      final cfg = settings.engineConfig;
+      final service = WhyNotService(
+        analyse: (f, c, {onProgress, cancel}) {
+          final (step, at, stage) = c.searchMoves.isNotEmpty
+              ? (1, 0.4, 'Stockfish ищет опровержение хода')
+              : f != target
+              ? (2, 0.75, 'Проверяю, единственное ли опровержение')
+              : (0, 0.1, 'Stockfish считает лучший ход');
+          _step = step;
+          _setProgress(at, stage);
+          return engine.analyse(f, c, onProgress: onProgress, cancel: cancel);
+        },
+        config: cfg.copyWith(multiPv: 1, depth: cfg.depth == null ? null : math.min(cfg.depth!, 18)),
+        extractor: extractor,
+      );
+      final live = _liveLines.isNotEmpty && _liveLines.first.startFen == target && _liveLines.first.depth >= 14
+          ? [
+              for (final l in _liveLines)
+                EngineLine(multipv: l.lineId, depth: l.depth, score: l.score, pvUci: l.uci, wdl: l.wdl),
+            ]
+          : null;
+      final r = await service.explain(target, uci, bestLines: live, cancel: token);
+      if (token.isCancelled || fen != target) return;
+      _step = whyNotSteps.length - 1;
+      _whyNot = r;
+      _phase = SearchPhase.done;
+      _setProgress(1, 'Готово');
+    } on EngineException catch (e) {
+      if (!token.isCancelled) _fail(e.message);
+    } catch (e) {
+      if (!token.isCancelled) _fail('Ошибка: $e');
+    } finally {
+      if (identical(_searchToken, token)) _searchToken = null;
+      notifyListeners();
+      if (engineOn && !token.isCancelled) unawaited(analyse());
+    }
+  }
+
+  static String _sanOf(String fen, String uci) {
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    final m = Move.parse(uci);
+    return m == null || !pos.isLegal(m) ? uci : pos.makeSan(m).$2;
+  }
+
+  /// Shows the refutation (or, with [best], the engine's line) on the board.
+  void openWhyNot({bool best = false}) {
+    final r = _whyNot;
+    if (r == null || r.fen != fen) return;
+    final line = best ? r.best : r.line;
+    _preview = (lineId: null, line: line);
+    _previewPly = best ? 0 : math.min(1, line.san.length);
+    notifyListeners();
+  }
+
   void _fail(String message) {
     _searchError = message;
     _phase = SearchPhase.error;
@@ -1086,7 +1254,7 @@ class AnalysisController extends ChangeNotifier {
     _scanToken = null;
     _scan = null;
     if (searching) {
-      _phase = (_outcome == null && _moments == null) ? SearchPhase.idle : SearchPhase.done;
+      _phase = (_outcome == null && _moments == null && _whyNot == null) ? SearchPhase.idle : SearchPhase.done;
     }
     notifyListeners();
   }
@@ -1186,6 +1354,16 @@ class AnalysisController extends ChangeNotifier {
   /// board.
   List<KeySquare> get previewKeySquares {
     final line = previewLine;
+    // The refutation of «почему нельзя …?»: the squares the reasons name
+    // (the piece left under attack), until the blow lands.
+    final w = _whyNot;
+    if (line != null && w != null && identical(line, w.line) && _previewPly <= 1) {
+      final white = w.fen.split(' ')[1] == 'w';
+      return [
+        for (final r in w.reasons)
+          for (final sq in r.squares) KeySquare(sq, 'target', white: white),
+      ];
+    }
     if (line == null || line.san.isEmpty || _previewPly < line.san.length) return const [];
     return (_deltas[line] ??= PositionDelta.compute(line.startFen, line.endFen)).keySquares;
   }
