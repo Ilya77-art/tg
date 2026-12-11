@@ -1,9 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'core/chess/openings.dart';
+import 'core/engine/position_cache.dart';
 import 'core/engine/stockfish_ffi_transport.dart';
 import 'core/engine/stockfish_service.dart';
 import 'core/lichess/lichess_services.dart';
@@ -32,7 +35,13 @@ Future<void> main() async {
   final llm = LlmRegistry(settings: settings, keyStore: keyStore, models: models);
   final maia = MaiaManager(store: MaiaStore(directory: getApplicationSupportDirectory), settings: settings);
   await maia.refresh();
-  final engine = StockfishService(StockfishFfiTransport());
+  // Positions searched before (in any mode, before a restart) are not
+  // searched again.
+  final cache = PositionCache(
+    file: () async => File('${(await getApplicationSupportDirectory()).path}/position_cache.json'),
+  );
+  await cache.load();
+  final engine = StockfishService(StockfishFfiTransport(), cache: cache);
   final controller = AnalysisController(
     engine: engine,
     settings: settings,

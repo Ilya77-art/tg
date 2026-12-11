@@ -4,6 +4,7 @@ import 'package:dartchess/dartchess.dart';
 
 import '../cancel_token.dart';
 import 'engine_models.dart';
+import 'position_cache.dart';
 import 'uci_parser.dart';
 import 'uci_transport.dart';
 
@@ -30,7 +31,12 @@ class StockfishService {
     this.handshakeTimeout = const Duration(seconds: 20),
     this.searchSafetyMargin = const Duration(seconds: 20),
     this.maxDepthSearchTime = const Duration(minutes: 3),
+    this.cache,
   });
+
+  /// Finished searches by position: a position seen again is answered from
+  /// here when a remembered search is deep and wide enough.
+  final PositionCache? cache;
 
   final UciTransport _transport;
   final Duration handshakeTimeout;
@@ -142,7 +148,15 @@ class StockfishService {
     CancelToken? cancel,
   }) {
     _active?.requestStop();
-    return _enqueue(() => _search(fen, config, onProgress, cancel));
+    final hit = cache?.lookup(fen, config);
+    if (hit != null) {
+      onProgress?.call(AnalysisProgress(fen: fen, depth: hit.depth, targetDepth: config.depth, lines: hit.lines));
+      return Future.value(hit);
+    }
+    return _enqueue(() => _search(fen, config, onProgress, cancel)).then((r) {
+      cache?.store(r);
+      return r;
+    });
   }
 
   /// Stops the running search, if any.

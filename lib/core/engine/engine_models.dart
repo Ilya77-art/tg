@@ -220,6 +220,7 @@ class AnalysisResult {
     this.bestMove,
     this.cancelled = false,
     this.terminal,
+    this.fromCache = false,
   });
 
   final String fen;
@@ -232,6 +233,10 @@ class AnalysisResult {
 
   /// Set when the position has no legal moves ("checkmate" / "stalemate").
   final String? terminal;
+
+  /// Remembered from an earlier search of the same position
+  /// ([PositionCache]), not searched now.
+  final bool fromCache;
 
   int get depth => lines.isEmpty ? 0 : lines.map((l) => l.depth).reduce(math.max);
 }

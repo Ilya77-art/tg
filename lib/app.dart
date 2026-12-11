@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -49,6 +51,7 @@ class _ChessLensAppState extends State<ChessLensApp> {
       // Do not burn battery in the background.
       onHide: () {
         widget.controller.stopAnalysis();
+        unawaited(widget.controller.engine.cache?.flush().catchError((Object _) {}));
       },
       onDetach: () => widget.onDispose?.call(),
     );

@@ -136,6 +136,14 @@ class _EngineLinesState extends State<EngineLines> {
                   padding: EdgeInsets.only(right: 10),
                   child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
                 ),
+              if (on && c.linesFromCache && _frozen == null)
+                const Padding(
+                  padding: EdgeInsets.only(right: 6),
+                  child: Tooltip(
+                    message: 'Из кэша позиций: эту позицию Stockfish уже считал',
+                    child: Icon(Icons.history, key: Key('lines-cached'), size: 18, color: AppTheme.muted),
+                  ),
+                ),
               Expanded(
                 child: Text(
                   status,

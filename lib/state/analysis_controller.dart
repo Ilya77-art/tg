@@ -501,6 +501,10 @@ class AnalysisController extends ChangeNotifier {
   List<ValidatedLine> get engineLines => _liveLines;
   String? get engineError => _engineError;
 
+  /// The lines shown were remembered from an earlier search of this
+  /// position (the Zobrist cache), not searched now.
+  bool get linesFromCache => _cacheFor(fen)?.result.fromCache ?? false;
+
   /// Best evaluation for the eval bar (White POV).
   EngineScore? get evaluation => _liveLines.isEmpty ? null : _liveLines.first.score;
 
