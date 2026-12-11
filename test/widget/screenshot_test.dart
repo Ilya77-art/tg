@@ -1,6 +1,7 @@
 @Tags(['screenshot'])
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -9,6 +10,7 @@ import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/masters/lichess_masters.dart';
 import 'package:chess_lens/core/neural/lc0_network.dart';
 import 'package:chess_lens/core/neural/lc0_weights.dart';
 import 'package:chess_lens/core/neural/maia.dart';
@@ -24,10 +26,14 @@ import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
+import '../matching/matching_fixtures.dart';
+import '../novelty/novelty_fixtures.dart';
 
 /// Renders the screens with the app fonts into SCREENSHOT_DIR, to compare
 /// with the mockups. Run: SCREENSHOT_DIR=/tmp/shots flutter test --tags screenshot
@@ -124,8 +130,114 @@ MaiaManager? _maia(AppSettings settings) {
   );
 }
 
+/// Scripted people for the novelty screen (see novelty_fixtures).
+class _NoveltyPeople extends ChangeNotifier implements HumanMoveSource {
+  @override
+  bool get enabled => true;
+  @override
+  MaiaLevel get level => MaiaLevel.r1500;
+  @override
+  Future<HumanMoves?> predict(List<String> fens) => noveltyHuman(fens);
+}
+
+Future<void> _capture(WidgetTester tester, GlobalKey boundary, String? out, String name) async {
+  if (out == null) return;
+  await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+  await tester.pump(const Duration(milliseconds: 50));
+  final ro = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  await tester.runAsync(() async {
+    final img = await ro.toImage(pixelRatio: 1);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    Directory(out).createSync(recursive: true);
+    File('$out/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  });
+}
+
 void main() {
   final out = Platform.environment['SCREENSHOT_DIR'];
+
+  testWidgets('novelty screen', (tester) async {
+    await tester.runAsync(_loadFonts);
+    final view = tester.view;
+    view.physicalSize = const Size(412 * 2, 915 * 2);
+    view.devicePixelRatio = 2;
+    addTearDown(view.reset);
+
+    final settings = AppSettings(store: MemoryKvStore(), cores: 4);
+    await settings.setLlmMode(LlmMode.off);
+    final keys = MemoryKeyStore('k');
+    final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
+    final llm = LlmRegistry(settings: settings, keyStore: keys, models: models);
+    final controller = AnalysisController(
+      human: _NoveltyPeople(),
+      engine: StockfishService(FakeUciTransport(infoLinesFor: noveltyLines)),
+      settings: settings,
+      llm: llm,
+      runner: inlineRunner,
+      openings: OpeningBook.parse(File('assets/openings.tsv').readAsStringSync()),
+      masters: LichessMastersClient(
+        token: () async => 'token',
+        client: MockClient(
+          (r) async => r.url.path == '/masters'
+              ? http.Response(jsonEncode(noveltyMastersJson), 200)
+              : http.Response(
+                  jsonEncode({
+                    'white': 41000,
+                    'draws': 6000,
+                    'black': 37000,
+                    'moves': [
+                      {'uci': 'b1c3', 'san': 'Nc3', 'white': 1900, 'draws': 300, 'black': 1700},
+                    ],
+                  }),
+                  200,
+                ),
+        ),
+      ),
+    );
+    final boundary = GlobalKey();
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: ChessLensApp(
+          settings: settings,
+          keyStore: keys,
+          models: models,
+          llm: llm,
+          controller: controller,
+          voice: const NoVoiceInput(),
+        ),
+      ),
+    );
+    expect(controller.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *'), isNull);
+    controller.goTo(controller.tree.mainline().last);
+    Future<void> frames(int n) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    await frames(40);
+    expect(controller.fen, evansFen);
+    await tester.tap(find.byKey(const Key('hunt-novelty')));
+    await tester.runAsync(() async {
+      while (controller.searching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await frames(20);
+    expect(controller.noveltyResult!.novelties.first.label, '4. Nc3');
+    await _capture(tester, boundary, out, 'novelty');
+    await tester.ensureVisible(find.byKey(const Key('novelty-trap-0')));
+    await frames(8);
+    await _capture(tester, boundary, out, 'novelty_trap');
+    await tester.ensureVisible(find.byKey(const Key('novelty-show-0')));
+    await frames(4);
+    await tester.tap(find.byKey(const Key('novelty-show-0')));
+    await frames(16);
+    await _capture(tester, boundary, out, 'novelty_board');
+    expect(tester.takeException(), isNull);
+    controller.dispose();
+  });
 
   testWidgets('screens', (tester) async {
     await tester.runAsync(_loadFonts);

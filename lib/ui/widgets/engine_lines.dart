@@ -117,7 +117,7 @@ class _EngineLinesState extends State<EngineLines> {
             if (cloud != null)
               'облако, глубина $cloud'
             else if (p != null)
-              'глубина ${p.depth}${cfg.depth != null ? '/${cfg.depth}' : ''}'
+              'глубина ${p.depth}${cfg.depth != null && p.depth < cfg.depth! ? '/${cfg.depth}' : ''}'
             else if (lines.isNotEmpty)
               'глубина ${lines.first.depth}',
           ].join(' · ');
@@ -142,12 +142,13 @@ class _EngineLinesState extends State<EngineLines> {
                   key: const Key('lines-status'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppTheme.body(16, color: AppTheme.muted, weight: FontWeight.w700),
+                  style: AppTheme.body(15, color: AppTheme.muted, weight: FontWeight.w700),
                 ),
               ),
               if (on)
                 IconButton(
                   key: Key(_frozen != null ? 'lines-frozen' : 'lines-lock'),
+                  visualDensity: VisualDensity.compact,
                   tooltip: _frozen != null ? 'Разморозить линии' : 'Заморозить порядок линий',
                   onPressed: lines.isEmpty ? null : () => _toggleFreeze(lines),
                   icon: Icon(
@@ -158,6 +159,7 @@ class _EngineLinesState extends State<EngineLines> {
               if (on)
                 IconButton(
                   key: const Key('compare-plans'),
+                  visualDensity: VisualDensity.compact,
                   tooltip: 'Сравнить планы',
                   onPressed: lines.isEmpty
                       ? null
@@ -167,14 +169,29 @@ class _EngineLinesState extends State<EngineLines> {
                         },
                   icon: const Icon(Icons.account_tree_outlined),
                 ),
+              if (on)
+                IconButton(
+                  key: const Key('hunt-novelty'),
+                  visualDensity: VisualDensity.compact,
+                  tooltip: 'Найти новинку',
+                  onPressed: lines.isEmpty
+                      ? null
+                      : () {
+                          c.huntNovelty();
+                          SearchScreen.open(context);
+                        },
+                  icon: const Icon(Icons.lightbulb_outline),
+                ),
               IconButton(
                 key: const Key('engine-toggle'),
+                visualDensity: VisualDensity.compact,
                 tooltip: on ? 'Выключить движок' : 'Включить движок',
                 onPressed: () => c.setEngineOn(!on),
                 icon: Icon(Icons.power_settings_new, color: on ? AppTheme.blue : AppTheme.faint),
               ),
               IconButton(
                 key: const Key('engine-settings'),
+                visualDensity: VisualDensity.compact,
                 tooltip: 'Настройки Stockfish',
                 icon: const Icon(Icons.tune),
                 onPressed: () => EngineSettingsSheet.show(context),

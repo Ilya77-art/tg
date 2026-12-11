@@ -25,6 +25,7 @@ import '../core/matching/result_filters.dart';
 import '../core/matching/scenario_matcher_service.dart';
 import '../core/search/search_plan.dart';
 import '../core/search/targeted_search.dart';
+import '../core/novelty/novelty_hunter.dart';
 import '../core/plans/plan_comparer.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
@@ -461,6 +462,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNot = null;
     _whyNotHuman = null;
     _plans = null;
+    _novelty = null;
     _resultLines.clear();
     _fragments.clear();
     _mastersInfo = null;
@@ -736,7 +738,13 @@ class AnalysisController extends ChangeNotifier {
 
   /// Whether the results area should be shown instead of the engine lines.
   bool get showsResults =>
-      searching || _searchError != null || _outcome != null || _moments != null || _whyNot != null || _plans != null;
+      searching ||
+      _searchError != null ||
+      _outcome != null ||
+      _moments != null ||
+      _whyNot != null ||
+      _plans != null ||
+      _novelty != null;
 
   LineProfile? profileFor(int lineId) => _profiles.where((p) => p.lineId == lineId).firstOrNull;
   MasterFragment? fragmentFor(int lineId) => _fragments[lineId];
@@ -785,6 +793,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNot = null;
     _whyNotHuman = null;
     _plans = null;
+    _novelty = null;
     _gameQuery = null;
     _searchError = null;
     _scan = null;
@@ -805,6 +814,7 @@ class AnalysisController extends ChangeNotifier {
     final asked = whyNotMoveIn(q, fen);
     if (asked != null) return _searchWhyNot(q, fen, asked);
     if (isPlansQuery(q)) return _searchPlans(q, fen);
+    if (isNoveltyQuery(q)) return _searchNovelty(q, fen);
     switch (_scope) {
       case SearchScope.engine:
         return _searchEngine(q);
@@ -827,6 +837,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNot = null;
     _whyNotHuman = null;
     _plans = null;
+    _novelty = null;
     _gameQuery = null;
     _searchError = null;
     _explanations.clear();
@@ -1270,6 +1281,105 @@ class AnalysisController extends ChangeNotifier {
   /// At the start of a plan: its moves as arrows, to see the idea at once.
   List<String> get previewPlanArrows => _previewPly == 0 ? (previewPlan?.arrows ?? const []) : const [];
 
+  // --------------------------------------------------------------- novelty
+
+  NoveltyHunt? _novelty;
+
+  /// Opening novelties of the position, when that was the last search.
+  NoveltyHunt? get noveltyResult => _novelty;
+
+  static const noveltySteps = NoveltyHunter.steps;
+
+  static final _noveltyQuery = RegExp(
+    r'(?:^|\s)(?:новинк[а-яё]*|сюрприз[а-яё]*|(?:редк|необычн|ядовит)[а-яё]*\s+(?:ход|продолжени)[а-яё]*)'
+    r'(?:\s|[?!.,]|$)',
+    caseSensitive: false,
+  );
+
+  /// «Найди новинку», «есть ли здесь редкий ход?», «сюрприз для соперника».
+  static bool isNoveltyQuery(String query) => _noveltyQuery.hasMatch(query.trim());
+
+  /// Rating groups of the lichess explorer around the people's level, and
+  /// their label: 1500 → [1400, 1600], «1400–1800».
+  static (List<int>, String) explorerBand(int rating) {
+    const groups = [1000, 1200, 1400, 1600, 1800, 2000, 2200, 2500];
+    final lower = groups.lastWhere((g) => g <= rating, orElse: () => groups.first);
+    final i = groups.indexOf(lower);
+    final next = groups[math.min(i + 1, groups.length - 1)];
+    final top = next == 2500 ? 'выше' : '${next + 200}';
+    return ([lower, next], next == 2500 ? '$lower и $top' : '$lower–$top');
+  }
+
+  /// Looks for novelties in the current position.
+  Future<void> huntNovelty() => _searchNovelty('найди новинку', fen);
+
+  Future<void> _searchNovelty(String q, String target) async {
+    final token = _beginPositionSearch(q);
+    _steps = noveltySteps;
+    _phase = SearchPhase.analysing;
+    _reading = 'найти новинку за ${Setup.parseFen(target).turn == Side.white ? 'белых' : 'чёрных'}';
+    _setProgress(0.03, 'Stockfish ищет корректные ходы');
+    try {
+      final live = _liveLines.length >= 4 && _liveLines.first.startFen == target && _liveLines.first.depth >= 16
+          ? [
+              for (final l in _liveLines)
+                EngineLine(multipv: l.lineId, depth: l.depth, score: l.score, pvUci: l.uci, wdl: l.wdl),
+            ]
+          : null;
+      final src = human;
+      final people = src != null && src.enabled ? src : null;
+      final (ratings, band) = explorerBand(people?.level.rating ?? 1500);
+      final db = masters;
+      final r =
+          await NoveltyHunter(
+            analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
+            config: settings.engineConfig,
+            extractor: extractor,
+            masters: db?.position,
+            lichess: db == null ? null : (f) => db.lichessGames(f, ratings: ratings),
+            lichessRatings: band,
+            human: people?.predict,
+          ).hunt(
+            target,
+            history: historyFens,
+            lines: live,
+            cancel: token,
+            onProgress: (at, stage) {
+              _step = stage.startsWith('Смотрю')
+                  ? 1
+                  : stage.startsWith('Проверяю')
+                  ? 2
+                  : stage.startsWith('Выбираю')
+                  ? 3
+                  : 0;
+              _setProgress(at, stage);
+            },
+          );
+      if (token.isCancelled || fen != target) return;
+      _novelty = r;
+      _step = noveltySteps.length - 1;
+      _phase = SearchPhase.done;
+      _setProgress(1, 'Готово');
+    } on EngineException catch (e) {
+      if (!token.isCancelled) _fail(e.message);
+    } catch (e) {
+      if (!token.isCancelled) _fail('Ошибка: $e');
+    } finally {
+      if (identical(_searchToken, token)) _searchToken = null;
+      notifyListeners();
+      if (engineOn && !token.isCancelled) unawaited(analyse());
+    }
+  }
+
+  /// Shows novelty [index] on the board, from its first move.
+  void openNovelty(int index) {
+    final r = _novelty;
+    if (r == null || r.fen != fen || index >= r.novelties.length) return;
+    _preview = (lineId: null, line: r.novelties[index].line);
+    _previewPly = 0;
+    notifyListeners();
+  }
+
   // --------------------------------------------------------------- why not
 
   WhyNotResult? _whyNot;
@@ -1431,7 +1541,7 @@ class AnalysisController extends ChangeNotifier {
     _scanToken = null;
     _scan = null;
     if (searching) {
-      _phase = (_outcome == null && _moments == null && _whyNot == null && _plans == null)
+      _phase = (_outcome == null && _moments == null && _whyNot == null && _plans == null && _novelty == null)
           ? SearchPhase.idle
           : SearchPhase.done;
     }

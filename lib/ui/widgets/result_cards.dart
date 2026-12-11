@@ -6,6 +6,7 @@ import '../../core/features/feature_tags.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/matching/match_models.dart';
 import '../../core/neural/maia.dart';
+import '../../core/novelty/novelty_hunter.dart';
 import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
@@ -699,4 +700,116 @@ String planNaturalness(HumanMoves human, String move, String uci) {
   if (human.rankOf(uci) == 1) return 'Естественный ход: $who чаще всего играют $move (${humanPercent(p)}).';
   if (p < 0.02) return 'Неочевидный ход: $who играют $move лишь в ${humanPercent(p)} случаев.';
   return 'Естественность: $who играют $move в ${humanPercent(p)} случаев.';
+}
+
+/// An opening novelty: the move, how rare it is, its idea, the replies
+/// people make and the trap among them.
+class NoveltyCard extends StatelessWidget {
+  const NoveltyCard({super.key, required this.novelty, required this.index});
+
+  final Novelty novelty;
+  final int index;
+
+  static String heroTag(int index) => 'board-novelty-$index';
+
+  static Color colorOf(NoveltyRisk r) => switch (r) {
+    NoveltyRisk.low => AppTheme.green,
+    NoveltyRisk.medium => AppTheme.orange,
+    NoveltyRisk.high => AppTheme.red,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AnalysisController>();
+    final n = novelty;
+    final fen = n.line.startFen;
+    final tag = heroTag(index);
+    void open() =>
+        _openOnBoard(context, (tag: tag, fen: fen, lastMove: null, arrow: n.uci), () => c.openNovelty(index));
+    final trap = n.trapText;
+    return _Frame(
+      key: Key('novelty-$index'),
+      exact: index == 0,
+      onTap: open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Head(
+            board: Hero(
+              tag: tag,
+              flightShuttleBuilder: (_, _, _, _, _) => BoardHero.shuttle(fen, null, n.uci, c.flipped),
+              child: MiniBoard(fen: fen, arrows: [n.uci], flipped: c.flipped, size: 116),
+            ),
+            overline: [n.kind, n.risk.label].join(' · ').toUpperCase(),
+            overlineColor: colorOf(n.risk),
+            title: '${n.label}${n.theoretical ? '!?' : ''}',
+            eval: AppTheme.eval(n.line.score),
+            loss: _lossText(n.lossCp),
+          ),
+          const SizedBox(height: 10),
+          Text(n.rarityText, key: Key('novelty-rarity-$index'), style: AppTheme.body(15.5, color: AppTheme.muted)),
+          _Body(
+            moves: n.line.formatted(maxPlies: 10),
+            explanation: [n.title, if (n.idea.isNotEmpty) n.idea].join('. '),
+            tags: const [],
+          ),
+          if (n.replies.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(
+              'Ответы людей ~${n.humanRating}',
+              style: AppTheme.body(14.5, color: AppTheme.muted, weight: FontWeight.w700),
+            ),
+            for (final r in n.replies)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 104,
+                      child: Text(r.label, style: AppTheme.notation.copyWith(fontSize: 16.5)),
+                    ),
+                    SizedBox(
+                      width: 56,
+                      child: Text(humanPercent(r.p), style: AppTheme.body(15.5, weight: FontWeight.w700)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        r.mistake
+                            ? 'ошибка, −${AppTheme.pawns(r.lossCp)}${r.punish == null ? '' : ' (${r.punish})'}'
+                            : r.lossCp <= 10
+                            ? 'лучший ответ'
+                            : 'играбельно',
+                        style: AppTheme.body(15, color: r.mistake ? AppTheme.red : AppTheme.muted),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          if (trap != null)
+            Container(
+              key: Key('novelty-trap-$index'),
+              margin: const EdgeInsets.only(top: 12),
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              decoration: BoxDecoration(color: AppTheme.peach, borderRadius: BorderRadius.circular(10)),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.bolt, size: 22, color: AppTheme.orange),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text(trap, style: AppTheme.body(16, color: const Color(0xFF2B2D35)))),
+                ],
+              ),
+            ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: Key('novelty-show-$index'),
+            onPressed: open,
+            icon: const Icon(Icons.play_arrow, size: 24),
+            label: const Text('Показать на доске'),
+          ),
+        ],
+      ),
+    );
+  }
 }

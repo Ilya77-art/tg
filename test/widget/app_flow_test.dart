@@ -8,6 +8,7 @@ import 'package:chess_lens/core/engine/engine_presets.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/masters/lichess_masters.dart';
 import 'package:chess_lens/core/neural/lc0_network.dart';
 import 'package:chess_lens/core/neural/maia.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
@@ -24,11 +25,14 @@ import 'package:chess_lens/ui/widgets/board_view.dart';
 import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
+import '../novelty/novelty_fixtures.dart';
 
 /// Evans lines for the Evans position; elsewhere the first two legal
 /// moves, so every position gets an evaluation.
@@ -77,6 +81,9 @@ class _Harness {
     VoiceInput voice = const NoVoiceInput(),
     OpeningBook? openings,
     bool maia = false,
+    List<String> Function(String fen) lines = _engineLines,
+    HumanMoveSource? people,
+    LichessMastersClient? masters,
   }) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
     final keys = MemoryKeyStore('k');
@@ -88,7 +95,7 @@ class _Harness {
       geminiFactory: (_) => fakeLlm,
       localFactory: (_) => fakeLlm,
     );
-    transport = FakeUciTransport(infoLinesFor: _engineLines);
+    transport = FakeUciTransport(infoLinesFor: lines);
     human = maia
         ? MaiaManager(store: _FakeMaiaStore(), settings: settings, spawn: (level, _) async => _FakeMaia(level))
         : null;
@@ -98,7 +105,8 @@ class _Harness {
       llm: llm,
       runner: inlineRunner,
       openings: openings,
-      human: human,
+      human: people ?? human,
+      masters: masters,
     );
     app = ChessLensApp(
       settings: settings,
@@ -147,6 +155,16 @@ class _FakeMaia implements HumanMovePredictor {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// Scripted people for the novelty hunt (see novelty_fixtures).
+class _NoveltyPeople extends ChangeNotifier implements HumanMoveSource {
+  @override
+  bool get enabled => true;
+  @override
+  MaiaLevel get level => MaiaLevel.r1500;
+  @override
+  Future<HumanMoves?> predict(List<String> fens) => noveltyHuman(fens);
 }
 
 class _FakeMaiaStore implements MaiaStore {
@@ -510,6 +528,44 @@ void main() {
     expect(find.byType(SearchScreen), findsNothing);
     expect(h.controller.previewPlan, same(plans[1]));
     expect(h.controller.previewPlanArrows, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('novelty: the lamp above the lines finds 4. Nc3 and its trap; a card opens on the board', (tester) async {
+    phone(tester);
+    final h = _Harness(
+      fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'),
+      lines: (fen) => fen == evansFen || noveltyLines(fen).isNotEmpty ? noveltyLines(fen) : _engineLines(fen),
+      people: _NoveltyPeople(),
+      masters: LichessMastersClient(
+        token: () async => 'token',
+        client: MockClient((r) async => http.Response(jsonEncode(noveltyMastersJson), 200)),
+      ),
+    );
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.isNotEmpty);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('hunt-novelty')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsOneWidget);
+    expect(find.text('«найди новинку»'), findsOneWidget);
+    final hunt = h.controller.noveltyResult!;
+    expect(hunt.novelties.first.label, '4. Nc3');
+    expect(find.textContaining('Мастера: ни одной партии из 12\u00A0000.'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('novelty-trap-0')));
+    await tester.pump();
+    expect(find.textContaining('Ловушка: люди ~1500 отвечают 4... Nd4? в 15\u202F% случаев'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.ensureVisible(find.byKey(const Key('novelty-show-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('novelty-show-0')));
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(h.controller.previewLine!.uci.first, 'b1c3');
     expect(tester.takeException(), isNull);
   });
 

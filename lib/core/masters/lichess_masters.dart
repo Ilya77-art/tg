@@ -95,13 +95,20 @@ class MasterMove {
 }
 
 class MastersPosition {
-  const MastersPosition({required this.moves, required this.topGames, this.opening});
+  const MastersPosition({required this.moves, required this.topGames, this.opening, this.positionGames});
 
   final List<MasterMove> moves;
   final List<MasterGameRef> topGames;
   final OpeningName? opening;
 
-  int get totalGames => moves.fold(0, (a, m) => a + m.total);
+  /// Games that reached the position (the explorer's own count; the moves
+  /// list is cut to the most played ones).
+  final int? positionGames;
+
+  int get totalGames => positionGames ?? moves.fold(0, (a, m) => a + m.total);
+
+  /// Games with [san] in this position (0 when nobody played it).
+  int gamesWith(String san) => moves.where((m) => m.san == san).firstOrNull?.total ?? 0;
 
   factory MastersPosition.fromJson(Map<String, Object?> j) {
     final moves = <MasterMove>[];
@@ -125,7 +132,9 @@ class MastersPosition {
       for (final g in (j['topGames'] as List?) ?? const []) ?MasterGameRef.fromJson(g),
     ];
     final o = j['opening'];
+    final w = j['white'], d = j['draws'], b = j['black'];
     return MastersPosition(
+      positionGames: w is num && d is num && b is num ? (w + d + b).toInt() : null,
       moves: moves,
       topGames: [
         ...top,
@@ -196,6 +205,26 @@ class LichessMastersClient {
     final body = jsonDecode(utf8.decode(r.bodyBytes));
     if (body is! Map<String, Object?>) {
       throw const MastersException(MastersErrorKind.network, 'Неожиданный ответ базы мастеров');
+    }
+    return MastersPosition.fromJson(body);
+  }
+
+  /// Online games of lichess players around [ratings] (the explorer's
+  /// rating groups: 1000, 1200, … 2500) in blitz, rapid and classical.
+  Future<MastersPosition> lichessGames(String fen, {List<int> ratings = const [1600, 1800], int moves = 12}) async {
+    final uri = Uri.https(host, '/lichess', {
+      'variant': 'standard',
+      'fen': fen,
+      'speeds': 'blitz,rapid,classical',
+      'ratings': ratings.join(','),
+      'moves': '$moves',
+      'topGames': '0',
+      'recentGames': '0',
+    });
+    final r = await _get(uri);
+    final body = jsonDecode(utf8.decode(r.bodyBytes));
+    if (body is! Map<String, Object?>) {
+      throw const MastersException(MastersErrorKind.network, 'Неожиданный ответ базы lichess');
     }
     return MastersPosition.fromJson(body);
   }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:dartchess/dartchess.dart';
 
 import '../cancel_token.dart';
+import '../chess/game_tree.dart';
 import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
 import '../features/position_delta.dart';
@@ -190,11 +191,13 @@ class WhyNotService {
 
   Future<WhyNotResult> explain(
     String fen,
-    String uci, {
+    String asked, {
     List<EngineLine>? bestLines,
     CancelToken? cancel,
     bool measureReply = true,
   }) async {
+    // Castling as engines write it (e1g1): Stockfish ignores e1h1 in searchmoves.
+    final uci = engineUci(fen, asked);
     final cfg = config.copyWith(depth: config.depth == null ? null : math.min(config.depth!, 20));
     // 1. The best line: reuse the engine lines of the position if there are.
     var bestEngine = bestLines?.isNotEmpty == true
@@ -594,4 +597,12 @@ class WhyNotHuman {
     if (popular != null) 'popular': popular,
     if (refutationP != null) 'refutation_found': double.parse(refutationP!.toStringAsFixed(3)),
   };
+}
+
+/// [uci] as UCI engines write it: castling is the king's two-square move.
+String engineUci(String fen, String uci) {
+  final m = Move.parse(uci);
+  if (m == null) return uci;
+  final pos = Chess.fromSetup(Setup.parseFen(fen));
+  return pos.isLegal(m) ? GameTree.standardUci(pos, m) : uci;
 }

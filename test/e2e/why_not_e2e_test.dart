@@ -41,6 +41,20 @@ void main() {
   }
 
   test(
+    'castling asked as king-takes-rook (e1h1) is searched as e1g1',
+    () async {
+      const fen = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+      final r = await service.explain(fen, 'e1h1');
+      show(r);
+      expect(r.san, 'O-O');
+      expect(r.uci, 'e1g1');
+      expect(r.verdict.index, lessThanOrEqualTo(WhyNotVerdict.fine.index), reason: 'castling is a good move here');
+    },
+    skip: skip,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
     '3... Кf6?? against the queen on h5: mate',
     () async {
       const fen = 'r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3';
