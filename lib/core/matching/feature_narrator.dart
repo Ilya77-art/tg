@@ -57,6 +57,10 @@ abstract final class FeatureNarrator {
   /// Short title, ≤ ~60 chars.
   static String title(LineProfile p, {List<QueryIntent> matched = const []}) {
     final first = p.sanList.isEmpty ? '' : _firstMove(p);
+    for (final i in matched.where((i) => !i.negated)) {
+      final t = planTitle(p, i.id);
+      if (t != null) return t;
+    }
     final sac = p.material.sacrifices.where((s) => s.byWhite == p.moverWhite).firstOrNull;
     if (sac != null) {
       final what = _kindGen[sac.kind] ?? 'материала';
@@ -82,11 +86,64 @@ abstract final class FeatureNarrator {
     }
     if (p.pawns.centerOpened) return 'Вскрытие центра: $first';
     if (p.hasTag(FeatureTags.pawnStorm)) return 'Пешечный штурм: $first';
+    for (final id in const [
+      Intents.perpetual,
+      Intents.minorityAttack,
+      Intents.outpost,
+      Intents.kingWalk,
+      Intents.prophylaxis,
+      Intents.fortress,
+    ]) {
+      final t = planTitle(p, id);
+      if (t != null) return t;
+    }
     if (matched.isNotEmpty) return '${_capitalize(matched.first.label)}: $first';
     if (p.rank == 1) return 'Лучший ход движка: $first';
     if (p.hasTag(FeatureTags.quiet)) return 'Спокойное продолжение: $first';
     return 'Вариант $first';
   }
+
+  /// Title for a positional plan if [p] really contains it.
+  static String? planTitle(LineProfile p, String intentId) {
+    final first = p.sanList.isEmpty ? '' : _firstMove(p);
+    final mine = p.strategy.of(p.moverWhite), theirs = p.strategy.of(!p.moverWhite);
+    return switch (intentId) {
+      Intents.perpetual when p.hasTag(FeatureTags.perpetual) => 'Вечный шах: $first',
+      Intents.minorityAttack when mine.minorityAttack != null => 'Атака меньшинства: ${mine.minorityAttack}',
+      Intents.outpost when mine.outposts.isNotEmpty =>
+        'Форпост на ${mine.outposts.first.substring(1)}: $first',
+      Intents.weakSquares when theirs.newHoles.isNotEmpty => 'Слабые поля ${theirs.newHoles.take(2).join(', ')}: $first',
+      Intents.badBishop when theirs.badBishop => 'Плохой слон у соперника: $first',
+      Intents.oppositeBishops when p.strategy.oppositeBishops => 'Разноцветные слоны: $first',
+      Intents.kingWalk when mine.kingWalk != null => 'Поход короля: ${mine.kingWalk}',
+      Intents.prophylaxis when p.strategy.prophylaxis != null => 'Профилактика: $first',
+      Intents.fortress when p.hasTag(FeatureTags.fortress) => 'Защита без материала: $first',
+      _ => null,
+    };
+  }
+
+  /// Sentences about positional plans.
+  static List<String> planSentences(LineProfile p) {
+    final out = <String>[];
+    final w = p.moverWhite;
+    final mine = p.strategy.of(w), theirs = p.strategy.of(!w);
+    if (p.hasTag(FeatureTags.perpetual)) out.add('${sideCap(w)} дают вечный шах.');
+    if (mine.minorityAttack != null) {
+      out.add('${sideCap(w)} начинают атаку меньшинства ходом ${mine.minorityAttack}.');
+    }
+    if (mine.outposts.isNotEmpty) {
+      out.add('${_capitalize(mine.outposts.map((o) => '${_pieceRu[o[0]]} на ${o.substring(1)}').join(', '))} — на форпосте.');
+    }
+    if (theirs.newHoles.isNotEmpty) out.add('У ${sideGen(!w)} появляются слабые поля ${theirs.newHoles.join(', ')}.');
+    if (theirs.badBishop) out.add('У ${sideGen(!w)} остаётся плохой слон, запертый своими пешками.');
+    if (p.strategy.oppositeBishops) out.add('На доске разноцветные слоны.');
+    if (mine.kingWalk != null) out.add('Король ${sideGen(w)} идёт вперёд: ${mine.kingWalk}.');
+    if (p.strategy.prophylaxis != null) out.add('Профилактика: ${p.strategy.prophylaxis}.');
+    if (p.hasTag(FeatureTags.fortress)) out.add('${sideCap(w)} держат позицию, несмотря на нехватку материала.');
+    return out;
+  }
+
+  static const _pieceRu = {'N': 'конь', 'B': 'слон'};
 
   /// 2–4 sentences grounded only in computed features.
   static String explanation(LineProfile p, {int maxSentences = 4}) {
@@ -143,6 +200,7 @@ abstract final class FeatureNarrator {
       if (t != null && !tactics.contains(t)) tactics.add(t);
     }
     if (tactics.isNotEmpty) s.add('Тактика: ${tactics.take(2).join('; ')}.');
+    s.addAll(planSentences(p));
 
     if (p.evalLossCp >= 120) {
       s.add('Это на ${(p.evalLossCp / 100).toStringAsFixed(1)} пешки хуже лучшего варианта движка.');
@@ -179,6 +237,8 @@ abstract final class FeatureNarrator {
       f.add('Тактика (${m.type}): ${m.text}');
     }
     if (p.phaseEnd == 'endgame') f.add('Финал варианта: ${_endgameRu[p.endgameType] ?? 'эндшпиль'}');
+    f.addAll(planSentences(p).map((x) => x.endsWith('.') ? x.substring(0, x.length - 1) : x));
+    if (p.origin != null) f.add('Партия: ${p.origin}');
     return f;
   }
 

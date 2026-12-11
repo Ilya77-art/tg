@@ -5,6 +5,7 @@
 // short, stable snake_case and empty values are pruned.
 
 import '../engine/engine_models.dart';
+import 'strategic_features.dart';
 
 String sideName(bool white) => white ? 'white' : 'black';
 
@@ -288,6 +289,8 @@ class LineProfile {
     required this.endgameType,
     required this.tags,
     required this.plies,
+    this.strategy = StrategicProfile.none,
+    this.origin,
   });
 
   final int lineId;
@@ -321,18 +324,27 @@ class LineProfile {
   final List<String> tags;
   final int plies;
 
+  /// Positional plans (outposts, bad bishop, minority attack, …).
+  final StrategicProfile strategy;
+
+  /// Where the line comes from when it is not an engine line, e.g.
+  /// `Carlsen – Anand, 2014, 1-0` for a fragment of a master game.
+  final String? origin;
+
   KingSafety king(bool white) => white ? kingWhite : kingBlack;
 
-  LineProfile withTags(List<String> newTags) => LineProfile(
-        lineId: lineId,
-        rank: rank,
+  LineProfile withTags(List<String> newTags) => copyWith(tags: newTags);
+
+  LineProfile copyWith({List<String>? tags, String? origin, int? lineId, int? rank, int? evalLossCp}) => LineProfile(
+        lineId: lineId ?? this.lineId,
+        rank: rank ?? this.rank,
         movesSan: movesSan,
         sanList: sanList,
         uci: uci,
         score: score,
         moverWhite: moverWhite,
         evalForMoverCp: evalForMoverCp,
-        evalLossCp: evalLossCp,
+        evalLossCp: evalLossCp ?? this.evalLossCp,
         material: material,
         kingWhite: kingWhite,
         kingBlack: kingBlack,
@@ -340,8 +352,10 @@ class LineProfile {
         tactics: tactics,
         phaseEnd: phaseEnd,
         endgameType: endgameType,
-        tags: List.unmodifiable(newTags),
+        tags: tags == null ? this.tags : List.unmodifiable(tags),
         plies: plies,
+        strategy: strategy,
+        origin: origin ?? this.origin,
       );
   bool hasTag(String t) => tags.contains(t);
 
@@ -361,6 +375,8 @@ class LineProfile {
         'tactics': tactics.toJson(),
         'phase_end': phaseEnd,
         'endgame_type': endgameType,
+        'strategy': strategy.toJson(),
+        'game': origin,
         'tags': tags,
       })!;
 
@@ -390,6 +406,7 @@ class LineProfile {
       ],
       'markers': markers,
       'phase_end': phaseEnd,
+      'game': origin,
       'tags': tags,
     })!;
   }

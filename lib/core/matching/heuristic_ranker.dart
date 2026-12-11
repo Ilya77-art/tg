@@ -192,6 +192,29 @@ abstract final class HeuristicRanker {
         return e <= 30 ? 1 : (e <= 80 ? 0.6 : 0.2);
       case Intents.ownKingSafe:
         return 1 - ownKing.exposure / 10;
+      case Intents.outpost:
+        if (p.hasTag(FeatureTags.outpost)) return 1;
+        return p.hasTag(FeatureTags.weakSquares) ? 0.5 : 0;
+      case Intents.weakSquares:
+        if (p.hasTag(FeatureTags.weakSquares)) return 1;
+        return p.hasTag(FeatureTags.outpost) ? 0.6 : 0;
+      case Intents.badBishop:
+        if (p.hasTag(FeatureTags.enemyBadBishop)) return 1;
+        final own = p.strategy.of(mw);
+        return own.badBishopStart && !own.badBishop ? 0.8 : 0;
+      case Intents.oppositeBishops:
+        return has(FeatureTags.oppositeBishops);
+      case Intents.minorityAttack:
+        return has(FeatureTags.minorityAttack);
+      case Intents.kingWalk:
+        return has(FeatureTags.kingWalk);
+      case Intents.fortress:
+        if (p.hasTag(FeatureTags.fortress)) return 1;
+        return p.hasTag(FeatureTags.materialDeficit) && p.evalForMoverCp >= -80 ? 0.5 : 0;
+      case Intents.perpetual:
+        return has(FeatureTags.perpetual);
+      case Intents.prophylaxis:
+        return has(FeatureTags.prophylaxis);
     }
     return 0;
   }

@@ -39,6 +39,16 @@ abstract final class FeatureTags {
   static const equal = 'equal';
   static const worse = 'worse';
   static const bestLine = 'best_line';
+  static const outpost = 'outpost';
+  static const weakSquares = 'weak_squares';
+  static const enemyBadBishop = 'enemy_bad_bishop';
+  static const badBishop = 'bad_bishop';
+  static const oppositeBishops = 'opposite_bishops';
+  static const minorityAttack = 'minority_attack';
+  static const kingWalk = 'king_walk';
+  static const prophylaxis = 'prophylaxis';
+  static const perpetual = 'perpetual';
+  static const fortress = 'fortress';
 
   /// Prefix for per-file tags: `open_f_file`.
   static String openFile(String file) => 'open_${file}_file';
@@ -79,6 +89,16 @@ abstract final class FeatureTags {
     equal: 'равенство',
     worse: 'хуже по оценке',
     bestLine: 'лучший ход движка',
+    outpost: 'форпост',
+    weakSquares: 'слабые поля соперника',
+    enemyBadBishop: 'плохой слон соперника',
+    badBishop: 'свой плохой слон',
+    oppositeBishops: 'разноцветные слоны',
+    minorityAttack: 'атака меньшинства',
+    kingWalk: 'поход короля',
+    prophylaxis: 'профилактика',
+    perpetual: 'вечный шах',
+    fortress: 'защита без материала',
   };
 
   static String label(String tag) {

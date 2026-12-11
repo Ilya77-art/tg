@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'core/settings/app_settings.dart';
 import 'core/settings/secure_key_store.dart';
+import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
 import 'state/llm_registry.dart';
 import 'state/model_manager.dart';
@@ -17,6 +18,7 @@ class ChessLensApp extends StatefulWidget {
     required this.models,
     required this.llm,
     required this.controller,
+    this.voice = const NoVoiceInput(),
     this.onDispose,
   });
 
@@ -25,6 +27,7 @@ class ChessLensApp extends StatefulWidget {
   final ModelManager models;
   final LlmRegistry llm;
   final AnalysisController controller;
+  final VoiceInput voice;
   final Future<void> Function()? onDispose;
 
   @override
@@ -58,6 +61,7 @@ class _ChessLensAppState extends State<ChessLensApp> {
       providers: [
         ChangeNotifierProvider.value(value: widget.settings),
         Provider<ApiKeyStore>.value(value: widget.keyStore),
+        Provider<VoiceInput>.value(value: widget.voice),
         ChangeNotifierProvider.value(value: widget.models),
         ChangeNotifierProvider.value(value: widget.llm),
         ChangeNotifierProvider.value(value: widget.controller),

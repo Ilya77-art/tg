@@ -6,6 +6,7 @@ import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
 import 'feature_tags.dart';
 import 'position_features.dart';
+import 'strategic_features.dart';
 
 int roleValue(Role r) => switch (r) {
   Role.pawn => 1,
@@ -84,6 +85,12 @@ class PositionFeatureExtractor {
     final kingW = _kingSafety(ctx, Side.white, tactics, phaseEnd);
     final kingB = _kingSafety(ctx, Side.black, tactics, phaseEnd);
     final endgameType = phaseEnd == 'endgame' ? _endgameType(positions.last.board) : null;
+    final strategy = StrategicAnalyzer.analyze(
+      positions: positions,
+      moves: moves,
+      label: ctx.label,
+      endgame: phaseEnd == 'endgame',
+    );
 
     final profile = LineProfile(
       lineId: line.lineId,
@@ -104,6 +111,7 @@ class PositionFeatureExtractor {
       endgameType: endgameType,
       tags: const [],
       plies: moves.length,
+      strategy: strategy,
     );
     return profile.withTags(_tags(profile));
   }
@@ -912,6 +920,22 @@ class PositionFeatureExtractor {
     if (t.promotion) tags.add(FeatureTags.promotion);
     if (moverMate || (p.score.mate != null && (p.score.mate! > 0) == mw)) {
       tags.add(FeatureTags.mate);
+    }
+
+    final st = p.strategy;
+    final mine = st.of(mw), theirs = st.of(!mw);
+    if (mine.outposts.isNotEmpty) tags.add(FeatureTags.outpost);
+    if (theirs.newHoles.isNotEmpty) tags.add(FeatureTags.weakSquares);
+    if (theirs.badBishop) tags.add(FeatureTags.enemyBadBishop);
+    if (mine.badBishop) tags.add(FeatureTags.badBishop);
+    if (st.oppositeBishops) tags.add(FeatureTags.oppositeBishops);
+    if (mine.minorityAttack != null) tags.add(FeatureTags.minorityAttack);
+    if (mine.kingWalk != null) tags.add(FeatureTags.kingWalk);
+    if (st.prophylaxis != null) tags.add(FeatureTags.prophylaxis);
+    if (st.perpetualBy == moverName && p.evalForMoverCp.abs() <= 60) tags.add(FeatureTags.perpetual);
+    final balStartMover = mw ? m.balanceStart : -m.balanceStart;
+    if (balStartMover <= -1 && balMover <= -1 && p.evalForMoverCp >= -50 && p.plies >= 8 && moverSacs.isEmpty) {
+      tags.add(FeatureTags.fortress);
     }
 
     if (p.evalForMoverCp >= 200) tags.add(FeatureTags.winning);

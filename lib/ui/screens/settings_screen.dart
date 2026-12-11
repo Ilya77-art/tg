@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
-import '../../core/engine/engine_presets.dart';
 import '../../core/llm/gemini_provider.dart';
 import '../../core/llm/llm_provider.dart';
 import '../../core/llm/qwen_model_catalog.dart';
 import '../../core/settings/app_settings.dart';
+import '../../core/masters/lichess_masters.dart';
 import '../../core/settings/secure_key_store.dart';
+import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../../state/model_manager.dart';
 import '../theme.dart';
@@ -68,29 +69,8 @@ class SettingsScreen extends StatelessWidget {
               max: 12,
               onChanged: s.setLocalCandidates,
             ),
-          const _Header('Stockfish'),
-          RadioGroup<EnginePreset>(
-            groupValue: s.preset,
-            onChanged: (v) => s.setPreset(v!),
-            child: Column(
-              children: [
-                for (final p in EnginePreset.values)
-                  RadioListTile<EnginePreset>(
-                    value: p,
-                    title: Text(p.title),
-                    subtitle: Text(
-                      p == EnginePreset.custom
-                          ? p.description
-                          : '${p.description}\n${p.config(cores: s.cores)}'
-                              .replaceAll('EngineConfig(', '')
-                              .replaceAll(')', ''),
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          if (s.preset == EnginePreset.custom) const _CustomEngine(),
+          const _Header('База мастеров lichess'),
+          const _LichessSection(),
         ],
       ),
     );
@@ -331,62 +311,116 @@ class _GeminiSectionState extends State<_GeminiSection> {
   }
 }
 
-class _CustomEngine extends StatelessWidget {
-  const _CustomEngine();
+class _LichessSection extends StatefulWidget {
+  const _LichessSection();
+
+  @override
+  State<_LichessSection> createState() => _LichessSectionState();
+}
+
+class _LichessSectionState extends State<_LichessSection> {
+  final _token = TextEditingController();
+  bool _hasToken = false;
+  bool _busy = false;
+  String? _message;
+  bool _ok = false;
+
+  @override
+  void initState() {
+    super.initState();
+    context.read<ApiKeyStore>().readLichessToken().then((t) {
+      if (mounted) setState(() => _hasToken = t != null && t.isNotEmpty);
+    });
+  }
+
+  @override
+  void dispose() {
+    _token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final t = _token.text.trim();
+    if (t.isEmpty) return;
+    final client = context.read<AnalysisController>().masters;
+    final store = context.read<ApiKeyStore>();
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    String? error;
+    String? user;
+    try {
+      user = await client?.verifyToken(t);
+    } on MastersException catch (e) {
+      error = e.message;
+    }
+    if (error == null) {
+      await store.writeLichessToken(t);
+      _token.clear();
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = error == null;
+      _hasToken = _hasToken || error == null;
+      _message = error ?? (user == null ? 'Токен сохранён' : 'Токен $user сохранён');
+    });
+  }
+
+  Future<void> _delete() async {
+    await context.read<ApiKeyStore>().deleteLichessToken();
+    setState(() {
+      _hasToken = false;
+      _ok = true;
+      _message = 'Токен удалён';
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
-    final s = context.watch<AppSettings>();
-    final c = s.customConfig;
-    return Column(
-      children: [
-        _SliderTile(
-          title: 'MultiPV (число вариантов)',
-          value: c.multiPv,
-          min: EngineLimits.minMultiPv,
-          max: EngineLimits.maxMultiPv,
-          onChanged: (v) => s.setCustom(multiPv: v),
-        ),
-        SwitchListTile(
-          title: const Text('Ограничение по времени вместо глубины'),
-          value: s.useMovetime,
-          onChanged: s.setUseMovetime,
-        ),
-        if (s.useMovetime)
-          _SliderTile(
-            title: 'Время на ход, с',
-            value: (c.movetimeMs ?? 5000) ~/ 1000,
-            min: 1,
-            max: 60,
-            onChanged: (v) => s.setCustom(movetimeMs: v * 1000),
-          )
-        else
-          _SliderTile(
-            title: 'Глубина (depth)',
-            value: c.depth ?? 18,
-            min: EngineLimits.minDepth,
-            max: EngineLimits.maxDepth,
-            onChanged: (v) => s.setCustom(depth: v),
+    final t = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Поиск по партиям мастеров идёт через lichess и требует личного токена (lichess.org → '
+            'Настройки → API-токены, права не нужны). Токен хранится в Keystore/Keychain.',
+            style: t.bodySmall?.copyWith(color: Colors.white60),
           ),
-        _SliderTile(
-          title: 'Потоки (Threads)',
-          subtitle: 'Ядер на устройстве: ${s.cores}',
-          value: c.threads.clamp(1, s.cores),
-          min: 1,
-          max: s.cores < 2 ? 2 : s.cores,
-          onChanged: (v) => s.setCustom(threads: v),
-        ),
-        ListTile(
-          title: const Text('Хеш (Hash)'),
-          trailing: DropdownButton<int>(
-            value: EngineLimits.hashOptionsMb.contains(c.hashMb) ? c.hashMb : 64,
-            items: [
-              for (final h in EngineLimits.hashOptionsMb) DropdownMenuItem(value: h, child: Text('$h МБ')),
+          Row(
+            children: [
+              Icon(_hasToken ? Icons.lock : Icons.lock_open, size: 16, color: _hasToken ? AppTheme.good : Colors.white54),
+              const SizedBox(width: 6),
+              Expanded(child: Text(_hasToken ? 'Токен сохранён' : 'Токен не задан', style: t.bodySmall)),
+              if (_hasToken) TextButton(onPressed: _delete, child: const Text('Удалить')),
             ],
-            onChanged: (v) => s.setCustom(hashMb: v),
           ),
-        ),
-      ],
+          TextField(
+            key: const Key('lichess-token-field'),
+            controller: _token,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(labelText: _hasToken ? 'Заменить токен' : 'Токен lichess'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton(
+            key: const Key('lichess-save'),
+            onPressed: _busy ? null : _save,
+            child: _busy
+                ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Проверить и сохранить'),
+          ),
+          if (_message != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(_message!, style: t.bodySmall?.copyWith(color: _ok ? AppTheme.good : AppTheme.bad)),
+            ),
+        ],
+      ),
     );
   }
 }

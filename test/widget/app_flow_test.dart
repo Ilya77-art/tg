@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/chess/game_tree.dart';
+import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/engine_presets.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
@@ -9,11 +11,14 @@ import 'package:chess_lens/core/llm/model_downloader.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
 import 'package:chess_lens/core/settings/secure_key_store.dart';
+import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
 import 'package:chess_lens/state/model_manager.dart';
 import 'package:chess_lens/ui/screens/settings_screen.dart';
-import 'package:chess_lens/ui/widgets/preview_bar.dart';
+import 'package:chess_lens/ui/widgets/board_view.dart';
+import 'package:chessground/chessground.dart';
+import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -21,14 +26,48 @@ import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
 
-List<String> _engineLines(String fen) => [
+/// Evans lines for the Evans position; elsewhere the first two legal
+/// moves, so every position gets an evaluation.
+List<String> _engineLines(String fen) {
+  if (fen == evansFen) {
+    return const [
       'info depth 12 multipv 1 score cp 25 pv e1g1 g8f6 d2d3 d7d6',
       'info depth 12 multipv 2 score cp 5 pv b2b4 c5b4 c2c3 b4a5 d2d4',
       'info depth 12 multipv 3 score cp -80 pv c4f7 e8f7 f3e5 c6e5 d1h5 g7g6 h5e5',
     ];
+  }
+  final pos = Chess.fromSetup(Setup.parseFen(fen));
+  final moves = [
+    for (final e in pos.legalMoves.entries)
+      for (final to in e.value.squares) NormalMove(from: e.key, to: to).uci,
+  ]..sort();
+  return [
+    for (var i = 0; i < moves.length && i < 2; i++) 'info depth 12 multipv ${i + 1} score cp ${10 - i * 20} pv ${moves[i]}',
+  ];
+}
+
+class _FakeVoice implements VoiceInput {
+  _FakeVoice(this.phrase);
+  final String phrase;
+  bool listened = false;
+
+  @override
+  Future<bool> initialize() async => true;
+
+  @override
+  Future<void> listen({required void Function(String text, bool isFinal) onText, void Function()? onDone}) async {
+    listened = true;
+    onText(phrase.split(' ').first, false);
+    onText(phrase, true);
+    onDone?.call();
+  }
+
+  @override
+  Future<void> stop() async {}
+}
 
 class _Harness {
-  _Harness({required LlmProvider fakeLlm}) {
+  _Harness({required LlmProvider fakeLlm, VoiceInput voice = const NoVoiceInput(), OpeningBook? openings}) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
     final keys = MemoryKeyStore('k');
     models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
@@ -45,8 +84,16 @@ class _Harness {
       settings: settings,
       llm: llm,
       runner: inlineRunner,
+      openings: openings,
     );
-    app = ChessLensApp(settings: settings, keyStore: keys, models: models, llm: llm, controller: controller);
+    app = ChessLensApp(
+      settings: settings,
+      keyStore: keys,
+      models: models,
+      llm: llm,
+      controller: controller,
+      voice: voice,
+    );
   }
 
   late final AppSettings settings;
@@ -64,115 +111,266 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() cond, {int maxFrames
   expect(cond(), isTrue, reason: 'condition not reached');
 }
 
-void main() {
-  testWidgets('query → engine → features → LLM → ranked cards → preview → apply', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
-    tester.view.devicePixelRatio = 2.6;
-    addTearDown(tester.view.reset);
+/// Lets sheets and the search bar finish animating (spinners never settle).
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 12; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
 
-    final fake = FakeLlmProvider(
-      jsonResponse: jsonEncode({
-        'matches': [
-          {
-            'line_id': 2,
-            'relevance_score': 94,
-            'title': 'Гамбит Эванса: жертва пешки',
-            'explanation': 'После 4. b4 Bxb4 5. c3 белые выигрывают темпы для центра.',
-          },
-          {'line_id': 3, 'relevance_score': 60, 'title': 'Bxf7+ с шахами', 'explanation': 'Bxf7+ и Qh5+.'},
-        ],
-      }),
-    );
+void phone(WidgetTester tester) {
+  tester.view.physicalSize = const Size(1080, 2340);
+  tester.view.devicePixelRatio = 2.6;
+  addTearDown(tester.view.reset);
+}
+
+Offset squareCenter(WidgetTester tester, String name) {
+  final board = find.byType(Chessboard);
+  final tl = tester.getTopLeft(board);
+  final size = tester.getSize(board).width;
+  final sq = Square.fromName(name);
+  final s = size / 8;
+  return tl + Offset((sq.file + 0.5) * s, (7 - sq.rank + 0.5) * s);
+}
+
+const _llmAnswer = {
+  'matches': [
+    {
+      'line_id': 2,
+      'relevance_score': 94,
+      'title': 'Гамбит Эванса: жертва пешки',
+      'explanation': 'После 4. b4 Bxb4 5. c3 белые выигрывают темпы для центра.',
+    },
+    {'line_id': 3, 'relevance_score': 60, 'title': 'Bxf7+ с шахами', 'explanation': 'Bxf7+ и Qh5+.'},
+  ],
+};
+
+void main() {
+  testWidgets('pull-down search → LLM → cards with boards → filters → preview → variation', (tester) async {
+    phone(tester);
+    final fake = FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer));
     final h = _Harness(fakeLlm: fake);
     await h.settings.setLlmMode(LlmMode.gemini);
     await tester.pumpWidget(h.app);
+    expect(h.controller.loadFen(evansFen), isNull);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.length == 3);
     await tester.pump();
 
-    expect(find.text('ChessLens'), findsOneWidget);
-    expect(h.controller.loadFen(evansFen), isNull);
-    await tester.pump();
+    // No tabs, no app bar: the engine lines are the content.
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(AppBar), findsNothing);
+    expect(find.text('4. O-O Nf6 5. d3 d6'), findsOneWidget);
+    expect(find.text('+0.25'), findsOneWidget);
+    expect(h.transport.sent, contains('setoption name MultiPV value 5'));
+
+    // Pull the content down: the search bar slides in with the keyboard up.
+    expect(find.byKey(const Key('query-field')), findsNothing);
+    await tester.drag(find.byKey(const Key('content')), const Offset(0, 320));
+    await settle(tester);
+    expect(find.byKey(const Key('query-field')), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isTrue);
 
     await tester.enterText(find.byKey(const Key('query-field')), 'жертва пешки за инициативу');
+    await tester.pump();
     await tester.tap(find.byKey(const Key('search-button')));
     await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
-    await tester.pump();
+    await settle(tester);
 
+    expect(find.byKey(const Key('query-field')), findsNothing, reason: 'the bar collapses on submit');
     expect(find.byKey(const Key('match-2')), findsOneWidget);
+    expect(find.byKey(const Key('match-3')), findsOneWidget);
     expect(find.text('Гамбит Эванса: жертва пешки'), findsOneWidget);
-    expect(find.textContaining('Понял запрос как'), findsOneWidget);
-    expect(find.text('жертва пешки'), findsWidgets); // intent chip
-    expect(h.transport.sent, contains('setoption name MultiPV value 10'));
+    expect(find.byType(MiniBoard), findsNWidgets(2));
     expect(fake.lastUser, contains('"line_id":2'));
-    // Qh5+ is in line 3 SAN (as Qh5+), so the explanation is verified
     expect(h.controller.outcome!.matches.every((m) => m.unverifiedMoves.isEmpty), isTrue);
 
-    // Preview the gambit line on the board
+    // Forcing filter: only Bxf7+ Nxe5+ Qh5+ stays.
+    await tester.tap(find.byKey(const Key('filter-forcing')));
+    await tester.pump();
+    expect(find.byKey(const Key('match-2')), findsNothing);
+    expect(find.byKey(const Key('match-3')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filter-forcing')));
+    await tester.pump();
+
+    // Preview the gambit and step with the bottom arrows.
     await tester.tap(find.text('Гамбит Эванса: жертва пешки'));
     await tester.pump();
-    expect(find.byType(PreviewBar), findsOneWidget);
+    expect(find.byKey(const Key('preview-strip')), findsOneWidget);
     expect(h.controller.previewLineId, 2);
-    await tester.tap(find.byTooltip('Ход вперёд'));
+    await tester.tap(find.byKey(const Key('nav-forward')));
     await tester.pump();
     expect(h.controller.previewPly, 1);
     expect(h.controller.boardFen, isNot(evansFen));
 
-    // Insert it into the game
-    await tester.tap(find.text('В партию'));
+    // Continue the line with Stockfish.
+    final before = h.controller.previewLine!.san.length;
+    await tester.tap(find.byKey(const Key('extend-line')));
+    await pumpUntil(tester, () => !h.controller.isExtending(2));
+    expect(h.controller.previewLine!.san.length, greaterThan(before));
+    expect(h.controller.profileFor(2)!.sanList.length, h.controller.previewLine!.san.length);
+
+    // Into the game as a variation of the current position.
+    await tester.tap(find.byKey(const Key('apply-preview')));
     await tester.pump();
-    expect(h.controller.plies.single.san, 'b4');
+    expect(h.controller.tree.root.children.single.san, 'b4');
+    expect(h.controller.current.san, 'b4');
     expect(h.controller.previewLine, isNull);
     expect(h.controller.outcome, isNull, reason: 'results are cleared for the new position');
-
-    // Settings screen renders
-    await tester.tap(find.byTooltip('Настройки'));
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsScreen), findsOneWidget);
-    expect(find.text('Gemini'), findsOneWidget);
-    await tester.tap(find.text('Qwen'));
-    await tester.pumpAndSettle();
-    expect(find.text('Qwen2.5-1.5B-Instruct'), findsOneWidget);
-    expect(find.text('Qwen2.5-3B-Instruct'), findsOneWidget);
-    expect(h.settings.llmMode, LlmMode.localQwen);
   });
 
-  testWidgets('LLM failure shows deterministic fallback banner', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
-    tester.view.devicePixelRatio = 2.6;
-    addTearDown(tester.view.reset);
-
+  testWidgets('LLM failure falls back to features with a short notice', (tester) async {
+    phone(tester);
     final fake = FakeLlmProvider(error: const LlmException(LlmErrorKind.noModel, 'Модель не скачана'));
     final h = _Harness(fakeLlm: fake);
     await tester.pumpWidget(h.app);
     h.controller.loadFen(evansFen);
     await tester.pump();
 
+    await tester.tap(find.byKey(const Key('open-search')));
+    await settle(tester);
     await tester.enterText(find.byKey(const Key('query-field')), 'атака на короля с шахами');
-    await tester.tap(find.byKey(const Key('search-button')));
+    await tester.testTextInput.receiveAction(TextInputAction.search);
     await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
-    await tester.pump();
+    await settle(tester);
 
-    expect(find.textContaining('LLM недоступна (Модель не скачана)'), findsOneWidget);
+    expect(find.textContaining('Модель недоступна (Модель не скачана)'), findsOneWidget);
     expect(h.controller.outcome!.matches.first.lineId, 3);
     expect(find.byKey(const Key('match-3')), findsOneWidget);
+
+    // × on the query chip goes back to the engine lines.
+    await tester.tap(find.descendant(of: find.byKey(const Key('query-chip')), matching: find.byTooltip('Закрыть')));
+    await tester.pump();
+    expect(h.controller.showsResults, isFalse);
+    expect(find.byKey(const Key('match-3')), findsNothing);
   });
 
-  testWidgets('engine tab lists validated lines in SAN', (tester) async {
-    tester.view.physicalSize = const Size(1080, 2340);
-    tester.view.devicePixelRatio = 2.6;
-    addTearDown(tester.view.reset);
+  testWidgets('voice query fills the bar and searches', (tester) async {
+    phone(tester);
+    final voice = _FakeVoice('атака на короля с шахами');
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer)), voice: voice);
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await tester.pump();
 
+    await tester.tap(find.byKey(const Key('open-search')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('voice-button')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    expect(voice.listened, isTrue);
+    expect(h.controller.query, 'атака на короля с шахами');
+  });
+
+  testWidgets('board gestures: swipe through moves, pull down, draw an arrow', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
+    await tester.pumpWidget(h.app);
+    expect(h.controller.loadPgn('1. e4 e5 2. Nf3 Nc6'), isNull);
+    await tester.pump();
+    expect(h.controller.current.san, 'Nc6');
+
+    // d4 is empty: a horizontal swipe from it steps through the game.
+    await tester.dragFrom(squareCenter(tester, 'd4'), const Offset(160, 0));
+    await tester.pump();
+    expect(h.controller.current.san, 'Nf3');
+    await tester.dragFrom(squareCenter(tester, 'd4'), const Offset(-160, 0));
+    await tester.pump();
+    expect(h.controller.current.san, 'Nc6');
+
+    // Pulling the board down opens the search.
+    await tester.dragFrom(squareCenter(tester, 'd4'), const Offset(0, 150));
+    await settle(tester);
+    expect(find.byKey(const Key('query-field')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    expect(find.byKey(const Key('query-field')), findsNothing);
+
+    // Long press on d2 and drag to d4: an arrow, no move.
+    final g = await tester.startGesture(squareCenter(tester, 'd2'));
+    await tester.pump(const Duration(milliseconds: 450));
+    await g.moveTo(squareCenter(tester, 'd3'));
+    await tester.pump();
+    await g.moveTo(squareCenter(tester, 'd4'));
+    await tester.pump();
+    await g.up();
+    await tester.pump();
+    expect(h.controller.current.san, 'Nc6', reason: 'drawing must not play a move');
+    final shapes = tester.widget<Chessboard>(find.byType(Chessboard)).shapes;
+    expect(shapes.whereType<Arrow>().any((a) => a.orig == Square.d2 && a.dest == Square.d4), isTrue);
+
+    // A normal drag still plays the move.
+    await tester.dragFrom(squareCenter(tester, 'd2'), squareCenter(tester, 'd4') - squareCenter(tester, 'd2'));
+    await tester.pump();
+    expect(h.controller.current.san, 'd4');
+    expect(h.controller.current.startsVariation, isFalse);
+  });
+
+  testWidgets('variation tree: branches, glyphs, comments, promote, delete; opening name', (tester) async {
+    phone(tester);
+    final book = OpeningBook.parse(File('assets/openings.tsv').readAsStringSync());
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), openings: book);
+    h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    expect(h.controller.loadPgn('1. e4 e5 (1... c5 2. Nf3) 2. Nf3 {План} Nc6 3. Bc4 Bc5 4. b4 *'), isNull);
+    await tester.pump();
+
+    expect(find.text('C51'), findsOneWidget);
+    expect(find.textContaining('Evans Gambit'), findsOneWidget);
+    expect(find.textContaining('c5', findRichText: true), findsWidgets);
+    expect(find.text('План'), findsOneWidget);
+
+    // Going back into the variation and playing a new move adds a branch.
+    final e4 = h.controller.tree.root.children.single;
+    final c5 = e4.children[1];
+    h.controller.goTo(c5);
+    h.controller.playMove(NormalMove(from: Square.b1, to: Square.c3));
+    await tester.pump();
+    expect(c5.children.map((n) => n.san), ['Nf3', 'Nc3']);
+
+    // Long press on 1... c5: glyph and promotion.
+    await tester.longPress(find.textContaining('1... c5', findRichText: true).first);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('nag-${Nag.interesting}')));
+    await tester.pump();
+    expect(c5.assessment, Nag.interesting);
+    await tester.tap(find.text('Сделать главным'));
+    await settle(tester);
+    expect(e4.children.first.san, 'c5');
+    expect(h.controller.pgn, contains(r'1. e4 c5 $5'));
+
+    // Delete the Sicilian again.
+    await tester.longPress(find.textContaining('c5', findRichText: true).first);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('delete-node')));
+    await settle(tester);
+    expect(e4.children.map((n) => n.san), ['e5']);
+  });
+
+  testWidgets('engine settings live on the main screen; MultiPV 1–6', (tester) async {
+    phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
     await tester.pumpWidget(h.app);
     h.controller.loadFen(evansFen);
-    await tester.tap(find.text('Движок'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('analyse-button')));
-    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.isNotEmpty);
-    await tester.pump();
+    await pumpUntil(tester, () => h.controller.engineLines.length == 3);
 
-    expect(find.text('4. O-O Nf6 5. d3 d6'), findsOneWidget);
-    expect(find.text('4. b4 Bxb4 5. c3 Ba5 6. d4'), findsOneWidget);
-    expect(find.text('+0.25'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('engine-settings')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('preset-custom')));
+    await settle(tester);
+    final slider = find.descendant(of: find.byKey(const Key('multipv-slider')), matching: find.byType(Slider));
+    expect(tester.widget<Slider>(slider).max, 6);
+    expect(tester.widget<Slider>(slider).min, 1);
+    await tester.drag(slider, const Offset(600, 0));
+    await tester.pump();
+    expect(h.settings.customConfig.multiPv, 6);
+    Navigator.of(tester.element(slider)).pop();
+    await settle(tester);
+    await pumpUntil(tester, () => h.transport.sent.contains('setoption name MultiPV value 6'));
+
+    // Engine off: no lines, no analysis.
+    await tester.tap(find.byKey(const Key('engine-toggle')));
+    await tester.pump();
+    expect(h.controller.engineOn, isFalse);
+    expect(find.text('+0.25'), findsNothing);
   });
 
   for (final (name, size, dpr) in [
@@ -184,27 +382,44 @@ void main() {
       tester.view.devicePixelRatio = dpr;
       addTearDown(tester.view.reset);
 
-      final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
+      final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer)));
       await tester.pumpWidget(h.app);
       await tester.pump();
 
-      await tester.tap(find.byTooltip('Позиция: FEN / PGN'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('load-position-menu')));
+      await settle(tester);
       await tester.enterText(find.byKey(const Key('fen-field')), '1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. b4');
       await tester.tap(find.byKey(const Key('load-position')));
-      await tester.pumpAndSettle();
-      expect(h.controller.plies.length, 7);
-      expect(h.controller.plies.last.san, 'b4');
+      await settle(tester);
+      expect(h.controller.tree.mainline().length, 7);
+      expect(h.controller.current.san, 'b4');
 
-      await tester.tap(find.byTooltip('Настройки'));
-      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('open-search')));
+      await settle(tester);
+      expect(find.byKey(const Key('query-field')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('close-search')));
+      await settle(tester);
+
+      await tester.tap(find.byKey(const Key('engine-settings')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('preset-custom')));
+      await settle(tester);
+      expect(h.settings.preset, EnginePreset.custom);
+      Navigator.of(tester.element(find.byKey(const Key('preset-custom')))).pop();
+      await settle(tester);
+
+      await tester.tap(find.byKey(const Key('menu')));
+      await settle(tester);
+      await tester.tap(find.byKey(const Key('settings-menu')));
+      await settle(tester);
+      expect(find.byType(SettingsScreen), findsOneWidget);
       await tester.tap(find.text('Gemini'));
-      await tester.pumpAndSettle();
-      await h.settings.setPreset(EnginePreset.custom);
-      await tester.pumpAndSettle();
+      await settle(tester);
       await tester.drag(find.byType(Scrollable).first, const Offset(0, -3000));
-      await tester.pumpAndSettle();
-      expect(find.text('Свои параметры'), findsOneWidget);
+      await settle(tester);
+      expect(find.byKey(const Key('lichess-save')), findsOneWidget);
     });
   }
 }

@@ -119,7 +119,7 @@ class EngineConfig {
   final int threads;
   final int hashMb;
 
-  /// Number of alternative lines (the app uses 8–15).
+  /// Number of alternative lines (1–6).
   final int multiPv;
 
   /// Search depth limit (`go depth N`). Takes precedence over [movetimeMs].

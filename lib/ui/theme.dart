@@ -63,4 +63,15 @@ abstract final class AppTheme {
     if (score >= 50) return accent;
     return Colors.blueGrey.shade300;
   }
+
+  /// Colours of move-assessment glyphs (lichess convention).
+  static Color nagColor(int nag) => switch (nag) {
+        1 => const Color(0xFF22AC38), // !
+        3 => const Color(0xFF168226), // !!
+        5 => const Color(0xFFEA45D8), // !?
+        6 => const Color(0xFF56B4E9), // ?!
+        2 => const Color(0xFFE69F00), // ?
+        4 => const Color(0xFFDF5353), // ??
+        _ => Colors.white70,
+      };
 }

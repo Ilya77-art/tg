@@ -1,7 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Gemini API (cloud mode) and one-time download of the Qwen GGUF model.
-         Stockfish and the local LLM work fully offline. -->
+    <!-- Gemini API (cloud mode), the lichess masters database and the
+         one-time download of the Qwen GGUF model. Stockfish and the local
+         LLM work fully offline. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Voice queries (speech_to_text), asked for on the first tap on the mic. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
 
     <application
         android:label="ChessLens"
@@ -46,6 +49,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+: lets speech_to_text find the system recognizer. -->
+        <intent>
+            <action android:name="android.speech.RecognitionService"/>
         </intent>
     </queries>
 </manifest>

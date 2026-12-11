@@ -62,6 +62,15 @@ abstract final class Intents {
   static const equal = 'equal';
   static const ownKingSafe = 'own_king_safe';
   static const bishopPair = 'bishop_pair';
+  static const outpost = 'outpost';
+  static const weakSquares = 'weak_squares';
+  static const badBishop = 'bad_bishop';
+  static const oppositeBishops = 'opposite_bishops';
+  static const minorityAttack = 'minority_attack';
+  static const kingWalk = 'king_walk';
+  static const fortress = 'fortress';
+  static const perpetual = 'perpetual';
+  static const prophylaxis = 'prophylaxis';
 
   static const labels = <String, String>{
     sacrifice: 'жертва',
@@ -97,6 +106,15 @@ abstract final class Intents {
     equal: 'равенство',
     ownKingSafe: 'безопасность своего короля',
     bishopPair: 'два слона',
+    outpost: 'форпост',
+    weakSquares: 'слабые поля',
+    badBishop: 'плохой слон',
+    oppositeBishops: 'разноцветные слоны',
+    minorityAttack: 'атака меньшинства',
+    kingWalk: 'поход короля',
+    fortress: 'крепость',
+    perpetual: 'вечный шах',
+    prophylaxis: 'профилактика',
   };
 }
 
@@ -165,6 +183,21 @@ abstract final class QueryIntentParser {
     _Rule(Intents.castles, r'рокир|castl'),
     _Rule(Intents.promotion, r'превращ|провест\w*\s+(пешк|ферз)|в\s+ферзи|promot|queening'),
     _Rule(Intents.bishopPair, r'дв(а|ух)\s+слон|пар\w*\s+слон|bishop\s+pair|two\s+bishops'),
+    // positional plans
+    _Rule(Intents.outpost, r'форпост|опорн\w*\s+пункт|outpost'),
+    _Rule(Intents.weakSquares,
+        r'слаб\w*\s+(пол|клет)|{L}дыр\w*|ослаб\w*\s+(пол|клет)|weak\s+squares?|{L}holes?{R}'),
+    _Rule(Intents.badBishop, r'плох\w*\s+слон|bad\s+bishop'),
+    _Rule(Intents.oppositeBishops, r'разноцветн|opposite[\s-]+colou?r\w*(\s+bishops)?|opposite\s+bishops'),
+    _Rule(Intents.minorityAttack, r'атак\w*\s+меньшинств|minority\s+attack', negatable: false),
+    _Rule(Intents.kingWalk,
+        r'поход\w*\s+корол|марш\w*\s+корол|активн\w*\s+корол|корол\w*\s+(идет|пойдет|вперед|в\s+центр)|king\s+(walk|march)|active\s+king'),
+    _Rule(Intents.fortress,
+        r'крепост|fortress|удерж\w*(\s+\S+){0,2}?\s+без\s+(пешк|материал|фигур)|без\s+(пешки|материала)\s+удерж'),
+    _Rule(Intents.perpetual, r'вечн\w*\s+шах|perpetual'),
+    _Rule(Intents.prophylaxis,
+        r'профилакт|prophyla|предотвра\w*\s+(угроз|контригр|план|прорыв)|prevent\w*\s+(the\s+)?(threat|counterplay)',
+        negatable: false),
     // evaluation wishes
     _Rule(Intents.best,
         r'лучш|сильнейш|сильн\w*\s+(ход|вариант|продолжен)|{L}best{R}|strongest|top\s+(engine\s+)?(move|line)',
@@ -284,6 +317,15 @@ abstract final class QueryIntentParser {
     if (!fileFound) {
       final m = _genericFile.firstMatch(q);
       if (m != null) add(QueryIntent(Intents.fileOpened, negated: _isNegated(q, m.start)));
+    }
+
+    // "атака меньшинства" is a pawn plan, not an attack on the king; a
+    // fortress "без пешки" is not a negated pawn wish.
+    if (found.any((i) => i.id == Intents.minorityAttack)) {
+      found.removeWhere((i) => i.id == Intents.kingAttack && i.weight < 0.8);
+    }
+    if (found.any((i) => i.id == Intents.perpetual)) {
+      found.removeWhere((i) => i.id == Intents.checks);
     }
 
     // "избежать размена ферзей" => keep the queens.

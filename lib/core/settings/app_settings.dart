@@ -22,10 +22,11 @@ class AppSettings extends ChangeNotifier {
   QwenModelSpec _qwenModel = QwenModelSpec.qwen15b;
   String _geminiModel = GeminiProvider.defaultModel;
   EnginePreset _preset = EnginePreset.balanced;
-  EngineConfig _custom = const EngineConfig(threads: 2, hashMb: 64, multiPv: 10, depth: 18);
+  EngineConfig _custom = const EngineConfig(threads: 2, hashMb: 64, multiPv: 5, depth: 18);
   bool _useMovetime = false;
   int _maxResults = 5;
   int _localCandidates = 6;
+  bool _engineEnabled = true;
 
   LlmMode get llmMode => _llmMode;
   QwenModelSpec get qwenModel => _qwenModel;
@@ -35,6 +36,9 @@ class AppSettings extends ChangeNotifier {
   bool get useMovetime => _useMovetime;
   int get maxResults => _maxResults;
   int get localCandidates => _localCandidates;
+
+  /// Engine lines are computed for every position while this is on.
+  bool get engineEnabled => _engineEnabled;
 
   /// Effective UCI config for the current preset.
   EngineConfig get engineConfig {
@@ -62,6 +66,7 @@ class AppSettings extends ChangeNotifier {
     _useMovetime = await p.getBool('use_movetime') ?? false;
     _maxResults = await p.getInt('max_results') ?? _maxResults;
     _localCandidates = await p.getInt('local_candidates') ?? _localCandidates;
+    _engineEnabled = await p.getBool('engine_enabled') ?? _engineEnabled;
     final threads = await p.getInt('custom_threads');
     final hash = await p.getInt('custom_hash');
     final multipv = await p.getInt('custom_multipv');
@@ -114,7 +119,7 @@ class AppSettings extends ChangeNotifier {
     _custom = EngineConfig(
       threads: threads ?? _custom.threads,
       hashMb: hashMb ?? _custom.hashMb,
-      multiPv: multiPv ?? _custom.multiPv,
+      multiPv: (multiPv ?? _custom.multiPv).clamp(EngineLimits.minMultiPv, EngineLimits.maxMultiPv),
       depth: depth ?? _custom.depth ?? 18,
       movetimeMs: movetimeMs ?? _custom.movetimeMs ?? 5000,
     );
@@ -130,6 +135,12 @@ class AppSettings extends ChangeNotifier {
     _maxResults = v;
     notifyListeners();
     await _prefs.setInt('max_results', v);
+  }
+
+  Future<void> setEngineEnabled(bool v) async {
+    _engineEnabled = v;
+    notifyListeners();
+    await _prefs.setBool('engine_enabled', v);
   }
 
   Future<void> setLocalCandidates(int v) async {

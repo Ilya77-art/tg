@@ -4,11 +4,12 @@ import '../../core/engine/engine_models.dart';
 
 /// Vertical evaluation bar (White share from the bottom unless flipped).
 class EvalBar extends StatelessWidget {
-  const EvalBar({super.key, required this.score, required this.height, this.flipped = false});
+  const EvalBar({super.key, required this.score, required this.height, this.flipped = false, this.width = 16});
 
   final EngineScore? score;
   final double height;
   final bool flipped;
+  final double width;
 
   @override
   Widget build(BuildContext context) {
@@ -19,7 +20,7 @@ class EvalBar extends StatelessWidget {
     return Semantics(
       label: s == null ? 'Оценка недоступна' : 'Оценка $label',
       child: SizedBox(
-        width: 16,
+        width: width,
         height: height,
         child: ClipRRect(
           borderRadius: BorderRadius.circular(3),

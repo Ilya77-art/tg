@@ -1,0 +1,113 @@
+import 'package:dartchess/dartchess.dart';
+
+import '../cancel_token.dart';
+import '../chess/game_tree.dart';
+import '../chess/line_validator.dart';
+import '../engine/engine_models.dart';
+import '../features/position_feature_extractor.dart';
+import '../features/position_features.dart';
+import 'feature_narrator.dart';
+import 'heuristic_ranker.dart';
+import 'query_intents.dart';
+
+/// A position of the game where the queried idea was available.
+class GameMoment {
+  const GameMoment({
+    required this.position,
+    required this.played,
+    required this.line,
+    required this.profile,
+    required this.score,
+    required this.matched,
+  });
+
+  /// Node whose position the idea starts from.
+  final MoveNode position;
+
+  /// The move actually played there (main line), `null` at the end.
+  final MoveNode? played;
+  final ValidatedLine line;
+  final LineProfile profile;
+
+  /// 0..100, deterministic ranker.
+  final int score;
+  final List<QueryIntent> matched;
+
+  bool get missed => played != null && played!.uci != line.uci.first;
+
+  String get title => FeatureNarrator.title(profile, matched: matched);
+  String get explanation => FeatureNarrator.explanation(profile, maxSentences: 2);
+
+  /// `23. Qe2` — the move that was played instead.
+  String? get playedLabel =>
+      played == null ? null : '${SanFormatter.moveLabel(line.startFen, 0)} ${played!.san}';
+}
+
+/// Runs a query over every position of the main line ("where did I miss a
+/// sacrifice for the attack?"). Deterministic: engine lines + features +
+/// heuristic ranking, no language model, so a whole game takes seconds.
+class GameSearchService {
+  const GameSearchService({this.minScore = 55, this.maxResults = 8});
+
+  final int minScore;
+  final int maxResults;
+
+  /// `белые`/`white` or `чёрные`/`black` in the query, else `null`.
+  static Side? sideFromQuery(String query) {
+    final q = query.toLowerCase().replaceAll('ё', 'е');
+    final white = RegExp(r'(?<![а-яa-z])(бел\w*|white)').hasMatch(q);
+    final black = RegExp(r'(?<![а-яa-z])(черн\w*|black)').hasMatch(q);
+    if (white == black) return null;
+    return white ? Side.white : Side.black;
+  }
+
+  Future<List<GameMoment>> run({
+    required GameTree tree,
+    required List<QueryIntent> intents,
+    required Side? side,
+    required Future<AnalysisResult?> Function(String fen) analyse,
+    void Function(int done, int total)? onProgress,
+    CancelToken? cancel,
+    PositionFeatureExtractor extractor = const PositionFeatureExtractor(),
+  }) async {
+    if (intents.isEmpty) return const [];
+    final nodes = [tree.root, ...tree.mainline()];
+    final positions = [
+      for (final n in nodes)
+        if (side == null || Setup.parseFen(n.fen).turn == side) n,
+    ];
+    final found = <GameMoment>[];
+    for (var i = 0; i < positions.length; i++) {
+      if (cancel?.isCancelled ?? false) break;
+      onProgress?.call(i, positions.length);
+      final node = positions[i];
+      final r = await analyse(node.fen);
+      if (r == null || r.cancelled || r.lines.isEmpty) continue;
+      final lines = LineValidator.validateAll(startFen: r.fen, lines: r.lines);
+      if (lines.isEmpty) continue;
+      final profiles = extractor.extractAll(lines);
+      final best = HeuristicRanker.rank(intents, profiles).first;
+      if (best.score < minScore || best.matched.isEmpty) continue;
+      final profile = profiles.firstWhere((p) => p.lineId == best.lineId);
+      found.add(GameMoment(
+        position: node,
+        played: node.next,
+        line: lines.firstWhere((l) => l.lineId == best.lineId),
+        profile: profile,
+        score: best.score,
+        matched: best.matched,
+      ));
+    }
+    onProgress?.call(positions.length, positions.length);
+    // The same idea is usually available for a few moves in a row: keep
+    // the strongest moment of each stretch.
+    found.sort((a, b) => b.score.compareTo(a.score));
+    final out = <GameMoment>[];
+    for (final m in found) {
+      if (out.any((o) => (o.position.ply - m.position.ply).abs() <= 2)) continue;
+      out.add(m);
+      if (out.length >= maxResults) break;
+    }
+    return out;
+  }
+}

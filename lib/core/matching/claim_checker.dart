@@ -51,6 +51,26 @@ abstract final class ClaimChecker {
       re: RegExp('$_l(связк|связыва)', caseSensitive: false),
       holds: (p) => p.hasTag(FeatureTags.pin),
     ),
+    (
+      name: 'вечный шах',
+      re: RegExp('$_lвечн[а-яё]*\\s+шах', caseSensitive: false),
+      holds: (p) => p.strategy.perpetualBy != null,
+    ),
+    (
+      name: 'разноцветные слоны',
+      re: RegExp('$_lразноцветн', caseSensitive: false),
+      holds: (p) => p.hasTag(FeatureTags.oppositeBishops),
+    ),
+    (
+      name: 'форпост',
+      re: RegExp('$_lфорпост', caseSensitive: false),
+      holds: (p) => p.strategy.white.outposts.isNotEmpty || p.strategy.black.outposts.isNotEmpty,
+    ),
+    (
+      name: 'атака меньшинства',
+      re: RegExp('$_lатак[а-яё]*\\s+меньшинств', caseSensitive: false),
+      holds: (p) => p.strategy.white.minorityAttack != null || p.strategy.black.minorityAttack != null,
+    ),
   ];
 
   static final _negation = RegExp(r'(без|не|нет|избега[а-яё]*|избеж[а-яё]*|сохраня[а-яё]*)\s+([а-яё]+\s+)?$',

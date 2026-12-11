@@ -1,10 +1,15 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Where the Gemini API key lives.
+/// Where the Gemini API key and the lichess token live.
 abstract interface class ApiKeyStore {
   Future<String?> readGeminiKey();
   Future<void> writeGeminiKey(String key);
   Future<void> deleteGeminiKey();
+
+  /// Personal lichess API token (no scopes needed) for the masters database.
+  Future<String?> readLichessToken();
+  Future<void> writeLichessToken(String token);
+  Future<void> deleteLichessToken();
 }
 
 /// Platform keystore: Android Keystore-backed encrypted storage / iOS
@@ -18,6 +23,7 @@ class SecureKeyStore implements ApiKeyStore {
             );
 
   static const _geminiKey = 'gemini_api_key';
+  static const _lichessKey = 'lichess_token';
   final FlutterSecureStorage _storage;
 
   @override
@@ -31,12 +37,25 @@ class SecureKeyStore implements ApiKeyStore {
 
   @override
   Future<void> deleteGeminiKey() => _storage.delete(key: _geminiKey);
+
+  @override
+  Future<String?> readLichessToken() async {
+    final v = await _storage.read(key: _lichessKey);
+    return (v == null || v.trim().isEmpty) ? null : v.trim();
+  }
+
+  @override
+  Future<void> writeLichessToken(String token) => _storage.write(key: _lichessKey, value: token.trim());
+
+  @override
+  Future<void> deleteLichessToken() => _storage.delete(key: _lichessKey);
 }
 
 /// In-memory implementation for tests.
 class MemoryKeyStore implements ApiKeyStore {
-  MemoryKeyStore([this._key]);
+  MemoryKeyStore([this._key, this._lichess]);
   String? _key;
+  String? _lichess;
 
   @override
   Future<String?> readGeminiKey() async => _key;
@@ -46,4 +65,13 @@ class MemoryKeyStore implements ApiKeyStore {
 
   @override
   Future<void> deleteGeminiKey() async => _key = null;
+
+  @override
+  Future<String?> readLichessToken() async => _lichess;
+
+  @override
+  Future<void> writeLichessToken(String token) async => _lichess = token.trim();
+
+  @override
+  Future<void> deleteLichessToken() async => _lichess = null;
 }

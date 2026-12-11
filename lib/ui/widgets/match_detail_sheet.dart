@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -10,8 +7,8 @@ import '../../core/matching/match_models.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 
-/// Full view of a match: score breakdown, (LLM) explanation, the
-/// deterministic facts it is grounded in, and the raw JSON profile.
+/// Full view of a match: explanation (on demand from the model), the
+/// deterministic facts it is grounded in, tags and actions.
 class MatchDetailSheet extends StatelessWidget {
   const MatchDetailSheet({super.key, required this.match});
 
@@ -49,21 +46,14 @@ class MatchDetailSheet extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
       children: [
         Text(match.title, style: t.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+        if (p.origin != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(p.origin!, style: t.labelMedium?.copyWith(color: Colors.white60)),
+          ),
         const SizedBox(height: 4),
-        Text(p.movesSan, style: AppTheme.notation.copyWith(color: AppTheme.accent)),
+        Text('${p.score.format()}  ${p.movesSan}', style: AppTheme.notation.copyWith(color: AppTheme.accent)),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            _Metric('Итог', '${match.relevanceScore}'),
-            if (match.llmScore != null) _Metric('LLM', '${match.llmScore}'),
-            _Metric('Признаки', '${match.heuristicScore}'),
-            _Metric('Оценка', p.score.format()),
-            _Metric('Ранг движка', '${p.rank}'),
-          ],
-        ),
-        const SizedBox(height: 14),
         Text(match.explanation, style: t.bodyMedium),
         const SizedBox(height: 12),
         if (expl.text == null)
@@ -97,7 +87,7 @@ class MatchDetailSheet extends StatelessWidget {
             ),
         ],
         const SizedBox(height: 18),
-        Text('Факты (вычислены без LLM)', style: t.labelLarge),
+        Text('Факты', style: t.labelLarge),
         const SizedBox(height: 6),
         for (final f in FeatureNarrator.facts(p))
           Padding(
@@ -116,59 +106,36 @@ class MatchDetailSheet extends StatelessWidget {
           runSpacing: 4,
           children: [for (final tag in p.tags) Chip(label: Text(FeatureTags.label(tag)))],
         ),
-        const SizedBox(height: 10),
-        ExpansionTile(
-          tilePadding: EdgeInsets.zero,
-          title: Text('JSON-профиль для LLM', style: t.labelLarge),
+        const SizedBox(height: 16),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            SelectableText(
-              const JsonEncoder.withIndent('  ').convert(p.toJson()),
-              style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop();
+                c.openPreview(match.lineId);
+              },
+              icon: const Icon(Icons.slideshow, size: 18),
+              label: const Text('На доске'),
             ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                icon: const Icon(Icons.copy, size: 16),
-                label: const Text('Копировать'),
-                onPressed: () => Clipboard.setData(ClipboardData(text: jsonEncode(p.toJson()))),
+            FilledButton.tonalIcon(
+              onPressed: c.isExtending(match.lineId) ? null : () => c.extendLine(match.lineId),
+              icon: const Icon(Icons.fast_forward, size: 18),
+              label: Text(c.isExtending(match.lineId) ? 'Считаю…' : 'Досчитать'),
+            ),
+            if (c.fragmentFor(match.lineId) != null)
+              FilledButton.tonalIcon(
+                onPressed: () {
+                  Navigator.of(context).pop();
+                  c.applyMasterGame(match.lineId);
+                },
+                icon: const Icon(Icons.history_edu, size: 18),
+                label: const Text('Вся партия'),
               ),
-            ),
           ],
         ),
-        const SizedBox(height: 8),
-        FilledButton.icon(
-          onPressed: () {
-            Navigator.of(context).pop();
-            c.openPreview(match.lineId, ply: 0);
-          },
-          icon: const Icon(Icons.slideshow),
-          label: const Text('Показать на доске'),
-        ),
       ],
-    );
-  }
-}
-
-class _Metric extends StatelessWidget {
-  const _Metric(this.label, this.value);
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: const TextStyle(fontSize: 10, color: Colors.white54)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
-        ],
-      ),
     );
   }
 }

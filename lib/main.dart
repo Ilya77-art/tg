@@ -1,12 +1,16 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
+import 'core/chess/openings.dart';
 import 'core/engine/stockfish_ffi_transport.dart';
 import 'core/engine/stockfish_service.dart';
 import 'core/llm/model_downloader.dart';
+import 'core/masters/lichess_masters.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/secure_key_store.dart';
+import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
 import 'state/llm_registry.dart';
 import 'state/model_manager.dart';
@@ -23,7 +27,17 @@ Future<void> main() async {
 
   final llm = LlmRegistry(settings: settings, keyStore: keyStore, models: models);
   final engine = StockfishService(StockfishFfiTransport());
-  final controller = AnalysisController(engine: engine, settings: settings, llm: llm);
+  final controller = AnalysisController(
+    engine: engine,
+    settings: settings,
+    llm: llm,
+    masters: LichessMastersClient(token: keyStore.readLichessToken),
+  )..start();
+  // Opening names are not needed for the first frame.
+  rootBundle.loadString('assets/openings.tsv').then(
+    (tsv) => controller.openings = OpeningBook.parse(tsv),
+    onError: (Object _) {},
+  );
 
   runApp(ChessLensApp(
     settings: settings,
@@ -31,6 +45,7 @@ Future<void> main() async {
     models: models,
     llm: llm,
     controller: controller,
+    voice: SpeechVoiceInput(),
     onDispose: engine.dispose,
   ));
 }

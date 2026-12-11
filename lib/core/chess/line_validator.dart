@@ -33,6 +33,29 @@ class ValidatedLine {
   final bool truncated;
 
   String get endFen => fens.isEmpty ? startFen : fens.last;
+
+  ValidatedLine copyWith({int? lineId, EngineScore? score, int? depth, bool? truncated}) => ValidatedLine(
+        lineId: lineId ?? this.lineId,
+        startFen: startFen,
+        uci: uci,
+        san: san,
+        fens: fens,
+        score: score ?? this.score,
+        depth: depth ?? this.depth,
+        truncated: truncated ?? this.truncated,
+      );
+
+  /// This line followed by [tail], which must start at [endFen].
+  ValidatedLine extendedBy(ValidatedLine tail) => ValidatedLine(
+        lineId: lineId,
+        startFen: startFen,
+        uci: List.unmodifiable([...uci, ...tail.uci]),
+        san: List.unmodifiable([...san, ...tail.san]),
+        fens: List.unmodifiable([...fens, ...tail.fens]),
+        score: tail.score,
+        depth: tail.depth,
+        truncated: tail.truncated,
+      );
   bool get isEmpty => san.isEmpty;
 
   /// `14. Nd5 Nxd5 15. exd5` / `14... Nxd5 15. exd5`.

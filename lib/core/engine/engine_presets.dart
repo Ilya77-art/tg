@@ -18,12 +18,12 @@ enum EnginePreset {
     final c = cores < 1 ? 1 : cores;
     switch (this) {
       case EnginePreset.batterySaver:
-        return const EngineConfig(threads: 1, hashMb: 16, multiPv: 8, depth: 14);
+        return const EngineConfig(threads: 1, hashMb: 16, multiPv: 3, depth: 14);
       case EnginePreset.balanced:
         return EngineConfig(
           threads: c >= 4 ? 2 : 1,
           hashMb: 64,
-          multiPv: 10,
+          multiPv: 5,
           depth: 18,
         );
       case EnginePreset.deep:
@@ -31,7 +31,7 @@ enum EnginePreset {
           // leave one core for the UI thread / LLM
           threads: (c - 1).clamp(1, 8),
           hashMb: 256,
-          multiPv: 15,
+          multiPv: 6,
           depth: 22,
         );
       case EnginePreset.custom:
@@ -42,8 +42,8 @@ enum EnginePreset {
 
 /// Bounds for user-adjustable values.
 abstract final class EngineLimits {
-  static const minMultiPv = 8;
-  static const maxMultiPv = 15;
+  static const minMultiPv = 1;
+  static const maxMultiPv = 6;
   static const minDepth = 8;
   static const maxDepth = 30;
   static const minMovetimeMs = 500;

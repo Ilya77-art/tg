@@ -23,6 +23,8 @@ queens_traded — размен ферзей; queens_kept — ферзи оста
 center_opened — вскрытие центра; file_opened/open_X_file — вскрывается вертикаль X; passed_pawn_created — появилась проходная; isolated_pawn/doubled_pawns — слабости;
 extra_pawn — лишняя пешка у стороны, которая ходит; material_advantage/material_deficit — перевес/недостаток материала;
 quiet — спокойная игра без тактики; sharp — острая тактическая игра; pin/fork/checks/forced_exchanges/promotion/mate — тактические мотивы;
+outpost — конь/слон на форпосте; weak_squares — у соперника появились слабые поля; enemy_bad_bishop/bad_bishop — плохой слон у соперника/у себя; opposite_bishops — разноцветные слоны;
+minority_attack — атака меньшинства; king_walk — поход короля в эндшпиле; prophylaxis — профилактический ход, снимающий угрозу; perpetual — вечный шах; fortress — защита без материала;
 winning/equal/worse — оценка для стороны, которая ходит; best_line — лучший вариант движка.
 eval/eval_cp — оценка Stockfish с точки зрения белых (+ лучше белым); loss_cp/eval_loss_vs_best_cp — насколько вариант хуже лучшего.''';
 
@@ -62,7 +64,10 @@ ${compact ? '' : '\n$_glossary'}''';
       ..writeln()
       ..writeln('Исходная позиция: ${jsonEncode(context.toJson())}')
       ..writeln()
-      ..writeln('Варианты движка (${lines.length}):')
+      ..writeln(lines.any((l) => l.origin != null)
+          ? 'Фрагменты партий мастеров (${lines.length}; поле game — партия, eval — оценка Stockfish в конце фрагмента, '
+              'loss_cp — отставание от лучшего фрагмента):'
+          : 'Варианты движка (${lines.length}):')
       ..writeln(jsonEncode(profiles))
       ..writeln()
       ..writeln('Верни объект JSON с массивом matches (не более $maxResults элементов); '

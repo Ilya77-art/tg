@@ -17,9 +17,11 @@ class PositionInputSheet extends StatefulWidget {
       showDragHandle: true,
       builder: (_) => ChangeNotifierProvider.value(
         value: c,
-        child: Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-          child: const PositionInputSheet(),
+        child: Builder(
+          builder: (ctx) => Padding(
+            padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+            child: const PositionInputSheet(),
+          ),
         ),
       ),
     );
@@ -70,15 +72,13 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Позиция', style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
           TextField(
             key: const Key('fen-field'),
             controller: _text,
             minLines: 2,
             maxLines: 6,
             decoration: InputDecoration(
-              hintText: 'Вставьте FEN или PGN',
+              hintText: 'FEN или PGN (с вариантами и комментариями)',
               errorText: _error,
               suffixIcon: IconButton(
                 tooltip: 'Вставить из буфера',
@@ -111,17 +111,20 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
             children: [
               TextButton.icon(
                 icon: const Icon(Icons.copy, size: 18),
-                label: const Text('Копировать FEN'),
+                label: const Text('FEN'),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: c.fen));
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('FEN скопирован')));
                 },
               ),
-              if (c.plies.isNotEmpty)
+              if (c.hasMoves)
                 TextButton.icon(
-                  icon: const Icon(Icons.notes, size: 18),
-                  label: const Text('Копировать ходы'),
-                  onPressed: () => Clipboard.setData(ClipboardData(text: c.pgnMoves)),
+                  icon: const Icon(Icons.copy_all, size: 18),
+                  label: const Text('PGN'),
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: c.pgn));
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('PGN скопирован')));
+                  },
                 ),
             ],
           ),
