@@ -18,7 +18,7 @@ import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
 
 final _gguf = Platform.environment['QWEN_GGUF'];
-final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3b;
+final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3_4b;
 
 // ignore: avoid_print
 void _log(Object o) => print(o);

@@ -97,7 +97,7 @@ class MatchOutcome {
   final List<ScenarioMatch> matches;
   final List<QueryIntent> intents;
 
-  /// `Gemini · gemini-2.5-flash`, `Qwen2.5-1.5B-Instruct · локально`,
+  /// `Gemini · gemini-2.5-flash`, `Qwen3-4B-Instruct-2507 · локально`,
   /// or `Детерминированный ранжировщик`.
   final String providerName;
   final bool usedFallback;

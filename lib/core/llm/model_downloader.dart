@@ -31,7 +31,7 @@ class ModelDownloadException implements Exception {
 ///   isolate) before the file is renamed to its final name.
 class ModelDownloader {
   ModelDownloader({required this.directory, http.Client Function()? clientFactory})
-      : _clientFactory = clientFactory ?? http.Client.new;
+    : _clientFactory = clientFactory ?? http.Client.new;
 
   /// Resolves the directory that stores models (e.g. application support).
   final Future<Directory> Function() directory;
@@ -54,6 +54,25 @@ class ModelDownloader {
   Future<int> partialBytes(QwenModelSpec spec) async {
     final part = File('${(await _file(spec)).path}.part');
     return part.existsSync() ? part.lengthSync() : 0;
+  }
+
+  /// Deletes weights of models that are no longer in the catalog (left over
+  /// from older versions of the app); returns the names of deleted files.
+  Future<List<String>> removeOrphans() async {
+    final dir = Directory('${(await directory()).path}/models');
+    if (!dir.existsSync()) return const [];
+    final known = {
+      for (final s in QwenModelSpec.values) ...[s.fileName, '${s.fileName}.part'],
+    };
+    final removed = <String>[];
+    for (final f in dir.listSync().whereType<File>()) {
+      final name = f.uri.pathSegments.last;
+      if (!name.endsWith('.gguf') && !name.endsWith('.gguf.part')) continue;
+      if (known.contains(name)) continue;
+      f.deleteSync();
+      removed.add(name);
+    }
+    return removed;
   }
 
   Future<void> delete(QwenModelSpec spec) async {
@@ -104,24 +123,26 @@ class ModelDownloader {
             done.completeError(const ModelDownloadException('Загрузка отменена'));
           }
         });
-        sub = res.stream.timeout(const Duration(seconds: 60)).listen(
-          (chunk) {
-            sink!.add(chunk);
-            received += chunk.length;
-            onProgress?.call(DownloadProgress(received, spec.sizeBytes));
-          },
-          onError: (Object e) {
-            if (!done.isCompleted) {
-              done.completeError(ModelDownloadException(
-                e is TimeoutException ? 'Соединение прервано (таймаут)' : 'Ошибка сети: $e',
-              ));
-            }
-          },
-          onDone: () {
-            if (!done.isCompleted) done.complete();
-          },
-          cancelOnError: true,
-        );
+        sub = res.stream
+            .timeout(const Duration(seconds: 60))
+            .listen(
+              (chunk) {
+                sink!.add(chunk);
+                received += chunk.length;
+                onProgress?.call(DownloadProgress(received, spec.sizeBytes));
+              },
+              onError: (Object e) {
+                if (!done.isCompleted) {
+                  done.completeError(
+                    ModelDownloadException(e is TimeoutException ? 'Соединение прервано (таймаут)' : 'Ошибка сети: $e'),
+                  );
+                }
+              },
+              onDone: () {
+                if (!done.isCompleted) done.complete();
+              },
+              cancelOnError: true,
+            );
         await done.future;
         await sink.flush();
         await sink.close();

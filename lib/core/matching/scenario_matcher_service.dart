@@ -198,7 +198,7 @@ class ScenarioMatcherService {
 
     // Lines that clearly match the recognised intents but were left out by
     // the model stay visible (marked as "по признакам"): the model's silence
-    // is weak evidence, especially for a 1.5B local model.
+    // is weak evidence, especially for a small local model.
     if (intents.isNotEmpty) {
       final factor = provider.isLocal ? 0.8 : 0.6;
       for (final h in heuristic) {

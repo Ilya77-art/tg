@@ -93,8 +93,8 @@ class AnalysisController extends ChangeNotifier {
     this.masters,
     this.lichess,
     this.session,
-  })  : _runner = runner ?? isolateRunner,
-        _openings = openings ?? OpeningBook.empty;
+  }) : _runner = runner ?? isolateRunner,
+       _openings = openings ?? OpeningBook.empty;
 
   final StockfishService engine;
   final AppSettings settings;
@@ -109,6 +109,7 @@ class AnalysisController extends ChangeNotifier {
     _openings = b;
     notifyListeners();
   }
+
   final LichessMastersClient? masters;
 
   /// Tablebase and cloud-evaluation lookups (optional).
@@ -182,11 +183,13 @@ class AnalysisController extends ChangeNotifier {
     final svc = lichess;
     final target = fen;
     if (svc == null || !settings.tablebase || LichessServices.pieceCount(target) > LichessServices.maxPieces) return;
-    unawaited(svc.tablebase(target).then((v) {
-      if (v == null || fen != target) return;
-      _tb = v;
-      notifyListeners();
-    }));
+    unawaited(
+      svc.tablebase(target).then((v) {
+        if (v == null || fen != target) return;
+        _tb = v;
+        notifyListeners();
+      }),
+    );
   }
 
   bool get engineOn => settings.engineEnabled;
@@ -461,11 +464,13 @@ class AnalysisController extends ChangeNotifier {
     CloudEval? cloud;
     final svc = lichess;
     if (svc != null && settings.cloudEval) {
-      unawaited(svc.cloudEval(target, multiPv: config.multiPv).then((c) {
-        if (c == null || t.isCancelled || !_deepEnough(c, config)) return;
-        cloud = c;
-        t.cancel();
-      }));
+      unawaited(
+        svc.cloudEval(target, multiPv: config.multiPv).then((c) {
+          if (c == null || t.isCancelled || !_deepEnough(c, config)) return;
+          cloud = c;
+          t.cancel();
+        }),
+      );
     }
     try {
       final r = await engine.analyse(
@@ -624,7 +629,12 @@ class AnalysisController extends ChangeNotifier {
 
   List<GameMoment> get visibleMoments {
     final m = _moments ?? const <GameMoment>[];
-    return _filters.any ? [for (final x in m) if (_filters.passes(x.profile)) x] : m;
+    return _filters.any
+        ? [
+            for (final x in m)
+              if (_filters.passes(x.profile)) x,
+          ]
+        : m;
   }
 
   void setScope(SearchScope s) {
@@ -694,11 +704,8 @@ class AnalysisController extends ChangeNotifier {
   }
 
   ScenarioMatcherService get _matcher => ScenarioMatcherService(
-        options: MatcherOptions(
-          maxResults: settings.maxResults,
-          localCandidateLimit: settings.localCandidates,
-        ),
-      );
+    options: MatcherOptions(maxResults: settings.maxResults, localCandidateLimit: settings.localCandidates),
+  );
 
   Future<void> _searchEngine(String q) async {
     final token = _beginPositionSearch(q);
@@ -743,7 +750,10 @@ class AnalysisController extends ChangeNotifier {
       // there are none, the closest ones are, marked as such.
       final pool = exact == null || exact.isEmpty
           ? r.profiles
-          : [for (final p in r.profiles) if (exact.contains(p.lineId)) p];
+          : [
+              for (final p in r.profiles)
+                if (exact.contains(p.lineId)) p,
+            ];
       _profiles = r.profiles;
       _context = ctx;
       _bestScore = r.best;
@@ -863,9 +873,7 @@ class AnalysisController extends ChangeNotifier {
       }).score;
       final profiles = await _extractWithBest(_runner, lines, best);
       if (stale()) return;
-      _profiles = [
-        for (final p in profiles) p.copyWith(origin: _fragments[p.lineId]?.label),
-      ];
+      _profiles = [for (final p in profiles) p.copyWith(origin: _fragments[p.lineId]?.label)];
       _context = extractor.context(target);
       _bestScore = best;
       for (final l in lines) {
@@ -876,10 +884,16 @@ class AnalysisController extends ChangeNotifier {
       final hard = SearchPlan(intents: QueryIntentParser.parse(q)).hard;
       final exact = hard.isEmpty
           ? null
-          : {for (final p in _profiles) if (TargetedSearch.isExact(hard, p)) p.lineId};
+          : {
+              for (final p in _profiles)
+                if (TargetedSearch.isExact(hard, p)) p.lineId,
+            };
       final pool = exact == null || exact.isEmpty
           ? _profiles
-          : [for (final p in _profiles) if (exact.contains(p.lineId)) p];
+          : [
+              for (final p in _profiles)
+                if (exact.contains(p.lineId)) p,
+            ];
 
       _phase = SearchPhase.ranking;
       _setProgress(0.92, 'Модель объясняет партии');
@@ -942,6 +956,13 @@ class AnalysisController extends ChangeNotifier {
           final r = await engine.analyse(f, quick, cancel: token);
           return r.terminal != null ? null : r;
         },
+        // Moves that fit the query are searched directly (searchmoves),
+        // not only the engine's best lines.
+        examine: (f, uci) => engine.analyse(
+          f,
+          quick.copyWith(multiPv: uci.length, searchMoves: uci),
+          cancel: token,
+        ),
         onProgress: (done, total) {
           if (token.isCancelled) return;
           _scan = (done, total);
@@ -967,11 +988,16 @@ class AnalysisController extends ChangeNotifier {
   }
 
   // Static so the closure sent to the isolate captures only its arguments.
-  static Future<List<LineProfile>> _extractWithBest(BackgroundRunner run, List<ValidatedLine> lines, EngineScore best) =>
-      run(() => [
-            for (var i = 0; i < lines.length; i++)
-              const PositionFeatureExtractor().extract(lines[i], bestScore: best, rank: i + 1),
-          ]);
+  static Future<List<LineProfile>> _extractWithBest(
+    BackgroundRunner run,
+    List<ValidatedLine> lines,
+    EngineScore best,
+  ) => run(
+    () => [
+      for (var i = 0; i < lines.length; i++)
+        const PositionFeatureExtractor().extract(lines[i], bestScore: best, rank: i + 1),
+    ],
+  );
 
   void _fail(String message) {
     _searchError = message;
@@ -1233,7 +1259,10 @@ class AnalysisController extends ChangeNotifier {
           if (_resultLines[p.lineId] case final l?) (p, l),
       ];
       final shown = {for (final m in o.matches) m.lineId};
-      final keep = [for (final e in ordered) if (shown.contains(e.$1.lineId)) e];
+      final keep = [
+        for (final e in ordered)
+          if (shown.contains(e.$1.lineId)) e,
+      ];
       if (keep.isNotEmpty && keep.first.$2.startFen == fen) {
         results = {
           'fen': fen,
@@ -1241,17 +1270,15 @@ class AnalysisController extends ChangeNotifier {
           'query': _query,
           'outcome': o.toStorage(),
           'lines': [for (final e in keep) e.$2.toStorage()],
-          'origins': {for (final e in keep) if (e.$1.origin != null) '${e.$1.lineId}': e.$1.origin},
+          'origins': {
+            for (final e in keep)
+              if (e.$1.origin != null) '${e.$1.lineId}': e.$1.origin,
+          },
           if (_bestScore != null) 'best': _bestScore!.toJson(),
         };
       }
     }
-    final data = {
-      'pgn': _tree.toPgn(),
-      'path': _pathOf(_node),
-      'flipped': _flipped,
-      'results': ?results,
-    };
+    final data = {'pgn': _tree.toPgn(), 'path': _pathOf(_node), 'flipped': _flipped, 'results': ?results};
     try {
       await store.setString(_sessionKey, jsonEncode(data));
     } catch (_) {

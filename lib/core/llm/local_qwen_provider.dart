@@ -6,12 +6,12 @@ import '../cancel_token.dart';
 import 'llm_provider.dart';
 import 'qwen_model_catalog.dart';
 
-/// On-device Qwen2.5 Instruct (GGUF Q4_K_M) through llama.cpp (`llamadart`).
+/// On-device instruct model (Qwen3-4B or Gemma 3 4B, GGUF Q4_K_M) through llama.cpp (`llamadart`).
 ///
 /// * Inference runs in llamadart's worker isolate / native threads, so the
 ///   UI isolate stays responsive;
 /// * JSON output is enforced with a GBNF grammar compiled from the JSON
-///   schema (`responseFormat: json_schema`), so even a 1.5B model cannot
+///   schema (`responseFormat: json_schema`), so even a small model cannot
 ///   produce syntactically invalid JSON;
 /// * the model is loaded lazily on first use and kept in memory until
 ///   [unload] / [dispose] (e.g. when the user switches to Gemini).

@@ -6,6 +6,8 @@ import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
 import '../features/position_feature_extractor.dart';
 import '../features/position_features.dart';
+import '../search/candidate_selector.dart';
+import '../search/move_facts.dart';
 import 'feature_narrator.dart';
 import 'heuristic_ranker.dart';
 import 'query_intents.dart';
@@ -39,18 +41,27 @@ class GameMoment {
   String get explanation => FeatureNarrator.explanation(profile, maxSentences: 2);
 
   /// `23. Qe2` — the move that was played instead.
-  String? get playedLabel =>
-      played == null ? null : '${SanFormatter.moveLabel(line.startFen, 0)} ${played!.san}';
+  String? get playedLabel => played == null ? null : '${SanFormatter.moveLabel(line.startFen, 0)} ${played!.san}';
 }
 
 /// Runs a query over every position of the main line ("where did I miss a
 /// sacrifice for the attack?"). Deterministic: engine lines + features +
 /// heuristic ranking, no language model, so a whole game takes seconds.
+///
+/// The engine's best lines rarely contain the idea asked for (a sound
+/// sacrifice is often only the fourth-best move), so with [run]'s `examine`
+/// the moves of each position that fit the query are also searched by
+/// Stockfish directly; those lines count only if they are at most
+/// [maxLossCp] worse than the best move: an unsound idea was not missed.
 class GameSearchService {
-  const GameSearchService({this.minScore = 55, this.maxResults = 8});
+  const GameSearchService({this.minScore = 55, this.maxResults = 8, this.examineLimit = 3, this.maxLossCp = 150});
 
   final int minScore;
   final int maxResults;
+
+  /// Moves per position that are examined on top of the engine's best lines.
+  final int examineLimit;
+  final int maxLossCp;
 
   /// `белые`/`white` or `чёрные`/`black` in the query, else `null`.
   static Side? sideFromQuery(String query) {
@@ -66,6 +77,7 @@ class GameSearchService {
     required List<QueryIntent> intents,
     required Side? side,
     required Future<AnalysisResult?> Function(String fen) analyse,
+    Future<AnalysisResult?> Function(String fen, List<String> uci)? examine,
     void Function(int done, int total)? onProgress,
     CancelToken? cancel,
     PositionFeatureExtractor extractor = const PositionFeatureExtractor(),
@@ -86,17 +98,27 @@ class GameSearchService {
       final lines = LineValidator.validateAll(startFen: r.fen, lines: r.lines);
       if (lines.isEmpty) continue;
       final profiles = extractor.extractAll(lines);
+      if (examine != null) {
+        final more = await _examine(node.fen, intents, lines, examine, extractor);
+        if (cancel?.isCancelled ?? false) break;
+        for (final (l, p) in more) {
+          lines.add(l);
+          profiles.add(p);
+        }
+      }
       final best = HeuristicRanker.rank(intents, profiles).first;
       if (best.score < minScore || best.matched.isEmpty) continue;
       final profile = profiles.firstWhere((p) => p.lineId == best.lineId);
-      found.add(GameMoment(
-        position: node,
-        played: node.next,
-        line: lines.firstWhere((l) => l.lineId == best.lineId),
-        profile: profile,
-        score: best.score,
-        matched: best.matched,
-      ));
+      found.add(
+        GameMoment(
+          position: node,
+          played: node.next,
+          line: lines.firstWhere((l) => l.lineId == best.lineId),
+          profile: profile,
+          score: best.score,
+          matched: best.matched,
+        ),
+      );
     }
     onProgress?.call(positions.length, positions.length);
     // The same idea is usually available for a few moves in a row: keep
@@ -107,6 +129,36 @@ class GameSearchService {
       if (out.any((o) => (o.position.ply - m.position.ply).abs() <= 2)) continue;
       out.add(m);
       if (out.length >= maxResults) break;
+    }
+    return out;
+  }
+
+  Future<List<(ValidatedLine, LineProfile)>> _examine(
+    String fen,
+    List<QueryIntent> intents,
+    List<ValidatedLine> lines,
+    Future<AnalysisResult?> Function(String fen, List<String> uci) examine,
+    PositionFeatureExtractor extractor,
+  ) async {
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    final cands = CandidateSelector.select(
+      intents: intents,
+      moves: MoveFactsAnalyzer.all(pos),
+      exclude: {for (final l in lines) l.uci.first},
+      limit: examineLimit,
+      engineSlots: 0,
+    );
+    if (cands.isEmpty) return const [];
+    final r = await examine(fen, [for (final c in cands) c.uci]);
+    if (r == null || r.cancelled || r.lines.isEmpty) return const [];
+    final best = lines.first;
+    final out = <(ValidatedLine, LineProfile)>[];
+    for (final v in LineValidator.validateAll(startFen: r.fen, lines: r.lines)) {
+      if (v.uci.isEmpty) continue;
+      final line = v.copyWith(lineId: 100 + v.lineId);
+      final p = extractor.extract(line, bestScore: best.score, rank: lines.length + out.length + 1);
+      if (p.evalLossCp > maxLossCp) continue;
+      out.add((line, p));
     }
     return out;
   }

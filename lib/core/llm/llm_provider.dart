@@ -51,7 +51,7 @@ class LlmStatus {
 /// grounding checks live in the matching layer so that both backends are held
 /// to exactly the same rules.
 abstract interface class LlmProvider {
-  /// Display name, e.g. `Qwen2.5-1.5B · локально`.
+  /// Display name, e.g. `Qwen3-4B · локально`.
   String get name;
 
   bool get isLocal;

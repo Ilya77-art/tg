@@ -26,8 +26,8 @@ import 'process_uci_transport.dart';
 final _stockfish = Platform.environment['STOCKFISH_PATH'];
 final _qwen = Platform.environment['QWEN_GGUF'];
 
-/// `QWEN_SPEC=<catalog name>` (qwen3_4b, gemma3_4b, qwen3b, qwen3_17b).
-final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3b;
+/// `QWEN_SPEC=<catalog name>` (qwen3_4b, gemma3_4b).
+final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3_4b;
 
 const _cases = [
   (

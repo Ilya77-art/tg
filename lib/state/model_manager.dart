@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/cancel_token.dart';
@@ -5,12 +7,7 @@ import '../core/llm/model_downloader.dart';
 import '../core/llm/qwen_model_catalog.dart';
 
 class ModelState {
-  const ModelState({
-    this.installedPath,
-    this.partialBytes = 0,
-    this.progress,
-    this.error,
-  });
+  const ModelState({this.installedPath, this.partialBytes = 0, this.progress, this.error});
 
   final String? installedPath;
   final int partialBytes;
@@ -36,6 +33,11 @@ class ModelManager extends ChangeNotifier {
   Future<String?> installedPath(QwenModelSpec spec) => _downloader.installedPath(spec);
 
   Future<void> refresh() async {
+    try {
+      await _downloader.removeOrphans();
+    } on FileSystemException {
+      // Best effort: a stale file only costs storage.
+    }
     for (final spec in QwenModelSpec.values) {
       if (stateOf(spec).downloading) continue;
       _states[spec] = ModelState(
@@ -68,10 +70,7 @@ class ModelManager extends ChangeNotifier {
       );
       _states[spec] = ModelState(installedPath: path);
     } on ModelDownloadException catch (e) {
-      _states[spec] = ModelState(
-        error: e.message,
-        partialBytes: await _downloader.partialBytes(spec),
-      );
+      _states[spec] = ModelState(error: e.message, partialBytes: await _downloader.partialBytes(spec));
     } catch (e) {
       _states[spec] = ModelState(error: 'Ошибка загрузки: $e', partialBytes: await _downloader.partialBytes(spec));
     } finally {
