@@ -8,6 +8,15 @@ on:
     branches: ["claude/**"]
   workflow_dispatch:
 
+# Новый push отменяет недоделанную сборку той же ветки.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+# Черновик релиза с APK: не публикуется, виден только владельцу репозитория.
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -58,3 +67,15 @@ jobs:
           name: porcia-apk
           path: out/porcia-debug.apk
           retention-days: 14
+
+      # Черновик (draft) релиза не публикуется и не создаёт тег — это просто место, откуда APK
+      # можно скачать из GitHub. Прежний черновик этой ветки заменяется.
+      - name: Черновик релиза с APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" out/porcia-debug.apk --draft --target "$GITHUB_SHA" \
+            --title "APK для проверки ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
+            --notes "Сборка для проверки на телефоне. Не релиз."
