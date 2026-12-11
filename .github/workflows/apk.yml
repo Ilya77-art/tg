@@ -47,11 +47,14 @@ jobs:
 
       - name: Сертификат
         run: |
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          echo "APK: $APK"
+          mkdir -p out && cp "$APK" out/porcia-debug.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep SHA-256
+          $BT/apksigner verify --print-certs out/porcia-debug.apk | grep SHA-256
 
       - uses: actions/upload-artifact@v4
         with:
           name: porcia-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: out/porcia-debug.apk
           retention-days: 14
