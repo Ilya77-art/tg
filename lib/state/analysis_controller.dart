@@ -11,6 +11,7 @@ import '../core/chess/line_validator.dart';
 import '../core/chess/openings.dart';
 import '../core/engine/engine_models.dart';
 import '../core/engine/stockfish_service.dart';
+import '../core/features/position_delta.dart';
 import '../core/features/pawn_structures.dart';
 import '../core/features/position_feature_extractor.dart';
 import '../core/features/position_features.dart';
@@ -1179,6 +1180,17 @@ class AnalysisController extends ChangeNotifier {
   ValidatedLine? get previewLine => _preview?.line;
   int? get previewLineId => _preview?.lineId;
   int get previewPly => _previewPly;
+
+  /// At the end of the previewed line: the squares the line changed —
+  /// outposts won, weaknesses and passed pawns created — to mark on the
+  /// board.
+  List<KeySquare> get previewKeySquares {
+    final line = previewLine;
+    if (line == null || line.san.isEmpty || _previewPly < line.san.length) return const [];
+    return (_deltas[line] ??= PositionDelta.compute(line.startFen, line.endFen)).keySquares;
+  }
+
+  final _deltas = Expando<PositionDelta>();
   bool get autoplaying => _autoplay != null;
 
   ValidatedLine? _findLine(int lineId) {

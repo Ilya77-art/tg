@@ -5,6 +5,7 @@ import 'package:dartchess/dartchess.dart';
 import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
 import 'feature_tags.dart';
+import 'position_delta.dart';
 import 'position_features.dart';
 import 'strategic_features.dart';
 
@@ -112,6 +113,7 @@ class PositionFeatureExtractor {
       tags: const [],
       plies: moves.length,
       strategy: strategy,
+      delta: PositionDelta.compute(line.startFen, line.endFen),
     );
     return profile.withTags(_tags(profile));
   }

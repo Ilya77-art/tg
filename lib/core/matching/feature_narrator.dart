@@ -210,6 +210,12 @@ abstract final class FeatureNarrator {
       if (t != null && !tactics.contains(t)) tactics.add(t);
     }
     if (tactics.isNotEmpty) s.add('Тактика: ${tactics.take(2).join('; ')}.');
+    // One fact about what changed on the board that was not said above.
+    final change = p.delta?.structuralSentences().firstWhere(
+      (x) => _deltaWords.any(x.contains) && !s.any((y) => y.contains(x.split(' ').last.replaceAll('.', ''))),
+      orElse: () => '',
+    );
+    if (change != null && change.isNotEmpty) s.add(change);
     s.addAll(planSentences(p));
 
     if (p.evalLossCp >= 120) {
@@ -248,9 +254,16 @@ abstract final class FeatureNarrator {
     }
     if (p.phaseEnd == 'endgame') f.add('Финал варианта: ${_endgameRu[p.endgameType] ?? 'эндшпиль'}');
     f.addAll(planSentences(p).map((x) => x.endsWith('.') ? x.substring(0, x.length - 1) : x));
+    for (final x in p.delta?.structuralSentences() ?? const <String>[]) {
+      f.add('Изменилось: ${x.endsWith('.') ? x.substring(0, x.length - 1) : x}');
+    }
     if (p.origin != null) f.add('Партия: ${p.origin}');
     return f;
   }
+
+  /// What a delta sentence must be about to be worth a place in a short
+  /// explanation.
+  static const _deltaWords = ['форпост', 'ослаб', 'изолированн', 'отсталая', 'большинство', 'диагональ', 'вытянут'];
 
   static String _kingRu(KingSafety k) {
     final status = switch (k.status) {

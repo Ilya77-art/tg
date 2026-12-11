@@ -32,7 +32,9 @@ abstract final class PawnStructureClassifier {
         if (t.test(v)) {
           return PawnStructure(
             id: t.id,
-            name: aIsWhite || t.symmetric ? t.name : '${t.name} (за чёрных)',
+            // Squares in the name are seen from White: «d4» of side A is
+            // «d5» when A is Black.
+            name: aIsWhite || t.symmetric ? t.name : '${_mirror(t.name)} (за чёрных)',
             whitePlan: aIsWhite ? t.planA : t.planB,
             blackPlan: aIsWhite ? t.planB : t.planA,
           );
@@ -218,3 +220,6 @@ class _View {
 
   int get pawnCount => board.pawns.size;
 }
+
+String _mirror(String name) =>
+    name.replaceAllMapped(RegExp(r'\b([a-h])([1-8])\b'), (m) => '${m[1]}${9 - int.parse(m[2]!)}');

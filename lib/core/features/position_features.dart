@@ -5,6 +5,7 @@
 // short, stable snake_case and empty values are pruned.
 
 import '../engine/engine_models.dart';
+import 'position_delta.dart';
 import 'strategic_features.dart';
 
 String sideName(bool white) => white ? 'white' : 'black';
@@ -299,6 +300,7 @@ class LineProfile {
     required this.plies,
     this.strategy = StrategicProfile.none,
     this.origin,
+    this.delta,
   });
 
   final int lineId;
@@ -339,6 +341,10 @@ class LineProfile {
   /// `Carlsen – Anand, 2014, 1-0` for a fragment of a master game.
   final String? origin;
 
+  /// What the line changes on the board, start against end: weak squares,
+  /// outposts, opened files and diagonals, the pawn structure, the king.
+  final PositionDelta? delta;
+
   KingSafety king(bool white) => white ? kingWhite : kingBlack;
 
   LineProfile withTags(List<String> newTags) => copyWith(tags: newTags);
@@ -364,6 +370,7 @@ class LineProfile {
         plies: plies,
         strategy: strategy,
         origin: origin ?? this.origin,
+        delta: delta,
       );
   bool hasTag(String t) => tags.contains(t);
 
@@ -384,6 +391,7 @@ class LineProfile {
         'phase_end': phaseEnd,
         'endgame_type': endgameType,
         'strategy': strategy.toJson(),
+        'delta': delta?.toJson(),
         'game': origin,
         'tags': tags,
       })!;
@@ -413,6 +421,7 @@ class LineProfile {
         ...pawns.black.passed.map((s) => 'B$s'),
       ],
       'markers': markers,
+      'changes': delta?.structuralSentences().take(3).toList(),
       'phase_end': phaseEnd,
       'game': origin,
       'tags': tags,

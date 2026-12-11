@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/chess/game_tree.dart';
 import '../../core/engine/engine_models.dart';
+import '../../core/features/position_delta.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 
@@ -249,6 +250,7 @@ class _BoardViewState extends State<BoardView> {
     } else if (_c.previewLine == null && _c.engineOn && _c.engineLines.isNotEmpty && _userShapes.isEmpty) {
       shapes.addAll(engineArrows([for (final l in _c.engineLines) (l.uci.first, l.score)], fen: _c.fen));
     }
+    shapes.addAll(BoardViewKeySquares.circles(_c.previewKeySquares));
     return shapes;
   }
 
@@ -344,5 +346,26 @@ class MiniBoard extends StatelessWidget {
         },
       ),
     );
+  }
+}
+
+abstract final class BoardViewKeySquares {
+  /// What a line changed, as circles: blue — an outpost won, green — a new
+  /// passed pawn, red — a weak square or a weak pawn.
+  static List<Circle> circles(List<KeySquare> squares) {
+    final seen = <Square>{};
+    return [
+      for (final k in squares)
+        if (seen.add(k.square))
+          Circle(
+            color: switch (k.kind) {
+              'outpost' => const Color(0xCC2438E7),
+              'passed' => const Color(0xCC1F9D55),
+              _ => const Color(0xCCCD3C39),
+            },
+            orig: k.square,
+            scale: 0.7,
+          ),
+    ];
   }
 }
