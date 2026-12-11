@@ -30,6 +30,8 @@ class AppSettings extends ChangeNotifier {
   bool _cloudEval = true;
   bool _tablebase = true;
   bool _searchTried = false;
+  bool _humanMoves = true;
+  int _maiaRating = 1500;
 
   LlmMode get llmMode => _llmMode;
   QwenModelSpec get qwenModel => _qwenModel;
@@ -52,6 +54,13 @@ class AppSettings extends ChangeNotifier {
 
   /// The user has run a search at least once (the pull-down hint is hidden).
   bool get searchTried => _searchTried;
+
+  /// Show what people of [maiaRating] would play (the Maia network,
+  /// downloaded from GitHub on first use).
+  bool get humanMoves => _humanMoves;
+
+  /// Rating whose moves the Maia network predicts (1100–1900).
+  int get maiaRating => _maiaRating;
 
   /// Effective UCI config for the current preset.
   EngineConfig get engineConfig {
@@ -83,6 +92,8 @@ class AppSettings extends ChangeNotifier {
     _cloudEval = await p.getBool('cloud_eval') ?? _cloudEval;
     _tablebase = await p.getBool('tablebase') ?? _tablebase;
     _searchTried = await p.getBool('search_tried') ?? _searchTried;
+    _humanMoves = await p.getBool('human_moves') ?? _humanMoves;
+    _maiaRating = (await p.getInt('maia_rating') ?? _maiaRating).clamp(1100, 1900);
     final threads = await p.getInt('custom_threads');
     final hash = await p.getInt('custom_hash');
     final multipv = await p.getInt('custom_multipv');
@@ -176,6 +187,18 @@ class AppSettings extends ChangeNotifier {
     _tablebase = v;
     notifyListeners();
     await _prefs.setBool('tablebase', v);
+  }
+
+  Future<void> setHumanMoves(bool v) async {
+    _humanMoves = v;
+    notifyListeners();
+    await _prefs.setBool('human_moves', v);
+  }
+
+  Future<void> setMaiaRating(int v) async {
+    _maiaRating = v.clamp(1100, 1900);
+    notifyListeners();
+    await _prefs.setInt('maia_rating', _maiaRating);
   }
 
   Future<void> setLocalCandidates(int v) async {

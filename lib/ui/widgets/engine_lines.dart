@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:dartchess/dartchess.dart' show Move;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/chess/line_validator.dart';
 import '../../core/engine/engine_models.dart';
+import '../../core/neural/maia.dart';
 import '../../core/settings/app_settings.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
@@ -240,6 +242,7 @@ class _EngineLinesState extends State<EngineLines> {
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: LinearProgressIndicator(minHeight: 4),
           ),
+        if (c.humanMoves case final human?) HumanMovesRow(human: human, onPlay: (uci) => c.playMove(Move.parse(uci)!)),
       ],
     );
   }
@@ -375,6 +378,57 @@ class WdlBar extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// «Люди ~1500: e4 66 % · d4 21 % · e3 3 %» — what the Maia network says
+/// people of the chosen rating play here. A tap plays the move.
+class HumanMovesRow extends StatelessWidget {
+  const HumanMovesRow({super.key, required this.human, required this.onPlay, this.count = 3});
+
+  final HumanMoves human;
+  final void Function(String uci) onPlay;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = human.moves.take(count).toList();
+    return Padding(
+      key: const Key('human-moves'),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      child: Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 6,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.people_alt_outlined, size: 20, color: AppTheme.muted),
+              const SizedBox(width: 6),
+              Text(
+                'Люди ~${human.level.rating}:',
+                style: AppTheme.body(15, color: AppTheme.muted, weight: FontWeight.w700),
+              ),
+            ],
+          ),
+          for (final (i, m) in shown.indexed)
+            InkWell(
+              key: Key('human-move-$i'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => onPlay(m.$1),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: i == 0 ? AppTheme.peach : AppTheme.grey,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text('${m.$2} ${humanPercent(m.$3)}', style: AppTheme.body(15, weight: FontWeight.w700)),
+              ),
+            ),
+        ],
       ),
     );
   }

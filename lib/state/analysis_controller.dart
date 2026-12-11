@@ -29,7 +29,9 @@ import '../core/plans/plan_comparer.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
+import '../core/neural/maia.dart';
 import 'llm_registry.dart';
+import 'maia_manager.dart';
 
 /// Runs CPU-heavy work off the UI isolate (default: [Isolate.run]).
 typedef BackgroundRunner = Future<R> Function<R>(R Function() task);
@@ -96,8 +98,11 @@ class AnalysisController extends ChangeNotifier {
     this.masters,
     this.lichess,
     this.session,
+    this.human,
   }) : _runner = runner ?? isolateRunner,
-       _openings = openings ?? OpeningBook.empty;
+       _openings = openings ?? OpeningBook.empty {
+    human?.addListener(_onHumanSource);
+  }
 
   final StockfishService engine;
   final AppSettings settings;
@@ -121,9 +126,57 @@ class AnalysisController extends ChangeNotifier {
   /// Where the game and the last results are kept between launches.
   final KvStore? session;
 
+  /// What people of the chosen rating would play (Maia); optional.
+  final HumanMoveSource? human;
+
   /// Starts engine analysis of the initial position if the engine is on.
   void start() {
     if (engineOn) unawaited(analyse());
+    _lookupHuman();
+  }
+
+  // ------------------------------------------------------------ human moves
+
+  HumanMoves? _humanNow;
+  int _humanSeq = 0;
+  (bool, MaiaLevel)? _humanKey;
+
+  /// Moves people of the chosen rating play in the current position.
+  HumanMoves? get humanMoves {
+    final h = _humanNow;
+    final src = human;
+    if (h == null || src == null || !src.enabled || h.fen != fen || h.level != src.level) return null;
+    return h;
+  }
+
+  /// The game from its first position to the current one.
+  List<String> get historyFens => [_tree.rootFen, for (final n in _tree.pathTo(_node)) n.fen];
+
+  void _onHumanSource() {
+    final src = human!;
+    final key = (src.enabled, src.level);
+    if (key == _humanKey) return;
+    _humanKey = key;
+    _humanNow = null;
+    notifyListeners();
+    _lookupHuman();
+  }
+
+  /// Asks the network about the current position once the user stops on it.
+  void _lookupHuman() {
+    final src = human;
+    if (src == null || !src.enabled) return;
+    _humanKey ??= (src.enabled, src.level);
+    final seq = ++_humanSeq;
+    final target = fen;
+    final fens = historyFens;
+    Timer(const Duration(milliseconds: 120), () async {
+      if (seq != _humanSeq || fen != target) return;
+      final r = await src.predict(fens);
+      if (seq != _humanSeq || fen != target || r == null) return;
+      _humanNow = r;
+      notifyListeners();
+    });
   }
 
   // ------------------------------------------------------------------ game
@@ -406,6 +459,7 @@ class AnalysisController extends ChangeNotifier {
     }
     _outcome = null;
     _whyNot = null;
+    _whyNotHuman = null;
     _plans = null;
     _resultLines.clear();
     _fragments.clear();
@@ -419,6 +473,7 @@ class AnalysisController extends ChangeNotifier {
     notifyListeners();
     _scheduleSave();
     _lookupTablebase();
+    _lookupHuman();
     if (engineOn && !scanning) {
       unawaited(analyse());
     } else if (!scanning) {
@@ -728,6 +783,7 @@ class AnalysisController extends ChangeNotifier {
     _outcome = null;
     _moments = null;
     _whyNot = null;
+    _whyNotHuman = null;
     _plans = null;
     _gameQuery = null;
     _searchError = null;
@@ -769,6 +825,7 @@ class AnalysisController extends ChangeNotifier {
     _outcome = null;
     _moments = null;
     _whyNot = null;
+    _whyNotHuman = null;
     _plans = null;
     _gameQuery = null;
     _searchError = null;
@@ -1220,6 +1277,23 @@ class AnalysisController extends ChangeNotifier {
   /// The answer to «почему нельзя …?», when that was the last search.
   WhyNotResult? get whyNotResult => _whyNot;
 
+  WhyNotHuman? _whyNotHuman;
+
+  /// How people treat the move asked about and its refutation (Maia).
+  WhyNotHuman? get whyNotHuman => _whyNot == null ? null : _whyNotHuman;
+
+  Future<void> _lookupWhyNotHuman(WhyNotResult r) async {
+    final src = human;
+    if (src == null || !src.enabled || r.line.fens.isEmpty) return;
+    final fens = historyFens;
+    if (fens.last != r.fen) return;
+    final before = humanMoves ?? await src.predict(fens);
+    final after = r.isBest ? null : await src.predict([...fens, r.line.fens.first]);
+    if (!identical(_whyNot, r)) return;
+    _whyNotHuman = WhyNotHuman.from(r, before, after);
+    if (_whyNotHuman != null) notifyListeners();
+  }
+
   static final _whyNotQuery = RegExp(
     r'^(?:а\s+)?(?:почему\s+(?:нельзя|не|плохо|бы\s+не)(?:\s+сыграть)?|что\s+(?:если|будет\s+после)|если)\s+(.+?)\s*[?!.]*$',
     caseSensitive: false,
@@ -1315,6 +1389,7 @@ class AnalysisController extends ChangeNotifier {
       if (token.isCancelled || fen != target) return;
       _step = whyNotSteps.length - 1;
       _whyNot = r;
+      unawaited(_lookupWhyNotHuman(r));
       _phase = SearchPhase.done;
       _setProgress(1, 'Готово');
     } on EngineException catch (e) {
@@ -1699,6 +1774,8 @@ class AnalysisController extends ChangeNotifier {
 
   @override
   void dispose() {
+    human?.removeListener(_onHumanSource);
+    _humanSeq++;
     _saveTimer?.cancel();
     _searchToken?.cancel();
     _scanToken?.cancel();

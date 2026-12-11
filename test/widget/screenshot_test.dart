@@ -9,12 +9,16 @@ import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/neural/lc0_network.dart';
+import 'package:chess_lens/core/neural/lc0_weights.dart';
+import 'package:chess_lens/core/neural/maia.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
 import 'package:chess_lens/core/settings/secure_key_store.dart';
 import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
+import 'package:chess_lens/state/maia_manager.dart';
 import 'package:chess_lens/state/model_manager.dart';
 import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter/rendering.dart';
@@ -27,6 +31,8 @@ import '../matching/fake_llm_provider.dart';
 
 /// Renders the screens with the app fonts into SCREENSHOT_DIR, to compare
 /// with the mockups. Run: SCREENSHOT_DIR=/tmp/shots flutter test --tags screenshot
+/// With MAIA_DIR (a folder with maia-1500.pb.gz) the people's moves come
+/// from the real Maia network, computed in the test.
 const _twoKnights =
     '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5?! '
     '(5... Na5 6. Bb5+ c6 7. dxc6 bxc6 {старая линия, у чёрных компенсация}) '
@@ -86,6 +92,38 @@ Future<void> _loadFonts() async {
   await load('MaterialIcons', ['$material/MaterialIcons-Regular.otf']);
 }
 
+/// Maia evaluated on the test's own thread (the fake clock cannot wait for
+/// an isolate).
+class _InlineMaia implements HumanMovePredictor {
+  _InlineMaia(this.level, String path) : net = Lc0Network(Lc0Weights.parse(File(path).readAsBytesSync()));
+  @override
+  final MaiaLevel level;
+  final Lc0Network net;
+
+  @override
+  Future<HumanMoves> predict(List<String> fens) async {
+    final history = [for (final f in fens) Chess.fromSetup(Setup.parseFen(f))];
+    return HumanMoves.fromPrediction(level, fens.last, net.evaluate(history));
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+/// The real Maia 1500 from MAIA_DIR, or null.
+MaiaManager? _maia(AppSettings settings) {
+  final dir = Platform.environment['MAIA_DIR'];
+  if (dir == null) return null;
+  final home = Directory.systemTemp.createTempSync('maia-shots');
+  Directory('${home.path}/maia').createSync();
+  Link('${home.path}/maia/${MaiaLevel.r1500.fileName}').createSync('$dir/${MaiaLevel.r1500.fileName}');
+  return MaiaManager(
+    store: MaiaStore(directory: () async => home),
+    settings: settings,
+    spawn: (level, path) async => _InlineMaia(level, path),
+  );
+}
+
 void main() {
   final out = Platform.environment['SCREENSHOT_DIR'];
 
@@ -107,7 +145,9 @@ void main() {
       geminiFactory: (_) => FakeLlmProvider(jsonResponse: '{"matches":[]}'),
       localFactory: (_) => FakeLlmProvider(jsonResponse: '{"matches":[]}'),
     );
+    final maia = _maia(settings);
     final controller = AnalysisController(
+      human: maia,
       engine: StockfishService(
         _transport = FakeUciTransport(
           infoLinesFor: _lines,
@@ -136,6 +176,7 @@ void main() {
           llm: llm,
           controller: controller,
           voice: const NoVoiceInput(),
+          maia: maia,
         ),
       ),
     );
@@ -165,6 +206,11 @@ void main() {
     }
 
     await shot('main');
+    if (maia != null) {
+      await tester.ensureVisible(find.byKey(const Key('human-moves')));
+      await frames(8);
+      await shot('main_human');
+    }
     expect(find.byKey(const Key('chances')), findsOneWidget);
     expect(find.textContaining('Защита двух коней', findRichText: true), findsOneWidget);
     expect(find.byKey(const Key('open-search')), findsOneWidget);
@@ -249,11 +295,22 @@ void main() {
     await tester.tap(find.byKey(const Key('why-not-show')));
     await frames(16);
     await shot('why_not_board');
+    if (controller.whyNotHuman case final h?) {
+      // ignore: avoid_print
+      print('maia: ${h.playedText} ${h.refutationText}');
+      await tester.tap(find.byKey(const Key('back-to-results')));
+      await frames(12);
+      await tester.ensureVisible(find.byKey(const Key('why-not-human')));
+      await frames(8);
+      await shot('why_not_human');
+    }
     expect(tester.takeException(), isNull);
 
     // «Какие здесь планы?»: the tree А/Б/В and the cards.
-    await tester.tap(find.byKey(const Key('back-to-results')));
-    await frames(12);
+    if (find.byKey(const Key('back-to-results')).evaluate().isNotEmpty) {
+      await tester.tap(find.byKey(const Key('back-to-results')));
+      await frames(12);
+    }
     await tester.tap(find.byKey(const Key('query-title')));
     await frames(4);
     await tester.enterText(find.byKey(const Key('query-field')), 'какие здесь планы?');
@@ -276,6 +333,11 @@ void main() {
     );
     await frames(12);
     await shot('plans_card');
+    if (maia != null) {
+      await tester.ensureVisible(find.byKey(const Key('plan-human-0')));
+      await frames(8);
+      await shot('plan_human');
+    }
     await tester.drag(
       find.descendant(of: find.byKey(const Key('search-results')), matching: find.byType(Scrollable)).first,
       const Offset(0, 420),

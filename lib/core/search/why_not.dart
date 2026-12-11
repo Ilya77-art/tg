@@ -8,6 +8,7 @@ import '../engine/engine_models.dart';
 import '../features/position_delta.dart';
 import '../features/position_feature_extractor.dart';
 import '../features/position_features.dart';
+import '../neural/maia.dart';
 import 'targeted_search.dart' show EngineAnalyse;
 
 enum WhyNotVerdict {
@@ -516,3 +517,81 @@ class WhyNotService {
 
 /// Centipawns as pawns with a decimal comma, rounded half up: 205 → «2,1».
 String pawnsText(int cp) => ((cp / 10).round() / 10).toStringAsFixed(1).replaceAll('.', ',');
+
+/// How people of one rating treat the move asked about and its refutation,
+/// from the Maia network.
+class WhyNotHuman {
+  const WhyNotHuman({
+    required this.rating,
+    required this.move,
+    required this.played,
+    this.popular,
+    this.popularP = 0,
+    this.refutation,
+    this.refutationP,
+  });
+
+  final int rating;
+
+  /// «6. Bb5» and how often people play it.
+  final String move;
+  final double played;
+
+  /// What people play most often instead («6. O-O»); null when it is [move].
+  final String? popular;
+  final double popularP;
+
+  /// The refutation's first move («6... Qg5») and how often people find it.
+  final String? refutation;
+  final double? refutationP;
+
+  static WhyNotHuman? from(WhyNotResult r, HumanMoves? before, HumanMoves? after) {
+    if (before == null || before.fen != r.fen) return null;
+    final top = before.top;
+    final label = SanFormatter.moveLabel(r.fen, 0);
+    String? refutation;
+    double? refutationP;
+    if (!r.isBest && after != null && r.line.uci.length > 1 && r.line.san.length > 1) {
+      refutation = '${SanFormatter.moveLabel(r.fen, 1)} ${r.line.san[1]}';
+      refutationP = after.probabilityOf(r.line.uci[1]);
+    }
+    final same = top == null || top.$1 == r.uci || before.rankOf(r.uci) == 1;
+    return WhyNotHuman(
+      rating: before.level.rating,
+      move: r.moveLabel,
+      played: before.probabilityOf(r.uci),
+      popular: same ? null : '$label ${top.$2}',
+      popularP: top?.$3 ?? 0,
+      refutation: refutation,
+      refutationP: refutationP,
+    );
+  }
+
+  String get _who => 'Люди ~$rating';
+
+  /// «Люди ~1500 играют 6. Bb5 в 4 % случаев; чаще — 6. O-O (41 %).»
+  String get playedText {
+    if (popular == null) return '$_who чаще всего играют именно $move (${humanPercent(played)}).';
+    final instead = 'чаще — $popular (${humanPercent(popularP)})';
+    if (played < 0.01) return '$_who почти не играют $move; $instead.';
+    return '$_who играют $move в ${humanPercent(played)} случаев; $instead.';
+  }
+
+  /// «Опровержение 6... Qg5 люди ~1500 находят лишь в 12 % случаев: на практике ход может пройти.»
+  String? get refutationText {
+    final p = refutationP;
+    if (refutation == null || p == null) return null;
+    final who = 'люди ~$rating';
+    final found = 'Опровержение $refutation $who находят';
+    if (p < 0.2) return '$found лишь в ${humanPercent(p)} случаев: на практике ход может пройти.';
+    if (p >= 0.6) return '$found в ${humanPercent(p)} случаев: соперник почти наверняка ответит так.';
+    return 'Опровержение $refutation $who находят в ${humanPercent(p)} случаев.';
+  }
+
+  Map<String, Object?> toJson() => {
+    'rating': rating,
+    'played': double.parse(played.toStringAsFixed(3)),
+    if (popular != null) 'popular': popular,
+    if (refutationP != null) 'refutation_found': double.parse(refutationP!.toStringAsFixed(3)),
+  };
+}

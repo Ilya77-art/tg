@@ -1,6 +1,7 @@
 // Maia (a Leela network trained on human games) run in plain Dart.
 //
-//   MAIA_WEIGHTS=/path/maia-1100.pb.gz flutter test test/neural/maia_e2e_test.dart --tags e2e
+//   MAIA_WEIGHTS=/path/maia-1100.pb.gz [MAIA_DIR=/dir/with/all/levels] \
+//     flutter test test/neural/maia_e2e_test.dart --tags e2e
 @Tags(['e2e'])
 library;
 
@@ -9,10 +10,14 @@ import 'dart:io';
 import 'package:chess_lens/core/neural/lc0_moves.dart';
 import 'package:chess_lens/core/neural/lc0_network.dart';
 import 'package:chess_lens/core/neural/lc0_weights.dart';
+import 'package:chess_lens/core/neural/maia.dart';
 import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 final _weights = Platform.environment['MAIA_WEIGHTS'];
+final _dir = Platform.environment['MAIA_DIR'];
 
 // ignore: avoid_print
 void _log(Object o) => print(o);
@@ -97,4 +102,45 @@ void main() {
     }
     _log('10 evaluations: ${sw.elapsedMilliseconds} ms; ${top(net.evaluate(h), h)}');
   }, skip: skip);
+
+  test('the app path: the store checks the file, the worker answers from its isolate', () async {
+    final bytes = File(_weights!).readAsBytesSync();
+    final level = MaiaLevel.values.firstWhere((l) => l.sizeBytes == bytes.length);
+    final dir = Directory.systemTemp.createTempSync('maia');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final store = MaiaStore(
+      directory: () async => dir,
+      clientFactory: () => MockClient((r) async => http.Response.bytes(bytes, 200)),
+    );
+    final path = await store.download(level);
+    expect(await store.installedPath(level), path);
+    final w = await MaiaWorker.spawn(level, path);
+    addTearDown(w.dispose);
+    expect(w.shape, '6×64, SE');
+    final game = _game('1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Bxc6');
+    final fens = [for (final p in game) p.fen];
+    final sw = Stopwatch()..start();
+    final answers = await Future.wait([for (var i = 1; i <= fens.length; i++) w.predict(fens.sublist(0, i))]);
+    _log('${answers.length} positions through the isolate: ${sw.elapsedMilliseconds} ms');
+    expect(answers.first.top!.$2, 'e4');
+    expect(answers.last.top!.$2, 'dxc6');
+    expect(answers.last.moves.take(2).map((m) => m.$2), containsAll(['dxc6', 'bxc6']));
+  }, skip: skip);
+
+  test('every Maia level loads and finds the known idea Qg5', () async {
+    // 1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4?! 4. Nxe5?: the queen goes to g5 next.
+    final h = _game('1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5');
+    final fens = [for (final p in h) p.fen];
+    final qg5 = <int, double>{};
+    for (final level in MaiaLevel.values) {
+      final f = File('$_dir/${level.fileName}');
+      final bytes = f.readAsBytesSync();
+      expect(bytes.length, level.sizeBytes, reason: level.fileName);
+      final net = Lc0Network(Lc0Weights.parse(bytes));
+      final p = HumanMoves.fromPrediction(level, fens.last, net.evaluate(h));
+      qg5[level.rating] = p.probabilityOf('d8g5');
+      _log('${level.rating}: ${p.moves.take(3).map((m) => '${m.$2} ${humanPercent(m.$3)}').join(', ')}');
+    }
+    expect(qg5.values.every((p) => p > 0.2), isTrue, reason: 'Qg5 is a known idea at every level');
+  }, skip: _dir == null || _weights == null ? 'set MAIA_DIR to run' : false);
 }

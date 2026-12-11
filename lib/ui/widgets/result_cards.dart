@@ -5,6 +5,7 @@ import '../../core/chess/line_validator.dart';
 import '../../core/features/feature_tags.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/matching/match_models.dart';
+import '../../core/neural/maia.dart';
 import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
@@ -407,6 +408,29 @@ class WhyNotCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                if (c.whyNotHuman case final h?)
+                  Container(
+                    key: const Key('why-not-human'),
+                    margin: const EdgeInsets.only(top: 12),
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    decoration: BoxDecoration(color: AppTheme.background, borderRadius: BorderRadius.circular(10)),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Padding(
+                          padding: EdgeInsets.only(top: 1),
+                          child: Icon(Icons.people_alt_outlined, size: 22, color: AppTheme.muted),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            [h.playedText, ?h.refutationText].join(' '),
+                            style: AppTheme.body(16, color: const Color(0xFF2B2D35)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 10,
@@ -582,6 +606,10 @@ class PlanCard extends StatelessWidget {
     final white = fen.split(' ')[1] == 'w';
     final chances = wdl == null ? null : (white ? wdl.percent.$1 : wdl.percent.$3);
     final notes = [?p.counterplay, if (p.also.isNotEmpty) 'Тот же план: ${p.also.join(', ')}.'];
+    final human = c.humanMoves;
+    final natural = human == null || human.fen != fen || p.line.uci.isEmpty
+        ? null
+        : planNaturalness(human, '${SanFormatter.moveLabel(fen, 0)} ${p.line.san.first}', p.line.uci.first);
     return _Frame(
       key: Key('plan-$index'),
       exact: index == 0,
@@ -613,7 +641,7 @@ class PlanCard extends StatelessWidget {
             },
             title: p.keyMoves.take(3).join(' '),
             eval: AppTheme.eval(p.line.score),
-            loss: chances == null ? null : 'шансы $chances %',
+            loss: chances == null ? null : 'шансы $chances\u202F%',
           ),
           _Body(
             moves: p.line.formatted(maxPlies: 12),
@@ -621,6 +649,21 @@ class PlanCard extends StatelessWidget {
             tags: const [],
             footnote: notes.isEmpty ? null : notes.join(' '),
           ),
+          if (natural != null)
+            Padding(
+              key: Key('plan-human-$index'),
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.people_alt_outlined, size: 20, color: AppTheme.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(natural, style: AppTheme.body(15.5, color: AppTheme.muted)),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 12),
           FilledButton.icon(
             key: Key('plan-show-$index'),
@@ -646,4 +689,14 @@ class TagPill extends StatelessWidget {
       child: Text(text, style: AppTheme.body(15.5, weight: FontWeight.w600, height: 1.1)),
     );
   }
+}
+
+/// «Люди ~1500 начинают так в 18 % случаев» — how natural the plan's first
+/// move is for people of the chosen rating.
+String planNaturalness(HumanMoves human, String move, String uci) {
+  final p = human.probabilityOf(uci);
+  final who = 'люди ~${human.level.rating}';
+  if (human.rankOf(uci) == 1) return 'Естественный ход: $who чаще всего играют $move (${humanPercent(p)}).';
+  if (p < 0.02) return 'Неочевидный ход: $who играют $move лишь в ${humanPercent(p)} случаев.';
+  return 'Естественность: $who играют $move в ${humanPercent(p)} случаев.';
 }

@@ -9,12 +9,14 @@ import 'core/engine/stockfish_service.dart';
 import 'core/lichess/lichess_services.dart';
 import 'core/llm/model_downloader.dart';
 import 'core/masters/lichess_masters.dart';
+import 'core/neural/maia.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/kv_store.dart';
 import 'core/settings/secure_key_store.dart';
 import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
 import 'state/llm_registry.dart';
+import 'state/maia_manager.dart';
 import 'state/model_manager.dart';
 
 Future<void> main() async {
@@ -28,6 +30,8 @@ Future<void> main() async {
   await models.refresh();
 
   final llm = LlmRegistry(settings: settings, keyStore: keyStore, models: models);
+  final maia = MaiaManager(store: MaiaStore(directory: getApplicationSupportDirectory), settings: settings);
+  await maia.refresh();
   final engine = StockfishService(StockfishFfiTransport());
   final controller = AnalysisController(
     engine: engine,
@@ -36,6 +40,7 @@ Future<void> main() async {
     masters: LichessMastersClient(token: keyStore.readLichessToken),
     lichess: LichessServices(token: keyStore.readLichessToken),
     session: PrefsKvStore(),
+    human: maia,
   );
   // The game of the previous launch comes back before the first analysis.
   await controller.restoreSession();
@@ -53,6 +58,7 @@ Future<void> main() async {
     llm: llm,
     controller: controller,
     voice: SpeechVoiceInput(),
+    maia: maia,
     onDispose: engine.dispose,
   ));
 }

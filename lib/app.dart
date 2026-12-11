@@ -6,6 +6,7 @@ import 'core/settings/secure_key_store.dart';
 import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
 import 'state/llm_registry.dart';
+import 'state/maia_manager.dart';
 import 'state/model_manager.dart';
 import 'ui/screens/analysis_screen.dart';
 import 'ui/theme.dart';
@@ -19,6 +20,7 @@ class ChessLensApp extends StatefulWidget {
     required this.llm,
     required this.controller,
     this.voice = const NoVoiceInput(),
+    this.maia,
     this.onDispose,
   });
 
@@ -28,6 +30,9 @@ class ChessLensApp extends StatefulWidget {
   final LlmRegistry llm;
   final AnalysisController controller;
   final VoiceInput voice;
+
+  /// Downloads and runs the Maia network (null in most tests).
+  final MaiaManager? maia;
   final Future<void> Function()? onDispose;
 
   @override
@@ -65,6 +70,7 @@ class _ChessLensAppState extends State<ChessLensApp> {
         ChangeNotifierProvider.value(value: widget.models),
         ChangeNotifierProvider.value(value: widget.llm),
         ChangeNotifierProvider.value(value: widget.controller),
+        ChangeNotifierProvider<MaiaManager?>.value(value: widget.maia),
       ],
       child: MaterialApp(
         title: 'ChessLens',

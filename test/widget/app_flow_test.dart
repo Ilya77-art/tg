@@ -8,12 +8,15 @@ import 'package:chess_lens/core/engine/engine_presets.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/neural/lc0_network.dart';
+import 'package:chess_lens/core/neural/maia.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
 import 'package:chess_lens/core/settings/secure_key_store.dart';
 import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
+import 'package:chess_lens/state/maia_manager.dart';
 import 'package:chess_lens/state/model_manager.dart';
 import 'package:chess_lens/ui/screens/search_screen.dart';
 import 'package:chess_lens/ui/screens/settings_screen.dart';
@@ -69,7 +72,12 @@ class _FakeVoice implements VoiceInput {
 }
 
 class _Harness {
-  _Harness({required LlmProvider fakeLlm, VoiceInput voice = const NoVoiceInput(), OpeningBook? openings}) {
+  _Harness({
+    required LlmProvider fakeLlm,
+    VoiceInput voice = const NoVoiceInput(),
+    OpeningBook? openings,
+    bool maia = false,
+  }) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
     final keys = MemoryKeyStore('k');
     models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
@@ -81,12 +89,16 @@ class _Harness {
       localFactory: (_) => fakeLlm,
     );
     transport = FakeUciTransport(infoLinesFor: _engineLines);
+    human = maia
+        ? MaiaManager(store: _FakeMaiaStore(), settings: settings, spawn: (level, _) async => _FakeMaia(level))
+        : null;
     controller = AnalysisController(
       engine: StockfishService(transport),
       settings: settings,
       llm: llm,
       runner: inlineRunner,
       openings: openings,
+      human: human,
     );
     app = ChessLensApp(
       settings: settings,
@@ -95,8 +107,11 @@ class _Harness {
       llm: llm,
       controller: controller,
       voice: voice,
+      maia: human,
     );
   }
+
+  MaiaManager? human;
 
   late final AppSettings settings;
   late final ModelManager models;
@@ -104,6 +119,54 @@ class _Harness {
   late final FakeUciTransport transport;
   late final AnalysisController controller;
   late final Widget app;
+}
+
+/// Scripted Maia: in the Evans position people castle; after 4. Bxf7+
+/// they take the bishop.
+class _FakeMaia implements HumanMovePredictor {
+  _FakeMaia(this.level);
+  @override
+  final MaiaLevel level;
+
+  @override
+  Future<HumanMoves> predict(List<String> fens) async {
+    final fen = fens.last;
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    final scripted = <String, double>{'e1h1': 0.41, 'c2c3': 0.2, 'b2b4': 0.12, 'c4f7': 0.03, 'e8f7': 0.9};
+    final legal = [
+      for (final e in pos.legalMoves.entries)
+        for (final to in e.value.squares) NormalMove(from: e.key, to: to).uci,
+    ];
+    final policy = [for (final m in legal) (m, scripted[m] ?? 0.001)]..sort((a, b) => b.$2.compareTo(a.$2));
+    return HumanMoves.fromPrediction(
+      level,
+      fen,
+      Lc0Prediction(policy: policy, wdl: null, q: 0, whiteToMove: pos.turn == Side.white),
+    );
+  }
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _FakeMaiaStore implements MaiaStore {
+  final installed = <MaiaLevel>{MaiaLevel.r1500};
+
+  @override
+  Future<Directory> Function() get directory =>
+      () async => Directory.systemTemp;
+
+  @override
+  Future<String?> installedPath(MaiaLevel level) async => installed.contains(level) ? level.fileName : null;
+
+  @override
+  Future<void> delete(MaiaLevel level) async => installed.remove(level);
+
+  @override
+  Future<String> download(MaiaLevel level, {void Function(double)? onProgress, CancelToken? cancel}) async {
+    installed.add(level);
+    return level.fileName;
+  }
 }
 
 Future<void> pumpUntil(WidgetTester tester, bool Function() cond, {int maxFrames = 200}) async {
@@ -447,6 +510,84 @@ void main() {
     expect(find.byType(SearchScreen), findsNothing);
     expect(h.controller.previewPlan, same(plans[1]));
     expect(h.controller.previewPlanArrows, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Maia: people\'s moves under the lines, in «почему нельзя», in plans and in settings', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), maia: true);
+    await h.human!.refresh();
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.humanMoves != null);
+    await tester.pump();
+    expect(find.text('Люди ~1500:'), findsOneWidget);
+    expect(find.text('O-O 41\u202F%'), findsOneWidget);
+
+    // «почему нельзя Сxf7?»: how rare the move is and that people take back.
+    await openSearch(tester);
+    await tester.enterText(find.byKey(const Key('query-field')), 'почему нельзя Сxf7?');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done && h.controller.whyNotHuman != null);
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('why-not-human')));
+    expect(
+      find.textContaining('Люди ~1500 играют 4. Bxf7+ в 3\u202F% случаев; чаще — 4. O-O (41\u202F%).'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('находят в 90\u202F% случаев: соперник почти наверняка ответит так.'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    h.controller.closeResults();
+    await settle(tester);
+
+    // Plans: how natural each first move is.
+    await tester.tap(find.byKey(const Key('compare-plans')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
+    await tester.ensureVisible(find.byKey(const Key('plan-human-0')));
+    expect(find.textContaining('Естественный ход: люди ~1500 чаще всего играют 4. O-O'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    h.controller.closeResults();
+    await settle(tester);
+
+    // A tap on a chip plays the move.
+    await tester.ensureVisible(find.byKey(const Key('human-move-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('human-move-1')));
+    await tester.pump();
+    expect(h.controller.current.san, 'c3');
+
+    // Settings: the rating, and the network on the phone.
+    await tester.tap(find.byKey(const Key('menu')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('settings-menu')));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.byKey(const Key('maia-status')), 200);
+    await tester.pump();
+    expect(find.textContaining('Maia 1500 на телефоне'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('maia-1900')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('maia-1900')));
+    await settle(tester);
+    expect(h.settings.maiaRating, 1900);
+    // The board behind asks at once, so the new network comes by itself.
+    await pumpUntil(tester, () => find.textContaining('Maia 1900 на телефоне').evaluate().isNotEmpty);
+    // Deleted, it can be fetched again by hand.
+    await tester.tap(find.byKey(const Key('maia-delete')));
+    await settle(tester);
+    expect(find.textContaining('Сеть скачается при первом использовании'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('maia-download')));
+    await settle(tester);
+    expect(find.textContaining('Maia 1900 на телефоне'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('human-moves-toggle')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('human-moves-toggle')));
+    await settle(tester);
+    expect(h.settings.humanMoves, isFalse);
+    expect(find.byKey(const Key('maia-1900')), findsNothing);
+    expect(h.controller.humanMoves, isNull);
     expect(tester.takeException(), isNull);
   });
 

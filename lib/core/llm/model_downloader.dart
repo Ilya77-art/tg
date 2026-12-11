@@ -116,14 +116,9 @@ class ModelDownloader {
         sink = part.openWrite(mode: offset > 0 ? FileMode.append : FileMode.write);
         var received = offset;
         final done = Completer<void>();
-        late StreamSubscription<List<int>> sub;
-        cancel?.onCancel(() {
-          sub.cancel();
-          if (!done.isCompleted) {
-            done.completeError(const ModelDownloadException('Загрузка отменена'));
-          }
-        });
-        sub = res.stream
+        // The subscription exists before the cancel callback: a pause pressed
+        // while the request was pending fires the callback at once.
+        final sub = res.stream
             .timeout(const Duration(seconds: 60))
             .listen(
               (chunk) {
@@ -143,6 +138,12 @@ class ModelDownloader {
               },
               cancelOnError: true,
             );
+        cancel?.onCancel(() {
+          sub.cancel();
+          if (!done.isCompleted) {
+            done.completeError(const ModelDownloadException('Загрузка отменена'));
+          }
+        });
         await done.future;
         await sink.flush();
         await sink.close();

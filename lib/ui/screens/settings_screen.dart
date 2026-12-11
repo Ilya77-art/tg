@@ -6,9 +6,11 @@ import '../../core/llm/llm_provider.dart';
 import '../../core/llm/qwen_model_catalog.dart';
 import '../../core/settings/app_settings.dart';
 import '../../core/masters/lichess_masters.dart';
+import '../../core/neural/maia.dart';
 import '../../core/settings/secure_key_store.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
+import '../../state/maia_manager.dart';
 import '../../state/model_manager.dart';
 import '../theme.dart';
 
@@ -57,6 +59,8 @@ class SettingsScreen extends StatelessWidget {
               max: 12,
               onChanged: s.setLocalCandidates,
             ),
+          const _Header('Ходы людей (Maia)'),
+          const _MaiaSection(),
           const _Header('Онлайн-данные lichess'),
           SwitchListTile(
             key: const Key('cloud-eval-toggle'),
@@ -486,6 +490,106 @@ class _SliderTile extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The Maia network: on/off, the rating, and the weights on the phone.
+class _MaiaSection extends StatelessWidget {
+  const _MaiaSection();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = context.watch<AppSettings>();
+    final maia = context.watch<MaiaManager?>();
+    final t = Theme.of(context).textTheme;
+    final level = MaiaLevel.nearest(s.maiaRating);
+    final installed = maia?.isInstalled(level) ?? false;
+    final downloading = maia?.downloading == level;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          key: const Key('human-moves-toggle'),
+          title: const Text('Показывать ходы людей'),
+          subtitle: const Text(
+            'Нейросеть Maia (обучена на партиях lichess) подсказывает, что сыграл бы человек выбранного рейтинга: '
+            'под линиями движка, в разборе ошибки и в сравнении планов. Считает на телефоне.',
+          ),
+          value: s.humanMoves,
+          onChanged: s.setHumanMoves,
+        ),
+        if (s.humanMoves) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: Text('Рейтинг', style: t.titleSmall),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final l in MaiaLevel.values)
+                  ChoiceChip(
+                    key: Key('maia-${l.rating}'),
+                    label: Text('${l.rating}'),
+                    selected: l == level,
+                    avatar: (maia?.isInstalled(l) ?? false) && l != level
+                        ? const Icon(Icons.download_done, size: 16)
+                        : null,
+                    onSelected: (_) => s.setMaiaRating(l.rating),
+                  ),
+              ],
+            ),
+          ),
+          if (maia != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (downloading) ...[LinearProgressIndicator(value: maia.progress), const SizedBox(height: 4)],
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          installed
+                              ? 'Maia ${level.rating} на телефоне (${(level.sizeBytes / 1048576).toStringAsFixed(1)} МБ).'
+                              : downloading
+                              ? 'Загружаю Maia ${level.rating}…'
+                              : 'Сеть скачается при первом использовании: ${(level.sizeBytes / 1048576).toStringAsFixed(1)} МБ с GitHub.',
+                          key: const Key('maia-status'),
+                          style: t.bodySmall?.copyWith(color: AppTheme.muted),
+                        ),
+                      ),
+                      if (downloading)
+                        TextButton(onPressed: maia.cancelDownload, child: const Text('Отмена'))
+                      else if (!installed)
+                        TextButton(
+                          key: const Key('maia-download'),
+                          onPressed: () => maia.download(level),
+                          child: const Text('Скачать'),
+                        )
+                      else
+                        TextButton(
+                          key: const Key('maia-delete'),
+                          onPressed: () => maia.delete(level),
+                          child: const Text('Удалить'),
+                        ),
+                    ],
+                  ),
+                  if (maia.error != null) Text(maia.error!, style: t.bodySmall?.copyWith(color: AppTheme.bad)),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Веса: ${MaiaLevel.source}. Скачиваются с github.com/CSSLab/maia-chess и проверяются по SHA-256.',
+                    style: t.labelSmall?.copyWith(color: AppTheme.faint),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ],
     );
   }
 }
