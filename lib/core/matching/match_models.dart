@@ -87,7 +87,10 @@ class RawMatch {
 /// The structured-output contract (JSON Schema subset understood by both
 /// llama.cpp grammar generation and Gemini `responseSchema`).
 abstract final class MatchSchema {
-  static Map<String, Object?> schema({int maxItems = 6}) => {
+  /// [titleMax]/[explanationMax] cap string lengths; the on-device grammar
+  /// enforces them, which keeps a small model from running out of tokens
+  /// mid-answer (Gemini's schema converter ignores them).
+  static Map<String, Object?> schema({int maxItems = 6, int? titleMax, int? explanationMax}) => {
         'type': 'object',
         'properties': {
           'matches': {
@@ -98,8 +101,8 @@ abstract final class MatchSchema {
               'properties': {
                 'line_id': {'type': 'integer', 'minimum': 1, 'maximum': 64},
                 'relevance_score': {'type': 'integer', 'minimum': 0, 'maximum': 100},
-                'title': {'type': 'string'},
-                'explanation': {'type': 'string'},
+                'title': {'type': 'string', 'maxLength': ?titleMax},
+                'explanation': {'type': 'string', 'maxLength': ?explanationMax},
               },
               'required': ['line_id', 'relevance_score', 'title', 'explanation'],
               'additionalProperties': false,

@@ -103,12 +103,14 @@ void main() {
   });
 
   test('detailed explanation uses the provider, then falls back', () async {
-    final llm = FakeLlmProvider(textResponse: 'Белые жертвуют пешку 4. b4 ради темпов.');
+    final llm = FakeLlmProvider(
+      textResponse: 'Белые жертвуют пешку ходом 4. b4: после Bxb4 c3 слон теряет темп, '
+          'а белые захватывают центр ходом d4 и опережают соперника в развитии.',
+    );
     final r = await service.explain(
       query: 'гамбит',
       context: ctx,
       line: profiles[1],
-      knownSan: profiles[1].sanList.toSet(),
       provider: llm,
     );
     expect(r.fromLlm, isTrue);
@@ -119,10 +121,94 @@ void main() {
       query: 'гамбит',
       context: ctx,
       line: profiles[1],
-      knownSan: profiles[1].sanList.toSet(),
       provider: llm,
     );
     expect(r2.fromLlm, isFalse);
     expect(r2.text, contains('4. b4'));
+  });
+
+  test('placeholder or echoed text from a small model is replaced by grounded narration', () async {
+    final llm = FakeLlmProvider(
+      jsonResponse: jsonEncode({
+        'matches': [
+          {'line_id': 2, 'relevance_score': 90, 'title': '...', 'explanation': '...'},
+          {'line_id': 1, 'relevance_score': 40, 'title': 'Рокировка', 'explanation': '白方王车易位，局面平稳，没有牺牲。'},
+          {
+            'line_id': 3,
+            'relevance_score': 70,
+            'title': 'жертва пешки за атаку',
+            'explanation': 'После 9. Qxf7 белые ставят мат.',
+          },
+        ],
+      }),
+      isLocal: true,
+    );
+    final out = await service.match(query: 'жертва пешки за атаку', context: ctx, profiles: profiles, provider: llm);
+    final byId = {for (final m in out.matches) m.lineId: m};
+    expect(byId[2]!.title, isNot('...'));
+    expect(byId[2]!.explanation, contains('4. b4'));
+    // Title echoed the query → narrator title; explanation cites a move that
+    // is not in line 3 → narrator explanation for the local model.
+    expect(byId[3]!.title, isNot('жертва пешки за атаку'));
+    expect(byId[3]!.explanation, isNot(contains('Qxf7')));
+    expect(byId[3]!.unverifiedMoves, isEmpty);
+    // An answer in Chinese is replaced as well.
+    expect(byId[1]?.explanation ?? '', isNot(contains('王')));
+  });
+
+  test('a strong deterministic match the model skipped is still shown', () async {
+    final llm = FakeLlmProvider(
+      jsonResponse: jsonEncode({
+        'matches': [
+          {'line_id': 1, 'relevance_score': 80, 'title': 'Спокойная рокировка', 'explanation': 'Белые рокируют и сохраняют ферзей, без жертв.'},
+        ],
+      }),
+      isLocal: true,
+    );
+    final out = await service.match(query: 'жертва пешки', context: ctx, profiles: profiles, provider: llm);
+    final gambit = out.matches.firstWhere((m) => m.lineId == 2);
+    expect(gambit.source, MatchSource.heuristic);
+    expect(out.matches.first.lineId, 2, reason: 'the gambit outranks a quiet line the model liked');
+  });
+
+  test('repeated titles and explanations are told apart / replaced', () async {
+    const same = 'Белые получают активную игру фигурами и открывают линии.';
+    final llm = FakeLlmProvider(
+      jsonResponse: jsonEncode({
+        'matches': [
+          {'line_id': 2, 'relevance_score': 90, 'title': 'Активная игра', 'explanation': same},
+          {'line_id': 3, 'relevance_score': 85, 'title': 'Активная игра', 'explanation': same},
+        ],
+      }),
+      isLocal: true,
+    );
+    final out = await service.match(query: 'атака', context: ctx, profiles: profiles, provider: llm);
+    final byId = {for (final m in out.matches) m.lineId: m};
+    expect(byId[2]!.title, 'Активная игра');
+    expect(byId[3]!.title, 'Активная игра: 4. Bxf7+');
+    expect(byId[2]!.explanation, same);
+    expect(byId[3]!.explanation, isNot(same));
+  });
+
+  test('local model: contradicted claims and a confident wrong pick are contained', () async {
+    final llm = FakeLlmProvider(
+      jsonResponse: jsonEncode({
+        'matches': [
+          {
+            'line_id': 1,
+            'relevance_score': 95,
+            'title': 'Жертва пешки ради атаки',
+            'explanation': 'Белые жертвуют пешку и ставят мат на 9-м ходу.',
+          },
+        ],
+      }),
+      isLocal: true,
+    );
+    final out = await service.match(query: 'жертва пешки', context: ctx, profiles: profiles, provider: llm);
+    final castling = out.matches.firstWhere((m) => m.lineId == 1);
+    expect(castling.title, isNot(contains('Жертва')));
+    expect(castling.explanation, isNot(contains('мат')));
+    expect(castling.relevanceScore, lessThanOrEqualTo(castling.heuristicScore + 20));
+    expect(out.matches.first.lineId, 2, reason: 'the real gambit stays on top');
   });
 }

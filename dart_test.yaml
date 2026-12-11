@@ -1,0 +1,4 @@
+tags:
+  e2e:
+    # Needs a Stockfish binary and (optionally) a Qwen GGUF; see test/e2e.
+    timeout: 10m

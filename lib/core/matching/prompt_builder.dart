@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../features/position_features.dart';
+import 'feature_narrator.dart';
 
 class BuiltPrompt {
   const BuiltPrompt(this.system, this.user);
@@ -34,7 +35,8 @@ eval/eval_cp — оценка Stockfish с точки зрения белых (+
 3. relevance_score (0–100) — насколько вариант соответствует запросу пользователя: 90+ точное совпадение по всем пунктам запроса, 60–89 совпадает основная идея, 30–59 частично, ниже 30 не включай.
 4. Учитывай оценку: если вариант заметно хуже лучшего (loss_cp > 150), снижай балл и упомяни риск.
 5. Отрицания в запросе важны: «без размена ферзей», «избежать жертв» — варианты с этим признаком должны получить низкий балл.
-6. title — до 60 символов, по-русски, суть сценария. explanation — 1–3 предложения по-русски: почему вариант подходит, со ссылкой на ходы и признаки (жертва, вскрытие линии, безопасность короля, пешечная структура, тактика).
+6. title — твоё название сценария до 60 символов по-русски (не повторяй запрос дословно). explanation — 1–3 твоих предложения по-русски: почему вариант подходит, со ссылкой на конкретные ходы ЭТОГО варианта и признаки (жертва, вскрытие линии, безопасность короля, пешечная структура, тактика).
+8. Поле summary у каждого варианта — проверенное кодом краткое описание; опирайся на него и на tags.
 7. Отсортируй matches по убыванию relevance_score. Ответ — строго JSON по схеме, без markdown и без текста вокруг.
 ${compact ? '' : '\n$_glossary'}''';
 
@@ -46,7 +48,14 @@ ${compact ? '' : '\n$_glossary'}''';
     required bool compact,
   }) {
     final profiles = [
-      for (final l in lines) compact ? l.toCompactJson() : l.toJson(),
+      for (final l in lines)
+        {
+          'line_id': l.lineId,
+          // A grounded one-line description: small local models match the
+          // query against it far more reliably than against raw features.
+          'summary': '${FeatureNarrator.title(l)}; ${FeatureNarrator.evalVerdict(l)}',
+          ...(compact ? l.toCompactJson() : l.toJson()),
+        },
     ];
     final user = StringBuffer()
       ..writeln('Запрос пользователя: «${_sanitize(query)}»')
@@ -56,9 +65,14 @@ ${compact ? '' : '\n$_glossary'}''';
       ..writeln('Варианты движка (${lines.length}):')
       ..writeln(jsonEncode(profiles))
       ..writeln()
-      ..writeln('Верни JSON вида {"matches":[{"line_id":2,"relevance_score":92,'
-          '"title":"...","explanation":"..."}]}, не более $maxResults элементов.');
-    if (compact) user.writeln(_compactGlossary);
+      ..writeln('Верни объект JSON с массивом matches (не более $maxResults элементов); '
+          'у каждого элемента поля line_id, relevance_score, title, explanation — '
+          'заполни их своими словами по правилам выше.');
+    if (compact) {
+      user
+        ..writeln(_compactGlossary)
+        ..writeln('Пиши коротко: title до 60 символов, explanation 1–2 предложения (до 250 символов).');
+    }
     return BuiltPrompt(systemRanking(compact: compact), user.toString());
   }
 

@@ -393,7 +393,6 @@ class AnalysisController extends ChangeNotifier {
         query: _query,
         context: ctx,
         line: p,
-        knownSan: {for (final x in _profiles) ...x.sanList},
         provider: llm.current,
       );
       _explanations[lineId] = ExplanationState(text: r.text, fromLlm: r.fromLlm, unverified: r.unverified);

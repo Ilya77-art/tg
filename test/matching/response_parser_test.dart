@@ -1,3 +1,4 @@
+import 'package:chess_lens/core/matching/match_models.dart';
 import 'package:chess_lens/core/matching/response_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,5 +59,35 @@ void main() {
       expect(SanMentionVerifier.unknownMoves('прыжок Nd5 на поле d5', known), isEmpty);
       expect(SanMentionVerifier.unknownMoves('15. h4 с идеей', known), ['h4']);
     });
+  });
+
+  test('an answer cut off by the token limit keeps its complete items', () {
+    const cut = '{"matches":[{"line_id":2,"relevance_score":91,"title":"Гамбит {Эванса}",'
+        '"explanation":"После 4. b4 белые \\"жертвуют\\" пешку."},'
+        '{"line_id":5,"relevance_score":70,"title":"Спокойно","explanation":"Рокировка."},'
+        '{"line_id":7,"relevance_score":60,"title":"Жер';
+    final r = MatchResponseParser.parse(cut);
+    expect(r.map((m) => m.lineId), [2, 5]);
+    expect(r.first.title, 'Гамбит {Эванса}');
+    expect(r.first.explanation, contains('"жертвуют"'));
+  });
+
+  test('schema caps string lengths only when asked (local grammar)', () {
+    final local = MatchSchema.schema(maxItems: 3, titleMax: 70, explanationMax: 300);
+    final item = ((local['properties'] as Map)['matches'] as Map)['items'] as Map;
+    expect((item['properties'] as Map)['title'], {'type': 'string', 'maxLength': 70});
+    final cloud = MatchSchema.schema();
+    final cItem = ((cloud['properties'] as Map)['matches'] as Map)['items'] as Map;
+    expect((cItem['properties'] as Map)['title'], {'type': 'string'});
+  });
+
+  test('numbered mentions must match the move number and side', () {
+    const line = '10... h5 11. Qd3 Nxd4 12. Qxd4 Be6';
+    final n = SanMentionVerifier.numbered(line);
+    expect(n, containsAll(['10...h5', '11.Qd3', '11...Nxd4', '12.Qxd4', '12...Be6']));
+    final known = {'h5', 'Qd3', 'Nxd4', 'Qxd4', 'Be6'};
+    expect(SanMentionVerifier.unknownMoves('После 11. Qd3 Nxd4 12. Qxd4', known, numbered: n), isEmpty);
+    expect(SanMentionVerifier.unknownMoves('Ход 12...Qxd4 разменивает', known, numbered: n), ['12...Qxd4']);
+    expect(SanMentionVerifier.unknownMoves('Ход 13. Qxd4', known, numbered: n), ['13. Qxd4']);
   });
 }

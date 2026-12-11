@@ -51,8 +51,52 @@ abstract final class MatchResponseParser {
     try {
       return jsonDecode(body);
     } on FormatException {
-      throw const FormatException('Некорректный JSON в ответе модели');
+      // fall through to salvage
     }
+    final salvaged = _completeObjects(t);
+    if (salvaged.isNotEmpty) return {'matches': salvaged};
+    throw const FormatException('Некорректный JSON в ответе модели');
+  }
+
+  /// Salvages an answer cut off by the token limit
+  /// (`{"matches":[{…},{…},{"line_id":5,"title":"Жер`): returns every
+  /// complete object that has a line id, dropping the unfinished tail.
+  static List<Object?> _completeObjects(String t) {
+    final out = <Object?>[];
+    var depth = 0, start = -1;
+    var inString = false, escaped = false;
+    for (var i = 0; i < t.length; i++) {
+      final ch = t[i];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch == r'\') {
+          escaped = true;
+        } else if (ch == '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch == '"') {
+        inString = true;
+      } else if (ch == '{') {
+        depth++;
+        // Items of "matches" sit at depth 2: {"matches":[ {item} ]}.
+        if (depth == 2) start = i;
+      } else if (ch == '}') {
+        if (depth == 2 && start >= 0) {
+          try {
+            final obj = jsonDecode(t.substring(start, i + 1));
+            if (obj is Map && (obj.containsKey('line_id') || obj.containsKey('id'))) out.add(obj);
+          } on FormatException {
+            // skip a malformed item
+          }
+          start = -1;
+        }
+        depth--;
+      }
+    }
+    return out;
   }
 
   static int? _toInt(Object? v) {
@@ -90,9 +134,47 @@ abstract final class SanMentionVerifier {
 
   static String normalize(String san) => san.replaceAll(RegExp(r'[+#!?]'), '');
 
-  static List<String> unknownMoves(String text, Set<String> knownSan) {
+  /// Move-numbered SAN of a formatted line: "4. b4 Bxb4 5. c3" →
+  /// {"4.b4", "4...Bxb4", "5.c3"}.
+  static Set<String> numbered(String formatted) {
+    final out = <String>{};
+    int? n;
+    var white = true;
+    for (final tok in formatted.split(RegExp(r'\s+'))) {
+      final num = RegExp(r'^(\d+)\.(\.\.)?$').firstMatch(tok);
+      if (num != null) {
+        n = int.parse(num.group(1)!);
+        white = num.group(2) == null;
+        continue;
+      }
+      if (n == null || tok.isEmpty) continue;
+      out.add('$n.${white ? '' : '..'}${normalize(tok)}');
+      if (!white) n++;
+      white = !white;
+    }
+    return out;
+  }
+
+  static final _numberedAny = RegExp(
+    r'(\d+)\.(\.\.)?\s*(O-O(?:-O)?|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?|[a-h]x?[a-h]?[1-8](?:=[QRBN])?)[+#]?(?![A-Za-z0-9])',
+  );
+
+  /// Moves mentioned in [text] that are not in [knownSan]. With [numbered]
+  /// (see [SanMentionVerifier.numbered]) a mention with a move number must
+  /// also carry the right number and side: "11...Qxf3" is flagged when the
+  /// line has "11. Qxf3".
+  static List<String> unknownMoves(String text, Set<String> knownSan, {Set<String>? numbered}) {
     final known = knownSan.map(normalize).toSet();
     final out = <String>[];
+    if (numbered != null) {
+      for (final m in _numberedAny.allMatches(text)) {
+        final label = '${m.group(1)}.${m.group(2) ?? ''}${normalize(m.group(3)!)}';
+        final display = '${m.group(1)}.${m.group(2) ?? ''}${m.group(2) == null ? ' ' : ''}${normalize(m.group(3)!)}';
+        if (known.contains(normalize(m.group(3)!)) && !numbered.contains(label) && !out.contains(display)) {
+          out.add(display);
+        }
+      }
+    }
     for (final m in _pieceOrCapture.allMatches(text)) {
       final s = normalize(m.group(1)!);
       if (!known.contains(s) && !out.contains(s)) out.add(s);
