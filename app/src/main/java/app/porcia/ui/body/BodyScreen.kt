@@ -390,7 +390,7 @@ private fun PhotoCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Как сфотографироваться", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Icon(if (guide) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+            Icon(if (guide) PlateIcons.ChevronUp else PlateIcons.ChevronDown, contentDescription = null)
         }
         AnimatedVisibility(guide) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -490,7 +490,7 @@ private fun PhotoSlot(
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilledTonalIconButton(onClick = onCamera) {
-                            Icon(Icons.Outlined.PhotoCamera, contentDescription = "${slot.title}: снять камерой")
+                            Icon(PlateIcons.Camera, contentDescription = "${slot.title}: снять камерой")
                         }
                         FilledTonalIconButton(onClick = onGallery) {
                             Icon(Icons.Outlined.PhotoLibrary, contentDescription = "${slot.title}: выбрать из галереи")
@@ -554,7 +554,7 @@ private fun FullPhoto(file: File, onClose: () -> Unit) {
                 modifier = Modifier.fillMaxSize(),
             )
             IconButton(onClick = onClose, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)) {
-                Icon(Icons.Outlined.Close, contentDescription = "Закрыть", tint = Color.White)
+                Icon(PlateIcons.Close, contentDescription = "Закрыть", tint = Color.White)
             }
         }
     }
@@ -568,7 +568,7 @@ private fun StatusPill(ok: Boolean, text: String, modifier: Modifier = Modifier)
         modifier.clip(CircleShape).background(bg).padding(start = 6.dp, end = 10.dp, top = 3.dp, bottom = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (ok) Icons.Outlined.Check else Icons.Outlined.WarningAmber, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
+        Icon(if (ok) PlateIcons.Check else PlateIcons.Warning, contentDescription = null, tint = fg, modifier = Modifier.size(14.dp))
         Spacer(Modifier.width(4.dp))
         Text(text, style = MaterialTheme.typography.labelMedium, color = fg)
     }
@@ -581,7 +581,7 @@ private fun ClearButton(slot: BodySlot, onClear: () -> Unit, modifier: Modifier)
             Modifier.size(28.dp).clip(CircleShape).background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.55f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.Close, contentDescription = "${slot.title}: убрать фото", tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(PlateIcons.Close, contentDescription = "${slot.title}: убрать фото", tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -606,7 +606,7 @@ private fun TapeCard(vm: BodyViewModel, female: Boolean) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Как измерять", style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
-            Icon(if (guide) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null)
+            Icon(if (guide) PlateIcons.ChevronUp else PlateIcons.ChevronDown, contentDescription = null)
         }
         AnimatedVisibility(guide) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -687,7 +687,7 @@ private fun History(measurements: List<BodyMeasurementEntity>, onDelete: (BodyMe
                 }
                 IconButton(onClick = { onDelete(m) }) {
                     Icon(
-                        Icons.Outlined.Delete,
+                        PlateIcons.Trash,
                         contentDescription = "Удалить замер от ${fmtDate(LocalDate.ofEpochDay(m.epochDay))}",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

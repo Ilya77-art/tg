@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.PlateIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -62,7 +63,7 @@ fun CatalogSearchSheet(
                 value = query,
                 onValueChange = { query = it.take(60) },
                 label = { Text("Блюдо или продукт") },
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                leadingIcon = { Icon(PlateIcons.Search, contentDescription = null) },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
@@ -91,7 +92,7 @@ fun CatalogSearchSheet(
                             )
                         },
                         trailingContent = if (isAdded(food)) {
-                            { Icon(Icons.Outlined.Check, contentDescription = "Уже на тарелке", tint = MaterialTheme.colorScheme.primary) }
+                            { Icon(PlateIcons.Check, contentDescription = "Уже на тарелке", tint = MaterialTheme.colorScheme.primary) }
                         } else {
                             null
                         },

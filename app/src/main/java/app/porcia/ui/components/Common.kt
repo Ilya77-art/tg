@@ -284,12 +284,17 @@ fun <T> SegmentedChoice(
     /** Оттенок выбранного сегмента — например, цвет приёма пищи. */
     hueOf: (@Composable (T) -> Hue)? = null,
 ) {
+    // Смена сегмента — лёгкий тик, как у вкладок шапки: выбор чувствуется пальцем.
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     SingleChoiceSegmentedButtonRow(modifier.fillMaxWidth()) {
         options.forEachIndexed { i, option ->
             val hue = hueOf?.invoke(option)
             SegmentedButton(
                 selected = option == selected,
-                onClick = { onSelect(option) },
+                onClick = {
+                    if (option != selected) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                    onSelect(option)
+                },
                 shape = SegmentedButtonDefaults.itemShape(i, options.size),
                 colors = if (hue != null) {
                     SegmentedButtonDefaults.colors(activeContainerColor = hue.container, activeContentColor = hue.content)
@@ -446,7 +451,7 @@ fun Disclosure(title: String, modifier: Modifier = Modifier, content: @Composabl
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
             val turn by animateFloatAsState(if (open) 180f else 0f, PorciaMotion.spatial(), label = "chevron")
-            Icon(Icons.Outlined.ExpandMore, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = turn })
+            Icon(PlateIcons.ChevronDown, contentDescription = null, modifier = Modifier.graphicsLayer { rotationZ = turn })
         }
         AnimatedVisibility(
             open,

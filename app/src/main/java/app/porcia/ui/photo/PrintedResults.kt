@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.PlateIcons
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -93,7 +94,7 @@ internal fun MenuResult(
                 onClick = { lightFirst = !lightFirst },
                 label = { Text("Сначала лёгкие") },
                 leadingIcon = if (lightFirst) {
-                    { Icon(Icons.Outlined.Check, contentDescription = null, Modifier.size(18.dp)) }
+                    { Icon(PlateIcons.Check, contentDescription = null, Modifier.size(18.dp)) }
                 } else {
                     null
                 },
@@ -193,9 +194,9 @@ private fun MenuRow(e: MenuText.Estimate, onPlate: Boolean, onClick: () -> Unit)
         ) {
             Icon(
                 when {
-                    e.food == null -> Icons.Outlined.Search
-                    onPlate -> Icons.Outlined.Check
-                    else -> Icons.Outlined.Add
+                    e.food == null -> PlateIcons.Search
+                    onPlate -> PlateIcons.Check
+                    else -> PlateIcons.Plus
                 },
                 contentDescription = null,
                 tint = if (onPlate) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -280,14 +281,14 @@ private fun ReceiptRowView(r: ReceiptRow, onPick: () -> Unit) {
             )
         }
         if (food != null && r.picked) {
-            RepeatStepButton(Icons.Outlined.Remove, "Меньше", enabled = r.count > 1, onStep = { r.count = (r.count - 1).coerceAtLeast(1) }, size = 36.dp)
+            RepeatStepButton(PlateIcons.Minus, "Меньше", enabled = r.count > 1, onStep = { r.count = (r.count - 1).coerceAtLeast(1) }, size = 36.dp)
             Text(
                 "${r.count}",
                 style = MaterialTheme.typography.titleMedium.merge(TabularNumbers),
                 modifier = Modifier.width(28.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
-            RepeatStepButton(Icons.Outlined.Add, "Больше", enabled = r.count < 99, onStep = { r.count = (r.count + 1).coerceAtMost(99) }, size = 36.dp)
+            RepeatStepButton(PlateIcons.Plus, "Больше", enabled = r.count < 99, onStep = { r.count = (r.count + 1).coerceAtMost(99) }, size = 36.dp)
         }
     }
 }
@@ -302,7 +303,7 @@ internal fun StoredResult(s: PhotoState.Stored, onAnother: () -> Unit, onDone: (
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Surface(shape = CircleShape, color = hues.sage.container, border = BorderStroke(1.dp, hues.sage.accent.copy(alpha = 0.3f))) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = hues.sage.content, modifier = Modifier.padding(20.dp).size(36.dp))
+            Icon(PlateIcons.Check, contentDescription = null, tint = hues.sage.content, modifier = Modifier.padding(20.dp).size(36.dp))
         }
         Text(
             if (s.count > 0) "${s.count} ${plural(s.count, "покупка", "покупки", "покупок")} в кладовой" else "Ничего не положили",

@@ -157,7 +157,7 @@ fun WhatsNewContent(version: String, items: List<WhatsNewItem>, onDone: () -> Un
                 Column {
                     Text(
                         "Что нового",
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = app.porcia.ui.theme.Geologica, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.semantics { heading() },
                     )

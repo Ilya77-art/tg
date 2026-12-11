@@ -5,6 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.PathInterpolator
 import android.graphics.Color
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -26,22 +27,50 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // Android 12+: заставка не обрывается, а раскрывается — значок чуть увеличивается и тает,
-        // фон растворяется в первом кадре приложения.
+        // Android 12+: заставка не обрывается, а перетекает в сводку дня — значок плывёт вверх, туда,
+        // где стоит кольцо дуг, вырастает до его размера и тает, а дуги в этот момент наливаются.
+        // Если запуск с ярлыка (камера, сканер) — дуг под заставкой нет: значок просто тает на месте.
         if (Build.VERSION.SDK_INT >= 31) {
+            val toRing = savedInstanceState == null && QuickAction.from(intent) == null
             splashScreen.setOnExitAnimationListener { view ->
-                view.iconView?.animate()
-                    ?.scaleX(1.2f)?.scaleY(1.2f)?.alpha(0f)
-                    ?.setDuration(240L)
-                    ?.setInterpolator(AccelerateInterpolator())
-                    ?.start()
-                view.animate()
-                    .alpha(0f)
-                    .setStartDelay(60L)
-                    .setDuration(280L)
-                    .setInterpolator(DecelerateInterpolator())
-                    .withEndAction { view.remove() }
-                    .start()
+                val icon = view.iconView
+                if (icon != null && toRing && view.width > 0 && icon.width > 0) {
+                    val density = resources.displayMetrics.density
+                    val statusTop = view.rootWindowInsets
+                        ?.getInsets(android.view.WindowInsets.Type.statusBars())?.top ?: 0
+                    // Центр кольца: под строкой состояния и шапкой (64 dp), примерно на половину
+                    // ширины экрана ниже — как считает ArcGeometry.
+                    val ringCenterY = statusTop + 64f * density + view.width * 0.5f
+                    val iconCenterY = icon.top + icon.height / 2f
+                    val grow = (view.width * 0.62f / icon.width).coerceIn(1f, 2.4f)
+                    icon.animate()
+                        .translationY(ringCenterY - iconCenterY)
+                        .scaleX(grow).scaleY(grow)
+                        .alpha(0f)
+                        .setDuration(520L)
+                        .setInterpolator(PathInterpolator(0.3f, 0f, 0.08f, 1f))
+                        .start()
+                    view.animate()
+                        .alpha(0f)
+                        .setStartDelay(120L)
+                        .setDuration(400L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction { view.remove() }
+                        .start()
+                } else {
+                    icon?.animate()
+                        ?.scaleX(1.2f)?.scaleY(1.2f)?.alpha(0f)
+                        ?.setDuration(240L)
+                        ?.setInterpolator(AccelerateInterpolator())
+                        ?.start()
+                    view.animate()
+                        .alpha(0f)
+                        .setStartDelay(60L)
+                        .setDuration(280L)
+                        .setInterpolator(DecelerateInterpolator())
+                        .withEndAction { view.remove() }
+                        .start()
+                }
             }
         }
         // При пересоздании (поворот, возврат из фона) ярлык уже выполнен — второй раз не открываем.

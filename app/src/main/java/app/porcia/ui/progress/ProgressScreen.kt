@@ -64,6 +64,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
@@ -267,11 +268,15 @@ fun ProgressScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             // Один ряд фильтров над всеми графиками — период действует на всё ниже.
+            val tick = androidx.compose.ui.platform.LocalHapticFeedback.current
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Range.entries.forEach { r ->
                     FilterChip(
                         selected = ui.range == r,
-                        onClick = { vm.range.value = r },
+                        onClick = {
+                            if (ui.range != r) tick.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                            vm.range.value = r
+                        },
                         label = { Text(r.title) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = LocalHues.current.berry.container,
@@ -311,7 +316,15 @@ fun ProgressScreen(
                 val inRange = trend.smoothed.filter { !it.date.isBefore(ui.from) }
                 val raw = points.filter { !it.date.isBefore(ui.from) }
                 if (raw.isEmpty()) {
+                    GhostChart(bars = false)
                     NoteText("Взвешивайтесь утром после туалета, до еды — так цифры сравнимы между собой.")
+                    FilledTonalButton(
+                        onClick = {
+                            fromList = false
+                            weightDay = LocalDate.now()
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) { Text("Взвеситься") }
                 } else {
                     TimeSeriesChart(
                         series = listOf(
@@ -351,10 +364,11 @@ fun ProgressScreen(
                 modifier = Modifier.appear(4),
             )
 
-            SectionCard(Modifier.appear(4), title = "Калории", icon = Icons.Outlined.LocalFireDepartment, hue = LocalHues.current.clay) {
+            SectionCard(Modifier.appear(4), title = "Калории", icon = PlateIcons.Flame, hue = LocalHues.current.clay) {
                 val plan = ui.plan
                 val bars = calorieBars(ui)
                 if (bars.none { it.value > 0 }) {
+                    GhostChart(bars = true)
                     NoteText("Пока нет записей в дневнике за этот период.")
                 } else {
                     val weekly = (ui.range.days ?: 999) > 31
@@ -561,4 +575,50 @@ internal fun isWeightRecord(kg: Double, day: LocalDate, all: List<WeightEntity>,
     val before = all.filter { it.epochDay != day.toEpochDay() }.map { it.weightKg }
     if (before.size < 2 || p.targetWeightKg == p.startWeightKg) return false
     return if (p.targetWeightKg < p.startWeightKg) kg < before.min() - 0.05 else kg > before.max() + 0.05
+}
+
+/**
+ * «Призрак» графика для пустого раздела: пунктир цели и бледные точки (вес) или столбики (калории)
+ * на 15% яркости. Показывает, что здесь появится, без иллюстраций. Для TalkBack не существует —
+ * смысл несёт подпись под ним.
+ */
+@Composable
+private fun GhostChart(bars: Boolean) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    androidx.compose.foundation.Canvas(
+        Modifier
+            .fillMaxWidth()
+            .height(88.dp)
+            .clearAndSetSemantics {},
+    ) {
+        val faint = ink.copy(alpha = 0.15f)
+        val goalY = size.height * 0.62f
+        drawLine(
+            ink.copy(alpha = 0.22f),
+            start = androidx.compose.ui.geometry.Offset(0f, goalY),
+            end = androidx.compose.ui.geometry.Offset(size.width, goalY),
+            strokeWidth = 1.dp.toPx(),
+            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
+        )
+        if (bars) {
+            val heights = floatArrayOf(0.55f, 0.7f, 0.48f, 0.66f, 0.6f, 0.74f, 0.52f)
+            val slot = size.width / heights.size
+            val w = slot * 0.46f
+            heights.forEachIndexed { i, h ->
+                val top = size.height * (1f - h)
+                drawRoundRect(
+                    faint,
+                    topLeft = androidx.compose.ui.geometry.Offset(slot * i + (slot - w) / 2f, top),
+                    size = androidx.compose.ui.geometry.Size(w, size.height - top),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+                )
+            }
+        } else {
+            val ys = floatArrayOf(0.18f, 0.26f, 0.3f, 0.4f, 0.45f, 0.52f)
+            val step = size.width / (ys.size + 1)
+            ys.forEachIndexed { i, y ->
+                drawCircle(faint, radius = 4.dp.toPx(), center = androidx.compose.ui.geometry.Offset(step * (i + 1), size.height * y))
+            }
+        }
+    }
 }

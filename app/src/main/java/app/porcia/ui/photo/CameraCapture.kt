@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.PlateIcons
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -234,7 +235,7 @@ internal fun CameraCapture(
         // Верх: закрыть, подсказка, фонарик.
         Column(Modifier.fillMaxWidth().padding(top = 14.dp, start = 12.dp, end = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(onClose, "Закрыть") { Icon(Icons.Filled.Close, null, tint = Color.White) }
+                RoundButton(onClose, "Закрыть") { Icon(PlateIcons.Close, null, tint = Color.White) }
                 AnimatedContent(
                     targetState = mode,
                     transitionSpec = { fadeIn(tween(PorciaMotion.MEDIUM)) togetherWith fadeOut(tween(PorciaMotion.QUICK)) },

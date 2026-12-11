@@ -107,7 +107,7 @@ fun OnboardingScreen() {
                     Spacer(Modifier.height(4.dp))
                     Text(
                         steps[s].first,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontFamily = app.porcia.ui.theme.Geologica, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal),
                         modifier = Modifier.semantics { heading() },
                     )
                     Spacer(Modifier.height(4.dp))

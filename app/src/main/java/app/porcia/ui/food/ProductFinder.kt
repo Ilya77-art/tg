@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.theme.PorciaMotion
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -157,7 +158,7 @@ internal fun FinderCard(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    SectionCard(modifier.animateContentSize(PorciaMotion.settle()), title = "Найти по названию", icon = Icons.Outlined.Search, hue = LocalHues.current.mint) {
+    SectionCard(modifier.animateContentSize(PorciaMotion.settle()), title = "Найти по названию", icon = PlateIcons.Search, hue = LocalHues.current.mint) {
         NoteText("Напишите, что за продукт, — найдём его или похожий и подставим КБЖУ. Останется сверить с упаковкой.")
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
@@ -169,7 +170,7 @@ internal fun FinderCard(
             keyboardActions = KeyboardActions(onSearch = { onSearch() }),
             trailingIcon = {
                 IconButton(onClick = onSearch, enabled = query.trim().length >= 2) {
-                    Icon(Icons.Outlined.Search, contentDescription = "Найти")
+                    Icon(PlateIcons.Search, contentDescription = "Найти")
                 }
             },
             modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.PlateIcons
 import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Straighten
 import app.porcia.ui.theme.heavyFling
@@ -769,13 +770,13 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
 private fun NoThanks(vm: PhotoViewModel, onSearch: (String) -> Unit, onSave: () -> Unit) {
     if (vm.items.isEmpty()) {
         Button(onClick = { onSearch("") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Outlined.Search, contentDescription = null)
+            Icon(PlateIcons.Search, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Найти блюдо")
         }
     } else {
         OutlinedButton(onClick = { onSearch("") }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Outlined.Search, contentDescription = null)
+            Icon(PlateIcons.Search, contentDescription = null)
             Spacer(Modifier.width(8.dp))
             Text("Найти ещё блюдо")
         }
@@ -912,12 +913,12 @@ private fun ResultContent(
         Spacer(Modifier.height(4.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onSearch("") }, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(PlateIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Найти блюдо")
             }
             OutlinedButton(onClick = onRetake, modifier = Modifier.weight(1f).height(48.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-                Icon(Icons.Outlined.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(PlateIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Переснять")
             }
@@ -1029,11 +1030,11 @@ private fun CandidateChip(c: FoodCandidate, selected: Boolean, showScore: Boolea
         modifier = Modifier.height(40.dp),
         leadingIcon = when {
             selected -> {
-                { Icon(Icons.Outlined.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                { Icon(PlateIcons.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
             }
             // Подсказка «ещё на снимке» без процента: плюс показывает, что её можно положить на тарелку.
             !showScore -> {
-                { Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                { Icon(PlateIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp)) }
             }
             else -> null
         },
@@ -1073,7 +1074,7 @@ private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
                 )
             }
             IconButton(onClick = onRemove) {
-                Icon(Icons.Outlined.Close, contentDescription = "Убрать «${food.name}»")
+                Icon(PlateIcons.Close, contentDescription = "Убрать «${food.name}»")
             }
         }
         Spacer(Modifier.height(8.dp))

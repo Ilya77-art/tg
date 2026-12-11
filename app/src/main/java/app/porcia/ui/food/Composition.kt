@@ -134,7 +134,7 @@ fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
             ScoreDial(score.value, hue)
             Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
-                Text(score.band.title, style = MaterialTheme.typography.headlineSmall, color = hue.content)
+                Text(score.band.title, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = app.porcia.ui.theme.Geologica, fontWeight = androidx.compose.ui.text.font.FontWeight.Normal), color = hue.content)
                 Text(score.band.verdict, style = MaterialTheme.typography.bodyMedium)
                 if (!score.complete) {
                     Spacer(Modifier.height(4.dp))
@@ -311,7 +311,7 @@ private fun FactorRow(f: HarmFactor, onAdditive: (Additive) -> Unit) {
     ) {
         Box(Modifier.padding(top = 2.dp).size(20.dp).clip(CircleShape).background(hue.container), contentAlignment = Alignment.Center) {
             if (f.kind == FactorKind.GOOD) {
-                Icon(Icons.Outlined.Check, contentDescription = null, tint = hue.content, modifier = Modifier.size(14.dp))
+                Icon(PlateIcons.Check, contentDescription = null, tint = hue.content, modifier = Modifier.size(14.dp))
             } else {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(hue.accent))
             }

@@ -131,6 +131,9 @@ internal val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeigh
 private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum")
 private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em, fontFeatureSettings = "tnum")
 
+/** Шапка приёма прописными: на шаг мельче и с разрядкой — без неё капс выглядит сжатым и «кричит». */
+private val CapsText = PillText.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.07.em)
+
 /**
  * Фото, на фоне которого показывается приём пищи: самое «весомое» своё фото из записей приёма,
  * а без своих — картинка самого весомого блюда из справочника. Файл или адрес картинки для Coil.
@@ -246,7 +249,7 @@ private fun CardHeader(text: String, meal: Meal, onAdd: () -> Unit) {
         Box(Modifier.weight(1f)) {
             Text(
                 text,
-                style = PillText,
+                style = CapsText,
                 color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -460,7 +463,7 @@ internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier) 
     }
 }
 
-/** Значок записи: фото продукта или картинка блюда в кружке, а без них — эмодзи блюда, как в макете. */
+/** Значок записи: фото продукта или картинка блюда в кружке, а без них — первая буква названия. */
 @Composable
 private fun EntryBadge(e: FoodEntryEntity, modifier: Modifier = Modifier) {
     val pictures = LocalContext.current.container.pictures
@@ -479,7 +482,18 @@ private fun EntryBadge(e: FoodEntryEntity, modifier: Modifier = Modifier) {
                     .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape),
             )
         } else {
-            Text(foodEmoji(e.name), fontSize = 18.sp, lineHeight = 22.sp)
+            // Без картинки — буква названия на белом кружке, как у фото рядом: эмодзи у каждого
+            // производителя свои и ярче палитры, а монограмма везде одинаковая и тихая.
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .border(1.dp, Color.White.copy(alpha = 0.6f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(foodInitial(e.name), style = MonogramText.copy(fontSize = 13.sp, lineHeight = 16.sp), color = Color(0xFF5E5349))
+            }
         }
     }
 }
@@ -839,6 +853,13 @@ private val EMOJI: List<Pair<List<String>, String>> = listOf(
 
 /** «Сырой» — не «сыр»: морковь сырая не должна получать кусок сыра. «С сыром» не трогаем. */
 private val RAW = Regex("сыр(ой|ая|ое|ые|ого|ых|ую)")
+
+/** Монограмма блюда без картинки: заглавная первая буква названия («творог» → «Т»). */
+internal fun foodInitial(name: String): String =
+    name.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "·"
+
+/** Буква-монограмма вместо картинки блюда. */
+internal val MonogramText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp)
 
 internal fun foodEmoji(name: String): String {
     val n = name.lowercase().replace(RAW, "") + " "

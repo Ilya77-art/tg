@@ -73,7 +73,7 @@ fun TipCard(tip: Tip, about: String, onDismiss: () -> Unit, modifier: Modifier =
                     Text(tip.text, style = MaterialTheme.typography.bodyMedium, color = cs.onSurface, modifier = Modifier.padding(top = 4.dp))
                 }
                 IconButton(onClick = onDismiss) {
-                    Icon(Icons.Outlined.Close, contentDescription = "Скрыть подсказку", tint = hue.content)
+                    Icon(PlateIcons.Close, contentDescription = "Скрыть подсказку", tint = hue.content)
                 }
             }
         }

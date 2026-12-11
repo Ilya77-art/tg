@@ -371,7 +371,7 @@ fun SearchScreen(
                 // Три способа завести своё: продукт с этикетки, блюдо из ингредиентов, только калории.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val hues = LocalHues.current
-                    CreateButton("Продукт", Icons.Outlined.Add, hues.sage, onNewProduct, "Новый продукт", Modifier.weight(1f))
+                    CreateButton("Продукт", PlateIcons.Plus, hues.sage, onNewProduct, "Новый продукт", Modifier.weight(1f))
                     CreateButton("Рецепт", PlateIcons.Pot, hues.clay, onRecipe, "Рецепт из ингредиентов", Modifier.weight(1f))
                     CreateButton("Калории", Icons.Outlined.Bolt, hues.saffron, { quick = true }, "Только калории", Modifier.weight(1f))
                 }

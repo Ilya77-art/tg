@@ -1,0 +1,81 @@
+# Сборка APK для проверки на телефоне: на каждый push в ветки claude/** и по кнопке.
+# Если в секретах репозитория есть DEBUG_KEYSTORE_B64 (base64 от ~/.android/debug.keystore),
+# APK подписывается им и встаёт поверх установленной версии. Без секрета ключ будет случайный.
+name: APK
+
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+# Новый push отменяет недоделанную сборку той же ветки.
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+# Черновик релиза с APK: не публикуется, виден только владельцу репозитория.
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # SDK уже стоит на образе ubuntu-latest ($ANDROID_HOME); доставляем только нужную платформу.
+      - name: Android SDK 37.2
+        run: |
+          SDKM=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
+          yes | $SDKM --licenses > /dev/null || true
+          $SDKM "platforms;android-37.2" "build-tools;37.0.0" "platform-tools"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
+      - name: Ключ подписи
+        env:
+          KEYSTORE: ${{ secrets.DEBUG_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            mkdir -p ~/.android
+            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+            echo "Подпись: ключ из секрета DEBUG_KEYSTORE_B64"
+          else
+            echo "::warning::Секрета DEBUG_KEYSTORE_B64 нет — APK подписан случайным ключом и не встанет поверх установленной версии"
+          fi
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Сборка
+        run: ./gradlew --no-daemon :app:assembleDebug
+
+      - name: Сертификат
+        run: |
+          APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)
+          echo "APK: $APK"
+          mkdir -p out && cp "$APK" out/porcia-debug.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --print-certs out/porcia-debug.apk | grep SHA-256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: porcia-apk
+          path: out/porcia-debug.apk
+          retention-days: 14
+
+      # Черновик (draft) релиза не публикуется и не создаёт тег — это просто место, откуда APK
+      # можно скачать из GitHub. Прежний черновик этой ветки заменяется.
+      - name: Черновик релиза с APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes 2>/dev/null || true
+          gh release create "$TAG" out/porcia-debug.apk --draft --target "$GITHUB_SHA" \
+            --title "APK для проверки ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
+            --notes "Сборка для проверки на телефоне. Не релиз."

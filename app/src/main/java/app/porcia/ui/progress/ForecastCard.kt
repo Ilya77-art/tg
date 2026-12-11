@@ -1,5 +1,6 @@
 package app.porcia.ui.progress
 
+import app.porcia.ui.components.PlateIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoGraph
 import app.porcia.ui.theme.LocalHues
@@ -186,7 +187,7 @@ private fun MilestoneRow(m: Milestone) {
             Text(fmtKg(m.weightKg), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (m.reached) {
-            Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
+            Icon(PlateIcons.Check, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(4.dp))
             Text("достигнуто", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.tertiary)
         } else {
