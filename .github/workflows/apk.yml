@@ -47,7 +47,7 @@ jobs:
 
       - name: Сертификат
         run: |
-          APK=$(find app/build/outputs/apk -name '*.apk' | head -1)
+          APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)
           echo "APK: $APK"
           mkdir -p out && cp "$APK" out/porcia-debug.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
