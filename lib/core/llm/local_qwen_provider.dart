@@ -133,6 +133,30 @@ class LocalQwenProvider implements LlmProvider {
     Map<String, dynamic>? responseFormat,
     CancelToken? cancel,
   }) async {
+    // llama.cpp runs one generation at a time: a request that comes while a
+    // cancelled or timed-out one is still winding down waits for it instead
+    // of failing with "generation is already in progress".
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    try {
+      await previous;
+      return await _generate(engine, system, user, params, responseFormat: responseFormat, cancel: cancel);
+    } finally {
+      done.complete();
+    }
+  }
+
+  Future<void> _tail = Future.value();
+
+  Future<String> _generate(
+    LlamaEngine engine,
+    String system,
+    String user,
+    GenerationParams params, {
+    Map<String, dynamic>? responseFormat,
+    CancelToken? cancel,
+  }) async {
     if (cancel?.isCancelled ?? false) {
       throw const LlmException(LlmErrorKind.cancelled, 'Запрос отменён');
     }
