@@ -15,6 +15,7 @@ class SearchPlan {
     this.fromLlm = false,
     this.llmError,
     this.meaning,
+    this.anyOf = const [],
   });
 
   /// Rule-parsed intents merged with the language model's themes.
@@ -30,11 +31,22 @@ class SearchPlan {
   /// The model's restatement of the query in the app's terms.
   final String? meaning;
 
+  /// Themes only the model read in the query (the rules understood nothing):
+  /// its readings are often padded with extra terms, so a line needs one of
+  /// them, not all.
+  final List<String> anyOf;
+
   /// Intents a line must satisfy to count as an exact match: the clear
   /// themes of the query, not wishes about style or evaluation.
   List<QueryIntent> get hard => [
         for (final i in intents)
-          if (i.weight >= 0.7 && !_soft.contains(i.id)) i,
+          if (i.weight >= 0.7 && !_soft.contains(i.id) && !(anyOf.contains(i.id) && !i.negated)) i,
+      ];
+
+  /// The model's themes of which a line must show at least one.
+  List<QueryIntent> get alternatives => [
+        for (final i in intents)
+          if (anyOf.contains(i.id) && !i.negated && !_soft.contains(i.id)) i,
       ];
 
   static const _soft = {Intents.best, Intents.equal, Intents.quiet, Intents.sharp, Intents.winning};
@@ -191,11 +203,14 @@ abstract final class SearchPlanner {
         cancel: cancel,
       );
       final parsed = parse(text, sanToUci);
+      final intents = merge(rules, parsed.themes, parsed.avoid, parsed.file);
+      final understood = rules.any((i) => !i.negated);
       return SearchPlan(
-        intents: merge(rules, parsed.themes, parsed.avoid, parsed.file),
+        intents: intents,
         llmMoves: parsed.moves,
         fromLlm: true,
         meaning: parsed.meaning,
+        anyOf: understood ? const [] : [for (final i in intents) if (!i.negated) i.id],
       );
     } on LlmException catch (e) {
       if (e.kind == LlmErrorKind.cancelled) rethrow;

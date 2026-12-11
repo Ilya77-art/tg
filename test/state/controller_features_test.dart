@@ -4,9 +4,11 @@ import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/engine/engine_presets.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/engine/uci_parser.dart';
+import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
+import 'package:chess_lens/core/search/move_facts.dart';
 import 'package:chess_lens/core/search/search_plan.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
@@ -14,9 +16,11 @@ import 'package:chess_lens/core/settings/secure_key_store.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
 import 'package:chess_lens/state/model_manager.dart';
+import 'package:dartchess/dartchess.dart' hide File;
 import 'package:flutter_test/flutter_test.dart';
 
 import '../engine/fake_uci_transport.dart';
+import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
 
 List<String> _lines(String fen) {
@@ -134,6 +138,32 @@ void main() {
       final castles = merged.firstWhere((i) => i.id == Intents.castles);
       expect(castles.weight, 0.5);
       expect(SearchPlan(intents: merged).hard.map((i) => i.id), isNot(contains(Intents.castles)));
+    });
+
+    test("a model-only reading needs one of the model's themes, not all", () async {
+      final p = await SearchPlanner.plan(
+        query: 'поменять королев',
+        context: const PositionFeatureExtractor().context(evansFen),
+        moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
+        provider: FakeLlmProvider(
+          jsonResponse: '{"meaning":"размен ферзей, жертва фигуры","avoid":"","file":"","candidate_moves":["O-O"]}',
+        ),
+      );
+      expect(p.meaning, 'размен ферзей, жертва фигуры');
+      expect(p.llmMoves, ['e1g1']);
+      expect(p.hard, isEmpty);
+      expect(p.alternatives.map((i) => i.id), containsAll([Intents.queensTraded, Intents.pieceSacrifice]));
+    });
+
+    test('a model reading next to an understood query only widens it', () async {
+      final p = await SearchPlanner.plan(
+        query: 'жертва фигуры',
+        context: const PositionFeatureExtractor().context(evansFen),
+        moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
+        provider: FakeLlmProvider(jsonResponse: '{"meaning":"атака на короля","avoid":"","file":"","candidate_moves":[]}'),
+      );
+      expect(p.hard.map((i) => i.id), [Intents.pieceSacrifice]);
+      expect(p.alternatives, isEmpty);
     });
 
     test('for a query the rules did not understand the model decides', () {

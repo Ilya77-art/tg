@@ -254,14 +254,15 @@ class TargetedSearch {
     checkCancel();
     report(TargetedStage.verify, 1);
     final hard = plan.hard;
-    Set<int>? exact = hard.isEmpty ? null : _exact(hard, profiles);
+    final anyOf = plan.alternatives;
+    Set<int>? exact = hard.isEmpty && anyOf.isEmpty ? null : _exact(hard, anyOf, profiles);
 
     bool enough() => exact == null || exact.length >= wantExact;
 
     // 5. Plans that unfold later: probe positions a few moves deep in the
     // best lines, with candidates for the same themes.
     if (!enough() && plan.intents.any((i) => !i.negated)) {
-      final probes = _probeStarts(lines, profiles, hard);
+      final probes = _probeStarts(lines, profiles, [...hard, ...anyOf]);
       var done = 0;
       for (final (line, ply) in probes) {
         checkCancel();
@@ -288,7 +289,7 @@ class TargetedSearch {
       }
       if (probes.isNotEmpty) {
         profiles = await _profiles(lines, best, moverWhite);
-        exact = _exact(hard, profiles);
+        exact = _exact(hard, anyOf, profiles);
       }
     }
 
@@ -308,7 +309,7 @@ class TargetedSearch {
           await searchAt(fen, const [], more, TargetedStage.widen, 4),
         );
         profiles = await _profiles(lines, best, moverWhite);
-        exact = _exact(hard, profiles);
+        exact = _exact(hard, anyOf, profiles);
       }
     }
     report(TargetedStage.widen, 1);
@@ -347,21 +348,22 @@ class TargetedSearch {
   }
 
   /// Whether [p] satisfies every clear theme of the query.
-  static bool isExact(List<QueryIntent> hard, LineProfile p) {
-    if (hard.isEmpty) return false;
+  /// Whether line [p] has every [hard] theme (and none it must avoid), and
+  /// at least one of [anyOf] if given.
+  static bool isExact(List<QueryIntent> hard, LineProfile p, {List<QueryIntent> anyOf = const []}) {
+    if (hard.isEmpty && anyOf.isEmpty) return false;
     // An outright blunder is not a way to play for an idea.
     if (p.evalLossCp > 400) return false;
     for (final i in hard) {
       final s = HeuristicRanker.intentScore(i, p);
       if (i.negated ? s >= 0.5 : s < 0.6) return false;
     }
-    return true;
+    return anyOf.isEmpty || anyOf.any((i) => HeuristicRanker.intentScore(i, p) >= 0.6);
   }
 
-  static Set<int> _exact(List<QueryIntent> hard, List<LineProfile> profiles) =>
-      {
+  static Set<int> _exact(List<QueryIntent> hard, List<QueryIntent> anyOf, List<LineProfile> profiles) => {
         for (final p in profiles)
-          if (isExact(hard, p)) p.lineId,
+          if (isExact(hard, p, anyOf: anyOf)) p.lineId,
       };
 
   /// Positions where the side to move is the searching side again, two and
