@@ -96,7 +96,8 @@ class PositionHeader extends StatelessWidget {
 
   static String _fallback(AnalysisController c) => c.hasMoves ? 'Своя позиция' : 'Начальная позиция';
 
-  /// «облако lichess, глубина 40 · Stockfish остановлен», «Stockfish · глубина 14/18»…
+  /// «облако lichess, глубина 40 · Stockfish остановлен», «Stockfish · глубина 14/18»,
+  /// «Stockfish · глубина 22 · из кэша»…
   static String _source(AnalysisController c, AppSettings settings) {
     if (c.tablebase != null) return 'таблицы эндшпиля lichess · точный результат';
     if (!c.engineOn) return 'Stockfish выключен';
@@ -105,9 +106,11 @@ class PositionHeader extends StatelessWidget {
     final p = c.progress;
     final target = settings.engineConfig.depth;
     final name = c.engine.engineName?.split(' ').take(2).join(' ') ?? 'Stockfish';
-    if (p != null) return '$name · глубина ${p.depth}${target != null ? '/$target' : ''}';
+    // A remembered search: the Zobrist cache, maybe deeper than asked.
+    final cached = c.linesFromCache ? ' · из кэша' : '';
+    if (p != null) return '$name · глубина ${p.depth}${target != null && p.depth < target ? '/$target' : ''}$cached';
     final lines = c.engineLines;
-    if (lines.isNotEmpty) return '$name · глубина ${lines.first.depth}';
+    if (lines.isNotEmpty) return '$name · глубина ${lines.first.depth}$cached';
     return c.analysing ? '$name считает…' : name;
   }
 
