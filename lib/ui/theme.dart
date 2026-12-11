@@ -37,7 +37,6 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        labelStyle: const TextStyle(fontSize: 14.5),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -56,7 +55,12 @@ abstract final class AppTheme {
     // (ThemeData's text theme has no sizes yet: they come from the
     // typography geometry, merged here so they can be scaled.)
     final sized = Typography.englishLike2021.merge(base.textTheme).apply(fontSizeFactor: textScale);
-    return base.copyWith(textTheme: sized);
+    // Chips get the theme's font too: a bare TextStyle would fall back to
+    // the engine's default font.
+    return base.copyWith(
+      textTheme: sized,
+      chipTheme: base.chipTheme.copyWith(labelStyle: sized.labelLarge),
+    );
   }
 
   /// Text size factor over Material defaults.
