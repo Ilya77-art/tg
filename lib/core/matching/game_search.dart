@@ -21,6 +21,7 @@ class GameMoment {
     required this.profile,
     required this.score,
     required this.matched,
+    this.merged = const [],
   });
 
   /// Node whose position the idea starts from.
@@ -34,6 +35,23 @@ class GameMoment {
   /// 0..100, deterministic ranker.
   final int score;
   final List<QueryIntent> matched;
+
+  /// Neighbouring moments with the same idea folded into this one
+  /// («7. Nxf7»).
+  final List<String> merged;
+
+  GameMoment withMerged(List<String> more) => GameMoment(
+    position: position,
+    played: played,
+    line: line,
+    profile: profile,
+    score: score,
+    matched: matched,
+    merged: [...merged, ...more],
+  );
+
+  /// «6. Nxf7»: the first move of the idea with its number.
+  String get moveLabel => '${SanFormatter.moveLabel(line.startFen, 0)} ${line.san.first}';
 
   bool get missed => played != null && played!.uci != line.uci.first;
 
@@ -79,6 +97,8 @@ class GameSearchService {
     required Future<AnalysisResult?> Function(String fen) analyse,
     Future<AnalysisResult?> Function(String fen, List<String> uci)? examine,
     void Function(int done, int total)? onProgress,
+    void Function(int index, GameMoment moment)? onFound,
+    void Function(List<String> san)? onExamine,
     CancelToken? cancel,
     PositionFeatureExtractor extractor = const PositionFeatureExtractor(),
   }) async {
@@ -99,7 +119,7 @@ class GameSearchService {
       if (lines.isEmpty) continue;
       final profiles = extractor.extractAll(lines);
       if (examine != null) {
-        final more = await _examine(node.fen, intents, lines, examine, extractor);
+        final more = await _examine(node.fen, intents, lines, examine, extractor, onExamine);
         if (cancel?.isCancelled ?? false) break;
         for (final (l, p) in more) {
           lines.add(l);
@@ -119,6 +139,7 @@ class GameSearchService {
           matched: best.matched,
         ),
       );
+      onFound?.call(i, found.last);
     }
     onProgress?.call(positions.length, positions.length);
     // The same idea is usually available for a few moves in a row: keep
@@ -126,9 +147,13 @@ class GameSearchService {
     found.sort((a, b) => b.score.compareTo(a.score));
     final out = <GameMoment>[];
     for (final m in found) {
-      if (out.any((o) => (o.position.ply - m.position.ply).abs() <= 2)) continue;
+      final near = out.indexWhere((o) => (o.position.ply - m.position.ply).abs() <= 2);
+      if (near >= 0) {
+        out[near] = out[near].withMerged([m.moveLabel]);
+        continue;
+      }
+      if (out.length >= maxResults) continue;
       out.add(m);
-      if (out.length >= maxResults) break;
     }
     return out;
   }
@@ -139,6 +164,7 @@ class GameSearchService {
     List<ValidatedLine> lines,
     Future<AnalysisResult?> Function(String fen, List<String> uci) examine,
     PositionFeatureExtractor extractor,
+    void Function(List<String> san)? onExamine,
   ) async {
     final pos = Chess.fromSetup(Setup.parseFen(fen));
     final cands = CandidateSelector.select(
@@ -149,6 +175,7 @@ class GameSearchService {
       engineSlots: 0,
     );
     if (cands.isEmpty) return const [];
+    onExamine?.call([for (final c in cands) c.san]);
     final r = await examine(fen, [for (final c in cands) c.uci]);
     if (r == null || r.cancelled || r.lines.isEmpty) return const [];
     final best = lines.first;

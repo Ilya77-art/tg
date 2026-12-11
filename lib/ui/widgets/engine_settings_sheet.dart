@@ -60,11 +60,12 @@ class EngineSettingsSheet extends StatelessWidget {
               [
                 'MultiPV ${cfg.multiPv}',
                 if (cfg.depth != null) 'глубина ${cfg.depth}',
-                if (cfg.movetimeMs != null) '${(cfg.movetimeMs! / 1000).toStringAsFixed(cfg.movetimeMs! % 1000 == 0 ? 0 : 1)} с',
+                if (cfg.movetimeMs != null)
+                  '${(cfg.movetimeMs! / 1000).toStringAsFixed(cfg.movetimeMs! % 1000 == 0 ? 0 : 1)} с',
                 '${cfg.threads} пот.',
                 'hash ${cfg.hashMb} МБ',
               ].join(' · '),
-              style: t.bodySmall?.copyWith(color: Colors.white60),
+              style: t.bodySmall?.copyWith(color: AppTheme.muted),
             ),
             if (s.preset == EnginePreset.custom) const _Custom(),
           ],
@@ -134,9 +135,7 @@ class _Custom extends StatelessWidget {
             const Expanded(child: Text('Hash')),
             DropdownButton<int>(
               value: EngineLimits.hashOptionsMb.contains(c.hashMb) ? c.hashMb : 64,
-              items: [
-                for (final h in EngineLimits.hashOptionsMb) DropdownMenuItem(value: h, child: Text('$h МБ')),
-              ],
+              items: [for (final h in EngineLimits.hashOptionsMb) DropdownMenuItem(value: h, child: Text('$h МБ'))],
               onChanged: (v) => s.setCustom(hashMb: v),
             ),
           ],
@@ -180,9 +179,11 @@ class _SliderRow extends StatelessWidget {
         ),
         SizedBox(
           width: 28,
-          child: Text('$v',
-              textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent)),
+          child: Text(
+            '$v',
+            textAlign: TextAlign.end,
+            style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent),
+          ),
         ),
       ],
     );

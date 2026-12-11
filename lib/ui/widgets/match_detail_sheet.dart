@@ -49,7 +49,7 @@ class MatchDetailSheet extends StatelessWidget {
         if (p.origin != null)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text(p.origin!, style: t.labelMedium?.copyWith(color: Colors.white60)),
+            child: Text(p.origin!, style: t.labelMedium?.copyWith(color: AppTheme.muted)),
           ),
         const SizedBox(height: 4),
         Text('${p.score.format()}  ${p.movesSan}', style: AppTheme.notation.copyWith(color: AppTheme.accent)),
@@ -95,7 +95,7 @@ class MatchDetailSheet extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('•  ', style: TextStyle(color: Colors.white54)),
+                const Text('•  ', style: TextStyle(color: AppTheme.faint)),
                 Expanded(child: Text(f, style: t.bodySmall)),
               ],
             ),

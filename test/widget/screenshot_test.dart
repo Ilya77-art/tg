@@ -25,12 +25,33 @@ import 'package:material_ui/material_ui.dart';
 import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
 
-/// Renders the main screen with real fonts into SCREENSHOT_DIR, to look at
-/// the layout. Run: SCREENSHOT_DIR=/tmp/shots flutter test --tags screenshot
-const _carlsbad = '[White "Каспаров"]\n[Black "Карпов"]\n[Event "Москва"]\n[Date "1985.??.??"]\n\n'
-    '1. d4 d5 2. c4 e6 3. Nc3 Nf6 4. cxd5 exd5 5. Bg5 Be7 6. e3 O-O 7. Bd3 Nbd7 8. Qc2 c6 9. Nge2 Re8 10. O-O Nf8 *';
+/// Renders the screens with the app fonts into SCREENSHOT_DIR, to compare
+/// with the mockups. Run: SCREENSHOT_DIR=/tmp/shots flutter test --tags screenshot
+const _twoKnights =
+    '1. e4 e5 2. Nf3 Nc6 3. Bc4 Nf6 4. Ng5 d5 5. exd5 Nxd5?! '
+    '(5... Na5 6. Bb5+ c6 7. dxc6 bxc6 {старая линия, у чёрных компенсация}) '
+    '{Конь на d5 держится только на темпе} 6. d4 exd4 7. O-O Be7 8. Nxf7 Kxf7 9. Qf3+ Ke6 '
+    '10. Nc3 dxc3 11. Re1+ Ne5 12. Bf4 Bf6 *';
+
+/// After 5... Nxd5: the lines of the mockup.
+const _afterNxd5 = 'r1bqkb1r/ppp2ppp/2n5/3np1N1/2B5/8/PPPP1PPP/RNBQK2R w KQkq - 0 6';
+
+/// Engine `go`s so far, and after how many the fake engine starts
+/// "thinking" without end (to catch the progress of a search).
+var _goes = 0;
+var _holdAfter = -1;
+late FakeUciTransport _transport;
 
 List<String> _lines(String fen) {
+  _goes++;
+  if (_holdAfter > 0 && _goes >= _holdAfter) _transport.holdSearch = true;
+  if (fen.startsWith(_afterNxd5.substring(0, 40))) {
+    return const [
+      'info depth 24 multipv 1 score cp 71 wdl 480 310 210 pv d2d4 e5d4 e1g1 f8e7 g5f7 e8f7 d1h5 g7g6',
+      'info depth 24 multipv 2 score cp 31 wdl 420 330 250 pv g5f7 e8f7 d1f3 f7e6 b1c3 c6b4',
+      'info depth 24 multipv 3 score cp -12 wdl 300 380 320 pv d2d3 h7h6 g5f3 c8g4',
+    ];
+  }
   final pos = Chess.fromSetup(Setup.parseFen(fen));
   final moves = [
     for (final e in pos.legalMoves.entries)
@@ -39,13 +60,13 @@ List<String> _lines(String fen) {
   const scores = [32, 24, 10, -15, -60];
   const wdl = ['wdl 180 780 40', 'wdl 150 790 60', 'wdl 110 800 90', 'wdl 60 790 150', 'wdl 30 700 270'];
   return [
-    for (var i = 0; i < moves.length && i < 4; i++)
+    for (var i = 0; i < moves.length && i < 3; i++)
       'info depth 22 multipv ${i + 1} score cp ${scores[i]} ${wdl[i]} pv ${moves[i]} ${moves[(i + 3) % moves.length]}',
   ];
 }
 
 Future<void> _loadFonts() async {
-  const dir = '/opt/flutter-sdk/flutter/bin/cache/artifacts/material_fonts';
+  const material = '/opt/flutter-sdk/flutter/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final loader = FontLoader(family);
     for (final f in files) {
@@ -55,14 +76,20 @@ Future<void> _loadFonts() async {
     await loader.load();
   }
 
-  await load('Roboto', ['$dir/Roboto-Regular.ttf', '$dir/Roboto-Medium.ttf', '$dir/Roboto-Bold.ttf', '$dir/Roboto-Italic.ttf']);
-  await load('MaterialIcons', ['$dir/MaterialIcons-Regular.otf']);
+  List<String> fonts(String prefix) => [
+    for (final f in Directory('assets/fonts').listSync().whereType<File>())
+      if (f.path.split('/').last.startsWith(prefix) && f.path.endsWith('.ttf')) f.path,
+  ];
+  await load('Manrope', fonts('Manrope-'));
+  await load('Unbounded', fonts('Unbounded-'));
+  await load('Roboto', ['$material/Roboto-Regular.ttf', '$material/Roboto-Bold.ttf']);
+  await load('MaterialIcons', ['$material/MaterialIcons-Regular.otf']);
 }
 
 void main() {
   final out = Platform.environment['SCREENSHOT_DIR'];
 
-  testWidgets('main screen', (tester) async {
+  testWidgets('screens', (tester) async {
     await tester.runAsync(_loadFonts);
     final view = tester.view;
     view.physicalSize = const Size(412 * 2, 915 * 2);
@@ -70,6 +97,7 @@ void main() {
     addTearDown(view.reset);
 
     final settings = AppSettings(store: MemoryKvStore(), cores: 4);
+    await settings.setLlmMode(LlmMode.off);
     final keys = MemoryKeyStore('k');
     final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
     final llm = LlmRegistry(
@@ -80,29 +108,36 @@ void main() {
       localFactory: (_) => FakeLlmProvider(jsonResponse: '{"matches":[]}'),
     );
     final controller = AnalysisController(
-      engine: StockfishService(FakeUciTransport(infoLinesFor: _lines)),
+      engine: StockfishService(_transport = FakeUciTransport(infoLinesFor: _lines)),
       settings: settings,
       llm: llm,
       runner: inlineRunner,
       openings: OpeningBook.parse(File('assets/openings.tsv').readAsStringSync()),
     );
     final boundary = GlobalKey();
-    await tester.pumpWidget(RepaintBoundary(
-      key: boundary,
-      child: ChessLensApp(
-        settings: settings,
-        keyStore: keys,
-        models: models,
-        llm: llm,
-        controller: controller,
-        voice: const NoVoiceInput(),
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: ChessLensApp(
+          settings: settings,
+          keyStore: keys,
+          models: models,
+          llm: llm,
+          controller: controller,
+          voice: const NoVoiceInput(),
+        ),
       ),
-    ));
-    controller.loadPgn(_carlsbad);
-    controller.toEnd();
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
+    );
+    expect(controller.loadPgn(_twoKnights), isNull);
+    controller.goTo(controller.tree.mainline()[9]);
+    Future<void> frames(int n, [int ms = 50]) async {
+      for (var i = 0; i < n; i++) {
+        await tester.pump(Duration(milliseconds: ms));
+      }
     }
+
+    await frames(40);
+    expect(controller.current.san, 'Nxd5');
 
     Future<void> shot(String name) async {
       if (out == null) return;
@@ -119,45 +154,67 @@ void main() {
     }
 
     await shot('main');
-    expect(find.byKey(const Key('info-panel')), findsOneWidget);
-    expect(find.byKey(const Key('structure')), findsOneWidget);
-    expect(find.byKey(const Key('open-search')), findsNothing);
+    expect(find.byKey(const Key('chances')), findsOneWidget);
+    expect(find.textContaining('Защита двух коней', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('open-search')), findsOneWidget);
     expect(tester.takeException(), isNull);
 
-    await tester.drag(find.byKey(const Key('content')), const Offset(0, 200));
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    // The search screen: scope, field, examples.
+    await tester.tap(find.byKey(const Key('open-search')));
+    await frames(12);
+    await tester.tap(find.byKey(const Key('scope-game')));
+    await frames(4);
     await shot('search');
-    await tester.tap(find.byKey(const Key('close-search')));
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
 
-    // Results of a targeted search, then a card opened on the board.
-    await settings.setLlmMode(LlmMode.off);
-    controller.loadFen('r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4');
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    final done = controller.search('жертва фигуры');
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(const Duration(milliseconds: 1));
-    }
+    // A search through the whole game: progress, then the moments.
+    await tester.enterText(find.byKey(const Key('query-field')), 'жертва коня за атаку на короля');
+    _goes = 0;
+    _holdAfter = 16;
+    await tester.tap(find.byKey(const Key('search-button')));
+    await tester.runAsync(() async {
+      while (!_transport.holdSearch) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    await frames(6);
     await shot('progress');
-    await tester.runAsync(() => done);
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    expect(find.byKey(const Key('progress-cells')), findsOneWidget);
+    _holdAfter = -1;
+    _transport.holdSearch = false;
+    _transport.send('stop');
+    await tester.runAsync(() async {
+      while (controller.searching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await frames(20);
+    await shot('moments');
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await frames(12);
+
+    // A search in the position: lines that fit, a card opened on the board.
+    await tester.tap(find.byKey(const Key('open-search')));
+    await frames(12);
+    await tester.tap(find.byKey(const Key('query-title')));
+    await frames(4);
+    await tester.tap(find.byKey(const Key('scope-engine')));
+    await frames(4);
+    await tester.enterText(find.byKey(const Key('query-field')), 'жертва фигуры');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await tester.runAsync(() async {
+      while (controller.searching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await frames(20);
     await shot('results');
     final first = controller.outcome!.matches.first.lineId;
     await tester.tap(find.byKey(Key('match-$first')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 160));
     await shot('flight');
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    await frames(12);
     await shot('preview');
     expect(tester.takeException(), isNull);
     controller.dispose();

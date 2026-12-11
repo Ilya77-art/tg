@@ -22,7 +22,7 @@ import 'engine_settings_sheet.dart';
 class EngineLines extends StatefulWidget {
   const EngineLines({super.key});
 
-  static const rowHeight = 54.0;
+  static const rowHeight = 70.0;
   static const reorderEvery = Duration(milliseconds: 1200);
 
   @override
@@ -55,8 +55,14 @@ class _EngineLinesState extends State<EngineLines> {
     } else {
       // Keep known moves where they are; a new move takes the place of one
       // that dropped out, extra ones go to the end.
-      final kept = [for (final m in _order) if (byMove.containsKey(m)) m];
-      final fresh = [for (final l in lines) if (!kept.contains(l.uci.first)) l.uci.first];
+      final kept = [
+        for (final m in _order)
+          if (byMove.containsKey(m)) m,
+      ];
+      final fresh = [
+        for (final l in lines)
+          if (!kept.contains(l.uci.first)) l.uci.first,
+      ];
       final next = <String>[];
       var f = 0;
       for (final m in _order) {
@@ -93,180 +99,209 @@ class _EngineLinesState extends State<EngineLines> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
-    if (!c.engineOn) return const SizedBox.shrink();
     final cfg = context.watch<AppSettings>().engineConfig;
-    final live = _arrange(c.engineLines, c.fen);
+    final on = c.engineOn;
+    final live = on ? _arrange(c.engineLines, c.fen) : const <ValidatedLine>[];
     if (_frozen != null && (_frozen!.isEmpty || _frozen!.first.startFen != c.fen)) _frozen = null;
-    final lines = _frozen ?? live;
+    final lines = on ? (_frozen ?? live) : const <ValidatedLine>[];
     final p = c.progress;
-    final t = Theme.of(context).textTheme;
     final cloud = c.cloudDepth;
-    final status = cloud != null
-        ? 'облако lichess · глубина $cloud'
+    final count = lines.length;
+    final status = !on
+        ? 'Движок выключен'
         : [
-            c.engine.engineName ?? 'Stockfish',
-            'MultiPV ${cfg.multiPv}',
-            if (p != null)
-              'd${p.depth}${cfg.depth != null ? '/${cfg.depth}' : ''}'
+            if (count > 0) '$count ${_lines(count)}' else if (c.analysing) 'Stockfish считает' else 'Нет линий',
+            if (cloud != null)
+              'облако, глубина $cloud'
+            else if (p != null)
+              'глубина ${p.depth}${cfg.depth != null ? '/${cfg.depth}' : ''}'
             else if (lines.isNotEmpty)
-              'd${lines.first.depth}',
-            if (p?.nps != null) '${(p!.nps! / 1000).round()} kN/s',
+              'глубина ${lines.first.depth}',
           ].join(' · ');
+    final best = lines.isEmpty ? null : lines.first.score;
+    final white = c.fen.split(' ')[1] == 'w';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 4),
+          child: Row(
+            children: [
+              if (on && c.analysing && _frozen == null)
+                const Padding(
+                  padding: EdgeInsets.only(right: 10),
+                  child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                ),
+              Expanded(
+                child: Text(
+                  status,
+                  key: const Key('lines-status'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.body(16, color: AppTheme.muted, weight: FontWeight.w700),
+                ),
+              ),
+              if (on)
+                IconButton(
+                  key: Key(_frozen != null ? 'lines-frozen' : 'lines-lock'),
+                  tooltip: _frozen != null ? 'Разморозить линии' : 'Заморозить порядок линий',
+                  onPressed: lines.isEmpty ? null : () => _toggleFreeze(lines),
+                  icon: Icon(
+                    _frozen != null ? Icons.lock : Icons.lock_open_outlined,
+                    color: _frozen != null ? AppTheme.blue : AppTheme.ink,
+                  ),
+                ),
+              IconButton(
+                key: const Key('engine-toggle'),
+                tooltip: on ? 'Выключить движок' : 'Включить движок',
+                onPressed: () => c.setEngineOn(!on),
+                icon: Icon(Icons.power_settings_new, color: on ? AppTheme.blue : AppTheme.faint),
+              ),
+              IconButton(
+                key: const Key('engine-settings'),
+                tooltip: 'Настройки Stockfish',
+                icon: const Icon(Icons.tune),
+                onPressed: () => EngineSettingsSheet.show(context),
+              ),
+            ],
+          ),
+        ),
         if (c.engineError != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-            child: Text(c.engineError!, style: t.bodyMedium?.copyWith(color: AppTheme.bad)),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              c.engineError!,
+              style: AppTheme.body(15, color: AppTheme.red, weight: FontWeight.w600),
+            ),
           ),
-        GestureDetector(
-          onLongPress: lines.isEmpty ? null : () => _toggleFreeze(lines),
-          child: SizedBox(
-            height: lines.length * EngineLines.rowHeight,
-            child: Stack(
-              children: [
-                for (var i = 0; i < lines.length; i++)
-                  AnimatedPositioned(
-                    key: ValueKey(lines[i].uci.first),
-                    duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutCubic,
-                    top: i * EngineLines.rowHeight,
-                    left: 0,
-                    right: 0,
-                    height: EngineLines.rowHeight,
-                    child: _LineRow(
-                      line: lines[i],
-                      selected: c.previewLine?.uci.first == lines[i].uci.first && c.previewLine?.startFen == c.fen,
-                      onTap: () => c.openPreviewOf(lines[i]),
+        if (lines.isNotEmpty)
+          GestureDetector(
+            onLongPress: () => _toggleFreeze(lines),
+            child: SizedBox(
+              height: lines.length * EngineLines.rowHeight,
+              child: Stack(
+                children: [
+                  for (var i = 0; i < lines.length; i++)
+                    AnimatedPositioned(
+                      key: ValueKey(lines[i].uci.first),
+                      duration: const Duration(milliseconds: 320),
+                      curve: Curves.easeOutCubic,
+                      top: i * EngineLines.rowHeight,
+                      left: 0,
+                      right: 0,
+                      height: EngineLines.rowHeight,
+                      child: _LineRow(
+                        line: lines[i],
+                        best: i == 0,
+                        lossCp: best == null ? 0 : (white ? 1 : -1) * (best.sortValue - lines[i].score.sortValue),
+                        selected: c.previewLine?.uci.first == lines[i].uci.first && c.previewLine?.startFen == c.fen,
+                        onTap: () => c.openPreviewOf(lines[i]),
+                      ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ),
-        if (lines.isEmpty && c.analysing)
+          )
+        else if (on && c.analysing)
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: LinearProgressIndicator(minHeight: 3),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: LinearProgressIndicator(minHeight: 4),
           ),
-        Row(
-          children: [
-            const SizedBox(width: 14),
-            if (_frozen != null)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ActionChip(
-                  key: const Key('lines-frozen'),
-                  avatar: const Icon(Icons.pause, size: 18),
-                  label: const Text('Заморожено'),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _toggleFreeze(lines),
-                ),
-              )
-            else if (c.analysing)
-              const Padding(
-                padding: EdgeInsets.only(right: 8),
-                child: SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 1.6)),
-              ),
-            Expanded(
-              child: Text(
-                status,
-                style: t.bodySmall?.copyWith(color: cloud != null ? AppTheme.info : Colors.white54),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            IconButton(
-              key: const Key('engine-settings'),
-              tooltip: 'Настройки Stockfish',
-              iconSize: 24,
-              color: Colors.white60,
-              icon: const Icon(Icons.tune),
-              onPressed: () => EngineSettingsSheet.show(context),
-            ),
-          ],
-        ),
       ],
     );
+  }
+
+  static String _lines(int n) {
+    final m10 = n % 10, m100 = n % 100;
+    if (m10 == 1 && m100 != 11) return 'линия';
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return 'линии';
+    return 'линий';
   }
 }
 
 class _LineRow extends StatelessWidget {
-  const _LineRow({required this.line, required this.selected, required this.onTap});
+  const _LineRow({
+    required this.line,
+    required this.best,
+    required this.lossCp,
+    required this.selected,
+    required this.onTap,
+  });
 
   final ValidatedLine line;
+  final bool best;
+  final int lossCp;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      key: Key('line-${line.lineId}'),
-      onTap: onTap,
-      child: Container(
-        color: selected ? AppTheme.accent.withValues(alpha: 0.10) : null,
-        padding: const EdgeInsets.fromLTRB(12, 4, 8, 4),
-        child: Row(
-          children: [
-            // Scales down rather than overflow with very large text.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  EvalBadge(score: line.score),
-                  if (line.wdl != null) ...[
-                    const SizedBox(height: 3),
-                    WdlBar(wdl: line.wdl!, width: 62, height: 4),
-                  ],
-                ],
-              ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Material(
+        color: AppTheme.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: selected ? const BorderSide(color: AppTheme.blue, width: 2.5) : BorderSide.none,
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: Key('line-${line.lineId}'),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
+            child: Row(
+              children: [
+                EvalBadge(
+                  score: line.score,
+                  kind: best ? BadgeKind.best : (lossCp <= 120 ? BadgeKind.close : BadgeKind.worse),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Text(
+                    line.formatted(maxPlies: 12),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.notation.copyWith(fontSize: 19),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                line.formatted(maxPlies: 14),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppTheme.notation,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Evaluation in a white/black/grey box, like an engine window.
+enum BadgeKind { best, close, worse }
+
+/// Evaluation pill: blue for the best line, peach for a close second,
+/// grey for worse moves.
 class EvalBadge extends StatelessWidget {
-  const EvalBadge({super.key, required this.score, this.width = 62});
+  const EvalBadge({super.key, required this.score, this.kind = BadgeKind.best, this.width = 84});
 
   final EngineScore score;
+  final BadgeKind kind;
   final double width;
 
   @override
   Widget build(BuildContext context) {
-    final cp = score.sortValue;
-    final bg = cp > 30 ? const Color(0xFFE8E6E1) : (cp < -30 ? const Color(0xFF15171B) : const Color(0xFF5B616B));
+    final (bg, fg) = switch (kind) {
+      BadgeKind.best => (AppTheme.blue, Colors.white),
+      BadgeKind.close => (AppTheme.peach, AppTheme.ink),
+      BadgeKind.worse => (AppTheme.grey, AppTheme.ink),
+    };
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(vertical: 3),
+      height: double.infinity,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Text(
-        score.format(),
-        style: TextStyle(
-          fontWeight: FontWeight.w700,
-          fontSize: 16.5,
-          fontFeatures: const [FontFeature.tabularFigures()],
-          color: cp > 30 ? Colors.black : Colors.white,
-        ),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(AppTheme.eval(score), style: AppTheme.big(17, color: fg)),
       ),
     );
   }
@@ -291,9 +326,21 @@ class WdlBar extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (w > 0) Expanded(flex: w, child: const ColoredBox(color: Color(0xFFE8E6E1))),
-            if (d > 0) Expanded(flex: d, child: const ColoredBox(color: Color(0xFF7A808A))),
-            if (l > 0) Expanded(flex: l, child: const ColoredBox(color: Color(0xFF15171B))),
+            if (w > 0)
+              Expanded(
+                flex: w,
+                child: const ColoredBox(color: Color(0xFFFFFFFF)),
+              ),
+            if (d > 0)
+              Expanded(
+                flex: d,
+                child: const ColoredBox(color: AppTheme.grey),
+              ),
+            if (l > 0)
+              Expanded(
+                flex: l,
+                child: const ColoredBox(color: AppTheme.ink),
+              ),
           ],
         ),
       ),

@@ -12,44 +12,52 @@ import 'node_actions_sheet.dart';
 /// Tap a move to go there, long-press it for glyphs, comment, promote or
 /// delete.
 class MoveTreeView extends StatelessWidget {
-  const MoveTreeView({super.key});
+  const MoveTreeView({super.key, this.maxHeight});
+
+  /// Show only a window of the game this tall, scrolled to the current
+  /// move; null — the whole game.
+  final double? maxHeight;
 
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
     if (!c.hasMoves) return const SizedBox.shrink();
-    final marked = {
-      for (final m in c.moments ?? const []) ?m.played,
-    };
+    final marked = {for (final m in c.moments ?? const []) ?m.played};
     final tokens = <Widget>[];
     final rootFen = c.rootFen;
 
     void move(MoveNode n, int depth, bool number) {
       final label = SanFormatter.moveLabel(rootFen, n.ply - 1);
       final white = !label.endsWith('...');
-      tokens.add(_MoveToken(
-        node: n,
-        number: white || number ? label : null,
-        depth: depth,
-        current: identical(n, c.current),
-        marked: marked.contains(n),
-      ));
+      tokens.add(
+        _MoveToken(
+          node: n,
+          number: white || number ? label : null,
+          depth: depth,
+          current: identical(n, c.current),
+          marked: marked.contains(n),
+        ),
+      );
     }
 
     void comment(MoveNode n, int depth) {
-      tokens.add(Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
-        child: Text(
-          n.comment!,
-          style: TextStyle(fontStyle: FontStyle.italic, fontSize: 15, color: depth == 0 ? Colors.white60 : Colors.white38),
+      tokens.add(
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+          child: Text(
+            n.comment!,
+            style: AppTheme.body(depth == 0 ? 18 : 17, color: AppTheme.muted).copyWith(fontStyle: FontStyle.italic),
+          ),
         ),
-      ));
+      );
     }
 
-    void bracket(String b, int depth) => tokens.add(Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(b, style: TextStyle(color: Colors.white38, fontSize: depth > 1 ? 15 : 16.5)),
-        ));
+    void bracket(String b, int depth) => tokens.add(
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Text(b, style: AppTheme.body(depth > 1 ? 18 : 20, color: AppTheme.faint)),
+      ),
+    );
 
     void line(MoveNode from, int depth, bool startOfLine) {
       var parent = from;
@@ -78,9 +86,15 @@ class MoveTreeView extends StatelessWidget {
       tokens.add(const _StartToken());
     }
     line(c.tree.root, 0, true);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: tokens),
+    final body = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 2, children: tokens),
+    );
+    if (maxHeight == null) return body;
+    return ConstrainedBox(
+      key: const Key('notation'),
+      constraints: BoxConstraints(maxHeight: maxHeight!),
+      child: SingleChildScrollView(child: body),
     );
   }
 }
@@ -90,11 +104,11 @@ class _StartToken extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 7,
-        height: 22,
-        margin: const EdgeInsets.only(right: 4),
-        decoration: BoxDecoration(color: AppTheme.accent.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(2)),
-      );
+    width: 8,
+    height: 26,
+    margin: const EdgeInsets.only(right: 6),
+    decoration: BoxDecoration(color: AppTheme.blue, borderRadius: BorderRadius.circular(4)),
+  );
 }
 
 class _MoveToken extends StatefulWidget {
@@ -120,16 +134,29 @@ class _MoveTokenState extends State<_MoveToken> {
   final _key = GlobalKey();
 
   @override
+  void initState() {
+    super.initState();
+    // A game loaded at its end, or a jump into it: show the current move.
+    if (widget.current) _reveal(Duration.zero);
+  }
+
+  @override
   void didUpdateWidget(_MoveToken old) {
     super.didUpdateWidget(old);
-    if (widget.current && !old.current) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        final ctx = _key.currentContext;
-        if (ctx != null && mounted) {
-          Scrollable.ensureVisible(ctx, duration: const Duration(milliseconds: 150), alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-        }
-      });
-    }
+    if (widget.current && !old.current) _reveal(const Duration(milliseconds: 150));
+  }
+
+  void _reveal(Duration duration) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final ctx = _key.currentContext;
+      if (ctx != null && mounted) {
+        Scrollable.ensureVisible(
+          ctx,
+          duration: duration,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        );
+      }
+    });
   }
 
   @override
@@ -138,40 +165,59 @@ class _MoveTokenState extends State<_MoveToken> {
     final c = context.read<AnalysisController>();
     final main = widget.depth == 0;
     final nag = n.assessment;
-    final size = main ? 18.0 : 16.0;
-    return InkWell(
-      key: _key,
-      borderRadius: BorderRadius.circular(5),
+    final size = main ? 20.0 : 18.0;
+    final current = widget.current;
+    final ink = current ? Colors.white : (main ? AppTheme.ink : AppTheme.muted);
+    final number = widget.number;
+    final move = InkWell(
+      borderRadius: BorderRadius.circular(12),
       onTap: () => c.goTo(n),
       onLongPress: () => NodeActionsSheet.show(context, n),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        padding: EdgeInsets.symmetric(horizontal: current ? 9 : 3, vertical: 4),
         decoration: BoxDecoration(
-          color: widget.current ? AppTheme.accent.withValues(alpha: 0.28) : null,
-          borderRadius: BorderRadius.circular(5),
-          border: widget.marked ? const Border(bottom: BorderSide(color: AppTheme.bad, width: 2)) : null,
+          color: current ? AppTheme.blue : null,
+          borderRadius: BorderRadius.circular(12),
+          border: widget.marked ? const Border(bottom: BorderSide(color: AppTheme.orange, width: 3)) : null,
         ),
         child: Text.rich(
-          TextSpan(children: [
-            if (widget.number != null)
-              TextSpan(text: '${widget.number} ', style: TextStyle(color: Colors.white38, fontSize: size - 1)),
-            TextSpan(
-              text: n.san,
-              style: TextStyle(
-                fontSize: size,
-                fontWeight: main ? FontWeight.w600 : FontWeight.w400,
-                color: main ? Colors.white : Colors.white70,
-              ),
-            ),
-            if (nag != null)
+          TextSpan(
+            children: [
               TextSpan(
-                text: Nag.symbol(nag),
-                style: TextStyle(fontSize: size, fontWeight: FontWeight.w800, color: AppTheme.nagColor(nag)),
+                text: n.san,
+                style: TextStyle(fontSize: size, fontWeight: main ? FontWeight.w600 : FontWeight.w500, color: ink),
               ),
-          ]),
+              if (nag != null)
+                TextSpan(
+                  text: Nag.symbol(nag),
+                  style: TextStyle(
+                    fontSize: size,
+                    fontWeight: FontWeight.w800,
+                    // ?! and ? stay orange on the blue pill, like in print.
+                    color: current && nag != 6 && nag != 2 ? Colors.white : AppTheme.nagColor(nag),
+                  ),
+                ),
+            ],
+          ),
           style: AppTheme.notation,
         ),
       ),
+    );
+    return Row(
+      key: _key,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (number != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, right: 2),
+            child: Text(
+              number,
+              style: AppTheme.notation.copyWith(color: AppTheme.faint, fontSize: size - 1, fontWeight: FontWeight.w500),
+            ),
+          ),
+        move,
+        const SizedBox(width: 2),
+      ],
     );
   }
 }

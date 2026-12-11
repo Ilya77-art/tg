@@ -1,9 +1,15 @@
 import 'game_tree.dart';
+import 'opening_names_ru.dart';
 
 class OpeningName {
   const OpeningName(this.eco, this.name);
   final String eco;
+
+  /// English name from the dataset (also what goes to the model).
   final String name;
+
+  /// Short Russian title for the screen, English when unknown.
+  String get title => OpeningNamesRu.title(name) ?? name;
 
   @override
   String toString() => '$eco $name';

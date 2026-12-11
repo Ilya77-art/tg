@@ -15,6 +15,7 @@ import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
 import 'package:chess_lens/state/model_manager.dart';
+import 'package:chess_lens/ui/screens/search_screen.dart';
 import 'package:chess_lens/ui/screens/settings_screen.dart';
 import 'package:chess_lens/ui/widgets/board_view.dart';
 import 'package:chessground/chessground.dart';
@@ -42,7 +43,8 @@ List<String> _engineLines(String fen) {
       for (final to in e.value.squares) NormalMove(from: e.key, to: to).uci,
   ]..sort();
   return [
-    for (var i = 0; i < moves.length && i < 2; i++) 'info depth 12 multipv ${i + 1} score cp ${10 - i * 20} pv ${moves[i]}',
+    for (var i = 0; i < moves.length && i < 2; i++)
+      'info depth 12 multipv ${i + 1} score cp ${10 - i * 20} pv ${moves[i]}',
   ];
 }
 
@@ -111,11 +113,14 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() cond, {int maxFrames
   expect(cond(), isTrue, reason: 'condition not reached');
 }
 
-/// Opens the search the only way there is: pulling the content down.
+/// Opens the search screen with the big blue button at the bottom.
 Future<void> openSearch(WidgetTester tester) async {
-  await tester.drag(find.byKey(const Key('content')), const Offset(0, 320));
+  await tester.tap(find.byKey(const Key('open-search')));
   await settle(tester);
 }
+
+Finder get resultsList =>
+    find.descendant(of: find.byKey(const Key('search-results')), matching: find.byType(Scrollable)).first;
 
 /// Lets sheets and the search bar finish animating (spinners never settle).
 Future<void> settle(WidgetTester tester) async {
@@ -152,7 +157,7 @@ const _llmAnswer = {
 };
 
 void main() {
-  testWidgets('pull-down search → LLM → cards with boards → filters → preview → variation', (tester) async {
+  testWidgets('search screen → LLM → cards with boards → filters → preview → variation', (tester) async {
     phone(tester);
     final fake = FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer));
     final h = _Harness(fakeLlm: fake);
@@ -166,13 +171,14 @@ void main() {
     expect(find.byType(TabBar), findsNothing);
     expect(find.byType(AppBar), findsNothing);
     expect(find.text('4. O-O Nf6 5. d3 d6'), findsOneWidget);
-    expect(find.text('+0.25'), findsOneWidget);
+    expect(find.text('+0,25'), findsOneWidget);
+    expect(find.textContaining('3 линии · глубина'), findsOneWidget);
     expect(h.transport.sent, contains('setoption name MultiPV value 5'));
 
-    // Pull the content down: the search bar slides in with the keyboard up.
+    // «Найти идею» opens the search screen with the keyboard up.
     expect(find.byKey(const Key('query-field')), findsNothing);
-    await tester.drag(find.byKey(const Key('content')), const Offset(0, 320));
-    await settle(tester);
+    await openSearch(tester);
+    expect(find.byType(SearchScreen), findsOneWidget);
     expect(find.byKey(const Key('query-field')), findsOneWidget);
     expect(tester.testTextInput.isVisible, isTrue);
 
@@ -182,19 +188,24 @@ void main() {
     await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
     await settle(tester);
 
-    expect(find.byKey(const Key('query-field')), findsNothing, reason: 'the bar collapses on submit');
+    expect(find.byKey(const Key('query-field')), findsNothing, reason: 'the field turns into the title on submit');
+    expect(find.text('«жертва материала»'), findsOneWidget);
+    expect(find.byKey(const Key('plan-meaning')), findsOneWidget);
+    expect(
+      tester.widget<Text>(find.byKey(const Key('results-header'))).data,
+      'Найдено ${h.controller.visibleMatches.length} вариантов',
+    );
     // Stockfish was asked about the sacrifices it did not rank itself.
     expect(h.transport.searched.first, containsAll(['d2d4', 'f3e5']));
     expect(h.controller.outcome!.exact, isTrue);
     expect(h.controller.outcome!.examined, containsAll(['d4', 'Nxe5']));
     expect(find.byKey(const Key('match-2')), findsOneWidget);
     expect(find.text('Гамбит Эванса: жертва пешки'), findsOneWidget);
-    final list = find.descendant(of: find.byKey(const Key('content')), matching: find.byType(Scrollable)).first;
+    final list = resultsList;
     await tester.scrollUntilVisible(find.byKey(const Key('match-3')), 120, scrollable: list);
     expect(find.byKey(const Key('match-3')), findsOneWidget);
     expect(find.byType(MiniBoard, skipOffstage: false), findsAtLeastNWidgets(2));
-    await tester.scrollUntilVisible(find.byKey(const Key('filter-forcing')), -120, scrollable: list);
-    await tester.ensureVisible(find.byKey(const Key('filter-forcing')));
+    await tester.ensureVisible(find.byKey(const Key('filter-forcing'), skipOffstage: false));
     await settle(tester);
     expect(fake.lastUser, contains('"line_id":2'));
     expect(h.controller.outcome!.matches.every((m) => m.unverifiedMoves.isEmpty), isTrue);
@@ -207,15 +218,14 @@ void main() {
     await tester.tap(find.byKey(const Key('filter-forcing')));
     await tester.pump();
 
-    // The card's board flies into the main board and the line opens at the
-    // position the card shows; step with the bottom arrows.
+    // The card's board flies into the main board (a hero) and the line opens
+    // at the position the card shows; step with the bottom arrows.
     await tester.tap(find.text('Гамбит Эванса: жертва пешки'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byKey(const Key('board-flight')), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(find.byKey(const Key('board-flight')), findsNothing);
+    expect(find.byType(MiniBoard), findsWidgets, reason: 'the mini board is in flight');
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsNothing);
     expect(find.byKey(const Key('preview-strip')), findsOneWidget);
     expect(h.controller.previewLineId, 2);
     expect(h.controller.previewPly, h.controller.previewLine!.san.length);
@@ -226,6 +236,14 @@ void main() {
     await tester.pump();
     expect(h.controller.previewPly, 1);
     expect(h.controller.boardFen, isNot(evansFen));
+
+    // «К результатам» goes back to the cards and back again to the line.
+    await tester.tap(find.byKey(const Key('back-to-results')));
+    await settle(tester);
+    expect(find.byKey(const Key('results-header')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    expect(h.controller.previewLineId, 2);
 
     // Continue the line with Stockfish.
     final before = h.controller.previewLine!.san.length;
@@ -258,6 +276,7 @@ void main() {
     await settle(tester);
 
     expect(find.textContaining('Модель недоступна (Модель не скачана)'), findsOneWidget);
+    expect(find.text('Понял запрос как „атака на короля, шахи“'), findsOneWidget);
     // Features alone still find the checking attack (Bxf7+ … Qh5+) and put
     // a line with checks first.
     final ids = h.controller.outcome!.matches.map((m) => m.lineId).toList();
@@ -265,29 +284,41 @@ void main() {
     expect(h.controller.profileFor(ids.first)!.movesSan, contains('+'));
     expect(find.byKey(Key('match-${ids.first}'), skipOffstage: false), findsOneWidget);
 
-    // × on the query chip goes back to the engine lines.
-    await tester.tap(find.descendant(of: find.byKey(const Key('query-chip')), matching: find.byTooltip('Закрыть')));
-    await tester.pump();
-    expect(h.controller.showsResults, isFalse);
-    expect(find.byKey(const Key('match-3'), skipOffstage: false), findsNothing);
+    // Back to the board: the engine lines are there, the results are kept
+    // and the search opens on them again; tapping the title edits the query.
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(find.byKey(const Key('line-1')), findsOneWidget);
+    expect(h.controller.showsResults, isTrue);
+    await openSearch(tester);
+    expect(find.byKey(Key('match-${ids.first}'), skipOffstage: false), findsOneWidget);
+    await tester.tap(find.byKey(const Key('query-title')));
+    await settle(tester);
+    expect(find.byKey(const Key('query-field')), findsOneWidget);
+    expect(find.text('атака на короля с шахами'), findsOneWidget);
   });
 
-  testWidgets('voice query fills the bar and searches', (tester) async {
+  testWidgets('the microphone at the bottom opens the search listening and searches', (tester) async {
     phone(tester);
     final voice = _FakeVoice('атака на короля с шахами');
-    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer)), voice: voice);
+    final h = _Harness(
+      fakeLlm: FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer)),
+      voice: voice,
+    );
     await tester.pumpWidget(h.app);
     h.controller.loadFen(evansFen);
     await tester.pump();
 
-    await openSearch(tester);
-    await tester.tap(find.byKey(const Key('voice-button')));
+    await tester.tap(find.byKey(const Key('open-voice')));
     await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
     expect(voice.listened, isTrue);
+    expect(find.byType(SearchScreen), findsOneWidget);
     expect(h.controller.query, 'атака на короля с шахами');
   });
 
-  testWidgets('board gestures: swipe through moves, pull down, draw an arrow', (tester) async {
+  testWidgets('board gestures: swipe through moves, draw an arrow; search opens and closes', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
     await tester.pumpWidget(h.app);
@@ -303,9 +334,7 @@ void main() {
     await tester.pump();
     expect(h.controller.current.san, 'Nc6');
 
-    // Pulling the board down opens the search.
-    await tester.dragFrom(squareCenter(tester, 'd4'), const Offset(0, 150));
-    await settle(tester);
+    await openSearch(tester);
     expect(find.byKey(const Key('query-field')), findsOneWidget);
     await tester.tap(find.byKey(const Key('close-search')));
     await settle(tester);
@@ -334,14 +363,17 @@ void main() {
   testWidgets('variation tree: branches, glyphs, comments, promote, delete; opening name', (tester) async {
     phone(tester);
     final book = OpeningBook.parse(File('assets/openings.tsv').readAsStringSync());
-    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), openings: book);
+    final h = _Harness(
+      fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'),
+      openings: book,
+    );
     h.settings.setEngineEnabled(false);
     await tester.pumpWidget(h.app);
     expect(h.controller.loadPgn('1. e4 e5 (1... c5 2. Nf3) 2. Nf3 {План} Nc6 3. Bc4 Bc5 4. b4 *'), isNull);
     await tester.pump();
 
-    expect(find.text('C51'), findsOneWidget);
-    expect(find.textContaining('Evans Gambit'), findsOneWidget);
+    expect(find.textContaining('C51 ', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Гамбит Эванса', findRichText: true), findsOneWidget);
     expect(find.textContaining('c5', findRichText: true), findsWidgets);
     expect(find.text('План'), findsOneWidget);
 
@@ -354,7 +386,9 @@ void main() {
     expect(c5.children.map((n) => n.san), ['Nf3', 'Nc3']);
 
     // Long press on 1... c5: glyph and promotion.
-    await tester.longPress(find.textContaining('1... c5', findRichText: true).first);
+    await tester.ensureVisible(find.text('c5', findRichText: true).first);
+    await settle(tester);
+    await tester.longPress(find.text('c5', findRichText: true).first);
     await settle(tester);
     await tester.tap(find.byKey(const Key('nag-${Nag.interesting}')));
     await tester.pump();
@@ -365,6 +399,8 @@ void main() {
     expect(h.controller.pgn, contains(r'1. e4 c5 $5'));
 
     // Delete the Sicilian again.
+    await tester.ensureVisible(find.textContaining('c5', findRichText: true).first);
+    await settle(tester);
     await tester.longPress(find.textContaining('c5', findRichText: true).first);
     await settle(tester);
     await tester.tap(find.byKey(const Key('delete-node')));
@@ -397,7 +433,8 @@ void main() {
     await tester.tap(find.byKey(const Key('engine-toggle')));
     await tester.pump();
     expect(h.controller.engineOn, isFalse);
-    expect(find.text('+0.25'), findsNothing);
+    expect(find.text('+0,25'), findsNothing);
+    expect(find.text('Движок выключен'), findsOneWidget);
   });
 
   for (final (name, size, dpr) in [

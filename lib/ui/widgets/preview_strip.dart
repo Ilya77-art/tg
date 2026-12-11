@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/chess/line_validator.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
-import 'board_flight.dart';
+import '../screens/search_screen.dart';
 
 /// The previewed line under the board: its moves (tap to jump) and
 /// actions — play, continue with Stockfish, add to the game, the whole
@@ -22,49 +22,71 @@ class PreviewStrip extends StatelessWidget {
     final masterGame = id != null && c.fragmentFor(id) != null;
     return Container(
       key: const Key('preview-strip'),
-      height: 40,
-      color: AppTheme.accent.withValues(alpha: 0.08),
-      child: Row(
+      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        border: const Border.fromBorderSide(BorderSide(color: AppTheme.blue, width: 2)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(child: _Moves(line: line, ply: c.previewPly, onTap: c.previewGoTo)),
-          _Icon(
-            key: const Key('preview-play'),
-            tooltip: c.autoplaying ? 'Пауза' : 'Проиграть',
-            icon: c.autoplaying ? Icons.pause : Icons.play_arrow,
-            onPressed: c.toggleAutoplay,
+          SizedBox(
+            height: 40,
+            child: _Moves(line: line, ply: c.previewPly, onTap: c.previewGoTo),
           ),
-          if (id != null)
-            extending
-                ? const SizedBox(
-                    width: 36,
-                    child: Center(
-                      child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          Row(
+            children: [
+              if (c.showsResults)
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const Key('back-to-results'),
+                      onPressed: () => SearchScreen.open(context),
+                      icon: const Icon(Icons.arrow_back, size: 20),
+                      label: const Text('К результатам', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
-                  )
-                : _Icon(
-                    key: const Key('extend-line'),
-                    tooltip: 'Досчитать',
-                    icon: Icons.fast_forward,
-                    onPressed: () => c.extendLine(id),
                   ),
-          if (masterGame)
-            _Icon(
-              key: const Key('apply-game'),
-              tooltip: 'Вся партия в дерево',
-              icon: Icons.history_edu,
-              onPressed: () => c.applyMasterGame(id),
-            ),
-          _Icon(
-            key: const Key('apply-preview'),
-            tooltip: 'В партию',
-            icon: Icons.playlist_add,
-            onPressed: line.startFen == c.fen ? c.applyPreview : null,
-          ),
-          _Icon(
-            key: const Key('close-preview'),
-            tooltip: 'Закрыть',
-            icon: Icons.close,
-            onPressed: () => BoardFlight.close(context, c),
+                )
+              else
+                const Spacer(),
+              _Icon(
+                key: const Key('preview-play'),
+                tooltip: c.autoplaying ? 'Пауза' : 'Проиграть',
+                icon: c.autoplaying ? Icons.pause : Icons.play_arrow,
+                onPressed: c.toggleAutoplay,
+              ),
+              if (id != null)
+                extending
+                    ? const SizedBox(
+                        width: 44,
+                        child: Center(
+                          child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
+                        ),
+                      )
+                    : _Icon(
+                        key: const Key('extend-line'),
+                        tooltip: 'Досчитать',
+                        icon: Icons.fast_forward,
+                        onPressed: () => c.extendLine(id),
+                      ),
+              if (masterGame)
+                _Icon(
+                  key: const Key('apply-game'),
+                  tooltip: 'Вся партия в дерево',
+                  icon: Icons.history_edu,
+                  onPressed: () => c.applyMasterGame(id),
+                ),
+              _Icon(
+                key: const Key('apply-preview'),
+                tooltip: 'В партию',
+                icon: Icons.playlist_add,
+                onPressed: line.startFen == c.fen ? c.applyPreview : null,
+              ),
+              _Icon(key: const Key('close-preview'), tooltip: 'Закрыть', icon: Icons.close, onPressed: c.closePreview),
+            ],
           ),
         ],
       ),
@@ -80,13 +102,12 @@ class _Icon extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-        tooltip: tooltip,
-        icon: Icon(icon, size: 20),
-        onPressed: onPressed,
-        visualDensity: VisualDensity.compact,
-        constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        padding: EdgeInsets.zero,
-      );
+    tooltip: tooltip,
+    icon: Icon(icon, size: 26),
+    onPressed: onPressed,
+    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    padding: EdgeInsets.zero,
+  );
 }
 
 class _Moves extends StatefulWidget {
@@ -101,6 +122,23 @@ class _Moves extends StatefulWidget {
 
 class _MovesState extends State<_Moves> {
   final _keys = <int, GlobalKey>{};
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // A card opens the line at its end: show the last moves.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients || widget.ply < widget.line.san.length) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(_Moves old) {
@@ -119,6 +157,7 @@ class _MovesState extends State<_Moves> {
   Widget build(BuildContext context) {
     final line = widget.line;
     return ListView.builder(
+      controller: _scroll,
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       itemCount: line.san.length,
@@ -131,18 +170,16 @@ class _MovesState extends State<_Moves> {
           onTap: () => widget.onTap(i + 1),
           borderRadius: BorderRadius.circular(6),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
             alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: current ? AppTheme.accent.withValues(alpha: 0.3) : null,
-              borderRadius: BorderRadius.circular(6),
-            ),
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            padding: EdgeInsets.symmetric(horizontal: current ? 8 : 4),
+            decoration: BoxDecoration(color: current ? AppTheme.blue : null, borderRadius: BorderRadius.circular(10)),
             child: Text(
               showNo ? '$label ${line.san[i]}' : line.san[i],
               style: AppTheme.notation.copyWith(
-                fontSize: 16.5,
-                color: i < widget.ply ? Colors.white : Colors.white54,
-                fontWeight: current ? FontWeight.w700 : FontWeight.w400,
+                fontSize: 18,
+                color: current ? Colors.white : (i < widget.ply ? AppTheme.ink : AppTheme.faint),
+                fontWeight: current ? FontWeight.w800 : FontWeight.w600,
               ),
             ),
           ),

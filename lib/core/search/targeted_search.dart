@@ -134,6 +134,8 @@ class TargetedSearch {
     LlmProvider? provider,
     CancelToken? cancel,
     void Function(double fraction, TargetedStage stage)? onProgress,
+    void Function(SearchPlan plan)? onPlan,
+    void Function(List<String> san)? onExamine,
   }) async {
     void report(TargetedStage s, double within) {
       final (a, b) = _weights[s]!;
@@ -177,6 +179,7 @@ class TargetedSearch {
       ticker?.cancel();
     }
     checkCancel();
+    onPlan?.call(plan);
     report(TargetedStage.plan, 1);
 
     // 2. Baseline: the engine's own best lines (usually cached).
@@ -245,6 +248,7 @@ class TargetedSearch {
       engineSlots: 0,
     );
     examined.addAll(root.map((c) => c.san));
+    onExamine?.call([for (final c in root) c.san]);
     report(TargetedStage.root, 0);
     lines.addAll(await searchAt(fen, const [], root, TargetedStage.root, 2));
     report(TargetedStage.root, 1);
@@ -304,6 +308,7 @@ class TargetedSearch {
       );
       if (more.isNotEmpty) {
         examined.addAll(more.map((c) => c.san));
+        onExamine?.call([for (final c in more) c.san]);
         report(TargetedStage.widen, 0);
         lines.addAll(
           await searchAt(fen, const [], more, TargetedStage.widen, 4),

@@ -38,28 +38,16 @@ class SettingsScreen extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            child: Text(
-              switch (s.llmMode) {
-                LlmMode.localQwen =>
-                  'Оффлайн: квантованная модель работает на телефоне через llama.cpp. Она превращает запрос в задание для Stockfish: какие темы искать и какие ходы проверить. Интернет не нужен после загрузки.',
-                LlmMode.gemini =>
-                  'Облако: ранжирование и объяснения делает Gemini API по вашему ключу. В сеть уходят только запрос и признаки вариантов (FEN и ходы), Stockfish считает локально.',
-                LlmMode.off =>
-                  'Варианты ранжируются детерминированно по признакам позиции — быстро и без модели, но объяснения шаблонные.',
-              },
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white60),
-            ),
+            child: Text(switch (s.llmMode) {
+              LlmMode.localQwen => 'Оффлайн: квантованная модель работает на телефоне через llama.cpp. Она превращает запрос в задание для Stockfish: какие темы искать и какие ходы проверить. Интернет не нужен после загрузки.',
+              LlmMode.gemini => 'Облако: ранжирование и объяснения делает Gemini API по вашему ключу. В сеть уходят только запрос и признаки вариантов (FEN и ходы), Stockfish считает локально.',
+              LlmMode.off => 'Варианты ранжируются детерминированно по признакам позиции — быстро и без модели, но объяснения шаблонные.',
+            }, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppTheme.muted)),
           ),
           if (s.llmMode == LlmMode.localQwen) const _QwenSection(),
           if (s.llmMode == LlmMode.gemini) const _GeminiSection(),
           const _Header('Результаты поиска'),
-          _SliderTile(
-            title: 'Сценариев в выдаче',
-            value: s.maxResults,
-            min: 3,
-            max: 8,
-            onChanged: s.setMaxResults,
-          ),
+          _SliderTile(title: 'Сценариев в выдаче', value: s.maxResults, min: 3, max: 8, onChanged: s.setMaxResults),
           if (s.llmMode == LlmMode.localQwen)
             _SliderTile(
               title: 'Кандидатов для локальной модели',
@@ -102,10 +90,12 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-        child: Text(text.toUpperCase(),
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppTheme.accent, letterSpacing: 1.1)),
-      );
+    padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+    child: Text(
+      text.toUpperCase(),
+      style: Theme.of(context).textTheme.labelMedium?.copyWith(color: AppTheme.accent, letterSpacing: 1.1),
+    ),
+  );
 }
 
 class _QwenSection extends StatelessWidget {
@@ -140,7 +130,10 @@ class _ModelTile extends StatelessWidget {
     final t = Theme.of(context).textTheme;
     final p = state.progress;
     return Card(
-      color: selected ? AppTheme.accent.withValues(alpha: 0.08) : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppTheme.radius),
+        side: selected ? const BorderSide(color: AppTheme.blue, width: 2.5) : BorderSide.none,
+      ),
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
@@ -154,7 +147,7 @@ class _ModelTile extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(spec.title, style: t.titleSmall),
-                      Text(spec.subtitle, style: t.bodySmall?.copyWith(color: Colors.white60)),
+                      Text(spec.subtitle, style: t.bodySmall?.copyWith(color: AppTheme.muted)),
                     ],
                   ),
                 ),
@@ -178,8 +171,10 @@ class _ModelTile extends StatelessWidget {
                 child: Text(state.error!, style: t.bodySmall?.copyWith(color: AppTheme.bad)),
               ),
             const SizedBox(height: 4),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 4,
               children: [
                 if (state.downloading)
                   TextButton(onPressed: () => models.cancel(spec), child: const Text('Пауза'))
@@ -187,9 +182,11 @@ class _ModelTile extends StatelessWidget {
                   FilledButton.tonalIcon(
                     onPressed: () => models.download(spec),
                     icon: const Icon(Icons.download, size: 18),
-                    label: Text(state.partialBytes > 0
-                        ? 'Продолжить (${(state.partialBytes * 100 / spec.sizeBytes).round()}%)'
-                        : 'Скачать ${spec.sizeLabel}'),
+                    label: Text(
+                      state.partialBytes > 0
+                          ? 'Продолжить (${(state.partialBytes * 100 / spec.sizeBytes).round()}%)'
+                          : 'Скачать ${spec.sizeLabel}',
+                    ),
                   ),
                 if (state.installed || state.partialBytes > 0)
                   TextButton(
@@ -280,15 +277,13 @@ class _GeminiSectionState extends State<_GeminiSection> {
             isExpanded: true,
             initialValue: GeminiProvider.knownModels.contains(s.geminiModel) ? s.geminiModel : null,
             decoration: const InputDecoration(labelText: 'Модель'),
-            items: [
-              for (final m in GeminiProvider.knownModels) DropdownMenuItem(value: m, child: Text(m)),
-            ],
+            items: [for (final m in GeminiProvider.knownModels) DropdownMenuItem(value: m, child: Text(m))],
             onChanged: (v) => s.setGeminiModel(v!),
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              Icon(_hasKey ? Icons.lock : Icons.lock_open, size: 16, color: _hasKey ? AppTheme.good : Colors.white54),
+              Icon(_hasKey ? Icons.lock : Icons.lock_open, size: 16, color: _hasKey ? AppTheme.good : AppTheme.faint),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(_hasKey ? 'Ключ сохранён (Keystore/Keychain)' : 'Ключ не задан', style: t.bodySmall),
@@ -407,11 +402,15 @@ class _LichessSectionState extends State<_LichessSection> {
           Text(
             'Поиск по партиям мастеров идёт через lichess и требует личного токена (lichess.org → '
             'Настройки → API-токены, права не нужны). Токен хранится в Keystore/Keychain.',
-            style: t.bodySmall?.copyWith(color: Colors.white60),
+            style: t.bodySmall?.copyWith(color: AppTheme.muted),
           ),
           Row(
             children: [
-              Icon(_hasToken ? Icons.lock : Icons.lock_open, size: 16, color: _hasToken ? AppTheme.good : Colors.white54),
+              Icon(
+                _hasToken ? Icons.lock : Icons.lock_open,
+                size: 16,
+                color: _hasToken ? AppTheme.good : AppTheme.faint,
+              ),
               const SizedBox(width: 6),
               Expanded(child: Text(_hasToken ? 'Токен сохранён' : 'Токен не задан', style: t.bodySmall)),
               if (_hasToken) TextButton(onPressed: _delete, child: const Text('Удалить')),
@@ -468,7 +467,10 @@ class _SliderTile extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text(title)),
-          Text('$v', style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent)),
+          Text(
+            '$v',
+            style: const TextStyle(fontWeight: FontWeight.w700, color: AppTheme.accent),
+          ),
         ],
       ),
       subtitle: Column(

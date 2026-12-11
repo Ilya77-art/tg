@@ -31,7 +31,7 @@ Future<AnalysisController> _controller() async {
   final settings = AppSettings(store: MemoryKvStore(), cores: 2);
   await settings.setLlmMode(LlmMode.off);
   await settings.setPreset(EnginePreset.custom);
-  await settings.setCustom(multiPv: 4, depth: 14, threads: 2, hashMb: 64);
+  await settings.setCustom(multiPv: 4, depth: 14, threads: 1, hashMb: 64); // one thread: reproducible
   await settings.setEngineEnabled(false);
   final keys = MemoryKeyStore();
   final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));

@@ -571,6 +571,35 @@ class AnalysisController extends ChangeNotifier {
   String? _gameQuery;
   CancelToken? _scanToken;
   (int, int)? _scan;
+  final Set<int> _scanFound = {};
+
+  /// Moments of the running game search as they are found, before the
+  /// neighbours are merged.
+  final List<GameMoment> _liveMoments = [];
+
+  // live details of a running search
+  int? _step;
+  List<String> _examining = const [];
+  String? _reading;
+  bool _readingByModel = false;
+
+  /// Steps of a search in the current position, for the progress cells.
+  static const engineSteps = ['План', 'Лучшие ходы', 'Ходы под запрос', 'Проверка', 'Глубже', 'Ещё ходы', 'Объяснение'];
+
+  /// Index into [engineSteps] of the running step.
+  int? get searchStep => searching ? _step : null;
+
+  /// Moves Stockfish is examining because of the query right now.
+  List<String> get examining => searching ? _examining : const [];
+
+  /// How the query was understood: the model's restatement or the themes
+  /// recognised by the rules (with the side for a whole-game search).
+  String? get reading => _reading;
+  bool get readingByModel => _readingByModel;
+
+  /// Positions (indices among the scanned ones) where the idea was found so
+  /// far in a running whole-game search.
+  Set<int> get scanFound => _scanFound;
 
   SearchScope get scope => _scope;
   SearchPhase get phase => _phase;
@@ -581,6 +610,9 @@ class AnalysisController extends ChangeNotifier {
   MastersPosition? get mastersInfo => _mastersInfo;
   ResultFilters get filters => _filters;
   List<GameMoment>? get moments => _moments;
+
+  /// What the running game search has found so far.
+  List<GameMoment> get liveMoments => List.unmodifiable(_liveMoments);
 
   /// `(done, total)` positions of a running whole-game search.
   (int, int)? get scanProgress => _scan;
@@ -700,6 +732,10 @@ class AnalysisController extends ChangeNotifier {
     _preview = null;
     _percent = 0;
     _stage = null;
+    _step = 0;
+    _examining = const [];
+    _reading = null;
+    _readingByModel = false;
     return token;
   }
 
@@ -740,7 +776,23 @@ class AnalysisController extends ChangeNotifier {
             TargetedStage.verify => SearchPhase.extracting,
             _ => SearchPhase.analysing,
           };
-          _setProgress(f, stage.label);
+          _step = stage.index;
+          final stageText = stage == TargetedStage.root && _examining.isNotEmpty
+              ? '${stage.label}: ${_examining.take(4).join(', ')}'
+              : stage.label;
+          _setProgress(f, stageText);
+        },
+        onPlan: (plan) {
+          if (stale()) return;
+          final meaning = plan.meaning;
+          _readingByModel = meaning != null && meaning.isNotEmpty;
+          _reading = _readingByModel ? meaning : plan.intents.where((i) => !i.negated).map((i) => i.label).join(', ');
+          if (_reading!.isEmpty) _reading = null;
+          notifyListeners();
+        },
+        onExamine: (san) {
+          if (stale()) return;
+          _examining = san;
         },
       );
       if (stale()) return;
@@ -762,6 +814,7 @@ class AnalysisController extends ChangeNotifier {
       }
 
       _phase = SearchPhase.ranking;
+      _step = engineSteps.length - 1;
       _setProgress(0.95, 'Модель объясняет варианты');
       final out = await _matcher.match(
         query: q,
@@ -942,8 +995,16 @@ class AnalysisController extends ChangeNotifier {
     final side = GameSearchService.sideFromQuery(q) ?? (_flipped ? Side.black : Side.white);
     _phase = SearchPhase.scanning;
     _scan = (0, 1);
+    _scanFound.clear();
+    _liveMoments.clear();
     _percent = 0;
     _stage = null;
+    _step = null;
+    _examining = const [];
+    _readingByModel = false;
+    _reading =
+        '${intents.where((i) => !i.negated).map((i) => i.label).join(', ')} · '
+        'сторона: ${side == Side.white ? 'белые' : 'чёрные'}';
     notifyListeners();
     engine.stop();
     final quick = _quickConfig(multiPv: math.min(3, settings.engineConfig.multiPv));
@@ -966,7 +1027,20 @@ class AnalysisController extends ChangeNotifier {
         onProgress: (done, total) {
           if (token.isCancelled) return;
           _scan = (done, total);
+          _examining = const [];
           _setProgress(done / math.max(1, total), 'Stockfish проверяет позиции партии');
+        },
+        onExamine: (san) {
+          if (token.isCancelled || san.isEmpty) return;
+          _examining = san;
+          _stage = 'Stockfish проверяет ходы под запрос: ${san.join(', ')}';
+          notifyListeners();
+        },
+        onFound: (i, m) {
+          if (token.isCancelled) return;
+          _scanFound.add(i);
+          _liveMoments.add(m);
+          notifyListeners();
         },
         cancel: token,
       );

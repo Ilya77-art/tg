@@ -69,7 +69,7 @@ class _ChessLensAppState extends State<ChessLensApp> {
       child: MaterialApp(
         title: 'ChessLens',
         debugShowCheckedModeBanner: false,
-        theme: AppTheme.dark(),
+        theme: AppTheme.light(),
         home: const AnalysisScreen(),
       ),
     );

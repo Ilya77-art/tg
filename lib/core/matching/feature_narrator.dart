@@ -153,7 +153,7 @@ abstract final class FeatureNarrator {
   static String explanation(LineProfile p, {int maxSentences = 4}) {
     final s = <String>[];
     final w = p.moverWhite;
-    s.add('После ${_firstMoves(p, 4)} оценка ${p.score.format()} — ${evalVerdict(p)}.');
+    s.add('После ${_firstMoves(p, 4)} оценка ${_ru(p.score.format())} — ${evalVerdict(p)}.');
 
     for (final sac in p.material.sacrifices) {
       final what = _kindAcc[sac.kind] ?? 'материал';
@@ -166,7 +166,7 @@ abstract final class FeatureNarrator {
       final what = _kindAcc[sac.kind] ?? 'материал';
       final at = sac.atMove != null ? ' ходом ${sac.atMove}' : '';
       s.add('${sideCap(sac.byWhite)} отдают $what$at, но Stockfish не видит компенсации: '
-          'вариант хуже лучшего на ${(p.evalLossCp / 100).toStringAsFixed(1)}.');
+          'вариант хуже лучшего на ${_ru((p.evalLossCp / 100).toStringAsFixed(1))}.');
     }
 
     final enemy = p.king(!w);
@@ -177,7 +177,7 @@ abstract final class FeatureNarrator {
       if (enemy.openFilesNearKing.isNotEmpty) {
         parts.add('открыты линии ${enemy.openFilesNearKing.join(', ')} у короля');
       }
-      if (enemy.zoneAttackers > 0) parts.add('${enemy.zoneAttackers} фигур(ы) атакуют зону короля');
+      if (enemy.zoneAttackers > 0) parts.add('${_pieces(enemy.zoneAttackers)} зону короля');
       s.add('Атака на короля ${sideGen(!w)}${parts.isEmpty ? '' : ': ${parts.join(', ')}'}.');
     }
 
@@ -213,7 +213,7 @@ abstract final class FeatureNarrator {
     s.addAll(planSentences(p));
 
     if (p.evalLossCp >= 120) {
-      s.add('Это на ${(p.evalLossCp / 100).toStringAsFixed(1)} пешки хуже лучшего варианта движка.');
+      s.add('Это на ${_ru((p.evalLossCp / 100).toStringAsFixed(1))} пешки хуже лучшего варианта движка.');
     }
     return s.take(maxSentences).join(' ');
   }
@@ -289,4 +289,15 @@ abstract final class FeatureNarrator {
     if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
     return many;
   }
+}
+
+/// Russian decimal comma: «+0,71».
+String _ru(String number) => number.replaceAll('.', ',');
+
+/// «1 фигура атакует», «3 фигуры атакуют», «5 фигур атакуют».
+String _pieces(int n) {
+  final ten = n % 10, hundred = n % 100;
+  if (ten == 1 && hundred != 11) return '$n фигура атакует';
+  if (ten >= 2 && ten <= 4 && (hundred < 12 || hundred > 14)) return '$n фигуры атакуют';
+  return '$n фигур атакуют';
 }

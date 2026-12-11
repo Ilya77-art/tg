@@ -26,8 +26,29 @@ class BoardView extends StatefulWidget {
   final double size;
   final VoidCallback? onPullDown;
 
+  static const _light = Color(0xFFEEF0F5);
+  static const _dark = Color(0xFF8B99B6);
+
+  /// Paper-blue squares, a yellow last move, Merida pieces.
+  static const colors = ChessboardColorScheme(
+    lightSquare: _light,
+    darkSquare: _dark,
+    background: SolidColorChessboardBackground(lightSquare: _light, darkSquare: _dark),
+    whiteCoordBackground: SolidColorChessboardBackground(lightSquare: _light, darkSquare: _dark, coordinates: true),
+    blackCoordBackground: SolidColorChessboardBackground(
+      lightSquare: _light,
+      darkSquare: _dark,
+      coordinates: true,
+      orientation: Side.black,
+    ),
+    lastMove: HighlightDetails(solidColor: Color(0x8CF7CF32)),
+    selected: HighlightDetails(solidColor: Color(0x662438E7)),
+    validMoves: Color(0x552438E7),
+    validPremoves: Color(0x40203085),
+  );
+
   static const settings = ChessboardSettings(
-    colorScheme: ChessboardColorScheme.blue,
+    colorScheme: colors,
     pieceAssets: PieceSet.meridaAssets,
     enablePremoves: false,
     animationDuration: Duration(milliseconds: 180),
@@ -213,15 +234,17 @@ class _BoardViewState extends State<BoardView> {
     final shapes = <Shape>{..._userShapes};
     final orig = _downSquare, dest = _drawDest;
     if (_drawing && orig != null && dest != null) {
-      shapes.add(orig == dest
-          ? Circle(color: _shapeColor, orig: orig, scale: 0.8)
-          : Arrow(color: _shapeColor, orig: orig, dest: dest, scale: 0.8));
+      shapes.add(
+        orig == dest
+            ? Circle(color: _shapeColor, orig: orig, scale: 0.8)
+            : Arrow(color: _shapeColor, orig: orig, dest: dest, scale: 0.8),
+      );
     }
     final next = _c.previewNextMove;
     if (next != null) {
       final m = Move.parse(next);
       if (m is NormalMove && m.from != m.to) {
-        shapes.add(Arrow(color: AppTheme.accent.withValues(alpha: 0.85), orig: m.from, dest: m.to));
+        shapes.add(Arrow(color: const Color(0xDD2438E7), orig: m.from, dest: m.to));
       }
     } else if (_c.previewLine == null && _c.engineOn && _c.engineLines.isNotEmpty && _userShapes.isEmpty) {
       shapes.addAll(engineArrows([for (final l in _c.engineLines) (l.uci.first, l.score)], fen: _c.fen));
@@ -237,18 +260,18 @@ class _BoardViewState extends State<BoardView> {
     int pov(EngineScore s) => white ? s.sortValue : -s.sortValue;
     final best = pov(moves.first.$2);
     final out = <Arrow>[];
-    final seen = <(Square, Square)>{};
+    // One arrow per square and direction: d2-d3 under d2-d4 is noise.
+    final seen = <(Square, int, int)>{};
     for (var i = 0; i < moves.length; i++) {
       final m = Move.parse(moves[i].$1);
-      if (m is! NormalMove || m.from == m.to || !seen.add((m.from, m.to))) continue;
+      if (m is! NormalMove || m.from == m.to) continue;
+      final df = m.to.file - m.from.file, dr = m.to.rank - m.from.rank;
+      final g = df.abs().gcd(dr.abs());
+      if (!seen.add((m.from, df ~/ g, dr ~/ g))) continue;
       final loss = best - pov(moves[i].$2);
-      final color = switch (loss) {
-        <= 25 => AppTheme.good.withValues(alpha: 0.78),
-        <= 70 => const Color(0xFF7FB8E6).withValues(alpha: 0.68),
-        <= 160 => AppTheme.warn.withValues(alpha: 0.58),
-        _ => AppTheme.bad.withValues(alpha: 0.5),
-      };
-      out.add(Arrow(color: color, orig: m.from, dest: m.to, scale: (0.95 - i * 0.12).clamp(0.4, 0.95)));
+      out.add(
+        Arrow(color: AppTheme.arrowFor(loss), orig: m.from, dest: m.to, scale: (0.95 - i * 0.12).clamp(0.4, 0.95)),
+      );
     }
     return out;
   }
@@ -288,9 +311,18 @@ class _BoardViewState extends State<BoardView> {
 
 /// Small non-interactive board for result cards.
 class MiniBoard extends StatelessWidget {
-  const MiniBoard({super.key, required this.fen, this.lastMove, this.size = 108, this.flipped = false, this.arrow});
+  const MiniBoard({
+    super.key,
+    required this.fen,
+    this.lastMove,
+    this.size = 108,
+    this.flipped = false,
+    this.arrow,
+    this.radius = 12,
+  });
 
   final String fen;
+  final double radius;
   final String? lastMove;
   final String? arrow;
   final double size;
@@ -300,7 +332,7 @@ class MiniBoard extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = arrow == null ? null : Move.parse(arrow!);
     return ClipRRect(
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: BorderRadius.circular(radius),
       child: StaticChessboard(
         size: size,
         orientation: flipped ? Side.black : Side.white,
@@ -308,8 +340,7 @@ class MiniBoard extends StatelessWidget {
         lastMove: lastMove == null ? null : Move.parse(lastMove!),
         settings: StaticChessboardSettings.fromBoardSettings(BoardView.settings).copyWith(enableCoordinates: false),
         shapes: {
-          if (a is NormalMove && a.from != a.to)
-            Arrow(color: AppTheme.accent.withValues(alpha: 0.9), orig: a.from, dest: a.to),
+          if (a is NormalMove && a.from != a.to) Arrow(color: const Color(0xE62438E7), orig: a.from, dest: a.to),
         },
       ),
     );
