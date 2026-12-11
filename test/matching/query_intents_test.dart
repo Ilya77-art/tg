@@ -57,4 +57,11 @@ void main() {
     final i = QueryIntentParser.parse('избежать размена ферзей и вскрыть центр');
     expect(i.map((e) => e.label), containsAll(['сохранить ферзей', 'вскрытие центра']));
   });
+
+  test('everyday wordings: queen a pawn, a bishop shut in by its pawns, an equal position', () {
+    List<String> ids(String q) => [for (final i in QueryIntentParser.parse(q)) i.id];
+    expect(ids('провести пешку в дамки'), contains(Intents.promotion));
+    expect(ids('чтобы у соперника остался слон, запертый своими пешками'), contains(Intents.badBishop));
+    expect(ids('равная позиция'), contains(Intents.equal));
+  });
 }
