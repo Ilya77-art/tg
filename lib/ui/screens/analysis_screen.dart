@@ -18,7 +18,8 @@ import 'search_screen.dart';
 import 'settings_screen.dart';
 
 /// The board screen: what the position is about, the board with the
-/// evaluation bar, the game, Stockfish's lines and «Найти идею».
+/// evaluation bar, Stockfish's lines and the game in two separate panels,
+/// «Найти идею» and the arrows.
 class AnalysisScreen extends StatefulWidget {
   const AnalysisScreen({super.key});
 
@@ -62,7 +63,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     super.dispose();
   }
 
-  void _openSearch({bool listen = false}) => SearchScreen.open(context, listen: listen);
+  void _openSearch() => SearchScreen.open(context);
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +95,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                           const SizedBox(height: 8),
                           PositionHeader(compact: box.maxHeight < 520, onMenu: () => _MenuSheet.show(context)),
                           const PreviewStrip(),
-                          Expanded(child: _content(notation: box.maxHeight * 0.3)),
+                          Expanded(child: _content()),
                           _BottomBar(onSearch: _openSearch),
                         ],
                       ),
@@ -105,18 +106,18 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               // The board as wide as the screen; the header shrinks on short
               // phones so that some of the game stays visible.
               final compact = box.maxHeight < 720;
-              final headerHeight = compact ? 120.0 : 152.0;
+              final headerHeight = compact ? 92.0 : 100.0;
               final size = math.min(
                 box.maxWidth - _BoardWithEval.chrome,
-                box.maxHeight - headerHeight - _BottomBar.height - 110,
+                box.maxHeight - headerHeight - _BottomBar.height - _minContent,
               );
               return Column(
                 children: [
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   PositionHeader(compact: compact, onMenu: () => _MenuSheet.show(context)),
                   _BoardWithEval(size: size),
                   const PreviewStrip(),
-                  Expanded(child: _content(notation: 80)),
+                  Expanded(child: _content()),
                   _BottomBar(onSearch: _openSearch),
                 ],
               );
@@ -127,24 +128,30 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     );
   }
 
-  /// The game (a window of [notation] high around the current move) and,
-  /// scrolling under it, the engine lines and the pawn structure.
-  Widget _content({required double notation}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        MoveTreeView(maxHeight: notation),
-        const Expanded(
-          child: CustomScrollView(
-            key: Key('content'),
-            slivers: [
-              SliverToBoxAdapter(child: EngineLines()),
-              SliverToBoxAdapter(child: StructureCard()),
-              SliverToBoxAdapter(child: SizedBox(height: 16)),
-            ],
-          ),
-        ),
-      ],
+  /// Height left under the board for the two panels on a phone.
+  static const double _minContent = 150;
+
+  /// Two panels that do not mix: Stockfish on top (its lines are about the
+  /// position on the board), the game with its variations under it, next
+  /// to the arrows. Each scrolls on its own; the engine never takes more
+  /// than about half of the place.
+  Widget _content() {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final engineMax = math.max(96.0, math.min(box.maxHeight * 0.5, box.maxHeight - 72));
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const SizedBox(height: 6),
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: engineMax),
+              child: const EngineLines(),
+            ),
+            const SizedBox(height: 8),
+            const Expanded(child: GamePanel()),
+          ],
+        );
+      },
     );
   }
 }
@@ -187,12 +194,12 @@ class _BoardWithEval extends StatelessWidget {
   }
 }
 
-/// ‹ › · Найти идею · 🎤
+/// Найти идею · ‹ ›
 class _BottomBar extends StatelessWidget {
   const _BottomBar({required this.onSearch});
-  final void Function({bool listen}) onSearch;
+  final VoidCallback onSearch;
 
-  static const double height = 88;
+  static const double height = 64;
 
   @override
   Widget build(BuildContext context) {
@@ -204,9 +211,24 @@ class _BottomBar extends StatelessWidget {
     return SizedBox(
       height: height,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
         child: Row(
           children: [
+            Expanded(
+              child: FilledButton.icon(
+                key: const Key('open-search'),
+                onPressed: onSearch,
+                icon: const Icon(Icons.search, size: 22),
+                label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Найти идею')),
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(48),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                  textStyle: AppTheme.big(15, color: Colors.white),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
             _Square(
               key: const Key('nav-back'),
               icon: Icons.chevron_left,
@@ -214,35 +236,13 @@ class _BottomBar extends StatelessWidget {
               onTap: canBack ? () => preview ? c.previewStep(-1) : c.back() : null,
               onLongPress: canBack ? () => preview ? c.previewGoTo(0) : c.toStart() : null,
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
             _Square(
               key: const Key('nav-forward'),
               icon: Icons.chevron_right,
               tooltip: 'Вперёд',
               onTap: canForward ? () => preview ? c.previewStep(1) : c.forward() : null,
               onLongPress: canForward ? () => preview ? c.previewGoTo(line.san.length) : c.toEnd() : null,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('open-search'),
-                onPressed: () => onSearch(),
-                icon: const Icon(Icons.search, size: 28),
-                label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Найти идею')),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(64),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  textStyle: AppTheme.big(18, color: Colors.white),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            _Square(
-              key: const Key('open-voice'),
-              icon: Icons.mic_none,
-              tooltip: 'Спросить голосом',
-              color: AppTheme.blue,
-              onTap: () => onSearch(listen: true),
             ),
           ],
         ),
@@ -252,37 +252,27 @@ class _BottomBar extends StatelessWidget {
 }
 
 class _Square extends StatelessWidget {
-  const _Square({
-    super.key,
-    required this.icon,
-    required this.tooltip,
-    required this.onTap,
-    this.onLongPress,
-    this.color,
-  });
+  const _Square({super.key, required this.icon, required this.tooltip, required this.onTap, this.onLongPress});
   final IconData icon;
   final String tooltip;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null;
-    final c = !enabled ? AppTheme.faint : (color ?? AppTheme.ink);
+    final c = enabled ? AppTheme.ink : AppTheme.faint;
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(14));
     return Tooltip(
       message: tooltip,
       child: Material(
         color: AppTheme.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppTheme.radius),
-          side: BorderSide(color: enabled ? c : AppTheme.line, width: 2.5),
-        ),
+        shape: shape.copyWith(side: BorderSide(color: enabled ? c : AppTheme.line, width: 1.5)),
         child: InkWell(
-          customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppTheme.radius)),
+          customBorder: shape,
           onTap: onTap,
           onLongPress: onLongPress,
-          child: SizedBox(width: 60, height: 64, child: Icon(icon, size: 34, color: c)),
+          child: SizedBox(width: 56, height: 48, child: Icon(icon, size: 28, color: c)),
         ),
       ),
     );

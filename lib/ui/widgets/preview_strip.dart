@@ -22,18 +22,18 @@ class PreviewStrip extends StatelessWidget {
     final masterGame = id != null && c.fragmentFor(id) != null;
     return Container(
       key: const Key('preview-strip'),
-      margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-      padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+      margin: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+      padding: const EdgeInsets.fromLTRB(2, 2, 2, 2),
       decoration: BoxDecoration(
         color: AppTheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: const Border.fromBorderSide(BorderSide(color: AppTheme.blue, width: 2)),
+        borderRadius: BorderRadius.circular(14),
+        border: const Border.fromBorderSide(BorderSide(color: AppTheme.blue, width: 1.5)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            height: 40,
+            height: 32,
             child: _Moves(line: line, ply: c.previewPly, onTap: c.previewGoTo),
           ),
           Row(
@@ -45,7 +45,11 @@ class PreviewStrip extends StatelessWidget {
                     child: TextButton.icon(
                       key: const Key('back-to-results'),
                       onPressed: () => SearchScreen.open(context),
-                      icon: const Icon(Icons.arrow_back, size: 20),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        textStyle: AppTheme.body(13.5, weight: FontWeight.w700),
+                      ),
+                      icon: const Icon(Icons.arrow_back, size: 18),
                       label: const Text('К результатам', maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                   ),
@@ -61,7 +65,7 @@ class PreviewStrip extends StatelessWidget {
               if (id != null)
                 extending
                     ? const SizedBox(
-                        width: 44,
+                        width: 36,
                         child: Center(
                           child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
                         ),
@@ -103,10 +107,11 @@ class _Icon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tooltip,
-    icon: Icon(icon, size: 26),
+    icon: Icon(icon, size: 22),
     onPressed: onPressed,
-    constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+    constraints: const BoxConstraints(minWidth: 38, minHeight: 36),
     padding: EdgeInsets.zero,
+    style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
   );
 }
 
@@ -172,12 +177,12 @@ class _MovesState extends State<_Moves> {
           child: Container(
             alignment: Alignment.center,
             margin: const EdgeInsets.symmetric(vertical: 3),
-            padding: EdgeInsets.symmetric(horizontal: current ? 8 : 4),
-            decoration: BoxDecoration(color: current ? AppTheme.blue : null, borderRadius: BorderRadius.circular(10)),
+            padding: EdgeInsets.symmetric(horizontal: current ? 7 : 3),
+            decoration: BoxDecoration(color: current ? AppTheme.blue : null, borderRadius: BorderRadius.circular(8)),
             child: Text(
               showNo ? '$label ${line.san[i]}' : line.san[i],
               style: AppTheme.notation.copyWith(
-                fontSize: 18,
+                fontSize: 15,
                 color: current ? Colors.white : (i < widget.ply ? AppTheme.ink : AppTheme.faint),
                 fontWeight: current ? FontWeight.w800 : FontWeight.w600,
               ),

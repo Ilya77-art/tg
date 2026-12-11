@@ -18,7 +18,6 @@ import 'package:chess_lens/core/neural/maia.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
 import 'package:chess_lens/core/settings/secure_key_store.dart';
-import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
 import 'package:chess_lens/state/maia_manager.dart';
@@ -208,14 +207,7 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: boundary,
-        child: ChessLensApp(
-          settings: settings,
-          keyStore: keys,
-          models: models,
-          llm: llm,
-          controller: controller,
-          voice: const NoVoiceInput(),
-        ),
+        child: ChessLensApp(settings: settings, keyStore: keys, models: models, llm: llm, controller: controller),
       ),
     );
     expect(controller.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *'), isNull);
@@ -326,7 +318,6 @@ void main() {
           models: models,
           llm: llm,
           controller: controller,
-          voice: const NoVoiceInput(),
           maia: maia,
         ),
       ),

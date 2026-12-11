@@ -16,7 +16,6 @@ import 'core/neural/maia.dart';
 import 'core/settings/app_settings.dart';
 import 'core/settings/kv_store.dart';
 import 'core/settings/secure_key_store.dart';
-import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
 import 'state/llm_registry.dart';
 import 'state/maia_manager.dart';
@@ -66,7 +65,6 @@ Future<void> main() async {
     models: models,
     llm: llm,
     controller: controller,
-    voice: SpeechVoiceInput(),
     maia: maia,
     onDispose: engine.dispose,
   ));

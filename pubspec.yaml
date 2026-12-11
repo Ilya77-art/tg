@@ -46,7 +46,6 @@ dependencies:
   provider: ^6.1.6
   crypto: ^3.0.8
   llamadart_llama_cpp_flutter: ^0.27.1
-  speech_to_text: ^7.5.0
 
 dev_dependencies:
   flutter_test:

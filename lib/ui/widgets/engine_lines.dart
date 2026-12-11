@@ -13,10 +13,13 @@ import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import '../screens/search_screen.dart';
 import 'engine_settings_sheet.dart';
+import 'position_header.dart';
 
-/// Stockfish lines of the current position, one row each: evaluation,
-/// win/draw/loss chances and moves. Tap a line to step through it on the
-/// board.
+/// The engine panel: Stockfish lines of the current position, one row
+/// each (evaluation and moves), what people play (Maia) and the pawn
+/// structure. A tinted tray of its own, so it never mixes with the game
+/// panel under it; the header stays, the rest scrolls inside the place the
+/// screen gives. Tap a line to step through it on the board.
 ///
 /// Rows do not jump around while the engine deepens: the order changes at
 /// most once every [reorderEvery], and rows slide to their new places. A
@@ -25,7 +28,10 @@ import 'engine_settings_sheet.dart';
 class EngineLines extends StatefulWidget {
   const EngineLines({super.key});
 
-  static const rowHeight = 70.0;
+  static const rowHeight = 46.0;
+
+  /// The tray colour: a light blue, unlike the white game panel.
+  static const tray = Color(0xFFE9ECFB);
   static const reorderEvery = Duration(milliseconds: 1200);
 
   @override
@@ -124,100 +130,123 @@ class _EngineLinesState extends State<EngineLines> {
     final best = lines.isEmpty ? null : lines.first.score;
     final white = c.fen.split(' ')[1] == 'w';
 
-    return Column(
+    Widget icon({
+      required String key,
+      required String tooltip,
+      required IconData icon,
+      required VoidCallback? onPressed,
+      Color? color,
+    }) => IconButton(
+      key: Key(key),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: 20,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+      icon: Icon(icon, color: onPressed == null ? null : color),
+    );
+
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(10, 2, 2, 0),
+      child: Row(
+        children: [
+          if (on && c.analysing && _frozen == null)
+            const Padding(
+              padding: EdgeInsets.only(right: 8),
+              child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 5),
+              child: Icon(Icons.memory, size: 16, color: on ? AppTheme.blue : AppTheme.faint),
+            ),
+          if (on && c.linesFromCache && _frozen == null)
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: Tooltip(
+                message: 'Из кэша позиций: эту позицию Stockfish уже считал',
+                child: Icon(Icons.history, key: Key('lines-cached'), size: 16, color: AppTheme.muted),
+              ),
+            ),
+          Expanded(
+            child: Text(
+              status,
+              key: const Key('lines-status'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppTheme.body(12.5, color: AppTheme.ink, weight: FontWeight.w700),
+            ),
+          ),
+          if (on)
+            icon(
+              key: _frozen != null ? 'lines-frozen' : 'lines-lock',
+              tooltip: _frozen != null ? 'Разморозить линии' : 'Заморозить порядок линий',
+              onPressed: lines.isEmpty ? null : () => _toggleFreeze(lines),
+              icon: _frozen != null ? Icons.lock : Icons.lock_open_outlined,
+              color: _frozen != null ? AppTheme.blue : AppTheme.ink,
+            ),
+          if (on)
+            icon(
+              key: 'compare-plans',
+              tooltip: 'Сравнить планы',
+              onPressed: lines.isEmpty
+                  ? null
+                  : () {
+                      c.comparePlans();
+                      SearchScreen.open(context);
+                    },
+              icon: Icons.account_tree_outlined,
+              color: AppTheme.ink,
+            ),
+          if (on)
+            icon(
+              key: 'hunt-novelty',
+              tooltip: 'Найти новинку',
+              onPressed: lines.isEmpty
+                  ? null
+                  : () {
+                      c.huntNovelty();
+                      SearchScreen.open(context);
+                    },
+              icon: Icons.lightbulb_outline,
+              color: AppTheme.ink,
+            ),
+          icon(
+            key: 'engine-toggle',
+            tooltip: on ? 'Выключить движок' : 'Включить движок',
+            onPressed: () => c.setEngineOn(!on),
+            icon: Icons.power_settings_new,
+            color: on ? AppTheme.blue : AppTheme.faint,
+          ),
+          icon(
+            key: 'engine-settings',
+            tooltip: 'Настройки Stockfish',
+            onPressed: () => EngineSettingsSheet.show(context),
+            icon: Icons.tune,
+            color: AppTheme.ink,
+          ),
+        ],
+      ),
+    );
+
+    final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 6, 4),
-          child: Row(
-            children: [
-              if (on && c.analysing && _frozen == null)
-                const Padding(
-                  padding: EdgeInsets.only(right: 10),
-                  child: SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
-                ),
-              if (on && c.linesFromCache && _frozen == null)
-                const Padding(
-                  padding: EdgeInsets.only(right: 6),
-                  child: Tooltip(
-                    message: 'Из кэша позиций: эту позицию Stockfish уже считал',
-                    child: Icon(Icons.history, key: Key('lines-cached'), size: 18, color: AppTheme.muted),
-                  ),
-                ),
-              Expanded(
-                child: Text(
-                  status,
-                  key: const Key('lines-status'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppTheme.body(15, color: AppTheme.muted, weight: FontWeight.w700),
-                ),
-              ),
-              if (on)
-                IconButton(
-                  key: Key(_frozen != null ? 'lines-frozen' : 'lines-lock'),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: _frozen != null ? 'Разморозить линии' : 'Заморозить порядок линий',
-                  onPressed: lines.isEmpty ? null : () => _toggleFreeze(lines),
-                  icon: Icon(
-                    _frozen != null ? Icons.lock : Icons.lock_open_outlined,
-                    color: _frozen != null ? AppTheme.blue : AppTheme.ink,
-                  ),
-                ),
-              if (on)
-                IconButton(
-                  key: const Key('compare-plans'),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Сравнить планы',
-                  onPressed: lines.isEmpty
-                      ? null
-                      : () {
-                          c.comparePlans();
-                          SearchScreen.open(context);
-                        },
-                  icon: const Icon(Icons.account_tree_outlined),
-                ),
-              if (on)
-                IconButton(
-                  key: const Key('hunt-novelty'),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: 'Найти новинку',
-                  onPressed: lines.isEmpty
-                      ? null
-                      : () {
-                          c.huntNovelty();
-                          SearchScreen.open(context);
-                        },
-                  icon: const Icon(Icons.lightbulb_outline),
-                ),
-              IconButton(
-                key: const Key('engine-toggle'),
-                visualDensity: VisualDensity.compact,
-                tooltip: on ? 'Выключить движок' : 'Включить движок',
-                onPressed: () => c.setEngineOn(!on),
-                icon: Icon(Icons.power_settings_new, color: on ? AppTheme.blue : AppTheme.faint),
-              ),
-              IconButton(
-                key: const Key('engine-settings'),
-                visualDensity: VisualDensity.compact,
-                tooltip: 'Настройки Stockfish',
-                icon: const Icon(Icons.tune),
-                onPressed: () => EngineSettingsSheet.show(context),
-              ),
-            ],
-          ),
-        ),
         if (c.whyNotOffer case final offer?)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
             child: Align(
               alignment: Alignment.centerLeft,
               child: ActionChip(
                 key: const Key('why-not-offer'),
-                avatar: const Icon(Icons.help_outline, size: 20, color: AppTheme.red),
+                visualDensity: VisualDensity.compact,
+                backgroundColor: AppTheme.surface,
+                avatar: const Icon(Icons.help_outline, size: 18, color: AppTheme.red),
                 label: Text(
                   'Почему ${SanFormatter.moveLabel(offer.node.parent!.fen, 0)} ${offer.node.san} плохо? '
                   '−${AppTheme.pawns(offer.lossCp)}',
+                  style: AppTheme.body(13, weight: FontWeight.w700),
                 ),
                 onPressed: () {
                   c.whyNotNode(offer.node);
@@ -228,10 +257,10 @@ class _EngineLinesState extends State<EngineLines> {
           ),
         if (c.engineError != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
             child: Text(
               c.engineError!,
-              style: AppTheme.body(15, color: AppTheme.red, weight: FontWeight.w600),
+              style: AppTheme.body(13, color: AppTheme.red, weight: FontWeight.w600),
             ),
           ),
         if (lines.isNotEmpty)
@@ -264,11 +293,30 @@ class _EngineLinesState extends State<EngineLines> {
           )
         else if (on && c.analysing)
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: LinearProgressIndicator(minHeight: 4),
+            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: LinearProgressIndicator(minHeight: 3),
           ),
         if (c.humanMoves case final human?) HumanMovesRow(human: human, onPlay: (uci) => c.playMove(Move.parse(uci)!)),
+        const StructureCard(),
+        const SizedBox(height: 4),
       ],
+    );
+
+    return Container(
+      key: const Key('engine-panel'),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: EngineLines.tray, borderRadius: BorderRadius.circular(16)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          Flexible(
+            child: SingleChildScrollView(key: const Key('content'), child: body),
+          ),
+        ],
+      ),
     );
   }
 
@@ -298,32 +346,34 @@ class _LineRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(6, 0, 6, 5),
       child: Material(
         color: AppTheme.surface,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: selected ? const BorderSide(color: AppTheme.blue, width: 2.5) : BorderSide.none,
+          borderRadius: BorderRadius.circular(12),
+          side: selected ? const BorderSide(color: AppTheme.blue, width: 2) : BorderSide.none,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           key: Key('line-${line.lineId}'),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(8, 7, 12, 7),
+            padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
             child: Row(
               children: [
                 EvalBadge(
                   score: line.score,
+                  width: 62,
+                  fontSize: 13.5,
                   kind: best ? BadgeKind.best : (lossCp <= 120 ? BadgeKind.close : BadgeKind.worse),
                 ),
-                const SizedBox(width: 14),
+                const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     line.formatted(maxPlies: 12),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: AppTheme.notation.copyWith(fontSize: 19),
+                    style: AppTheme.notation.copyWith(fontSize: 15),
                   ),
                 ),
               ],
@@ -340,11 +390,12 @@ enum BadgeKind { best, close, worse }
 /// Evaluation pill: blue for the best line, peach for a close second,
 /// grey for worse moves.
 class EvalBadge extends StatelessWidget {
-  const EvalBadge({super.key, required this.score, this.kind = BadgeKind.best, this.width = 84});
+  const EvalBadge({super.key, required this.score, this.kind = BadgeKind.best, this.width = 84, this.fontSize = 17});
 
   final EngineScore score;
   final BadgeKind kind;
   final double width;
+  final double fontSize;
 
   @override
   Widget build(BuildContext context) {
@@ -358,10 +409,10 @@ class EvalBadge extends StatelessWidget {
       height: double.infinity,
       alignment: Alignment.center,
       padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(width < 70 ? 9 : 12)),
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(AppTheme.eval(score), style: AppTheme.big(17, color: fg)),
+        child: Text(AppTheme.eval(score), style: AppTheme.big(fontSize, color: fg)),
       ),
     );
   }
@@ -422,20 +473,20 @@ class HumanMovesRow extends StatelessWidget {
     final shown = human.moves.take(count).toList();
     return Padding(
       key: const Key('human-moves'),
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
       child: Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
-        spacing: 8,
-        runSpacing: 6,
+        spacing: 6,
+        runSpacing: 4,
         children: [
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.people_alt_outlined, size: 20, color: AppTheme.muted),
-              const SizedBox(width: 6),
+              const Icon(Icons.people_alt_outlined, size: 16, color: AppTheme.muted),
+              const SizedBox(width: 4),
               Text(
                 'Люди ~${human.level.rating}:',
-                style: AppTheme.body(15, color: AppTheme.muted, weight: FontWeight.w700),
+                style: AppTheme.body(12.5, color: AppTheme.muted, weight: FontWeight.w700),
               ),
             ],
           ),
@@ -445,12 +496,12 @@ class HumanMovesRow extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               onTap: () => onPlay(m.$1),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
-                  color: i == 0 ? AppTheme.peach : AppTheme.grey,
+                  color: i == 0 ? AppTheme.peach : AppTheme.surface,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text('${m.$2} ${humanPercent(m.$3)}', style: AppTheme.body(15, weight: FontWeight.w700)),
+                child: Text('${m.$2} ${humanPercent(m.$3)}', style: AppTheme.body(13, weight: FontWeight.w700)),
               ),
             ),
         ],

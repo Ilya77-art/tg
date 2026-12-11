@@ -7,29 +7,128 @@ import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import 'node_actions_sheet.dart';
 
-/// The game with all variations, PGN style: main line in bold,
-/// variations in brackets, comments in italics, glyphs in colour.
-/// Tap a move to go there, long-press it for glyphs, comment, promote or
-/// delete.
-class MoveTreeView extends StatelessWidget {
-  const MoveTreeView({super.key, this.maxHeight});
+/// The game in its own panel under the engine: a header with the size of
+/// the game and the tree, which scrolls on its own and keeps the current
+/// move in sight.
+class GamePanel extends StatelessWidget {
+  const GamePanel({super.key});
 
-  /// Show only a window of the game this tall, scrolled to the current
-  /// move; null — the whole game.
-  final double? maxHeight;
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AnalysisController>();
+    final (moves, variations) = _size(c);
+    return Container(
+      key: const Key('game-panel'),
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppTheme.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppTheme.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+            child: Row(
+              children: [
+                const Icon(Icons.format_list_numbered, size: 16, color: AppTheme.blue),
+                const SizedBox(width: 6),
+                Text('ПАРТИЯ', style: AppTheme.overline.copyWith(fontSize: 12)),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    [
+                      if (moves > 0) '$moves ${_plural(moves, 'ход', 'хода', 'ходов')}',
+                      if (variations > 0) '$variations ${_plural(variations, 'вариант', 'варианта', 'вариантов')}',
+                    ].join(' · '),
+                    key: const Key('game-size'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTheme.body(12, color: AppTheme.muted, weight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: c.hasMoves
+                ? const SingleChildScrollView(key: Key('notation'), child: MoveTreeView())
+                : Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                    child: Text(
+                      'Сделайте ход на доске или загрузите партию через меню ⋮',
+                      style: AppTheme.body(13, color: AppTheme.faint),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Full moves of the main line and the number of variations.
+  static (int, int) _size(AnalysisController c) {
+    var plies = 0;
+    var n = c.tree.root;
+    while (n.children.isNotEmpty) {
+      n = n.children.first;
+      plies++;
+    }
+    var variations = 0;
+    void walk(MoveNode m) {
+      for (final (i, child) in m.children.indexed) {
+        if (i > 0) variations++;
+        walk(child);
+      }
+    }
+
+    walk(c.tree.root);
+    if (plies == 0) return (0, variations);
+    final first = int.tryParse(SanFormatter.moveLabel(c.rootFen, 0).split('.').first) ?? 1;
+    final last = int.tryParse(SanFormatter.moveLabel(c.rootFen, plies - 1).split('.').first) ?? first;
+    return (last - first + 1, variations);
+  }
+
+  static String _plural(int n, String one, String few, String many) {
+    final m10 = n % 10, m100 = n % 100;
+    if (m10 == 1 && m100 != 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+}
+
+/// The game with all variations, PGN style: the main line in bold, each
+/// variation off the main line on its own indented lines with a rule at
+/// the left (deeper ones inside it in brackets), comments in italics,
+/// glyphs in colour. Tap a move to go there, long-press it for glyphs,
+/// comment, promote or delete.
+class MoveTreeView extends StatelessWidget {
+  const MoveTreeView({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
     if (!c.hasMoves) return const SizedBox.shrink();
     final marked = {for (final m in c.moments ?? const []) ?m.played};
-    final tokens = <Widget>[];
     final rootFen = c.rootFen;
+    // Paragraphs: the main line between variations (indent 0) and each
+    // variation off the main line (indent 1).
+    final paragraphs = <(int, List<Widget>)>[(0, <Widget>[])];
+    List<Widget> tokens() => paragraphs.last.$2;
+    void paragraph(int indent) {
+      if (tokens().isEmpty) {
+        paragraphs.last = (indent, paragraphs.last.$2);
+      } else {
+        paragraphs.add((indent, <Widget>[]));
+      }
+    }
 
     void move(MoveNode n, int depth, bool number) {
       final label = SanFormatter.moveLabel(rootFen, n.ply - 1);
       final white = !label.endsWith('...');
-      tokens.add(
+      tokens().add(
         _MoveToken(
           node: n,
           number: white || number ? label : null,
@@ -41,21 +140,21 @@ class MoveTreeView extends StatelessWidget {
     }
 
     void comment(MoveNode n, int depth) {
-      tokens.add(
+      tokens().add(
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
           child: Text(
             n.comment!,
-            style: AppTheme.body(depth == 0 ? 18 : 17, color: AppTheme.muted).copyWith(fontStyle: FontStyle.italic),
+            style: AppTheme.body(depth == 0 ? 14.5 : 13.5, color: AppTheme.muted).copyWith(fontStyle: FontStyle.italic),
           ),
         ),
       );
     }
 
-    void bracket(String b, int depth) => tokens.add(
+    void bracket(String b) => tokens().add(
       Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Text(b, style: AppTheme.body(depth > 1 ? 18 : 20, color: AppTheme.faint)),
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Text(b, style: AppTheme.body(15, color: AppTheme.faint)),
       ),
     );
 
@@ -71,30 +170,49 @@ class MoveTreeView extends StatelessWidget {
           needNumber = true;
         }
         for (final alt in parent.children.skip(1)) {
-          bracket('(', depth + 1);
+          // Off the main line: a block of its own; deeper: in brackets.
+          final block = depth == 0;
+          if (block) {
+            paragraph(1);
+          } else {
+            bracket('(');
+          }
           move(alt, depth + 1, true);
           if (alt.comment != null) comment(alt, depth + 1);
           line(alt, depth + 1, alt.comment != null);
-          bracket(')', depth + 1);
+          if (block) {
+            paragraph(0);
+          } else {
+            bracket(')');
+          }
           needNumber = true;
         }
         parent = main;
       }
     }
 
-    if (c.current.isRoot) {
-      tokens.add(const _StartToken());
-    }
+    if (c.current.isRoot) tokens().add(const _StartToken());
     line(c.tree.root, 0, true);
-    final body = Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, runSpacing: 2, children: tokens),
-    );
-    if (maxHeight == null) return body;
-    return ConstrainedBox(
-      key: const Key('notation'),
-      constraints: BoxConstraints(maxHeight: maxHeight!),
-      child: SingleChildScrollView(child: body),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 2, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (indent, row)) in paragraphs.indexed)
+            if (row.isNotEmpty)
+              indent == 0
+                  ? Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: row)
+                  : Container(
+                      key: Key('variation-$i'),
+                      margin: const EdgeInsets.fromLTRB(10, 2, 0, 2),
+                      padding: const EdgeInsets.only(left: 6),
+                      decoration: const BoxDecoration(
+                        border: Border(left: BorderSide(color: AppTheme.line, width: 3)),
+                      ),
+                      child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: row),
+                    ),
+        ],
+      ),
     );
   }
 }
@@ -104,9 +222,9 @@ class _StartToken extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: 8,
-    height: 26,
-    margin: const EdgeInsets.only(right: 6),
+    width: 6,
+    height: 20,
+    margin: const EdgeInsets.only(left: 4, right: 4),
     decoration: BoxDecoration(color: AppTheme.blue, borderRadius: BorderRadius.circular(4)),
   );
 }
@@ -165,20 +283,20 @@ class _MoveTokenState extends State<_MoveToken> {
     final c = context.read<AnalysisController>();
     final main = widget.depth == 0;
     final nag = n.assessment;
-    final size = main ? 20.0 : 18.0;
+    final size = main ? 16.5 : 14.5;
     final current = widget.current;
     final ink = current ? Colors.white : (main ? AppTheme.ink : AppTheme.muted);
     final number = widget.number;
     final move = InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(9),
       onTap: () => c.goTo(n),
       onLongPress: () => NodeActionsSheet.show(context, n),
       child: Container(
-        padding: EdgeInsets.symmetric(horizontal: current ? 9 : 3, vertical: 4),
+        padding: EdgeInsets.symmetric(horizontal: current ? 7 : 3, vertical: 2),
         decoration: BoxDecoration(
           color: current ? AppTheme.blue : null,
-          borderRadius: BorderRadius.circular(12),
-          border: widget.marked ? const Border(bottom: BorderSide(color: AppTheme.orange, width: 3)) : null,
+          borderRadius: BorderRadius.circular(9),
+          border: widget.marked ? const Border(bottom: BorderSide(color: AppTheme.orange, width: 2.5)) : null,
         ),
         child: Text.rich(
           TextSpan(

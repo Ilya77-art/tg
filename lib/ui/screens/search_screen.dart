@@ -8,33 +8,29 @@ import 'package:provider/provider.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/masters/lichess_masters.dart';
 import '../../core/matching/result_filters.dart';
-import '../../core/voice/voice_input.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../theme.dart';
 import '../widgets/result_cards.dart';
 
-/// «Поиск по описанию»: where to look, the query (typed or spoken), the
+/// «Поиск по описанию»: where to look, the typed query, the
 /// progress of a running search in big figures and the found results.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.listen = false, this.edit = false});
-
-  /// Start listening to the microphone right away.
-  final bool listen;
+  const SearchScreen({super.key, this.edit = false});
 
   /// Show the query field even if there are results.
   final bool edit;
 
-  static Future<void> open(BuildContext context, {bool listen = false, bool edit = false}) =>
-      push(Navigator.of(context), context.read<AnalysisController>(), listen: listen, edit: edit);
+  static Future<void> open(BuildContext context, {bool edit = false}) =>
+      push(Navigator.of(context), context.read<AnalysisController>(), edit: edit);
 
   /// [open] from a context that is going away (a closing sheet).
-  static Future<void> push(NavigatorState navigator, AnalysisController c, {bool listen = false, bool edit = false}) {
+  static Future<void> push(NavigatorState navigator, AnalysisController c, {bool edit = false}) {
     return navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ChangeNotifierProvider.value(
           value: c,
-          child: SearchScreen(listen: listen, edit: edit),
+          child: SearchScreen(edit: edit),
         ),
       ),
     );
@@ -74,18 +70,8 @@ class _SearchScreenState extends State<SearchScreen> {
   late final AnalysisController _c = context.read<AnalysisController>();
   late final TextEditingController _query = TextEditingController(text: _c.showsResults ? _c.query : '');
   late bool _editing = widget.edit || !_c.showsResults;
-  bool _listening = false;
-  VoiceInput? _voice;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.listen) WidgetsBinding.instance.addPostFrameCallback((_) => _toggleVoice());
-  }
-
   @override
   void dispose() {
-    if (_listening) _voice?.stop();
     _query.dispose();
     super.dispose();
   }
@@ -98,41 +84,6 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() => _editing = false);
     _c.setFilters(ResultFilters.none);
     _c.search(q);
-  }
-
-  Future<void> _toggleVoice() async {
-    final voice = _voice ??= context.read<VoiceInput>();
-    if (_listening) {
-      await voice.stop();
-      if (mounted) setState(() => _listening = false);
-      return;
-    }
-    final messenger = ScaffoldMessenger.of(context);
-    if (!await voice.initialize()) {
-      messenger.showSnackBar(const SnackBar(content: Text('Распознавание речи недоступно')));
-      return;
-    }
-    if (!mounted) return;
-    setState(() {
-      _listening = true;
-      _editing = true;
-    });
-    await voice.listen(
-      onText: (text, isFinal) {
-        if (!mounted) return;
-        _query.value = TextEditingValue(
-          text: text,
-          selection: TextSelection.collapsed(offset: text.length),
-        );
-        if (isFinal) {
-          setState(() => _listening = false);
-          if (text.trim().isNotEmpty) _submit();
-        }
-      },
-      onDone: () {
-        if (mounted) setState(() => _listening = false);
-      },
-    );
   }
 
   @override
@@ -185,13 +136,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 slivers: [
                   if (editing)
                     SliverToBoxAdapter(
-                      child: _QueryInput(
-                        controller: _query,
-                        scope: c.scope,
-                        listening: _listening,
-                        onSubmit: _submit,
-                        onVoice: _toggleVoice,
-                      ),
+                      child: _QueryInput(controller: _query, scope: c.scope, onSubmit: _submit),
                     )
                   else
                     SliverToBoxAdapter(
@@ -277,19 +222,11 @@ class ScopeSegments extends StatelessWidget {
 }
 
 class _QueryInput extends StatelessWidget {
-  const _QueryInput({
-    required this.controller,
-    required this.scope,
-    required this.listening,
-    required this.onSubmit,
-    required this.onVoice,
-  });
+  const _QueryInput({required this.controller, required this.scope, required this.onSubmit});
 
   final TextEditingController controller;
   final SearchScope scope;
-  final bool listening;
   final void Function([String?]) onSubmit;
-  final VoidCallback onVoice;
 
   @override
   Widget build(BuildContext context) {
@@ -301,45 +238,21 @@ class _QueryInput extends StatelessWidget {
           TextField(
             key: const Key('query-field'),
             controller: controller,
-            autofocus: !listening,
+            autofocus: true,
             minLines: 2,
             maxLines: 4,
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => onSubmit(),
             style: AppTheme.body(20, weight: FontWeight.w700),
-            decoration: InputDecoration(hintText: listening ? 'Говорите…' : SearchScreen.hints[scope]),
+            decoration: InputDecoration(hintText: SearchScreen.hints[scope]),
           ),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  key: const Key('search-button'),
-                  onPressed: () => onSubmit(),
-                  icon: const Icon(Icons.search, size: 26),
-                  label: const Text('Найти'),
-                  style: FilledButton.styleFrom(minimumSize: const Size(64, 60)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              SizedBox(
-                width: 64,
-                height: 60,
-                child: OutlinedButton(
-                  key: const Key('voice-button'),
-                  onPressed: onVoice,
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    side: BorderSide(color: listening ? AppTheme.red : AppTheme.blue, width: 2.5),
-                  ),
-                  child: Icon(
-                    listening ? Icons.graphic_eq : Icons.mic_none,
-                    size: 28,
-                    color: listening ? AppTheme.red : AppTheme.blue,
-                  ),
-                ),
-              ),
-            ],
+          FilledButton.icon(
+            key: const Key('search-button'),
+            onPressed: () => onSubmit(),
+            icon: const Icon(Icons.search, size: 22),
+            label: const Text('Найти'),
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           ),
           const SizedBox(height: 18),
           Text(

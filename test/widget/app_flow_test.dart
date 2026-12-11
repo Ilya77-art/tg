@@ -16,7 +16,6 @@ import 'package:chess_lens/core/neural/maia.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
 import 'package:chess_lens/core/settings/secure_key_store.dart';
-import 'package:chess_lens/core/voice/voice_input.dart';
 import 'package:chess_lens/state/analysis_controller.dart';
 import 'package:chess_lens/state/llm_registry.dart';
 import 'package:chess_lens/state/maia_manager.dart';
@@ -58,30 +57,9 @@ List<String> _engineLines(String fen) {
   ];
 }
 
-class _FakeVoice implements VoiceInput {
-  _FakeVoice(this.phrase);
-  final String phrase;
-  bool listened = false;
-
-  @override
-  Future<bool> initialize() async => true;
-
-  @override
-  Future<void> listen({required void Function(String text, bool isFinal) onText, void Function()? onDone}) async {
-    listened = true;
-    onText(phrase.split(' ').first, false);
-    onText(phrase, true);
-    onDone?.call();
-  }
-
-  @override
-  Future<void> stop() async {}
-}
-
 class _Harness {
   _Harness({
     required LlmProvider fakeLlm,
-    VoiceInput voice = const NoVoiceInput(),
     OpeningBook? openings,
     bool maia = false,
     List<String> Function(String fen) lines = _engineLines,
@@ -121,7 +99,6 @@ class _Harness {
       models: models,
       llm: llm,
       controller: controller,
-      voice: voice,
       maia: human,
     );
   }
@@ -387,23 +364,59 @@ void main() {
     expect(find.text('атака на короля с шахами'), findsOneWidget);
   });
 
-  testWidgets('the microphone at the bottom opens the search listening and searches', (tester) async {
+  testWidgets('the engine and the game sit in two panels; variations get their own lines; arrows on the right', (
+    tester,
+  ) async {
     phone(tester);
-    final voice = _FakeVoice('атака на короля с шахами');
-    final h = _Harness(
-      fakeLlm: FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer)),
-      voice: voice,
-    );
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
     await tester.pumpWidget(h.app);
-    h.controller.loadFen(evansFen);
+    expect(h.controller.loadPgn('1. e4 e5 2. Nf3 (2. f4 exf4 3. Nf3 (3. Bc4 Qh4+)) 2... Nc6 3. Bb5 a6 *'), isNull);
     await tester.pump();
 
-    await tester.tap(find.byKey(const Key('open-voice')));
-    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
-    await settle(tester);
-    expect(voice.listened, isTrue);
-    expect(find.byType(SearchScreen), findsOneWidget);
-    expect(h.controller.query, 'атака на короля с шахами');
+    final engine = tester.getRect(find.byKey(const Key('engine-panel')));
+    final game = tester.getRect(find.byKey(const Key('game-panel')));
+    final board = tester.getRect(find.byKey(const Key('main-board')));
+    // The engine right under the board, the game under the engine; they
+    // do not overlap.
+    expect(engine.top, greaterThan(board.bottom - 1));
+    expect(game.top, greaterThanOrEqualTo(engine.bottom));
+    expect(
+      find.descendant(of: find.byKey(const Key('engine-panel')), matching: find.byKey(const Key('lines-status'))),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: find.byKey(const Key('game-panel')), matching: find.byKey(const Key('notation'))),
+      findsOneWidget,
+    );
+    expect(find.text('3 хода · 2 варианта'), findsOneWidget);
+
+    // 2. f4 off the main line is a block of its own (with 3. Bc4 inside it
+    // in brackets), between 2. Nf3 and 2... Nc6.
+    final blocks = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('variation-'),
+    );
+    expect(blocks, findsOneWidget);
+    final variation = blocks.first;
+    expect(find.descendant(of: variation, matching: find.text('f4')), findsOneWidget);
+    expect(find.descendant(of: variation, matching: find.text('Bc4')), findsOneWidget);
+    expect(find.descendant(of: variation, matching: find.text('Nc6')), findsNothing);
+    final block = tester.getRect(variation);
+    expect(tester.getRect(find.text('Nf3').first).bottom, lessThanOrEqualTo(block.top + 1));
+    expect(tester.getRect(find.text('Nc6')).top, greaterThanOrEqualTo(block.bottom - 1));
+
+    // A tap in the variation goes there.
+    await tester.tap(find.descendant(of: variation, matching: find.text('f4')));
+    await tester.pump();
+    expect(h.controller.current.san, 'f4');
+
+    // «Найти идею» on the left, the arrows on the right; no microphone.
+    final search = tester.getRect(find.byKey(const Key('open-search')));
+    final back = tester.getRect(find.byKey(const Key('nav-back')));
+    final forward = tester.getRect(find.byKey(const Key('nav-forward')));
+    expect(back.left, greaterThan(search.right));
+    expect(forward.left, greaterThan(back.right));
+    expect(find.byIcon(Icons.mic_none), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('board gestures: swipe through moves, draw an arrow; search opens and closes', (tester) async {

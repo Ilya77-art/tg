@@ -32,7 +32,7 @@ class PositionHeader extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 4, 0),
+          padding: const EdgeInsets.fromLTRB(16, 0, 2, 0),
           child: Row(
             children: [
               // The opening first; the material goes under it when both
@@ -41,7 +41,7 @@ class PositionHeader extends StatelessWidget {
                 child: Wrap(
                   alignment: WrapAlignment.spaceBetween,
                   crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
+                  spacing: 10,
                   children: [
                     _Title(eco: opening?.eco, name: opening?.title ?? label ?? _fallback(c), compact: compact),
                     Text(
@@ -49,7 +49,7 @@ class PositionHeader extends StatelessWidget {
                       key: const Key('material'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.body(compact ? 14 : 16, color: AppTheme.muted, weight: FontWeight.w600),
+                      style: AppTheme.body(compact ? 12 : 13, color: AppTheme.muted, weight: FontWeight.w600),
                     ),
                   ],
                 ),
@@ -58,6 +58,8 @@ class PositionHeader extends StatelessWidget {
                 IconButton(
                   key: const Key('menu'),
                   tooltip: 'Меню',
+                  visualDensity: VisualDensity.compact,
+                  iconSize: 22,
                   onPressed: onMenu,
                   icon: const Icon(Icons.more_vert),
                 ),
@@ -66,28 +68,27 @@ class PositionHeader extends StatelessWidget {
         ),
         if (opening != null && label != null)
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
             child: Text(
               label,
               key: const Key('game-label'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: AppTheme.body(15, color: AppTheme.muted),
+              style: AppTheme.body(12.5, color: AppTheme.muted),
             ),
           ),
-        SizedBox(height: compact ? 6 : 10),
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           child: tb != null ? _TablebaseCard(verdict: tb, compact: compact) : _Chances(wdl: wdl, compact: compact),
         ),
         Padding(
-          padding: EdgeInsets.fromLTRB(16, compact ? 4 : 8, 16, compact ? 4 : 8),
+          padding: const EdgeInsets.fromLTRB(16, 3, 16, 4),
           child: Text(
             _source(c, context.watch<AppSettings>()),
             key: const Key('eval-source'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.body(compact ? 13.5 : 15, color: AppTheme.muted, weight: FontWeight.w600),
+            style: AppTheme.body(compact ? 11.5 : 12, color: AppTheme.muted, weight: FontWeight.w600, height: 1.2),
           ),
         ),
       ],
@@ -147,7 +148,7 @@ class _Title extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final size = compact ? 17.0 : 20.0;
+    final size = compact ? 14.0 : 15.5;
     return Text.rich(
       key: const Key('opening'),
       TextSpan(
@@ -166,7 +167,7 @@ class _Title extends StatelessWidget {
   }
 }
 
-/// Three tiles: White, draw, Black.
+/// Three slim tiles across the width: White, draw, Black.
 class _Chances extends StatelessWidget {
   const _Chances({required this.wdl, required this.compact});
   final Wdl? wdl;
@@ -175,31 +176,29 @@ class _Chances extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = wdl?.percent;
-    String v(int? x) => x == null ? '—' : '$x %';
-    return IntrinsicHeight(
+    String v(int? x) => x == null ? '—' : '$x %';
+    return Row(
       key: const Key('chances'),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(
-            child: _Tile(label: 'Белые', value: v(p?.$1), kind: _TileKind.white, compact: compact),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _Tile(label: 'Ничья', value: v(p?.$2), kind: _TileKind.draw, compact: compact),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: _Tile(label: 'Чёрные', value: v(p?.$3), kind: _TileKind.black, compact: compact),
-          ),
-        ],
-      ),
+      children: [
+        Expanded(
+          child: _Tile(label: 'Белые', value: v(p?.$1), kind: _TileKind.white, compact: compact),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _Tile(label: 'Ничья', value: v(p?.$2), kind: _TileKind.draw, compact: compact),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: _Tile(label: 'Чёрные', value: v(p?.$3), kind: _TileKind.black, compact: compact),
+        ),
+      ],
     );
   }
 }
 
 enum _TileKind { white, draw, black }
 
+/// «Белые 48 %» on one line.
 class _Tile extends StatelessWidget {
   const _Tile({required this.label, required this.value, required this.kind, required this.compact});
   final String label;
@@ -210,34 +209,41 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (bg, fg, sub, border) = switch (kind) {
-      _TileKind.white => (AppTheme.surface, AppTheme.ink, AppTheme.muted, AppTheme.outline),
+      _TileKind.white => (
+        AppTheme.surface,
+        AppTheme.ink,
+        AppTheme.muted,
+        const BorderSide(color: AppTheme.ink, width: 1.5),
+      ),
       _TileKind.draw => (AppTheme.grey, AppTheme.ink, AppTheme.muted, BorderSide.none),
       _TileKind.black => (AppTheme.ink, Colors.white, const Color(0xFFB9BCC6), BorderSide.none),
     };
     return Container(
-      constraints: BoxConstraints(minHeight: compact ? 54 : 72),
-      padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 14, vertical: compact ? 6 : 8),
+      height: compact ? 28 : 32,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(compact ? 14 : 18),
+        borderRadius: BorderRadius.circular(10),
         border: Border.fromBorderSide(border),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            label,
-            style: AppTheme.body(compact ? 12.5 : 14.5, color: sub, weight: FontWeight.w600, height: 1.1),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(
+                text: '$label  ',
+                style: AppTheme.body(compact ? 11.5 : 12, color: sub, weight: FontWeight.w600, height: 1),
+              ),
+              TextSpan(
+                text: value,
+                style: AppTheme.big(compact ? 13 : 14.5, color: fg),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(value, style: AppTheme.big(compact ? 18 : 24, color: fg)),
-          ),
-        ],
+          maxLines: 1,
+        ),
       ),
     );
   }
@@ -254,11 +260,11 @@ class _TablebaseCard extends StatelessWidget {
     final dark = verdict.whiteWins == false;
     return Container(
       key: const Key('tablebase'),
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: compact ? 8 : 12),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: dark ? AppTheme.ink : AppTheme.surface,
-        borderRadius: BorderRadius.circular(18),
-        border: dark ? null : const Border.fromBorderSide(AppTheme.outline),
+        borderRadius: BorderRadius.circular(10),
+        border: dark ? null : const Border.fromBorderSide(BorderSide(color: AppTheme.ink, width: 1.5)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -267,18 +273,18 @@ class _TablebaseCard extends StatelessWidget {
             verdict.describe(),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: AppTheme.big(compact ? 15 : 17, color: dark ? Colors.white : AppTheme.ink),
+            style: AppTheme.big(compact ? 13 : 14, color: dark ? Colors.white : AppTheme.ink),
           ),
           if (fortress != null)
             Padding(
-              padding: const EdgeInsets.only(top: 4),
+              padding: const EdgeInsets.only(top: 2),
               child: Text(
                 fortress,
                 key: const Key('fortress'),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: AppTheme.body(
-                  15,
+                  13,
                   color: dark ? const Color(0xFF9DA8FF) : AppTheme.blue,
                   weight: FontWeight.w700,
                 ),
@@ -302,16 +308,16 @@ class StructureCard extends StatelessWidget {
     final white = Setup.parseFen(c.fen).turn == Side.white;
     return Container(
       key: const Key('structure'),
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-      padding: const EdgeInsets.fromLTRB(18, 14, 18, 16),
-      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(AppTheme.radius)),
+      margin: const EdgeInsets.fromLTRB(6, 2, 6, 2),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('СТРУКТУРА', style: AppTheme.overline),
-          const SizedBox(height: 4),
-          Text(s.name, style: AppTheme.body(19, weight: FontWeight.w800)),
-          const SizedBox(height: 4),
+          Text('СТРУКТУРА', style: AppTheme.overline.copyWith(fontSize: 11.5)),
+          const SizedBox(height: 2),
+          Text(s.name, style: AppTheme.body(15, weight: FontWeight.w800)),
+          const SizedBox(height: 2),
           Text.rich(
             TextSpan(
               children: [
@@ -322,7 +328,7 @@ class StructureCard extends StatelessWidget {
                 TextSpan(text: white ? s.whitePlan : s.blackPlan),
               ],
             ),
-            style: AppTheme.body(16.5, color: AppTheme.muted),
+            style: AppTheme.body(13.5, color: AppTheme.muted),
           ),
         ],
       ),
