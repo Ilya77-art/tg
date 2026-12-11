@@ -1,5 +1,6 @@
 package app.porcia.ui.photo
 
+import app.porcia.ui.components.PlateIcons
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -101,7 +102,7 @@ private fun MarkupScaffold(
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(Color(0xFF14120F))) {
             Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = "Закрыть", tint = Color.White) }
+                IconButton(onClick = onDismiss) { Icon(PlateIcons.Close, contentDescription = "Закрыть", tint = Color.White) }
                 Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium)
             }
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp)) {

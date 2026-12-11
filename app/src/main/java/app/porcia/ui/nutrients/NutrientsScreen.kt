@@ -300,9 +300,9 @@ private fun StatusLabel(status: NutrientStatus) {
     if (status == NutrientStatus.NONE) return
     val hue = status.hue
     val icon = when (status) {
-        NutrientStatus.GOOD -> Icons.Outlined.Check
-        NutrientStatus.CLOSE, NutrientStatus.LOW -> Icons.Outlined.Info
-        else -> Icons.Outlined.WarningAmber
+        NutrientStatus.GOOD -> PlateIcons.Check
+        NutrientStatus.CLOSE, NutrientStatus.LOW -> PlateIcons.Info
+        else -> PlateIcons.Warning
     }
     Pill(status.label, icon, hue.container, hue.content)
 }

@@ -1,5 +1,6 @@
 package app.porcia.ui.food
 
+import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.theme.heavyFling
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
@@ -77,9 +78,9 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
                         onValueChange = { query = it.take(40) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                        leadingIcon = { Icon(PlateIcons.Search, contentDescription = null) },
                         trailingIcon = if (query.isNotEmpty()) {
-                            { IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, contentDescription = "Очистить") } }
+                            { IconButton(onClick = { query = "" }) { Icon(PlateIcons.Close, contentDescription = "Очистить") } }
                         } else {
                             null
                         },

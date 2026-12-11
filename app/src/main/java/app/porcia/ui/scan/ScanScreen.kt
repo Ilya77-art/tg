@@ -1,5 +1,6 @@
 package app.porcia.ui.scan
 
+import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
 import app.porcia.ui.sheet.sheetBarInsets
@@ -366,7 +367,7 @@ fun ScanScreen(
                         }
                         if (failure == null) {
                             OutlinedButton(onClick = photo, modifier = Modifier.weight(1f).height(52.dp)) {
-                                Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(PlateIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
                                 Text("По фото")
                             }
@@ -446,7 +447,7 @@ private fun FailurePanel(failure: ScanFailure, onPhoto: () -> Unit, onGallery: (
             },
         )
         Button(onClick = onPhoto, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Icon(Icons.Outlined.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+            Icon(PlateIcons.Camera, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text("Сфотографировать штрихкод")
         }

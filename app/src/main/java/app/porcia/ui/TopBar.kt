@@ -151,9 +151,12 @@ internal fun MainTopBar(
     profileBadge: Boolean = false,
     /** 0 — шапка на месте, 1 — спрятана (листают вниз). */
     hide: () -> Float = { 0f },
+    /** Насколько видна линия под шапкой: 0 — у начала списка, 1 — содержимое под шапкой. */
+    edge: () -> Float = { 0f },
     leading: @Composable (compact: Boolean) -> Unit = {},
 ) {
     val bg = MaterialTheme.colorScheme.background
+    val hairline = MaterialTheme.colorScheme.outlineVariant
     val statusTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val haptics = LocalHapticFeedback.current
     BoxWithConstraints(
@@ -176,6 +179,18 @@ internal fun MainTopBar(
                     ),
                     size = Size(size.width, end),
                 )
+                // Линия-граница в полпикселя, как в iOS: появляется, только когда под шапкой есть
+                // содержимое, и уходит вместе с шапкой. Без тени и без смены фона.
+                val e = edge() * (1f - p)
+                if (e > 0.01f) {
+                    val y = solid + TopBarHeight.toPx()
+                    drawLine(
+                        hairline.copy(alpha = hairline.alpha * e),
+                        start = androidx.compose.ui.geometry.Offset(0f, y),
+                        end = androidx.compose.ui.geometry.Offset(size.width, y),
+                        strokeWidth = (0.5.dp.toPx()).coerceAtLeast(1f),
+                    )
+                }
             }
             .statusBarsPadding(),
     ) {

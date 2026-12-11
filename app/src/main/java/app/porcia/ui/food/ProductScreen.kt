@@ -751,7 +751,7 @@ fun ProductScreen(
                         // Блюдо по рецепту правят в редакторе рецепта: цифры на 100 г считаются из ингредиентов.
                         val recipe = p.recipe != null && onEditRecipe != null
                         IconButton(onClick = { if (recipe) onEditRecipe?.invoke(p.id) else vm.edit() }) {
-                            Icon(Icons.Outlined.Edit, contentDescription = if (recipe) "Изменить рецепт" else "Исправить данные продукта")
+                            Icon(PlateIcons.Pencil, contentDescription = if (recipe) "Изменить рецепт" else "Исправить данные продукта")
                         }
                     }
                 },

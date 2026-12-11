@@ -273,7 +273,7 @@ private fun Answer(
                 onClick = { onToggle(pick) },
                 modifier = Modifier.height(40.dp),
                 leadingIcon = {
-                    Icon(if (selected) Icons.Outlined.Check else Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(if (selected) PlateIcons.Check else PlateIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
                 },
                 label = {
                     Text(pick.food!!.name)
@@ -294,7 +294,7 @@ private fun Answer(
             AssistChip(
                 onClick = { onSearch(pick.query) },
                 modifier = Modifier.height(40.dp),
-                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                leadingIcon = { Icon(PlateIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp)) },
                 label = { Text("Найти «${pick.query.lowercase()}»") },
             )
         }

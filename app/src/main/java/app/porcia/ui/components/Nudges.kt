@@ -49,9 +49,9 @@ val Priority.hue: Hue
 
 val Priority.icon: ImageVector
     get() = when (this) {
-        Priority.HIGH -> Icons.Outlined.WarningAmber
-        Priority.MEDIUM -> Icons.Outlined.Info
-        Priority.LOW -> Icons.Outlined.Check
+        Priority.HIGH -> PlateIcons.Warning
+        Priority.MEDIUM -> PlateIcons.Info
+        Priority.LOW -> PlateIcons.Check
     }
 
 /** Тон подсказки → оттенок: хорошо — шалфей, идея — ягода, осторожно — шафран. */
@@ -66,9 +66,9 @@ val TipTone.hue: Hue
 
 val TipTone.icon: ImageVector
     get() = when (this) {
-        TipTone.GOOD -> Icons.Outlined.Check
+        TipTone.GOOD -> PlateIcons.Check
         TipTone.IDEA -> PlateIcons.Advice
-        TipTone.CAUTION -> Icons.Outlined.WarningAmber
+        TipTone.CAUTION -> PlateIcons.Warning
     }
 
 /**
@@ -124,9 +124,9 @@ fun LevelPill(level: Level, modifier: Modifier = Modifier) {
         Level.HIGH_RISK -> cs.error to cs.onError
     }
     val icon = when (level) {
-        Level.GOOD -> Icons.Outlined.Check
-        Level.WATCH -> Icons.Outlined.Info
-        else -> Icons.Outlined.WarningAmber
+        Level.GOOD -> PlateIcons.Check
+        Level.WATCH -> PlateIcons.Info
+        else -> PlateIcons.Warning
     }
     Pill(level.label, icon, bg, fg, modifier)
 }

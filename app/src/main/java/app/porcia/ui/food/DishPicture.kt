@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.porcia.container
 import app.porcia.data.db.ProductEntity
-import app.porcia.ui.diary.foodEmoji
+import app.porcia.ui.diary.MonogramText
+import app.porcia.ui.diary.foodInitial
 import coil3.compose.AsyncImage
 
 /** id блюда справочника, из которого сделан свой продукт («custom:catalog:borscht» → «borscht»). */
@@ -30,7 +31,7 @@ internal fun catalogIdOf(productId: String): String? =
 
 /**
  * Квадратик с картинкой блюда для строк списков: нарисованная для справочника, уже скачанное фото
- * упаковки или — если нет ни того ни другого — эмодзи на мягкой подложке. В сеть не ходит: в списке
+ * упаковки или — если нет ни того ни другого — первая буква названия на мягкой подложке. В сеть не ходит: в списке
  * десятки строк, качать их фото ради миниатюр незачем.
  */
 @Composable
@@ -56,8 +57,12 @@ internal fun DishThumb(
         if (model != null) {
             AsyncImage(model = model, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(size))
         } else {
-            val glyph = size.value * 0.46f
-            Text(foodEmoji(name), fontSize = glyph.sp, lineHeight = (glyph * 1.2f).sp)
+            val glyph = size.value * 0.4f
+            Text(
+                foodInitial(name),
+                style = MonogramText.copy(fontSize = glyph.sp, lineHeight = (glyph * 1.2f).sp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

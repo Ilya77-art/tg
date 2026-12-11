@@ -1,5 +1,6 @@
 package app.porcia.ui.sheet
 
+import app.porcia.ui.components.PlateIcons
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -483,7 +484,7 @@ fun SheetNavIcon(onBack: () -> Unit) {
     val chrome = LocalSheetChrome.current
     androidx.compose.material3.IconButton(onClick = onBack) {
         if (chrome?.root == true) {
-            androidx.compose.material3.Icon(Icons.Filled.Close, contentDescription = "Закрыть")
+            androidx.compose.material3.Icon(PlateIcons.Close, contentDescription = "Закрыть")
         } else {
             androidx.compose.material3.Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад")
         }

@@ -1135,7 +1135,7 @@ private fun EntrySheet(
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
             ) {
-                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(PlateIcons.Trash, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text("Удалить из дневника")
             }

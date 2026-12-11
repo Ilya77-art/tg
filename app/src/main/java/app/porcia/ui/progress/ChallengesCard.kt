@@ -223,7 +223,7 @@ private fun ChallengeRow(p: ChallengeProgress, onStop: () -> Unit, onFinish: () 
             if (!p.finished) {
                 IconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        Icons.Outlined.Close,
+                        PlateIcons.Close,
                         contentDescription = "Остановить «${p.challenge.kind.title}»",
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),

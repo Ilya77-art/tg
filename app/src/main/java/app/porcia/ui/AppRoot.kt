@@ -459,6 +459,11 @@ internal fun MainNav(
             exit = fadeOut(tween(PorciaMotion.SHORT)),
         ) {
             val day by shared.diaryDay.collectAsState()
+            val edge by androidx.compose.animation.core.animateFloatAsState(
+                if (chrome.scrolled) 1f else 0f,
+                app.porcia.ui.theme.motionSpec(tween(PorciaMotion.QUICK)),
+                label = "topEdge",
+            )
             MainTopBar(
                 tabs = Tab.entries.map { TopTab(it.title, it.route) },
                 selected = shownTab,
@@ -468,6 +473,7 @@ internal fun MainNav(
                 onProfile = { nav.navigate(Routes.PROFILE) { launchSingleTop = true } },
                 profileBadge = updateBadge(updateState) != null,
                 hide = { chrome.progress.value },
+                edge = { edge },
             ) { compact ->
                 when (Tab.entries[shownTab]) {
                     Tab.DIARY -> TopPill(

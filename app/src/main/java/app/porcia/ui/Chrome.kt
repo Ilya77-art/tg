@@ -90,6 +90,10 @@ internal class ChromeState(hideSlackPx: Float, showSlackPx: Float, travelPx: Flo
     private val follow = ScrollFollow(hideSlackPx, showSlackPx, travelPx)
     private var nearTop = true
 
+    /** Содержимое уехало под шапку — под ней проступает тонкая линия-граница. */
+    var scrolled by mutableStateOf(false)
+        private set
+
     val connection = object : NestedScrollConnection {
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
             when {
@@ -105,6 +109,7 @@ internal class ChromeState(hideSlackPx: Float, showSlackPx: Float, travelPx: Flo
     /** Экран сообщает, у начала ли он: там шапка видна всегда. */
     fun atTop(top: Boolean) {
         nearTop = top
+        scrolled = !top
         if (top) show()
     }
 

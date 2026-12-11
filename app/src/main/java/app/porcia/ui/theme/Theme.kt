@@ -226,8 +226,8 @@ val LocalHues = staticCompositionLocalOf { LightHues }
 
 /*
  * Шрифты (оба — SIL Open Font License, тексты лицензий в assets/licenses):
- * Geologica — цифры и заголовки: светлое начертание для крупных чисел, обычное и
- * среднее — для заголовков. Golos Text — весь остальной текст, подписи и кнопки.
+ * Geologica — заголовки экранов и карточек. Golos Text — весь остальной текст и все крупные
+ * числа (жирное начертание), подписи и кнопки.
  */
 val Geologica = FontFamily(
     Font(R.font.geologica_light, FontWeight.Light),
@@ -261,15 +261,26 @@ private fun golos(weight: FontWeight, size: Int, line: Int) = TextStyle(
     fontFeatureSettings = "tnum",
 )
 
+/** Крупные числа — Golos Bold, как на главном экране: одна система цифр на всех экранах. */
+private fun number(size: Int, line: Int, tracking: Double) = TextStyle(
+    fontFamily = Golos,
+    fontWeight = FontWeight.Bold,
+    fontSize = size.sp,
+    lineHeight = line.sp,
+    letterSpacing = tracking.em,
+    fontFeatureSettings = "tnum",
+)
+
 private val AppTypography = Typography(
-    // Крупные числа: остаток калорий, норма, % жира.
-    displayLarge = geologica(FontWeight.Light, 57, 64, -0.03),
-    displayMedium = geologica(FontWeight.Light, 44, 48, -0.03),
-    displaySmall = geologica(FontWeight.Light, 36, 44, -0.02),
+    // Крупные числа: остаток калорий, норма, % жира. Плотный гротеск, как у главного экрана
+    // (HeroNumber в DayArcs.kt), чтобы цифры на всех экранах были одной системы.
+    displayLarge = number(57, 64, -0.03),
+    displayMedium = number(44, 48, -0.03),
+    displaySmall = number(36, 44, -0.02),
     // Числа второго плана: «1 166 съедено», плитки статистики.
-    headlineLarge = geologica(FontWeight.Normal, 32, 40, -0.02),
-    headlineMedium = geologica(FontWeight.Normal, 28, 36, -0.02),
-    headlineSmall = geologica(FontWeight.Normal, 24, 32, -0.01),
+    headlineLarge = number(32, 40, -0.02),
+    headlineMedium = number(28, 36, -0.02),
+    headlineSmall = number(24, 32, -0.01),
     // Заголовки приёмов пищи и карточек.
     titleLarge = geologica(FontWeight.Medium, 18, 24, -0.01),
     titleMedium = golos(FontWeight.Medium, 16, 22),
