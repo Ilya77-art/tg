@@ -242,7 +242,10 @@ class _BoardViewState extends State<BoardView> {
       );
     }
     final next = _c.previewNextMove;
-    if (next != null) {
+    final plan = _c.previewPlanArrows;
+    if (plan.isNotEmpty) {
+      shapes.addAll(planArrows(plan));
+    } else if (next != null) {
       final m = Move.parse(next);
       if (m is NormalMove && m.from != m.to) {
         shapes.add(Arrow(color: const Color(0xDD2438E7), orig: m.from, dest: m.to));
@@ -253,6 +256,18 @@ class _BoardViewState extends State<BoardView> {
     shapes.addAll(BoardViewKeySquares.circles(_c.previewKeySquares));
     return shapes;
   }
+
+  /// The moves of a plan, the first one strongest.
+  static List<Arrow> planArrows(List<String> moves) => [
+    for (var i = 0; i < moves.length; i++)
+      if (Move.parse(moves[i]) case final NormalMove m when m.from != m.to)
+        Arrow(
+          color: Color.fromARGB((0xE6 - i * 0x22).clamp(0x60, 0xE6), 0x24, 0x38, 0xE7),
+          orig: m.from,
+          dest: m.to,
+          scale: (0.95 - i * 0.12).clamp(0.5, 0.95),
+        ),
+  ];
 
   /// One arrow per engine line: colour by how much worse than the best the
   /// move is, thickness by its rank.
@@ -320,6 +335,8 @@ class MiniBoard extends StatelessWidget {
     this.size = 108,
     this.flipped = false,
     this.arrow,
+    this.arrows = const [],
+    this.keySquares = const [],
     this.radius = 12,
   });
 
@@ -327,6 +344,10 @@ class MiniBoard extends StatelessWidget {
   final double radius;
   final String? lastMove;
   final String? arrow;
+
+  /// A plan's moves, drawn like on the main board.
+  final List<String> arrows;
+  final List<KeySquare> keySquares;
   final double size;
   final bool flipped;
 
@@ -343,6 +364,8 @@ class MiniBoard extends StatelessWidget {
         settings: StaticChessboardSettings.fromBoardSettings(BoardView.settings).copyWith(enableCoordinates: false),
         shapes: {
           if (a is NormalMove && a.from != a.to) Arrow(color: const Color(0xE62438E7), orig: a.from, dest: a.to),
+          ..._BoardViewState.planArrows(arrows),
+          ...BoardViewKeySquares.circles(keySquares),
         },
       ),
     );

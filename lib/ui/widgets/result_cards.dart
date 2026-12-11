@@ -5,6 +5,7 @@ import '../../core/chess/line_validator.dart';
 import '../../core/features/feature_tags.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/matching/match_models.dart';
+import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
@@ -430,6 +431,204 @@ class WhyNotCard extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// The plans as a small tree: the position, then А/Б/В with their first
+/// move, idea, evaluation and risk. A tap opens the plan's card.
+class PlanTree extends StatelessWidget {
+  const PlanTree({super.key, required this.result});
+
+  final PlanComparison result;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.read<AnalysisController>();
+    void onOpen(int i) => _openOnBoard(context, (
+      tag: PlanCard.heroTag(i),
+      fen: result.fen,
+      lastMove: null,
+      arrow: result.plans[i].arrows.firstOrNull,
+    ), () => c.openPlan(i));
+    final plans = result.plans;
+    final side = result.white ? 'белых' : 'чёрных';
+    final sharp = result.sharpness;
+    return Container(
+      key: const Key('plan-tree'),
+      margin: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      decoration: BoxDecoration(color: AppTheme.surface, borderRadius: BorderRadius.circular(24)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Планы $side', style: AppTheme.big(20)),
+          if (sharp != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                sharp.onlyMove
+                    ? 'Позиция требует точности: ${sharp.bestSan ?? 'лучший ход'} заметно сильнее остальных'
+                    : 'Хороших продолжений несколько — выбор плана за вами',
+                style: AppTheme.body(15, color: AppTheme.muted),
+              ),
+            ),
+          const SizedBox(height: 8),
+          for (var i = 0; i < plans.length; i++)
+            InkWell(
+              key: Key('plan-branch-$i'),
+              onTap: () => onOpen(i),
+              borderRadius: BorderRadius.circular(12),
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // The branch line of the tree.
+                    SizedBox(
+                      width: 18,
+                      child: CustomPaint(painter: _BranchPainter(last: i == plans.length - 1)),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: PlanLetter(plans[i].letter, size: 34),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(plans[i].title, style: AppTheme.body(16.5, weight: FontWeight.w800, height: 1.2)),
+                            const SizedBox(height: 2),
+                            Text(
+                              [plans[i].firstMove, AppTheme.eval(plans[i].line.score), plans[i].risk.label].join(' · '),
+                              style: AppTheme.body(14.5, color: AppTheme.muted, weight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BranchPainter extends CustomPainter {
+  const _BranchPainter({required this.last});
+  final bool last;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = AppTheme.line
+      ..strokeWidth = 2.5
+      ..style = PaintingStyle.stroke;
+    const x = 4.0;
+    final mid = size.height / 2;
+    canvas.drawLine(const Offset(x, 0), Offset(x, last ? mid : size.height), p);
+    canvas.drawLine(Offset(x, mid), Offset(size.width, mid), p);
+  }
+
+  @override
+  bool shouldRepaint(_BranchPainter old) => old.last != last;
+}
+
+/// «А» in a blue circle.
+class PlanLetter extends StatelessWidget {
+  const PlanLetter(this.letter, {super.key, this.size = 40});
+  final String letter;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(color: AppTheme.blue, shape: BoxShape.circle),
+    child: Text(letter, style: AppTheme.big(size * 0.48, color: Colors.white)),
+  );
+}
+
+/// A plan: its letter and name, the board with its moves as arrows, the
+/// evaluation and risk, the idea in words, the moves, the answer.
+class PlanCard extends StatelessWidget {
+  const PlanCard({super.key, required this.plan, required this.index});
+
+  final Plan plan;
+  final int index;
+
+  static String heroTag(int index) => 'board-plan-$index';
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AnalysisController>();
+    final p = plan;
+    final fen = p.line.startFen;
+    final tag = heroTag(index);
+    void open() => _openOnBoard(context, (
+      tag: tag,
+      fen: fen,
+      lastMove: null,
+      arrow: p.arrows.firstOrNull,
+    ), () => c.openPlan(index));
+    final wdl = p.line.wdl;
+    final white = fen.split(' ')[1] == 'w';
+    final chances = wdl == null ? null : (white ? wdl.percent.$1 : wdl.percent.$3);
+    final notes = [?p.counterplay, if (p.also.isNotEmpty) 'Тот же план: ${p.also.join(', ')}.'];
+    return _Frame(
+      key: Key('plan-$index'),
+      exact: index == 0,
+      onTap: open,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              PlanLetter(p.letter),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(p.title, style: AppTheme.body(19, weight: FontWeight.w800, height: 1.2)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _Head(
+            board: Hero(
+              tag: tag,
+              flightShuttleBuilder: (_, _, _, _, _) => BoardHero.shuttle(fen, null, p.arrows.firstOrNull, c.flipped),
+              child: MiniBoard(fen: fen, arrows: p.arrows, keySquares: p.keySquares, flipped: c.flipped, size: 116),
+            ),
+            overline: [planLossText(p.lossCp), p.risk.label].join(' · ').toUpperCase(),
+            overlineColor: switch (p.risk) {
+              PlanRisk.low => AppTheme.green,
+              PlanRisk.medium => AppTheme.orange,
+              PlanRisk.high => AppTheme.red,
+            },
+            title: p.keyMoves.take(3).join(' '),
+            eval: AppTheme.eval(p.line.score),
+            loss: chances == null ? null : 'шансы $chances %',
+          ),
+          _Body(
+            moves: p.line.formatted(maxPlies: 12),
+            explanation: p.idea,
+            tags: const [],
+            footnote: notes.isEmpty ? null : notes.join(' '),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: Key('plan-show-$index'),
+            onPressed: open,
+            icon: const Icon(Icons.play_arrow, size: 24),
+            label: const Text('Показать на доске'),
+          ),
+        ],
       ),
     );
   }

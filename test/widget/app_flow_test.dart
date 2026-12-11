@@ -418,6 +418,38 @@ void main() {
     expect(find.text('«почему не 4. Bxf7+?»'), findsOneWidget);
   });
 
+  testWidgets('plans: the button above the lines, the tree А/Б/В, a plan on the board', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.length == 3);
+    await tester.pump();
+
+    await tester.tap(find.byKey(const Key('compare-plans')));
+    await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsOneWidget);
+    expect(find.text('«какие здесь планы?»'), findsOneWidget);
+    expect(find.byKey(const Key('plan-tree')), findsOneWidget);
+    final plans = h.controller.plansResult!.plans;
+    expect(plans.length, greaterThanOrEqualTo(2));
+    expect(plans.map((p) => p.title).toSet(), hasLength(plans.length));
+    expect(find.text(plans.first.title), findsWidgets);
+    await tester.ensureVisible(find.byKey(const Key('plan-0')));
+    expect(find.byKey(const Key('plan-show-0')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    // A branch of the tree opens its plan on the board, with its arrows.
+    await tester.ensureVisible(find.byKey(const Key('plan-branch-1')));
+    await tester.tap(find.byKey(const Key('plan-branch-1')));
+    await settle(tester);
+    expect(find.byType(SearchScreen), findsNothing);
+    expect(h.controller.previewPlan, same(plans[1]));
+    expect(h.controller.previewPlanArrows, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('variation tree: branches, glyphs, comments, promote, delete; opening name', (tester) async {
     phone(tester);
     final book = OpeningBook.parse(File('assets/openings.tsv').readAsStringSync());

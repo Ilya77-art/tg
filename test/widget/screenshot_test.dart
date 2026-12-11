@@ -250,6 +250,41 @@ void main() {
     await frames(16);
     await shot('why_not_board');
     expect(tester.takeException(), isNull);
+
+    // «Какие здесь планы?»: the tree А/Б/В and the cards.
+    await tester.tap(find.byKey(const Key('back-to-results')));
+    await frames(12);
+    await tester.tap(find.byKey(const Key('query-title')));
+    await frames(4);
+    await tester.enterText(find.byKey(const Key('query-field')), 'какие здесь планы?');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await tester.runAsync(() async {
+      while (controller.searching) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+    });
+    await frames(20);
+    await shot('plans');
+    expect(find.byKey(const Key('plan-tree')), findsOneWidget);
+    for (final p in controller.plansResult!.plans) {
+      // ignore: avoid_print
+      print('${p.letter}: ${p.title} | ${p.idea}');
+    }
+    await tester.drag(
+      find.descendant(of: find.byKey(const Key('search-results')), matching: find.byType(Scrollable)).first,
+      const Offset(0, -420),
+    );
+    await frames(12);
+    await shot('plans_card');
+    await tester.drag(
+      find.descendant(of: find.byKey(const Key('search-results')), matching: find.byType(Scrollable)).first,
+      const Offset(0, 420),
+    );
+    await frames(12);
+    await tester.tap(find.byKey(const Key('plan-branch-0')));
+    await frames(16);
+    await shot('plan_board');
+    expect(tester.takeException(), isNull);
     controller.dispose();
   });
 }

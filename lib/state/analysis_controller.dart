@@ -25,6 +25,7 @@ import '../core/matching/result_filters.dart';
 import '../core/matching/scenario_matcher_service.dart';
 import '../core/search/search_plan.dart';
 import '../core/search/targeted_search.dart';
+import '../core/plans/plan_comparer.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
@@ -405,6 +406,7 @@ class AnalysisController extends ChangeNotifier {
     }
     _outcome = null;
     _whyNot = null;
+    _plans = null;
     _resultLines.clear();
     _fragments.clear();
     _mastersInfo = null;
@@ -612,6 +614,9 @@ class AnalysisController extends ChangeNotifier {
   /// Steps of a search in the current position, for the progress cells.
   static const engineSteps = ['План', 'Лучшие ходы', 'Ходы под запрос', 'Проверка', 'Глубже', 'Ещё ходы', 'Объяснение'];
 
+  /// Steps of the plan comparison.
+  static const planSteps = ['Кандидаты', 'Ветки', 'Признаки', 'Планы'];
+
   /// Steps of «почему нельзя …?».
   static const whyNotSteps = ['Лучший ход', 'Опровержение', 'Ответы', 'Объяснение'];
   List<String> _steps = engineSteps;
@@ -675,7 +680,8 @@ class AnalysisController extends ChangeNotifier {
       _phase == SearchPhase.scanning;
 
   /// Whether the results area should be shown instead of the engine lines.
-  bool get showsResults => searching || _searchError != null || _outcome != null || _moments != null || _whyNot != null;
+  bool get showsResults =>
+      searching || _searchError != null || _outcome != null || _moments != null || _whyNot != null || _plans != null;
 
   LineProfile? profileFor(int lineId) => _profiles.where((p) => p.lineId == lineId).firstOrNull;
   MasterFragment? fragmentFor(int lineId) => _fragments[lineId];
@@ -722,6 +728,7 @@ class AnalysisController extends ChangeNotifier {
     _outcome = null;
     _moments = null;
     _whyNot = null;
+    _plans = null;
     _gameQuery = null;
     _searchError = null;
     _scan = null;
@@ -741,6 +748,7 @@ class AnalysisController extends ChangeNotifier {
     // «Почему нельзя Nxe5?», «а если Кf6»: a move of this position to refute.
     final asked = whyNotMoveIn(q, fen);
     if (asked != null) return _searchWhyNot(q, fen, asked);
+    if (isPlansQuery(q)) return _searchPlans(q, fen);
     switch (_scope) {
       case SearchScope.engine:
         return _searchEngine(q);
@@ -761,6 +769,7 @@ class AnalysisController extends ChangeNotifier {
     _outcome = null;
     _moments = null;
     _whyNot = null;
+    _plans = null;
     _gameQuery = null;
     _searchError = null;
     _explanations.clear();
@@ -1112,6 +1121,98 @@ class AnalysisController extends ChangeNotifier {
     ],
   );
 
+  // ----------------------------------------------------------------- plans
+
+  PlanComparison? _plans;
+
+  /// Plans А/Б/В of the position, when that was the last search.
+  PlanComparison? get plansResult => _plans;
+
+  static final _plansQuery = RegExp(
+    r'^(?:а\s+)?(?:(?:какие|какой|каков|что\s+за)\s+)?(?:(?:здесь|тут)\s+)?(?:планы?|план\s+игры)'
+    r'(?:\s+(?:здесь|тут|у\s+\S+|в\s+этой\s+позиции))?\s*[?!.]*$'
+    // (\w and \b know only Latin letters.)
+    r'|^сравн[а-яё]*\s+планы?(?:\s|[?!.]|$)'
+    r'|^(?:а\s+)?что\s+(?:(?:здесь|тут|теперь)\s+)?делать(?:\s|[?!.]|$)'
+    r'|^(?:а\s+)?как\s+(?:(?:здесь|тут|теперь)\s+)?(?:играть|продолжать)(?:\s|[?!.]|$)',
+    caseSensitive: false,
+  );
+
+  /// «Какие здесь планы?», «сравни планы», «что делать?».
+  static bool isPlansQuery(String query) => _plansQuery.hasMatch(query.trim());
+
+  /// Compares the plans of the current position.
+  Future<void> comparePlans() => _searchPlans('какие здесь планы?', fen);
+
+  Future<void> _searchPlans(String q, String target) async {
+    final token = _beginPositionSearch(q);
+    _steps = planSteps;
+    _phase = SearchPhase.analysing;
+    _reading = 'сравнить планы ${Setup.parseFen(target).turn == Side.white ? 'белых' : 'чёрных'}';
+    _setProgress(0.03, 'Stockfish ищет лучшие ходы');
+    try {
+      final live = _liveLines.length >= 3 && _liveLines.first.startFen == target && _liveLines.first.depth >= 16
+          ? [
+              for (final l in _liveLines)
+                EngineLine(multipv: l.lineId, depth: l.depth, score: l.score, pvUci: l.uci, wdl: l.wdl),
+            ]
+          : null;
+      final r =
+          await PlanComparer(
+            analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
+            config: settings.engineConfig,
+            extractor: extractor,
+          ).compare(
+            target,
+            lines: live,
+            cancel: token,
+            onProgress: (at, stage) {
+              _step = stage.startsWith('Продлеваю')
+                  ? 1
+                  : stage.startsWith('Читаю')
+                  ? 2
+                  : stage.startsWith('Называю')
+                  ? 3
+                  : 0;
+              _setProgress(at, stage);
+            },
+          );
+      if (token.isCancelled || fen != target) return;
+      _plans = r;
+      _step = planSteps.length - 1;
+      _phase = SearchPhase.done;
+      _setProgress(1, 'Готово');
+    } on EngineException catch (e) {
+      if (!token.isCancelled) _fail(e.message);
+    } catch (e) {
+      if (!token.isCancelled) _fail('Ошибка: $e');
+    } finally {
+      if (identical(_searchToken, token)) _searchToken = null;
+      notifyListeners();
+      if (engineOn && !token.isCancelled) unawaited(analyse());
+    }
+  }
+
+  /// Shows plan [index] on the board: at its start, with its arrows.
+  void openPlan(int index) {
+    final r = _plans;
+    if (r == null || r.fen != fen || index >= r.plans.length) return;
+    _preview = (lineId: null, line: r.plans[index].line);
+    _previewPly = 0;
+    notifyListeners();
+  }
+
+  /// The plan whose line is on the board, if any.
+  Plan? get previewPlan {
+    final line = previewLine;
+    final r = _plans;
+    if (line == null || r == null) return null;
+    return r.plans.where((p) => identical(p.line, line)).firstOrNull;
+  }
+
+  /// At the start of a plan: its moves as arrows, to see the idea at once.
+  List<String> get previewPlanArrows => _previewPly == 0 ? (previewPlan?.arrows ?? const []) : const [];
+
   // --------------------------------------------------------------- why not
 
   WhyNotResult? _whyNot;
@@ -1137,7 +1238,8 @@ class AnalysisController extends ChangeNotifier {
       return WhyNotService.parseMove(fen, long ? 'O-O-O' : 'O-O');
     }
     // «взять на e5», «бить на f7»: a capture there, by the cheapest piece.
-    final take = RegExp(r'(?:взять|брать|бить|побить|съесть|размен\w*)\s+(?:на\s+)?([a-hасе][1-8])').firstMatch(rest);
+    final take = RegExp(r'(?:взять|брать|бить|побить|съесть|размен[а-яё]*)\s+(?:на\s+)?([a-hасе][1-8])')
+        .firstMatch(rest);
     if (take != null) {
       final to = Square.parse(
         take[1]!.replaceAllMapped(RegExp('[асе]'), (x) => const {'а': 'a', 'с': 'c', 'е': 'e'}[x[0]]!),
@@ -1254,7 +1356,9 @@ class AnalysisController extends ChangeNotifier {
     _scanToken = null;
     _scan = null;
     if (searching) {
-      _phase = (_outcome == null && _moments == null && _whyNot == null) ? SearchPhase.idle : SearchPhase.done;
+      _phase = (_outcome == null && _moments == null && _whyNot == null && _plans == null)
+          ? SearchPhase.idle
+          : SearchPhase.done;
     }
     notifyListeners();
   }
@@ -1364,6 +1468,8 @@ class AnalysisController extends ChangeNotifier {
           for (final sq in r.squares) KeySquare(sq, 'target', white: white),
       ];
     }
+    final plan = previewPlan;
+    if (plan != null && _previewPly == 0) return plan.keySquares;
     if (line == null || line.san.isEmpty || _previewPly < line.san.length) return const [];
     return (_deltas[line] ??= PositionDelta.compute(line.startFen, line.endFen)).keySquares;
   }

@@ -48,6 +48,7 @@ class SearchScreen extends StatefulWidget {
       'форпост для коня',
       'тактика: вилка или связка',
       'вечный шах',
+      'какие здесь планы?',
     ],
     SearchScope.game: [
       'где я упустил жертву за атаку?',
@@ -607,6 +608,13 @@ class _Results extends StatelessWidget {
             ),
           ),
         if (c.whyNotResult != null && !c.searching) SliverToBoxAdapter(child: WhyNotCard(result: c.whyNotResult!)),
+        if (c.plansResult case final plans? when !c.searching) ...[
+          SliverToBoxAdapter(child: PlanTree(result: plans)),
+          SliverList.builder(
+            itemCount: plans.plans.length,
+            itemBuilder: (context, i) => PlanCard(plan: plans.plans[i], index: i),
+          ),
+        ],
         if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)
           SliverToBoxAdapter(
             child: InfoBanner(

@@ -153,6 +153,18 @@ class _EngineLinesState extends State<EngineLines> {
                     color: _frozen != null ? AppTheme.blue : AppTheme.ink,
                   ),
                 ),
+              if (on)
+                IconButton(
+                  key: const Key('compare-plans'),
+                  tooltip: 'Сравнить планы',
+                  onPressed: lines.isEmpty
+                      ? null
+                      : () {
+                          c.comparePlans();
+                          SearchScreen.open(context);
+                        },
+                  icon: const Icon(Icons.account_tree_outlined),
+                ),
               IconButton(
                 key: const Key('engine-toggle'),
                 tooltip: on ? 'Выключить движок' : 'Включить движок',
