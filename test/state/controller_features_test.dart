@@ -1,0 +1,229 @@
+import 'dart:io';
+
+import 'package:chess_lens/core/engine/engine_models.dart';
+import 'package:chess_lens/core/engine/engine_presets.dart';
+import 'package:chess_lens/core/engine/stockfish_service.dart';
+import 'package:chess_lens/core/engine/uci_parser.dart';
+import 'package:chess_lens/core/llm/llm_provider.dart';
+import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/matching/query_intents.dart';
+import 'package:chess_lens/core/search/search_plan.dart';
+import 'package:chess_lens/core/settings/app_settings.dart';
+import 'package:chess_lens/core/settings/kv_store.dart';
+import 'package:chess_lens/core/settings/secure_key_store.dart';
+import 'package:chess_lens/state/analysis_controller.dart';
+import 'package:chess_lens/state/llm_registry.dart';
+import 'package:chess_lens/state/model_manager.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import '../engine/fake_uci_transport.dart';
+import '../matching/matching_fixtures.dart';
+
+List<String> _lines(String fen) {
+  if (fen == evansFen) {
+    return const [
+      'info depth 16 multipv 1 score cp 25 wdl 120 820 60 pv e1g1 g8f6 d2d3 d7d6',
+      'info depth 16 multipv 2 score cp 5 wdl 90 830 80 pv b2b4 c5b4 c2c3 b4a5 d2d4',
+      'info depth 16 multipv 3 score cp 0 pv d2d3 g8f6 c2c3 d7d6',
+    ];
+  }
+  return const [];
+}
+
+Future<(AnalysisController, FakeUciTransport, MemoryKvStore)> _controller({MemoryKvStore? session}) async {
+  final settings = AppSettings(store: MemoryKvStore(), cores: 2);
+  await settings.setLlmMode(LlmMode.off);
+  await settings.setPreset(EnginePreset.custom);
+  await settings.setCustom(multiPv: 3, depth: 16, threads: 1, hashMb: 16);
+  await settings.setEngineEnabled(false);
+  final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
+  final llm = LlmRegistry(settings: settings, keyStore: MemoryKeyStore(), models: models);
+  final transport = FakeUciTransport(
+    infoLinesFor: _lines,
+    // Bxf7+ loses the bishop for a pawn; Nxe5 is roughly as bad.
+    searchLinesFor: (fen, moves) => [
+      for (var i = 0; i < moves.length; i++)
+        switch (moves[i]) {
+          'c4f7' => 'info depth 14 multipv ${i + 1} score cp -230 pv c4f7 e8f7 f3e5 c6e5 d1h5 g7g6 h5e5',
+          'f3e5' => 'info depth 14 multipv ${i + 1} score cp -150 pv f3e5 c6e5 d2d4 c5d4 d1d4',
+          // Other root moves mostly hang something.
+          final m => 'info depth 14 multipv ${i + 1} score cp ${-320 - 10 * i} pv $m',
+        },
+    ],
+  );
+  final store = session ?? MemoryKvStore();
+  final c = AnalysisController(
+    engine: StockfishService(transport),
+    settings: settings,
+    llm: llm,
+    runner: inlineRunner,
+    session: store,
+  );
+  return (c, transport, store);
+}
+
+void main() {
+  group('UCI', () {
+    test('WDL is read and turned to White\'s point of view', () {
+      final w = UciParser.parseInfo('info depth 20 multipv 1 score cp 30 wdl 300 600 100 pv e2e4', whiteToMove: true)!;
+      expect(w.wdl, const Wdl(300, 600, 100));
+      final b = UciParser.parseInfo('info depth 20 multipv 1 score cp 30 wdl 300 600 100 pv e7e5', whiteToMove: false)!;
+      expect(b.wdl, const Wdl(100, 600, 300));
+      expect(const Wdl(300, 600, 100).percent, (30, 60, 10));
+      expect(const Wdl(1, 1, 1).percent.$1 + const Wdl(1, 1, 1).percent.$2 + const Wdl(1, 1, 1).percent.$3, 100);
+    });
+
+    test('searchmoves restricts the root moves', () {
+      const c = EngineConfig(threads: 1, hashMb: 16, multiPv: 2, depth: 12, searchMoves: ['b2b4', 'c4f7']);
+      expect(c.goCommand, 'go depth 12 searchmoves b2b4 c4f7');
+      expect(c, isNot(c.copyWith(searchMoves: const [])));
+    });
+  });
+
+  group('SearchPlanner', () {
+    final sanToUci = {'Bxf7+': 'c4f7', 'b4': 'b2b4', 'O-O': 'e1g1', 'Qxd8+': 'd1d8'};
+
+    test('the schema offers the theme words with a harmless first choice', () {
+      final schema = SearchPlanner.schema(sanToUci.keys.toList());
+      final items = ((schema['properties']! as Map)['themes']! as Map)['items']! as Map;
+      final values = items['enum']! as List;
+      expect(values.first, SearchPlanner.none);
+      expect(values, contains('размен ферзей'));
+      expect(values, contains(SearchPlanner.labelOf(Intents.fork)));
+    });
+
+    test('parse maps words and ids back, drops the empty choice and illegal moves', () {
+      final p = SearchPlanner.parse(
+        'ok {"themes":["ничего из списка","размен ферзей","fork"],"avoid":["жертва (любая)"],"file":"",'
+        '"candidate_moves":["1. b4","Bxf7","Nf9"]}',
+        sanToUci,
+      );
+      expect(p.themes, [Intents.queensTraded, Intents.fork]);
+      expect(p.avoid, [Intents.sacrifice]);
+      expect(p.file, isNull);
+      expect(p.moves, ['b2b4', 'c4f7']);
+    });
+
+    test('broken output is a FormatException', () {
+      expect(() => SearchPlanner.parse('no json here', sanToUci), throwsFormatException);
+    });
+
+    test("the model's themes only widen an understood query and never contradict it", () {
+      final rules = QueryIntentParser.parse('спокойная игра');
+      final merged = SearchPlanner.merge(rules, [Intents.pawnSacrifice, Intents.castles], const [], null);
+      expect(merged.map((i) => i.id), isNot(contains(Intents.pawnSacrifice)));
+      final castles = merged.firstWhere((i) => i.id == Intents.castles);
+      expect(castles.weight, 0.5);
+      expect(SearchPlan(intents: merged).hard.map((i) => i.id), isNot(contains(Intents.castles)));
+    });
+
+    test('for a query the rules did not understand the model decides', () {
+      final rules = QueryIntentParser.parse('поменять королев');
+      final merged = SearchPlanner.merge(rules, [Intents.queensTraded], [Intents.sharp], null);
+      final hard = SearchPlan(intents: merged).hard;
+      expect(hard.map((i) => i.id), contains(Intents.queensTraded));
+      expect(merged.firstWhere((i) => i.id == Intents.sharp).negated, isTrue);
+    });
+  });
+
+  group('targeted search with a scripted engine', () {
+    test('a piece sacrifice is looked for with searchmoves and found', () async {
+      final (c, transport, _) = await _controller();
+      c.loadFen(evansFen);
+      final percents = <int>[];
+      c.addListener(() {
+        final p = c.searchPercent;
+        if (p != null) percents.add(p);
+      });
+      await c.search('жертва фигуры');
+      expect(c.searchError, isNull);
+      expect(transport.searched, isNotEmpty, reason: 'root moves were examined with searchmoves');
+      expect(transport.searched.first, contains('c4f7'));
+      final o = c.outcome!;
+      expect(o.examined, contains('Bxf7+'));
+      expect(o.exact, isTrue);
+      final shown = [for (final m in o.matches) c.profileFor(m.lineId)!.movesSan];
+      expect(shown.first, startsWith('4. Bxf7+'), reason: '$shown');
+      for (var i = 1; i < percents.length; i++) {
+        expect(percents[i], greaterThanOrEqualTo(percents[i - 1]));
+      }
+      expect(c.searchPercent, isNull, reason: 'no percent once done');
+      c.dispose();
+    });
+
+    test('an idea no line contains is reported as "no exact match"', () async {
+      final (c, _, _) = await _controller();
+      c.loadFen(evansFen);
+      await c.search('вечный шах');
+      final o = c.outcome!;
+      expect(o.exact, isFalse);
+      c.dispose();
+    });
+  });
+
+  group('session and undo', () {
+    test('game, position, side and results survive a restart', () async {
+      final (c, _, store) = await _controller();
+      c.loadPgn('[White "A"]\n[Black "B"]\n\n1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *');
+      c.back();
+      c.flip();
+      await c.saveSession();
+      c.dispose();
+
+      final (d, _, _) = await _controller(session: store);
+      await d.restoreSession();
+      expect(d.gameLabel, startsWith('A – B'));
+      expect(d.current.san, 'Bc4');
+      expect(d.flipped, isTrue);
+      d.dispose();
+    });
+
+    test('search results are restored for the same position', () async {
+      final (c, _, store) = await _controller();
+      c.loadFen(evansFen);
+      await c.search('жертва фигуры');
+      final ids = c.outcome!.matches.map((m) => m.lineId).toList();
+      await c.saveSession();
+      c.dispose();
+
+      final (d, _, _) = await _controller(session: store);
+      await d.restoreSession();
+      expect(d.showsResults, isTrue);
+      expect(d.outcome!.matches.map((m) => m.lineId), ids);
+      expect(d.outcome!.exact, isTrue);
+      expect(d.profileFor(ids.first), isNotNull);
+      d.dispose();
+    });
+
+    test('a damaged session is ignored', () async {
+      final store = MemoryKvStore();
+      await store.setString('session_v1', '{"pgn": 5');
+      final (c, _, _) = await _controller(session: store);
+      await c.restoreSession();
+      expect(c.hasMoves, isFalse);
+      c.dispose();
+    });
+
+    test('a deleted branch and a replaced game can be brought back', () async {
+      final (c, _, _) = await _controller();
+      c.loadPgn('1. e4 e5 2. Nf3 (2. f4 exf4) 2... Nc6 *');
+      expect(c.undoLabel, isNull);
+      final serial = c.undoSerial;
+      final f4 = c.tree.root.children.first.children.first.children[1];
+      expect(f4.san, 'f4');
+      c.deleteFrom(f4);
+      expect(c.undoSerial, serial + 1);
+      expect(c.undoLabel, 'Ветка удалена');
+      expect(c.tree.toPgn(), isNot(contains('f4')));
+      c.undo();
+      expect(c.tree.toPgn(), contains('f4'));
+      expect(c.undoLabel, isNull);
+
+      c.loadPgn('1. d4 d5 *');
+      expect(c.undoLabel, 'Загружена партия');
+      c.undo();
+      expect(c.tree.toPgn(), contains('e4'));
+      c.dispose();
+    });
+  });
+}

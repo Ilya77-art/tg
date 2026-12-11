@@ -37,7 +37,43 @@ class ScenarioMatch {
         'title': title,
         'explanation': explanation,
       };
+
+  /// Everything needed to show the match again after a restart.
+  Map<String, Object?> toStorage() => {
+        ...toJson(),
+        'source': source.name,
+        'heuristic': heuristicScore,
+        if (llmScore != null) 'llm': llmScore,
+        if (unverifiedMoves.isNotEmpty) 'unverified': unverifiedMoves,
+        'intents': [for (final i in matchedIntents) intentToJson(i)],
+      };
+
+  static ScenarioMatch fromStorage(Map<String, Object?> j) => ScenarioMatch(
+        lineId: j['line_id']! as int,
+        relevanceScore: j['relevance_score']! as int,
+        title: j['title']! as String,
+        explanation: j['explanation']! as String,
+        source: j['source'] == 'llm' ? MatchSource.llm : MatchSource.heuristic,
+        heuristicScore: j['heuristic'] as int? ?? 0,
+        llmScore: j['llm'] as int?,
+        unverifiedMoves: (j['unverified'] as List?)?.cast<String>() ?? const [],
+        matchedIntents: [for (final i in (j['intents'] as List?) ?? const []) intentFromJson(i as Map<String, Object?>)],
+      );
 }
+
+Map<String, Object?> intentToJson(QueryIntent i) => {
+      'id': i.id,
+      'w': i.weight,
+      if (i.negated) 'neg': true,
+      if (i.arg != null) 'arg': i.arg,
+    };
+
+QueryIntent intentFromJson(Map<String, Object?> j) => QueryIntent(
+      j['id']! as String,
+      weight: (j['w'] as num?)?.toDouble() ?? 1,
+      negated: j['neg'] == true,
+      arg: j['arg'] as String?,
+    );
 
 class MatchOutcome {
   const MatchOutcome({
@@ -50,6 +86,10 @@ class MatchOutcome {
     this.fallbackReason,
     this.droppedLineIds = const [],
     this.candidateCount = 0,
+    this.exact,
+    this.examined = const [],
+    this.plannedByModel = false,
+    this.planNote,
   });
 
   final String query;
@@ -67,6 +107,69 @@ class MatchOutcome {
   final List<int> droppedLineIds;
   final int candidateCount;
   final Duration elapsed;
+
+  /// `true`: every shown line has all clear themes of the query;
+  /// `false`: none had, the closest lines are shown; `null`: the query has
+  /// no checkable theme.
+  final bool? exact;
+
+  /// Root moves (SAN) Stockfish examined because of the query.
+  final List<String> examined;
+
+  /// Whether the language model took part in planning the search.
+  final bool plannedByModel;
+
+  /// Why the model could not plan the search, if it failed.
+  final String? planNote;
+
+  Map<String, Object?> toStorage() => {
+        'query': query,
+        'matches': [for (final m in matches) m.toStorage()],
+        'intents': [for (final i in intents) intentToJson(i)],
+        'provider': providerName,
+        'fallback': usedFallback,
+        if (fallbackReason != null) 'fallback_reason': fallbackReason,
+        if (exact != null) 'exact': exact,
+        'examined': examined,
+        'by_model': plannedByModel,
+        if (planNote != null) 'plan_note': planNote,
+      };
+
+  static MatchOutcome fromStorage(Map<String, Object?> j) => MatchOutcome(
+        query: j['query']! as String,
+        matches: [for (final m in j['matches']! as List) ScenarioMatch.fromStorage(m as Map<String, Object?>)],
+        intents: [for (final i in (j['intents'] as List?) ?? const []) intentFromJson(i as Map<String, Object?>)],
+        providerName: j['provider'] as String? ?? '',
+        usedFallback: j['fallback'] == true,
+        fallbackReason: j['fallback_reason'] as String?,
+        elapsed: Duration.zero,
+        exact: j['exact'] as bool?,
+        examined: (j['examined'] as List?)?.cast<String>() ?? const [],
+        plannedByModel: j['by_model'] == true,
+        planNote: j['plan_note'] as String?,
+      );
+
+  MatchOutcome withSearch({
+    bool? exact,
+    List<String> examined = const [],
+    bool plannedByModel = false,
+    String? planNote,
+  }) =>
+      MatchOutcome(
+        query: query,
+        matches: matches,
+        intents: intents,
+        providerName: providerName,
+        usedFallback: usedFallback,
+        elapsed: elapsed,
+        fallbackReason: fallbackReason,
+        droppedLineIds: droppedLineIds,
+        candidateCount: candidateCount,
+        exact: exact,
+        examined: examined,
+        plannedByModel: plannedByModel,
+        planNote: planNote,
+      );
 }
 
 /// A match exactly as returned by the model, before validation.

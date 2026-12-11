@@ -82,16 +82,21 @@ abstract final class HeuristicRanker {
     final balMover = mw ? p.material.balanceEnd : -p.material.balanceEnd;
     double has(String tag) => p.hasTag(tag) ? 1 : 0;
 
+    final unsound = p.material.unsoundSacrifices.where((s) => s.byWhite == mw).toList();
+
+    // A sound sacrifice of the asked kind fits best; one the engine
+    // refutes still is what was asked for, but ranks lower.
     double sacOfKind(String kind) {
       if (sacs.any((s) => s.kind == kind && !s.temporary)) return 1;
       if (sacs.any((s) => s.kind == kind)) return 0.75;
       if (kind == 'piece' && sacs.any((s) => s.kind == 'rook')) return 0.9;
+      if (unsound.any((s) => s.kind == kind || (kind == 'piece' && s.kind == 'rook'))) return 0.65;
       return sacs.isNotEmpty ? 0.45 : 0;
     }
 
     switch (i.id) {
       case Intents.sacrifice:
-        if (sacs.isEmpty) return 0;
+        if (sacs.isEmpty) return unsound.isNotEmpty ? 0.65 : 0;
         return sacs.any((s) => !s.temporary) ? 1 : 0.8;
       case Intents.pawnSacrifice:
         return sacOfKind('pawn');

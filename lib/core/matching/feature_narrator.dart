@@ -70,6 +70,10 @@ abstract final class FeatureNarrator {
           : (p.pawns.centerOpened ? ' за вскрытие центра' : '');
       return '$t $what$goal: ${sac.atMove ?? first}';
     }
+    final bad = p.material.unsoundSacrifices.where((s) => s.byWhite == p.moverWhite).firstOrNull;
+    if (bad != null) {
+      return 'Некорректная жертва ${_kindGen[bad.kind] ?? 'материала'}: ${bad.atMove ?? first}';
+    }
     if (p.tactics.mateInLine) return 'Форсированный мат: $first';
     final fork = p.tactics.ofType('fork').where((m) => m.byWhite == p.moverWhite).firstOrNull;
     if (fork != null) return 'Вилка и выигрыш материала: $first';
@@ -157,6 +161,12 @@ abstract final class FeatureNarrator {
       s.add(sac.temporary
           ? '${sideCap(sac.byWhite)} временно отдают $what$at, но материал возвращается.'
           : '${sideCap(sac.byWhite)} жертвуют $what$at.');
+    }
+    for (final sac in p.material.unsoundSacrifices) {
+      final what = _kindAcc[sac.kind] ?? 'материал';
+      final at = sac.atMove != null ? ' ходом ${sac.atMove}' : '';
+      s.add('${sideCap(sac.byWhite)} отдают $what$at, но Stockfish не видит компенсации: '
+          'вариант хуже лучшего на ${(p.evalLossCp / 100).toStringAsFixed(1)}.');
     }
 
     final enemy = p.king(!w);

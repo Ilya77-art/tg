@@ -7,6 +7,7 @@ abstract final class AppTheme {
   static const good = Color(0xFF5DBB63);
   static const bad = Color(0xFFE5534B);
   static const info = Color(0xFF58A6FF);
+  static const warn = Color(0xFFE69F00);
   static const surface = Color(0xFF1B1F26);
   static const background = Color(0xFF13161B);
 
@@ -16,7 +17,7 @@ abstract final class AppTheme {
       brightness: Brightness.dark,
       surface: surface,
     ).copyWith(primary: accent, secondary: info, error: bad);
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
@@ -36,8 +37,8 @@ abstract final class AppTheme {
       ),
       chipTheme: ChipThemeData(
         side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        labelStyle: const TextStyle(fontSize: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
+        labelStyle: const TextStyle(fontSize: 14.5),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
@@ -48,14 +49,24 @@ abstract final class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(color: Colors.white.withValues(alpha: 0.07), space: 1),
+      iconTheme: const IconThemeData(size: 26),
     );
+    // Everything a size larger than Material's defaults: the app is read
+    // at arm's length next to a board.
+    // (ThemeData's text theme has no sizes yet: they come from the
+    // typography geometry, merged here so they can be scaled.)
+    final sized = Typography.englishLike2021.merge(base.textTheme).apply(fontSizeFactor: textScale);
+    return base.copyWith(textTheme: sized);
   }
+
+  /// Text size factor over Material defaults.
+  static const textScale = 1.18;
 
   /// Monospace-like style for move notation.
   static const notation = TextStyle(
     fontFeatures: [FontFeature.tabularFigures()],
-    fontSize: 13.5,
-    height: 1.35,
+    fontSize: 16.5,
+    height: 1.4,
   );
 
   static Color scoreColor(int score) {

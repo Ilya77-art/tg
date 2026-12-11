@@ -77,6 +77,9 @@ class StockfishService {
     final uciok = _waitFor((l) => l == 'uciok', handshakeTimeout);
     _transport.send('uci');
     await uciok;
+    // Win/draw/loss chances next to the score (ignored by engines that
+    // do not know the option).
+    _transport.send('setoption name UCI_ShowWDL value true');
     await _isReady();
     _handshakeDone = true;
   }

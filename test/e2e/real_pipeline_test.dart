@@ -4,7 +4,7 @@
 //
 // Skipped unless the paths are given:
 //   STOCKFISH_PATH=/usr/games/stockfish \
-//   QWEN_GGUF=/path/qwen2.5-1.5b-instruct-q4_k_m.gguf \
+//   QWEN_GGUF=/path/Qwen3-4B-Instruct-2507-Q4_K_M.gguf QWEN_SPEC=qwen3_4b \
 //   flutter test test/e2e --tags e2e
 @Tags(['e2e'])
 library;
@@ -26,8 +26,8 @@ import 'process_uci_transport.dart';
 final _stockfish = Platform.environment['STOCKFISH_PATH'];
 final _qwen = Platform.environment['QWEN_GGUF'];
 
-/// `QWEN_SPEC=3b` when QWEN_GGUF points at the 3B model.
-final _spec = Platform.environment['QWEN_SPEC'] == '3b' ? QwenModelSpec.qwen3b : QwenModelSpec.qwen15b;
+/// `QWEN_SPEC=<catalog name>` (qwen3_4b, gemma3_4b, qwen3b, qwen3_17b).
+final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3b;
 
 const _cases = [
   (

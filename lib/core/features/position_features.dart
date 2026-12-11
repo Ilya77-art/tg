@@ -53,6 +53,7 @@ class MaterialProfile {
     required this.rookTrades,
     required this.pawnDiffEnd,
     required this.bishopPairEnd,
+    this.unsoundSacrifices = const [],
   });
 
   /// White minus Black, pawn units (P1 N3 B3 R5 Q9).
@@ -62,6 +63,12 @@ class MaterialProfile {
   /// e.g. `R+B+5P vs R+N+4P`.
   final String summaryEnd;
   final List<SacrificeInfo> sacrifices;
+
+  /// Material given away on purpose right at the start of the line that the
+  /// engine does not consider compensated (end evaluation below −0.6 for
+  /// the giving side). Kept apart from [sacrifices]: they answer a query
+  /// for a sacrifice, but are never called sound.
+  final List<SacrificeInfo> unsoundSacrifices;
   final bool queensTraded;
   final bool queensOnBoardEnd;
   final int minorTrades;
@@ -80,6 +87,7 @@ class MaterialProfile {
         'balance_end': balanceEnd,
         'end': summaryEnd,
         'sacrifices': [for (final s in sacrifices) s.toJson()],
+        if (unsoundSacrifices.isNotEmpty) 'unsound_sacrifices': [for (final s in unsoundSacrifices) s.toJson()],
         'queens_traded': queensTraded,
         'minor_trades': minorTrades,
         'rook_trades': rookTrades,

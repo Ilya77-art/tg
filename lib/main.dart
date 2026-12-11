@@ -6,9 +6,11 @@ import 'app.dart';
 import 'core/chess/openings.dart';
 import 'core/engine/stockfish_ffi_transport.dart';
 import 'core/engine/stockfish_service.dart';
+import 'core/lichess/lichess_services.dart';
 import 'core/llm/model_downloader.dart';
 import 'core/masters/lichess_masters.dart';
 import 'core/settings/app_settings.dart';
+import 'core/settings/kv_store.dart';
 import 'core/settings/secure_key_store.dart';
 import 'core/voice/voice_input.dart';
 import 'state/analysis_controller.dart';
@@ -32,7 +34,12 @@ Future<void> main() async {
     settings: settings,
     llm: llm,
     masters: LichessMastersClient(token: keyStore.readLichessToken),
-  )..start();
+    lichess: LichessServices(token: keyStore.readLichessToken),
+    session: PrefsKvStore(),
+  );
+  // The game of the previous launch comes back before the first analysis.
+  await controller.restoreSession();
+  controller.start();
   // Opening names are not needed for the first frame.
   rootBundle.loadString('assets/openings.tsv').then(
     (tsv) => controller.openings = OpeningBook.parse(tsv),

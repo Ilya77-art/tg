@@ -65,9 +65,10 @@ class ScenarioMatcherService {
     required List<LineProfile> profiles,
     LlmProvider? provider,
     CancelToken? cancel,
+    List<QueryIntent>? intents,
   }) async {
     final sw = Stopwatch()..start();
-    final intents = QueryIntentParser.parse(query);
+    intents ??= QueryIntentParser.parse(query);
     final heuristic = HeuristicRanker.rank(intents, profiles);
     final hById = {for (final h in heuristic) h.lineId: h};
     final byId = {for (final p in profiles) p.lineId: p};

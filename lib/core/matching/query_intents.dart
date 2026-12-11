@@ -214,7 +214,11 @@ abstract final class QueryIntentParser {
     r'{L}(без|не|ни|избеж\w*|избег\w*|кроме|avoid\w*|without|no|not|never|prevent\w*|предотврат\w*){R}',
   );
 
-  static final _sacrifice = _re(r'жертв|гамбит|sacrific|{L}sac{R}|gambit|отда\w*\s+(пешк|фигур|качеств|ферз)');
+  static final _sacrifice = _re(
+    r'жертв|гамбит|sacrific|{L}sac{R}|gambit|'
+    r'(отда\w*|подстав\w*|бросит\w*|бросая|сунуть|ставит\w*\s+под\s+бой)\s+(\S+\s+)?(пешк|фигур|качеств|ферз|слон|кон[яь]|ладь)|'
+    r'give\s+up\s+(a\s+|the\s+)?(pawn|piece|bishop|knight|rook|queen|exchange)',
+  );
 
   static final _sacKind = <String, RegExp>{
     Intents.pawnSacrifice: RegExp(r'пешк|пешечн|pawn|гамбит|gambit'),

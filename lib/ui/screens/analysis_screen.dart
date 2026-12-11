@@ -7,10 +7,12 @@ import 'package:provider/provider.dart';
 import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/board_flight.dart';
 import '../widgets/board_view.dart';
 import '../widgets/engine_lines.dart';
 import '../widgets/engine_settings_sheet.dart';
 import '../widgets/eval_bar.dart';
+import '../widgets/info_panel.dart';
 import '../widgets/move_tree_view.dart';
 import '../widgets/position_input_sheet.dart';
 import '../widgets/preview_strip.dart';
@@ -40,14 +42,40 @@ class _AnalysisScreenState extends State<AnalysisScreen> with SingleTickerProvid
 
   static const _pullDistance = 64.0;
 
+  late final AnalysisController _c = context.read<AnalysisController>();
+  late int _undoSeen = _c.undoSerial;
+
   @override
   void initState() {
     super.initState();
     _search.addStatusListener((_) => setState(() {}));
+    _c.addListener(_onController);
+  }
+
+  /// Offers «Отменить» after a deleted branch or a loaded game.
+  void _onController() {
+    if (_c.undoSerial == _undoSeen) return;
+    _undoSeen = _c.undoSerial;
+    final label = _c.undoLabel;
+    if (label == null || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+      key: const Key('undo-snack'),
+      content: Text(label, style: const TextStyle(fontSize: 16)),
+      duration: const Duration(seconds: 6),
+      behavior: SnackBarBehavior.floating,
+      action: SnackBarAction(
+        key: const Key('undo-action'),
+        label: 'Отменить',
+        onPressed: _c.undo,
+      ),
+    ));
   }
 
   @override
   void dispose() {
+    _c.removeListener(_onController);
     _curve.dispose();
     _search.dispose();
     _query.dispose();
@@ -97,7 +125,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> with SingleTickerProvid
     if (_searchOpen) {
       _closeSearch();
     } else if (c.previewLine != null) {
-      c.closePreview();
+      BoardFlight.close(context, c);
     } else if (c.showsResults) {
       c.closeResults();
     }
@@ -124,45 +152,56 @@ class _AnalysisScreenState extends State<AnalysisScreen> with SingleTickerProvid
             builder: (context, box) {
               final wide = box.maxWidth > box.maxHeight * 1.1 && box.maxWidth >= 640;
               if (wide) {
-                final size = math.min(box.maxHeight - 32, box.maxWidth * 0.55 - _BoardWithEval.chrome);
+                final size = math.min(box.maxHeight - 16, box.maxWidth * 0.55 - _BoardWithEval.chrome);
                 return Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Column(
-                      children: [
-                        _BoardWithEval(size: size, onPullDown: _openSearch),
-                        const _OpeningLine(),
-                      ],
-                    ),
+                    _BoardWithEval(size: size, onPullDown: _openSearch),
                     const VerticalDivider(width: 1),
                     Expanded(
                       child: Column(
                         children: [
                           _searchSlot(),
+                          _panelSlot(math.min(150, box.maxHeight * 0.3)),
                           const PreviewStrip(),
                           Expanded(child: _content(c, results, scope)),
-                          _BottomBar(onSearch: _openSearch),
+                          const _BottomBar(),
                         ],
                       ),
                     ),
                   ],
                 );
               }
-              final size = math.min(box.maxWidth - _BoardWithEval.chrome, box.maxHeight - _BottomBar.height - 150);
+              // Board as wide as the screen; what is left above it goes to
+              // the position summary, the rest to the lines and the game.
+              final size = math.min(box.maxWidth - _BoardWithEval.chrome, box.maxHeight - _BottomBar.height - 200);
+              final panel = (box.maxHeight - size - _BottomBar.height - 210).clamp(0.0, 176.0);
               return Column(
                 children: [
                   _searchSlot(),
+                  _panelSlot(panel),
                   _BoardWithEval(size: size, onPullDown: _openSearch),
-                  const _OpeningLine(),
                   const PreviewStrip(),
                   Expanded(child: _content(c, results, scope)),
-                  _BottomBar(onSearch: _openSearch),
+                  const _BottomBar(),
                 ],
               );
             },
           ),
         ),
       ),
+    );
+  }
+
+  /// The summary gives way to the search bar while it is open.
+  Widget _panelSlot(double height) {
+    if (height < 40) return const SizedBox(height: 4);
+    final panel = InfoPanel(height: height, onPullDown: _openSearch);
+    if (_search.isDismissed) return panel;
+    return SizeTransition(
+      sizeFactor: ReverseAnimation(_curve),
+      alignment: Alignment.bottomCenter,
+      child: FadeTransition(opacity: ReverseAnimation(_curve), child: panel),
     );
   }
 
@@ -216,8 +255,8 @@ class _BoardWithEval extends StatelessWidget {
   final double size;
   final VoidCallback onPullDown;
 
-  /// Horizontal space besides the board: padding (4 + 4) + bar (14) + gap (4).
-  static const double chrome = 26;
+  /// Horizontal space besides the board: padding (4 + 4) + bar (18) + gap (4).
+  static const double chrome = 30;
 
   @override
   Widget build(BuildContext context) {
@@ -228,40 +267,9 @@ class _BoardWithEval extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          EvalBar(score: score, height: size, flipped: c.flipped, width: 14),
+          EvalBar(score: score, height: size, flipped: c.flipped, width: 18),
           const SizedBox(width: 4),
-          SizedBox(width: size, height: size, child: BoardView(size: size, onPullDown: onPullDown)),
-        ],
-      ),
-    );
-  }
-}
-
-class _OpeningLine extends StatelessWidget {
-  const _OpeningLine();
-
-  @override
-  Widget build(BuildContext context) {
-    final o = context.select<AnalysisController, ({String eco, String name})?>((c) {
-      final o = c.opening;
-      return o == null ? null : (eco: o.eco, name: o.name);
-    });
-    if (o == null) return const SizedBox(height: 4);
-    return Padding(
-      key: const Key('opening'),
-      padding: const EdgeInsets.fromLTRB(12, 3, 12, 2),
-      child: Row(
-        children: [
-          Text(o.eco, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppTheme.accent)),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              o.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 12, color: Colors.white70),
-            ),
-          ),
+          SizedBox(key: BoardFlight.boardKey, width: size, height: size, child: BoardView(size: size, onPullDown: onPullDown)),
         ],
       ),
     );
@@ -269,10 +277,9 @@ class _OpeningLine extends StatelessWidget {
 }
 
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.onSearch});
-  final VoidCallback onSearch;
+  const _BottomBar();
 
-  static const double height = 48;
+  static const double height = 64;
 
   @override
   Widget build(BuildContext context) {
@@ -301,12 +308,12 @@ class _BottomBar extends StatelessWidget {
             onTap: () => c.setEngineOn(!c.engineOn),
             onLongPress: () => EngineSettingsSheet.show(context),
           ),
-          _BarButton(key: const Key('open-search'), icon: Icons.search, tooltip: 'Поиск', onTap: onSearch),
           const Spacer(),
           _BarButton(
             key: const Key('nav-back'),
             icon: Icons.chevron_left,
-            size: 30,
+            size: 40,
+            width: 84,
             tooltip: 'Назад',
             onTap: canBack ? () => preview ? c.previewStep(-1) : c.back() : null,
             onLongPress: canBack ? () => preview ? c.previewGoTo(0) : c.toStart() : null,
@@ -314,7 +321,8 @@ class _BottomBar extends StatelessWidget {
           _BarButton(
             key: const Key('nav-forward'),
             icon: Icons.chevron_right,
-            size: 30,
+            size: 40,
+            width: 84,
             tooltip: 'Вперёд',
             onTap: canForward ? () => preview ? c.previewStep(1) : c.forward() : null,
             onLongPress: canForward ? () => preview ? c.previewGoTo(line.san.length) : c.toEnd() : null,
@@ -334,7 +342,8 @@ class _BarButton extends StatelessWidget {
     required this.onTap,
     this.onLongPress,
     this.color,
-    this.size = 24,
+    this.size = 30,
+    this.width = 64,
     this.busy = false,
   });
 
@@ -344,6 +353,7 @@ class _BarButton extends StatelessWidget {
   final VoidCallback? onLongPress;
   final Color? color;
   final double size;
+  final double width;
   final bool busy;
 
   @override
@@ -354,16 +364,16 @@ class _BarButton extends StatelessWidget {
       child: InkResponse(
         onTap: onTap,
         onLongPress: onLongPress,
-        radius: 24,
+        radius: 30,
         child: SizedBox(
-          width: 52,
+          width: width,
           height: _BottomBar.height,
           child: Stack(
             alignment: Alignment.center,
             children: [
               Icon(icon, size: size, color: enabled ? (color ?? Colors.white70) : Colors.white24),
               if (busy)
-                const SizedBox(width: 34, height: 34, child: CircularProgressIndicator(strokeWidth: 1.2)),
+                const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(strokeWidth: 1.5)),
             ],
           ),
         ),

@@ -6,6 +6,7 @@ import '../../core/matching/game_search.dart';
 import '../../core/matching/match_models.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'board_flight.dart';
 import 'board_view.dart';
 import 'match_detail_sheet.dart';
 
@@ -34,7 +35,7 @@ class MatchCard extends StatelessWidget {
       color: selected ? AppTheme.accent.withValues(alpha: 0.10) : null,
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => c.openPreview(match.lineId),
+        onTap: () => BoardFlight.open(context, c, match.lineId),
         onLongPress: () => MatchDetailSheet.show(context, match),
         child: Padding(
           padding: const EdgeInsets.all(8),
@@ -43,12 +44,13 @@ class MatchCard extends StatelessWidget {
             children: [
               if (line != null)
                 MiniBoard(
+                  key: BoardFlight.cardKey(match.lineId),
                   fen: line.endFen,
                   lastMove: line.uci.isEmpty ? null : line.uci.last,
                   flipped: c.flipped,
-                  size: 84,
+                  size: 104,
                 ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -76,7 +78,7 @@ class MatchCard extends StatelessWidget {
                         p.movesSan,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: AppTheme.notation.copyWith(color: AppTheme.accent, fontSize: 13),
+                        style: AppTheme.notation.copyWith(color: AppTheme.accent, fontSize: 16),
                       ),
                     ],
                     const SizedBox(height: 4),
@@ -169,7 +171,7 @@ class MomentCard extends StatelessWidget {
                       m.profile.movesSan,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: AppTheme.notation.copyWith(color: AppTheme.accent, fontSize: 13),
+                      style: AppTheme.notation.copyWith(color: AppTheme.accent, fontSize: 16),
                     ),
                     const SizedBox(height: 4),
                     Text(m.explanation, style: t.bodySmall?.copyWith(color: Colors.white.withValues(alpha: 0.85))),
@@ -206,7 +208,7 @@ class ScoreRing extends StatelessWidget {
               backgroundColor: Colors.white10,
             ),
           ),
-          Text('$score', style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 11)),
+          Text('$score', style: TextStyle(fontWeight: FontWeight.w800, color: color, fontSize: 13.5)),
         ],
       ),
     );
@@ -225,7 +227,7 @@ class TagPill extends StatelessWidget {
         color: Colors.white.withValues(alpha: 0.06),
         borderRadius: BorderRadius.circular(20),
       ),
-      child: Text(text, style: const TextStyle(fontSize: 11, color: Colors.white70)),
+      child: Text(text, style: const TextStyle(fontSize: 13.5, color: Colors.white70)),
     );
   }
 }

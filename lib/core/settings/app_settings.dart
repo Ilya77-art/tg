@@ -19,7 +19,7 @@ class AppSettings extends ChangeNotifier {
   final int cores;
 
   LlmMode _llmMode = LlmMode.localQwen;
-  QwenModelSpec _qwenModel = QwenModelSpec.qwen15b;
+  QwenModelSpec _qwenModel = QwenModelSpec.qwen3_4b;
   String _geminiModel = GeminiProvider.defaultModel;
   EnginePreset _preset = EnginePreset.balanced;
   EngineConfig _custom = const EngineConfig(threads: 2, hashMb: 64, multiPv: 5, depth: 18);
@@ -27,6 +27,9 @@ class AppSettings extends ChangeNotifier {
   int _maxResults = 5;
   int _localCandidates = 6;
   bool _engineEnabled = true;
+  bool _cloudEval = true;
+  bool _tablebase = true;
+  bool _searchTried = false;
 
   LlmMode get llmMode => _llmMode;
   QwenModelSpec get qwenModel => _qwenModel;
@@ -39,6 +42,16 @@ class AppSettings extends ChangeNotifier {
 
   /// Engine lines are computed for every position while this is on.
   bool get engineEnabled => _engineEnabled;
+
+  /// Use the lichess cloud evaluation when it is deep enough (the position's
+  /// FEN is sent to lichess.org).
+  bool get cloudEval => _cloudEval;
+
+  /// Look endgames with up to 7 pieces up in the lichess tablebases.
+  bool get tablebase => _tablebase;
+
+  /// The user has run a search at least once (the pull-down hint is hidden).
+  bool get searchTried => _searchTried;
 
   /// Effective UCI config for the current preset.
   EngineConfig get engineConfig {
@@ -67,6 +80,9 @@ class AppSettings extends ChangeNotifier {
     _maxResults = await p.getInt('max_results') ?? _maxResults;
     _localCandidates = await p.getInt('local_candidates') ?? _localCandidates;
     _engineEnabled = await p.getBool('engine_enabled') ?? _engineEnabled;
+    _cloudEval = await p.getBool('cloud_eval') ?? _cloudEval;
+    _tablebase = await p.getBool('tablebase') ?? _tablebase;
+    _searchTried = await p.getBool('search_tried') ?? _searchTried;
     final threads = await p.getInt('custom_threads');
     final hash = await p.getInt('custom_hash');
     final multipv = await p.getInt('custom_multipv');
@@ -84,6 +100,13 @@ class AppSettings extends ChangeNotifier {
 
   static T? _enumByName<T extends Enum>(List<T> values, String? name) =>
       name == null ? null : values.where((v) => v.name == name).firstOrNull;
+
+  Future<void> markSearchTried() async {
+    if (_searchTried) return;
+    _searchTried = true;
+    notifyListeners();
+    await _prefs.setBool('search_tried', true);
+  }
 
   Future<void> setLlmMode(LlmMode v) async {
     _llmMode = v;
@@ -141,6 +164,18 @@ class AppSettings extends ChangeNotifier {
     _engineEnabled = v;
     notifyListeners();
     await _prefs.setBool('engine_enabled', v);
+  }
+
+  Future<void> setCloudEval(bool v) async {
+    _cloudEval = v;
+    notifyListeners();
+    await _prefs.setBool('cloud_eval', v);
+  }
+
+  Future<void> setTablebase(bool v) async {
+    _tablebase = v;
+    notifyListeners();
+    await _prefs.setBool('tablebase', v);
   }
 
   Future<void> setLocalCandidates(int v) async {

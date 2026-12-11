@@ -47,7 +47,7 @@ class EvalBar extends StatelessWidget {
                       child: Text(
                         label.replaceAll('+', ''),
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: white >= 0.5 ? Colors.black87 : Colors.white70,
                         ),

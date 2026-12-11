@@ -1,0 +1,406 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:dartchess/dartchess.dart';
+
+import '../cancel_token.dart';
+import '../chess/line_validator.dart';
+import '../engine/engine_models.dart';
+import '../features/position_features.dart';
+import '../llm/llm_provider.dart';
+import '../matching/heuristic_ranker.dart';
+import '../matching/query_intents.dart';
+import 'candidate_selector.dart';
+import 'move_facts.dart';
+import 'search_plan.dart';
+
+typedef EngineAnalyse = Future<AnalysisResult> Function(
+  String fen,
+  EngineConfig config, {
+  void Function(AnalysisProgress progress)? onProgress,
+  CancelToken? cancel,
+});
+
+/// Profiles lines sorted best first (rank = index + 1) against [best].
+typedef ProfileExtractor = Future<List<LineProfile>> Function(
+  List<ValidatedLine> lines,
+  EngineScore best,
+);
+
+/// Stage of a targeted search, for the progress shown in percent.
+enum TargetedStage {
+  plan('Модель составляет задание'),
+  baseline('Stockfish: лучшие ходы'),
+  root('Stockfish проверяет ходы под запрос'),
+  verify('Проверка признаков'),
+  probe('Stockfish ищет идею глубже'),
+  widen('Stockfish проверяет ещё ходы');
+
+  const TargetedStage(this.label);
+  final String label;
+}
+
+class TargetedResult {
+  const TargetedResult({
+    required this.plan,
+    required this.lines,
+    required this.profiles,
+    required this.exactIds,
+    required this.examined,
+    required this.best,
+  });
+
+  final SearchPlan plan;
+
+  /// Baseline lines and the lines found on request, ids unique.
+  final List<ValidatedLine> lines;
+  final List<LineProfile> profiles;
+
+  /// Lines whose features satisfy every clear theme of the query; `null`
+  /// when the query has no checkable theme.
+  final Set<int>? exactIds;
+
+  /// Root moves (SAN) that Stockfish examined because of the query.
+  final List<String> examined;
+  final EngineScore best;
+}
+
+/// The core of query-driven search: the query is turned into a plan
+/// (themes + root moves), Stockfish is asked about exactly those moves
+/// (`searchmoves`) and, for plans that unfold later, about the positions a
+/// few moves deep in the best lines. Every resulting line is then checked
+/// against the themes with the deterministic features, so only lines that
+/// really contain what was asked for count as matches.
+class TargetedSearch {
+  const TargetedSearch({
+    required this.analyse,
+    required this.extract,
+    required this.config,
+    this.rootLimit = 8,
+    this.probeLimit = 4,
+    this.wantExact = 2,
+  });
+
+  final EngineAnalyse analyse;
+  final ProfileExtractor extract;
+
+  /// The user's engine settings; depths of the extra searches derive
+  /// from it.
+  final EngineConfig config;
+  final int rootLimit;
+  final int probeLimit;
+
+  /// Stop widening the search once this many exact matches are found.
+  final int wantExact;
+
+  static const _weights = {
+    TargetedStage.plan: (0.0, 0.10),
+    TargetedStage.baseline: (0.10, 0.30),
+    TargetedStage.root: (0.30, 0.62),
+    TargetedStage.verify: (0.62, 0.66),
+    TargetedStage.probe: (0.66, 0.86),
+    TargetedStage.widen: (0.86, 0.95),
+  };
+
+  EngineConfig _cfg({
+    required int multiPv,
+    required List<String> moves,
+    required int depthDrop,
+  }) {
+    final d = config.depth;
+    return EngineConfig(
+      threads: config.threads,
+      hashMb: config.hashMb,
+      multiPv: multiPv,
+      depth: d == null ? null : math.max(10, math.min(18, d - depthDrop)),
+      movetimeMs: d == null
+          ? math.max(
+              800,
+              (config.movetimeMs ?? 2000) ~/ (depthDrop >= 4 ? 2 : 1),
+            )
+          : null,
+      searchMoves: moves,
+    );
+  }
+
+  Future<TargetedResult> run({
+    required String query,
+    required String fen,
+    required PositionContext context,
+    required Future<List<ValidatedLine>> Function(
+      void Function(double) onFraction,
+    )
+    baseline,
+    LlmProvider? provider,
+    CancelToken? cancel,
+    void Function(double fraction, TargetedStage stage)? onProgress,
+  }) async {
+    void report(TargetedStage s, double within) {
+      final (a, b) = _weights[s]!;
+      onProgress?.call(a + (b - a) * within.clamp(0.0, 1.0), s);
+    }
+
+    void checkCancel() {
+      if (cancel?.isCancelled ?? false) throw const SearchCancelled();
+    }
+
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    final moverWhite = pos.turn == Side.white;
+    final facts = MoveFactsAnalyzer.all(pos);
+
+    // 1. Plan: rules + the model's reading of the query. The model gives no
+    // progress of its own, so the percent creeps on towards the end of the
+    // stage meanwhile (a local model takes tens of seconds).
+    report(TargetedStage.plan, 0);
+    final planClock = Stopwatch()..start();
+    final expectedMs = provider == null
+        ? 1000
+        : (provider.isLocal ? 25000 : 4000);
+    final ticker = provider == null
+        ? null
+        : Timer.periodic(const Duration(milliseconds: 250), (_) {
+            report(
+              TargetedStage.plan,
+              0.9 * (1 - math.exp(-planClock.elapsedMilliseconds / expectedMs)),
+            );
+          });
+    final SearchPlan plan;
+    try {
+      plan = await SearchPlanner.plan(
+        query: query,
+        context: context,
+        moves: facts,
+        provider: provider,
+        cancel: cancel,
+      );
+    } finally {
+      ticker?.cancel();
+    }
+    checkCancel();
+    report(TargetedStage.plan, 1);
+
+    // 2. Baseline: the engine's own best lines (usually cached).
+    report(TargetedStage.baseline, 0);
+    final base = await baseline((f) => report(TargetedStage.baseline, f));
+    checkCancel();
+    if (base.isEmpty) throw const EngineUnavailable();
+    final best = base.first.score;
+    final lines = <ValidatedLine>[...base];
+    // Ids continue after the MultiPV indices (the answer schema of the
+    // model allows ids up to 64).
+    var nextId = base.map((l) => l.lineId).reduce(math.max) + 1;
+    final examined = <String>[];
+
+    Future<List<ValidatedLine>> searchAt(
+      String startFen,
+      List<String> prefix,
+      List<Candidate> cands,
+      TargetedStage stage,
+      int depthDrop,
+    ) async {
+      if (cands.isEmpty) return const [];
+      final cfg = _cfg(
+        multiPv: cands.length,
+        moves: [for (final c in cands) c.uci],
+        depthDrop: depthDrop,
+      );
+      final r = await analyse(
+        startFen,
+        cfg,
+        cancel: cancel,
+        onProgress: (p) {
+          final target = p.targetDepth;
+          if (target != null && target > 0) report(stage, p.depth / target);
+        },
+      );
+      checkCancel();
+      final out = <ValidatedLine>[];
+      for (final l in r.lines) {
+        final full = EngineLine(
+          multipv: nextId++,
+          depth: l.depth,
+          score: l.score,
+          pvUci: [...prefix, ...l.pvUci],
+          wdl: l.wdl,
+        );
+        final v = LineValidator.validate(
+          startFen: fen,
+          line: full,
+          maxPlies: 16 + prefix.length,
+        );
+        if (v.uci.length > prefix.length) out.add(v);
+      }
+      return out;
+    }
+
+    final baseFirst = {for (final l in base) l.uci.first};
+
+    // 3. Root moves that fit the query, examined directly.
+    final root = CandidateSelector.select(
+      intents: plan.intents,
+      moves: facts,
+      llmUci: plan.llmMoves,
+      exclude: baseFirst,
+      limit: rootLimit,
+      engineSlots: 0,
+    );
+    examined.addAll(root.map((c) => c.san));
+    report(TargetedStage.root, 0);
+    lines.addAll(await searchAt(fen, const [], root, TargetedStage.root, 2));
+    report(TargetedStage.root, 1);
+
+    // 4. Verify.
+    var profiles = await _profiles(lines, best, moverWhite);
+    checkCancel();
+    report(TargetedStage.verify, 1);
+    final hard = plan.hard;
+    Set<int>? exact = hard.isEmpty ? null : _exact(hard, profiles);
+
+    bool enough() => exact == null || exact.length >= wantExact;
+
+    // 5. Plans that unfold later: probe positions a few moves deep in the
+    // best lines, with candidates for the same themes.
+    if (!enough() && plan.intents.any((i) => !i.negated)) {
+      final probes = _probeStarts(lines, profiles, hard);
+      var done = 0;
+      for (final (line, ply) in probes) {
+        checkCancel();
+        final prefix = line.uci.take(ply).toList();
+        final startFen = line.fens[ply - 1];
+        final p = Chess.fromSetup(Setup.parseFen(startFen));
+        final cands = CandidateSelector.select(
+          intents: plan.intents,
+          moves: MoveFactsAnalyzer.all(p),
+          exclude: {if (line.uci.length > ply) line.uci[ply]},
+          limit: probeLimit,
+          engineSlots: 0,
+        );
+        final found = await searchAt(
+          startFen,
+          prefix,
+          cands,
+          TargetedStage.probe,
+          4,
+        );
+        lines.addAll(found);
+        done++;
+        report(TargetedStage.probe, done / probes.length);
+      }
+      if (probes.isNotEmpty) {
+        profiles = await _profiles(lines, best, moverWhite);
+        exact = _exact(hard, profiles);
+      }
+    }
+
+    // 6. Still short: examine the next batch of fitting root moves.
+    if (!enough()) {
+      final more = CandidateSelector.select(
+        intents: plan.intents,
+        moves: facts,
+        exclude: {...baseFirst, ...root.map((c) => c.uci)},
+        limit: rootLimit,
+        engineSlots: 0,
+      );
+      if (more.isNotEmpty) {
+        examined.addAll(more.map((c) => c.san));
+        report(TargetedStage.widen, 0);
+        lines.addAll(
+          await searchAt(fen, const [], more, TargetedStage.widen, 4),
+        );
+        profiles = await _profiles(lines, best, moverWhite);
+        exact = _exact(hard, profiles);
+      }
+    }
+    report(TargetedStage.widen, 1);
+
+    return TargetedResult(
+      plan: plan,
+      lines: _dedupe(lines),
+      profiles: profiles,
+      exactIds: exact,
+      examined: examined,
+      best: best,
+    );
+  }
+
+  /// Profiles of the unique lines, best (for the side to move) first, so
+  /// that the profile rank is the engine rank.
+  Future<List<LineProfile>> _profiles(
+    List<ValidatedLine> lines,
+    EngineScore best,
+    bool moverWhite,
+  ) async {
+    int pov(ValidatedLine l) =>
+        moverWhite ? l.score.sortValue : -l.score.sortValue;
+    final unique = _dedupe(lines)..sort((a, b) => pov(b).compareTo(pov(a)));
+    return extract(unique, best);
+  }
+
+  /// Same move sequence found twice (a probe that rediscovers the best
+  /// line): the first one stays.
+  static List<ValidatedLine> _dedupe(List<ValidatedLine> lines) {
+    final seen = <String>{};
+    return [
+      for (final l in lines)
+        if (seen.add(l.uci.take(6).join(' '))) l,
+    ];
+  }
+
+  /// Whether [p] satisfies every clear theme of the query.
+  static bool isExact(List<QueryIntent> hard, LineProfile p) {
+    if (hard.isEmpty) return false;
+    // An outright blunder is not a way to play for an idea.
+    if (p.evalLossCp > 400) return false;
+    for (final i in hard) {
+      final s = HeuristicRanker.intentScore(i, p);
+      if (i.negated ? s >= 0.5 : s < 0.6) return false;
+    }
+    return true;
+  }
+
+  static Set<int> _exact(List<QueryIntent> hard, List<LineProfile> profiles) =>
+      {
+        for (final p in profiles)
+          if (isExact(hard, p)) p.lineId,
+      };
+
+  /// Positions where the side to move is the searching side again, two and
+  /// four plies into the most promising lines.
+  static List<(ValidatedLine, int)> _probeStarts(
+    List<ValidatedLine> lines,
+    List<LineProfile> profiles,
+    List<QueryIntent> hard,
+  ) {
+    final byId = {for (final l in lines) l.lineId: l};
+    final ranked = [...profiles]
+      ..sort((a, b) {
+        final sa = hard.isEmpty ? 0 : HeuristicRanker.scoreLine(hard, a).score;
+        final sb = hard.isEmpty ? 0 : HeuristicRanker.scoreLine(hard, b).score;
+        final c = sb.compareTo(sa);
+        return c != 0 ? c : a.evalLossCp.compareTo(b.evalLossCp);
+      });
+    final picked = <ValidatedLine>[];
+    // The engine's best line first: a plan usually starts from it.
+    final best = lines.first;
+    picked.add(best);
+    for (final p in ranked) {
+      if (picked.length >= 2) break;
+      final l = byId[p.lineId];
+      if (l == null || identical(l, best) || p.evalLossCp > 150) continue;
+      picked.add(l);
+    }
+    return [
+      for (final l in picked)
+        for (final ply in const [2, 4])
+          if (l.uci.length > ply) (l, ply),
+    ];
+  }
+}
+
+class SearchCancelled implements Exception {
+  const SearchCancelled();
+}
+
+class EngineUnavailable implements Exception {
+  const EngineUnavailable();
+}

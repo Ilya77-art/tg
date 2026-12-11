@@ -28,7 +28,7 @@ class SettingsScreen extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: SegmentedButton<LlmMode>(
               segments: const [
-                ButtonSegment(value: LlmMode.localQwen, icon: Icon(Icons.phone_android), label: Text('Qwen')),
+                ButtonSegment(value: LlmMode.localQwen, icon: Icon(Icons.phone_android), label: Text('На телефоне')),
                 ButtonSegment(value: LlmMode.gemini, icon: Icon(Icons.cloud_outlined), label: Text('Gemini')),
                 ButtonSegment(value: LlmMode.off, icon: Icon(Icons.rule), label: Text('Без LLM')),
               ],
@@ -41,7 +41,7 @@ class SettingsScreen extends StatelessWidget {
             child: Text(
               switch (s.llmMode) {
                 LlmMode.localQwen =>
-                  'Оффлайн: квантованная Qwen2.5 работает на телефоне через llama.cpp. Интернет не нужен после загрузки модели.',
+                  'Оффлайн: квантованная модель работает на телефоне через llama.cpp. Она превращает запрос в задание для Stockfish: какие темы искать и какие ходы проверить. Интернет не нужен после загрузки.',
                 LlmMode.gemini =>
                   'Облако: ранжирование и объяснения делает Gemini API по вашему ключу. В сеть уходят только запрос и признаки вариантов (FEN и ходы), Stockfish считает локально.',
                 LlmMode.off =>
@@ -69,6 +69,25 @@ class SettingsScreen extends StatelessWidget {
               max: 12,
               onChanged: s.setLocalCandidates,
             ),
+          const _Header('Онлайн-данные lichess'),
+          SwitchListTile(
+            key: const Key('cloud-eval-toggle'),
+            title: const Text('Облачная оценка'),
+            subtitle: const Text(
+              'Готовые глубокие линии из облака lichess, если позицию там уже считали — мгновенно и без нагрузки на телефон. Позиция (FEN) отправляется на lichess.org.',
+            ),
+            value: s.cloudEval,
+            onChanged: s.setCloudEval,
+          ),
+          SwitchListTile(
+            key: const Key('tablebase-toggle'),
+            title: const Text('Таблицы эндшпиля'),
+            subtitle: const Text(
+              'Точный результат при 7 фигурах и меньше, с проверкой «крепостей». Позиция отправляется на tablebase.lichess.ovh.',
+            ),
+            value: s.tablebase,
+            onChanged: s.setTablebase,
+          ),
           const _Header('База мастеров lichess'),
           const _LichessSection(),
         ],

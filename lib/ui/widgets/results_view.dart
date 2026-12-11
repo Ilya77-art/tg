@@ -48,6 +48,24 @@ class ResultsView extends StatelessWidget {
               text: 'Модель недоступна (${outcome!.fallbackReason}) — ранжировано по признакам.',
             ),
           ),
+        if (outcome?.planNote != null)
+          SliverToBoxAdapter(
+            child: InfoBanner(
+              icon: Icons.cloud_off,
+              color: AppTheme.info,
+              text: 'Модель не составила задание (${outcome!.planNote}) — Stockfish искал по распознанным темам.',
+            ),
+          ),
+        if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)
+          SliverToBoxAdapter(
+            child: InfoBanner(
+              key: const Key('nearest-banner'),
+              icon: Icons.manage_search,
+              color: AppTheme.warn,
+              text: 'Точного совпадения нет: ни один вариант не содержит '
+                  '${outcome.intents.where((i) => i.weight >= 0.7).map((i) => i.label).join(', ')}. Ближайшие:',
+            ),
+          ),
         if (c.scope == SearchScope.masters && c.mastersInfo != null && outcome != null)
           SliverToBoxAdapter(child: _MastersMoves(info: c.mastersInfo!)),
         if (outcome != null && moments == null) ...[
@@ -63,6 +81,8 @@ class ResultsView extends StatelessWidget {
             itemCount: matches.length,
             itemBuilder: (context, i) => MatchCard(match: matches[i]),
           ),
+          if (outcome.examined.isNotEmpty && !c.searching)
+            SliverToBoxAdapter(child: _Examined(outcome.examined, byModel: outcome.plannedByModel)),
         ],
         if (moments != null) ...[
           if (moments.isEmpty)
@@ -154,43 +174,55 @@ class _Progress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
-    final p = c.progress;
+    final percent = c.searchPercent ?? 0;
     final scan = c.scanProgress;
-    final (String label, double? value) = switch (c.phase) {
-      SearchPhase.fetching => ('lichess: партии мастеров…', null),
-      SearchPhase.analysing => (
-          c.scope == SearchScope.masters
-              ? 'Stockfish оценивает партии…'
-              : 'Stockfish${p != null ? ' d${p.depth}${p.targetDepth != null ? '/${p.targetDepth}' : ''}' : '…'}',
-          p?.targetDepth != null && c.scope != SearchScope.masters ? (p!.depth / p.targetDepth!).clamp(0.0, 1.0) : null,
-        ),
-      SearchPhase.extracting => ('Признаки позиций…', null),
-      SearchPhase.ranking => ('${context.read<LlmRegistry>().current?.name ?? 'Ранжирование'}…', null),
-      SearchPhase.scanning => (
-          scan == null ? 'Партия…' : 'Позиция ${scan.$1} из ${scan.$2}',
-          scan == null || scan.$2 == 0 ? null : scan.$1 / scan.$2,
-        ),
-      _ => ('', null),
-    };
+    final stage = c.searchStage ??
+        switch (c.phase) {
+          SearchPhase.fetching => 'Запрос к базе мастеров',
+          SearchPhase.scanning => scan == null ? 'Партия' : 'Позиция ${scan.$1} из ${scan.$2}',
+          SearchPhase.ranking => context.read<LlmRegistry>().current?.name ?? 'Ранжирование',
+          _ => 'Поиск',
+        };
+    final t = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 6, 4, 2),
+      padding: const EdgeInsets.fromLTRB(14, 10, 6, 6),
       child: Row(
         children: [
+          SizedBox(
+            width: 64,
+            child: Text(
+              '$percent%',
+              key: const Key('search-percent'),
+              style: t.headlineSmall?.copyWith(fontWeight: FontWeight.w600, fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                LinearProgressIndicator(value: value, minHeight: 2),
-                const SizedBox(height: 4),
-                Text(label, style: Theme.of(context).textTheme.labelSmall?.copyWith(color: Colors.white54)),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(3),
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: percent / 100),
+                    duration: const Duration(milliseconds: 300),
+                    builder: (context, v, _) => LinearProgressIndicator(value: v, minHeight: 6),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  stage,
+                  key: const Key('search-stage'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.bodyMedium?.copyWith(color: Colors.white70),
+                ),
               ],
             ),
           ),
           IconButton(
             key: const Key('cancel-search'),
             tooltip: 'Остановить',
-            visualDensity: VisualDensity.compact,
-            iconSize: 18,
+            iconSize: 28,
             icon: const Icon(Icons.stop_circle_outlined),
             onPressed: c.cancelSearch,
           ),
@@ -236,9 +268,9 @@ class _MastersMoves extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(m.san, style: AppTheme.notation.copyWith(fontWeight: FontWeight.w700, fontSize: 13)),
+                      Text(m.san, style: AppTheme.notation.copyWith(fontWeight: FontWeight.w700, fontSize: 16)),
                       const Spacer(),
-                      Text(_count(m.total), style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                      Text(_count(m.total), style: const TextStyle(fontSize: 12.5, color: Colors.white54)),
                     ],
                   ),
                   const Spacer(),
@@ -325,4 +357,22 @@ class InfoBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+
+/// Which moves Stockfish examined because of the query.
+class _Examined extends StatelessWidget {
+  const _Examined(this.moves, {required this.byModel});
+  final List<String> moves;
+  final bool byModel;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        key: const Key('examined'),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        child: Text(
+          '${byModel ? 'По заданию модели' : 'По запросу'} Stockfish отдельно проверил: ${moves.join(', ')}',
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.white54),
+        ),
+      );
 }

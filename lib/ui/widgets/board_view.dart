@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/chess/game_tree.dart';
+import '../../core/engine/engine_models.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 
@@ -223,12 +224,33 @@ class _BoardViewState extends State<BoardView> {
         shapes.add(Arrow(color: AppTheme.accent.withValues(alpha: 0.85), orig: m.from, dest: m.to));
       }
     } else if (_c.previewLine == null && _c.engineOn && _c.engineLines.isNotEmpty && _userShapes.isEmpty) {
-      final best = Move.parse(_c.engineLines.first.uci.first);
-      if (best is NormalMove && best.from != best.to) {
-        shapes.add(Arrow(color: AppTheme.good.withValues(alpha: 0.55), orig: best.from, dest: best.to, scale: 0.8));
-      }
+      shapes.addAll(engineArrows([for (final l in _c.engineLines) (l.uci.first, l.score)], fen: _c.fen));
     }
     return shapes;
+  }
+
+  /// One arrow per engine line: colour by how much worse than the best the
+  /// move is, thickness by its rank.
+  static List<Arrow> engineArrows(List<(String, EngineScore)> moves, {required String fen}) {
+    if (moves.isEmpty) return const [];
+    final white = Setup.parseFen(fen).turn == Side.white;
+    int pov(EngineScore s) => white ? s.sortValue : -s.sortValue;
+    final best = pov(moves.first.$2);
+    final out = <Arrow>[];
+    final seen = <(Square, Square)>{};
+    for (var i = 0; i < moves.length; i++) {
+      final m = Move.parse(moves[i].$1);
+      if (m is! NormalMove || m.from == m.to || !seen.add((m.from, m.to))) continue;
+      final loss = best - pov(moves[i].$2);
+      final color = switch (loss) {
+        <= 25 => AppTheme.good.withValues(alpha: 0.78),
+        <= 70 => const Color(0xFF7FB8E6).withValues(alpha: 0.68),
+        <= 160 => AppTheme.warn.withValues(alpha: 0.58),
+        _ => AppTheme.bad.withValues(alpha: 0.5),
+      };
+      out.add(Arrow(color: color, orig: m.from, dest: m.to, scale: (0.95 - i * 0.12).clamp(0.4, 0.95)));
+    }
+    return out;
   }
 
   Map<Square, Annotation> _annotations() {
@@ -266,7 +288,7 @@ class _BoardViewState extends State<BoardView> {
 
 /// Small non-interactive board for result cards.
 class MiniBoard extends StatelessWidget {
-  const MiniBoard({super.key, required this.fen, this.lastMove, this.size = 76, this.flipped = false, this.arrow});
+  const MiniBoard({super.key, required this.fen, this.lastMove, this.size = 108, this.flipped = false, this.arrow});
 
   final String fen;
   final String? lastMove;

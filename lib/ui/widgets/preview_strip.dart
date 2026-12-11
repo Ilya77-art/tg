@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/chess/line_validator.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'board_flight.dart';
 
 /// The previewed line under the board: its moves (tap to jump) and
 /// actions — play, continue with Stockfish, add to the game, the whole
@@ -63,7 +64,7 @@ class PreviewStrip extends StatelessWidget {
             key: const Key('close-preview'),
             tooltip: 'Закрыть',
             icon: Icons.close,
-            onPressed: c.closePreview,
+            onPressed: () => BoardFlight.close(context, c),
           ),
         ],
       ),
@@ -139,7 +140,7 @@ class _MovesState extends State<_Moves> {
             child: Text(
               showNo ? '$label ${line.san[i]}' : line.san[i],
               style: AppTheme.notation.copyWith(
-                fontSize: 13.5,
+                fontSize: 16.5,
                 color: i < widget.ply ? Colors.white : Colors.white54,
                 fontWeight: current ? FontWeight.w700 : FontWeight.w400,
               ),

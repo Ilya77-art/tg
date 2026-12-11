@@ -15,6 +15,7 @@ class ValidatedLine {
     required this.score,
     required this.depth,
     required this.truncated,
+    this.wdl,
   });
 
   /// 1-based id, equal to the engine MultiPV index.
@@ -32,9 +33,13 @@ class ValidatedLine {
   /// cut at that point.
   final bool truncated;
 
+  /// White's win/draw/loss chances at the end of the search, if known.
+  final Wdl? wdl;
+
   String get endFen => fens.isEmpty ? startFen : fens.last;
 
-  ValidatedLine copyWith({int? lineId, EngineScore? score, int? depth, bool? truncated}) => ValidatedLine(
+  ValidatedLine copyWith({int? lineId, EngineScore? score, int? depth, bool? truncated, Wdl? wdl}) =>
+      ValidatedLine(
         lineId: lineId ?? this.lineId,
         startFen: startFen,
         uci: uci,
@@ -43,6 +48,7 @@ class ValidatedLine {
         score: score ?? this.score,
         depth: depth ?? this.depth,
         truncated: truncated ?? this.truncated,
+        wdl: wdl ?? this.wdl,
       );
 
   /// This line followed by [tail], which must start at [endFen].
@@ -55,7 +61,9 @@ class ValidatedLine {
         score: tail.score,
         depth: tail.depth,
         truncated: tail.truncated,
+        wdl: tail.wdl,
       );
+
   bool get isEmpty => san.isEmpty;
 
   /// `14. Nd5 Nxd5 15. exd5` / `14... Nxd5 15. exd5`.
@@ -73,6 +81,13 @@ class ValidatedLine {
         'truncated': truncated,
       };
 
+  /// Everything needed to restore the line (for saving the session).
+  Map<String, Object?> toStorage() => {
+        ...toJson(),
+        'fens': fens,
+        if (wdl != null) 'wdl': [wdl!.win, wdl!.draw, wdl!.loss],
+      };
+
   factory ValidatedLine.fromJson(Map<String, Object?> j) => ValidatedLine(
         lineId: j['line_id']! as int,
         startFen: j['start_fen']! as String,
@@ -84,6 +99,10 @@ class ValidatedLine {
             : EngineScore.cp(j['eval_cp']! as int),
         depth: j['depth']! as int,
         truncated: j['truncated']! as bool,
+        wdl: switch (j['wdl']) {
+          [final int w, final int d, final int l] => Wdl(w, d, l),
+          _ => null,
+        },
       );
 }
 
@@ -123,6 +142,7 @@ abstract final class LineValidator {
       score: line.score,
       depth: line.depth,
       truncated: truncated,
+      wdl: line.wdl,
     );
   }
 

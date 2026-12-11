@@ -64,6 +64,37 @@ class EngineScore {
   String toString() => 'EngineScore(${format()})';
 }
 
+/// Win/draw/loss expectation in per mille, **White's** point of view
+/// (`info … wdl W D L` with `UCI_ShowWDL`).
+class Wdl {
+  const Wdl(this.win, this.draw, this.loss);
+
+  final int win;
+  final int draw;
+  final int loss;
+
+  /// Swaps the sides (the engine reports it for the side to move).
+  Wdl get flipped => Wdl(loss, draw, win);
+
+  /// Percentages that add up to 100.
+  (int, int, int) get percent {
+    final total = win + draw + loss;
+    if (total <= 0) return (0, 100, 0);
+    final w = (win * 100 / total).round();
+    final l = (loss * 100 / total).round();
+    return (w, 100 - w - l, l);
+  }
+
+  @override
+  bool operator ==(Object other) => other is Wdl && other.win == win && other.draw == draw && other.loss == loss;
+
+  @override
+  int get hashCode => Object.hash(win, draw, loss);
+
+  @override
+  String toString() => 'Wdl($win/$draw/$loss)';
+}
+
 /// Whether the reported score is exact or only a search bound.
 enum ScoreBound { exact, lowerbound, upperbound }
 
@@ -78,6 +109,7 @@ class EngineLine {
     this.nodes,
     this.nps,
     this.bound = ScoreBound.exact,
+    this.wdl,
   });
 
   final int multipv;
@@ -89,8 +121,11 @@ class EngineLine {
   final int? nps;
   final ScoreBound bound;
 
-  EngineLine copyWith({List<String>? pvUci}) => EngineLine(
-        multipv: multipv,
+  /// White's win/draw/loss chances, if the engine reported them.
+  final Wdl? wdl;
+
+  EngineLine copyWith({List<String>? pvUci, int? multipv}) => EngineLine(
+        multipv: multipv ?? this.multipv,
         depth: depth,
         seldepth: seldepth,
         score: score,
@@ -98,6 +133,7 @@ class EngineLine {
         nodes: nodes,
         nps: nps,
         bound: bound,
+        wdl: wdl,
       );
 
   @override
@@ -113,6 +149,7 @@ class EngineConfig {
     required this.multiPv,
     this.depth,
     this.movetimeMs,
+    this.searchMoves = const [],
   }) : assert(depth != null || movetimeMs != null,
             'Either depth or movetime must be set');
 
@@ -128,8 +165,14 @@ class EngineConfig {
   /// Time limit in ms (`go movetime N`).
   final int? movetimeMs;
 
-  String get goCommand =>
-      depth != null ? 'go depth $depth' : 'go movetime $movetimeMs';
+  /// Root moves the search is restricted to (`go … searchmoves m1 m2`),
+  /// standard UCI. Empty: all moves.
+  final List<String> searchMoves;
+
+  String get goCommand {
+    final base = depth != null ? 'go depth $depth' : 'go movetime $movetimeMs';
+    return searchMoves.isEmpty ? base : '$base searchmoves ${searchMoves.join(' ')}';
+  }
 
   EngineConfig copyWith({
     int? threads,
@@ -137,6 +180,7 @@ class EngineConfig {
     int? multiPv,
     int? depth,
     int? movetimeMs,
+    List<String>? searchMoves,
     bool clearDepth = false,
     bool clearMovetime = false,
   }) =>
@@ -146,6 +190,7 @@ class EngineConfig {
         multiPv: multiPv ?? this.multiPv,
         depth: clearDepth ? null : (depth ?? this.depth),
         movetimeMs: clearMovetime ? null : (movetimeMs ?? this.movetimeMs),
+        searchMoves: searchMoves ?? this.searchMoves,
       );
 
   @override
@@ -155,10 +200,11 @@ class EngineConfig {
       other.hashMb == hashMb &&
       other.multiPv == multiPv &&
       other.depth == depth &&
-      other.movetimeMs == movetimeMs;
+      other.movetimeMs == movetimeMs &&
+      other.searchMoves.join(' ') == searchMoves.join(' ');
 
   @override
-  int get hashCode => Object.hash(threads, hashMb, multiPv, depth, movetimeMs);
+  int get hashCode => Object.hash(threads, hashMb, multiPv, depth, movetimeMs, searchMoves.join(' '));
 
   @override
   String toString() =>

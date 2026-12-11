@@ -201,6 +201,7 @@ class PositionFeatureExtractor {
     final settledBal = balances.last;
 
     final sacrifices = <SacrificeInfo>[];
+    final unsound = <SacrificeInfo>[];
     for (final side in Side.values) {
       final sign = side == Side.white ? 1 : -1;
       final net = (settledBal - startBal) * sign;
@@ -253,6 +254,28 @@ class PositionFeatureExtractor {
         if (ply != null) at = c.label(ply);
       }
 
+      // Given by the side to move with its first or second move and never
+      // compensated: an incorrect sacrifice, not a lost exchange.
+      if (net <= -1 &&
+          evalSide < -60 &&
+          side == start.turn &&
+          firstDrop != null &&
+          checkpoints.take(2).contains(firstDrop)) {
+        // What was given is what the first deficit shows (material won
+        // back later in a losing line does not make it a pawn sacrifice).
+        final given = -(balances[firstDrop] - startBal) * sign;
+        final after = positions[math.min(firstDrop + 1, positions.length - 1)];
+        unsound.add(
+          SacrificeInfo(
+            byWhite: side == Side.white,
+            kind: _kindForAmount(_sacrificeKind(start, after, side), given),
+            amount: given,
+            temporary: false,
+            atMove: at,
+          ),
+        );
+      }
+
       if (net <= -1 && evalSide >= -60) {
         sacrifices.add(
           SacrificeInfo(
@@ -303,6 +326,7 @@ class PositionFeatureExtractor {
       balanceEnd: settledBal,
       summaryEnd: materialSummary(end.board),
       sacrifices: sacrifices,
+      unsoundSacrifices: unsound,
       queensTraded: queensTraded,
       queensOnBoardEnd: queensOnEnd,
       minorTrades: math.min(minorW, minorB),
@@ -434,7 +458,7 @@ class PositionFeatureExtractor {
       }
 
       // Pins created by the moved piece.
-      for (final p in _pins(after.board, opp, onlyPinner: dest)) {
+      for (final p in pins(after.board, opp, onlyPinner: dest)) {
         if (seenPins.add(p.key)) {
           markers.add(TacticalMarker(type: 'pin', byWhite: byWhite, text: p.text, ply: i));
         }
@@ -444,7 +468,7 @@ class PositionFeatureExtractor {
     // Pins still present at the end of the line.
     final end = c.positions.last;
     for (final side in Side.values) {
-      for (final p in _pins(end.board, side)) {
+      for (final p in pins(end.board, side)) {
         if (seenPins.add(p.key)) {
           markers.add(TacticalMarker(type: 'pin', byWhite: side == Side.black, text: p.text));
         }
@@ -495,7 +519,7 @@ class PositionFeatureExtractor {
 
   /// Absolute pins (to the king) and relative pins (to the queen) of
   /// [pinnedSide]'s pieces.
-  static List<({String key, String text})> _pins(Board b, Side pinnedSide, {Square? onlyPinner}) {
+  static List<({String key, String text})> pins(Board b, Side pinnedSide, {Square? onlyPinner}) {
     final out = <({String key, String text})>[];
     final opp = pinnedSide.opposite;
     final targets = b.piecesOf(pinnedSide, Role.king) | b.piecesOf(pinnedSide, Role.queen);
@@ -866,9 +890,11 @@ class PositionFeatureExtractor {
     final kingAttack =
         moverMate ||
         moverChecks >= 2 ||
-        (enemy.exposure >= 6 && enemy.exposure > enemy.exposureStart) ||
+        // An exposed king after the queens are gone is an endgame king,
+        // not a target ("9. Qxd8+ Nxd8" is a trade, not an attack).
+        (enemy.exposure >= 6 && enemy.exposure > enemy.exposureStart && !m.queensTraded) ||
         (stormByMover && enemy.status.startsWith('castled')) ||
-        (enemy.zoneAttackers >= 3 && !endgame) ||
+        (enemy.zoneAttackers >= 3 && !endgame && !m.queensTraded) ||
         (moverSacs.isNotEmpty && (moverChecks >= 1 || enemy.exposure >= 5));
     if (kingAttack && !endgame) tags.add(FeatureTags.kingAttack);
     if (stormByMover) tags.add(FeatureTags.pawnStorm);

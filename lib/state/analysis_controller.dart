@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:isolate';
 import 'dart:math' as math;
 
@@ -10,8 +11,10 @@ import '../core/chess/line_validator.dart';
 import '../core/chess/openings.dart';
 import '../core/engine/engine_models.dart';
 import '../core/engine/stockfish_service.dart';
+import '../core/features/pawn_structures.dart';
 import '../core/features/position_feature_extractor.dart';
 import '../core/features/position_features.dart';
+import '../core/lichess/lichess_services.dart';
 import '../core/llm/llm_provider.dart';
 import '../core/masters/lichess_masters.dart';
 import '../core/matching/game_search.dart';
@@ -19,7 +22,10 @@ import '../core/matching/match_models.dart';
 import '../core/matching/query_intents.dart';
 import '../core/matching/result_filters.dart';
 import '../core/matching/scenario_matcher_service.dart';
+import '../core/search/search_plan.dart';
+import '../core/search/targeted_search.dart';
 import '../core/settings/app_settings.dart';
+import '../core/settings/kv_store.dart';
 import 'llm_registry.dart';
 
 /// Runs CPU-heavy work off the UI isolate (default: [Isolate.run]).
@@ -51,11 +57,23 @@ class ExplanationState {
 }
 
 class _CachedAnalysis {
-  _CachedAnalysis(this.result, this.lines);
+  _CachedAnalysis(this.result, this.lines, {this.cloudDepth});
   final AnalysisResult result;
   List<ValidatedLine> lines;
   List<LineProfile>? profiles;
   PositionContext? context;
+
+  /// Set when the lines come from the lichess cloud evaluation.
+  final int? cloudDepth;
+}
+
+/// A state of the game to go back to (after deleting a branch or loading
+/// another game).
+class _Undo {
+  const _Undo(this.pgn, this.path, this.label);
+  final String pgn;
+  final List<int> path;
+  final String label;
 }
 
 /// Application state of the analysis screen.
@@ -73,6 +91,8 @@ class AnalysisController extends ChangeNotifier {
     BackgroundRunner? runner,
     OpeningBook? openings,
     this.masters,
+    this.lichess,
+    this.session,
   })  : _runner = runner ?? isolateRunner,
         _openings = openings ?? OpeningBook.empty;
 
@@ -90,6 +110,12 @@ class AnalysisController extends ChangeNotifier {
     notifyListeners();
   }
   final LichessMastersClient? masters;
+
+  /// Tablebase and cloud-evaluation lookups (optional).
+  final LichessServices? lichess;
+
+  /// Where the game and the last results are kept between launches.
+  final KvStore? session;
 
   /// Starts engine analysis of the initial position if the engine is on.
   void start() {
@@ -116,6 +142,53 @@ class AnalysisController extends ChangeNotifier {
   /// Opening of the current position (deepest named position on the path).
   OpeningName? get opening => openings.at(_node);
 
+  /// `Каспаров – Ананд · Linares 1995` from the PGN tags, if known.
+  String? get gameLabel {
+    final h = _tree.headers;
+    String? clean(String? v) => v == null || v.isEmpty || v == '?' ? null : v;
+    final w = clean(h['White']), b = clean(h['Black']);
+    if (w == null && b == null) return null;
+    final year = clean(h['Date'])?.split('.').first;
+    final event = clean(h['Event']) ?? clean(h['Site']);
+    final tail = [?event, if (year != null && !year.contains('?')) year].join(' ');
+    final res = clean(h['Result']);
+    return '${w ?? '?'} – ${b ?? '?'}${tail.isEmpty ? '' : ' · $tail'}${res == null || res == '*' ? '' : ' · $res'}';
+  }
+
+  String? _structureFen;
+  PawnStructure? _structure;
+
+  /// Classical pawn structure of the current position with typical plans.
+  PawnStructure? get pawnStructure {
+    if (_structureFen != fen) {
+      _structureFen = fen;
+      _structure = PawnStructureClassifier.classify(position.board);
+    }
+    return _structure;
+  }
+
+  TablebaseVerdict? _tb;
+
+  /// Exact tablebase verdict for the current position (≤ 7 pieces).
+  TablebaseVerdict? get tablebase => _tb?.fen == fen ? _tb : null;
+
+  /// White's win/draw/loss chances from the best engine line.
+  Wdl? get wdl => _liveLines.isEmpty ? null : _liveLines.first.wdl;
+
+  /// Depth of the lichess cloud evaluation shown, if the lines come from it.
+  int? get cloudDepth => _cacheFor(fen)?.cloudDepth;
+
+  void _lookupTablebase() {
+    final svc = lichess;
+    final target = fen;
+    if (svc == null || !settings.tablebase || LichessServices.pieceCount(target) > LichessServices.maxPieces) return;
+    unawaited(svc.tablebase(target).then((v) {
+      if (v == null || fen != target) return;
+      _tb = v;
+      notifyListeners();
+    }));
+  }
+
   bool get engineOn => settings.engineEnabled;
 
   void setEngineOn(bool v) {
@@ -131,7 +204,7 @@ class AnalysisController extends ChangeNotifier {
 
   void flip() {
     _flipped = !_flipped;
-    notifyListeners();
+    _changed();
   }
 
   /// Plays [move] from the current position; an existing continuation is
@@ -167,18 +240,71 @@ class AnalysisController extends ChangeNotifier {
 
   void setNag(MoveNode n, int? nag) {
     _tree.setNag(n, nag);
-    notifyListeners();
+    _changed();
   }
 
   void setComment(MoveNode n, String? text) {
     final t = text?.trim();
     n.comment = (t == null || t.isEmpty) ? null : t;
-    notifyListeners();
+    _changed();
   }
 
   void promote(MoveNode n) {
     _tree.promote(n);
+    _changed();
+  }
+
+  void _changed() {
     notifyListeners();
+    _scheduleSave();
+  }
+
+  // ------------------------------------------------------------------ undo
+
+  _Undo? _undo;
+
+  /// What the last undoable action was ("Ветка удалена"), if any.
+  String? get undoLabel => _undo?.label;
+
+  static List<int> _pathOf(MoveNode n) {
+    final path = <int>[];
+    for (MoveNode? x = n; x != null && x.parent != null; x = x.parent) {
+      path.insert(0, x.parent!.children.indexOf(x));
+    }
+    return path;
+  }
+
+  static MoveNode _follow(GameTree t, List<int> path) {
+    var n = t.root;
+    for (final i in path) {
+      if (i < 0 || i >= n.children.length) break;
+      n = n.children[i];
+    }
+    return n;
+  }
+
+  int _undoSerial = 0;
+
+  /// Grows each time a new undoable action happens (the UI offers «Отменить»).
+  int get undoSerial => _undoSerial;
+
+  void _remember(String label) {
+    _undo = _Undo(_tree.toPgn(), _pathOf(_node), label);
+    _undoSerial++;
+  }
+
+  /// Restores the game as it was before the last delete or load.
+  void undo() {
+    final u = _undo;
+    if (u == null) return;
+    _undo = null;
+    final t = GameTree.fromPgn(u.pgn);
+    _scanToken?.cancel();
+    _tree = t;
+    _node = _follow(t, u.path);
+    _moments = null;
+    _gameQuery = null;
+    _onPositionChanged();
   }
 
   /// Deletes [n] with everything after it; moves up if the current
@@ -189,12 +315,13 @@ class AnalysisController extends ChangeNotifier {
     for (MoveNode? x = _node; x != null; x = x.parent) {
       if (identical(x, n)) inside = true;
     }
+    _remember('Ветка удалена');
     final parent = _tree.delete(n);
     if (inside) {
       _node = parent;
       _onPositionChanged();
     } else {
-      notifyListeners();
+      _changed();
     }
   }
 
@@ -203,6 +330,7 @@ class AnalysisController extends ChangeNotifier {
     final f = input.trim();
     try {
       final pos = Chess.fromSetup(Setup.parseFen(f));
+      if (hasMoves) _remember('Загружена позиция');
       _setTree(GameTree(pos.fen));
     } catch (e) {
       return 'Некорректный FEN: ${e is PositionSetupException ? e.cause.name : e}';
@@ -215,6 +343,7 @@ class AnalysisController extends ChangeNotifier {
   String? loadPgn(String pgn) {
     try {
       final t = GameTree.fromPgn(pgn);
+      if (hasMoves) _remember('Загружена партия');
       _setTree(t, atEnd: true);
       return null;
     } on FormatException catch (e) {
@@ -257,6 +386,8 @@ class AnalysisController extends ChangeNotifier {
     _liveLines = _cacheFor(fen)?.lines ?? const [];
     _engineError = null;
     notifyListeners();
+    _scheduleSave();
+    _lookupTablebase();
     if (engineOn && !scanning) {
       unawaited(analyse());
     } else if (!scanning) {
@@ -286,9 +417,9 @@ class AnalysisController extends ChangeNotifier {
 
   _CachedAnalysis? _cacheFor(String fen) => _cache[_key(fen, settings.engineConfig)];
 
-  _CachedAnalysis _store(AnalysisResult r) {
+  _CachedAnalysis _store(AnalysisResult r, {int? cloudDepth}) {
     final lines = LineValidator.validateAll(startFen: r.fen, lines: r.lines);
-    final entry = _CachedAnalysis(r, lines);
+    final entry = _CachedAnalysis(r, lines, cloudDepth: cloudDepth);
     final k = _key(r.fen, r.config);
     _cache[k] = entry;
     _cacheOrder
@@ -310,7 +441,7 @@ class AnalysisController extends ChangeNotifier {
   /// Runs a MultiPV search on the current position (if not cached).
   Future<void> analyse() => _analyse();
 
-  Future<_CachedAnalysis?> _analyse({CancelToken? token}) async {
+  Future<_CachedAnalysis?> _analyse({CancelToken? token, void Function(double)? onFraction}) async {
     final target = fen;
     final config = settings.engineConfig;
     final cached = _cache[_key(target, config)];
@@ -325,8 +456,38 @@ class AnalysisController extends ChangeNotifier {
     _analysing = true;
     _engineError = null;
     notifyListeners();
+    // The lichess cloud is asked in parallel; a deep enough answer stops
+    // the local search (saves the battery) and is used instead.
+    CloudEval? cloud;
+    final svc = lichess;
+    if (svc != null && settings.cloudEval) {
+      unawaited(svc.cloudEval(target, multiPv: config.multiPv).then((c) {
+        if (c == null || t.isCancelled || !_deepEnough(c, config)) return;
+        cloud = c;
+        t.cancel();
+      }));
+    }
     try {
-      final r = await engine.analyse(target, config, onProgress: _onProgress, cancel: t);
+      final r = await engine.analyse(
+        target,
+        config,
+        onProgress: (p) {
+          _onProgress(p);
+          final d = p.targetDepth;
+          if (onFraction != null && d != null && d > 0) onFraction(p.depth / d);
+        },
+        cancel: t,
+      );
+      final c = cloud;
+      if (c != null) {
+        final entry = _store(
+          AnalysisResult(fen: target, lines: c.lines, config: config, bestMove: c.lines.first.pvUci.first),
+          cloudDepth: c.depth,
+        );
+        if (fen == target) _liveLines = entry.lines;
+        onFraction?.call(1);
+        return entry;
+      }
       if (r.terminal != null) {
         _engineError = r.terminal == 'checkmate' ? 'Мат' : 'Пат';
         return null;
@@ -345,6 +506,13 @@ class AnalysisController extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  /// A cloud evaluation replaces the local search if it is at least as
+  /// deep as the settings ask for and has enough lines.
+  static bool _deepEnough(CloudEval c, EngineConfig config) {
+    final want = config.depth ?? 22;
+    return c.depth >= want && c.lines.length >= math.min(config.multiPv, 3);
   }
 
   void stopAnalysis() {
@@ -389,6 +557,10 @@ class AnalysisController extends ChangeNotifier {
   MastersPosition? _mastersInfo;
   ResultFilters _filters = ResultFilters.none;
 
+  // progress of a running search, 0..1, and what is being done
+  double? _percent;
+  String? _stage;
+
   // whole-game search
   List<GameMoment>? _moments;
   String? _gameQuery;
@@ -407,6 +579,22 @@ class AnalysisController extends ChangeNotifier {
 
   /// `(done, total)` positions of a running whole-game search.
   (int, int)? get scanProgress => _scan;
+
+  /// Progress of the running search in percent (0–100), `null` if idle.
+  int? get searchPercent => searching && _percent != null ? (_percent! * 100).floor().clamp(0, 99) : null;
+
+  /// What the running search is doing now.
+  String? get searchStage => searching ? _stage : null;
+
+  void _setProgress(double fraction, String stage) {
+    final f = fraction.clamp(0.0, 1.0);
+    // Never go backwards: a stage that restarts its own count should not
+    // make the bar jump back.
+    if (_percent != null && f < _percent! && stage == _stage) return;
+    _percent = math.max(_percent ?? 0, f);
+    _stage = stage;
+    notifyListeners();
+  }
 
   bool get scanning => _phase == SearchPhase.scanning;
   bool get searching =>
@@ -465,6 +653,7 @@ class AnalysisController extends ChangeNotifier {
     _preview = null;
     _stopAutoplay();
     notifyListeners();
+    _scheduleSave();
     if (engineOn) unawaited(analyse());
   }
 
@@ -472,6 +661,7 @@ class AnalysisController extends ChangeNotifier {
     final q = query.trim();
     if (q.isEmpty) return;
     if (scope != null) _scope = scope;
+    unawaited(settings.markSearchTried());
     switch (_scope) {
       case SearchScope.engine:
         return _searchEngine(q);
@@ -498,6 +688,8 @@ class AnalysisController extends ChangeNotifier {
     _fragments.clear();
     _mastersInfo = null;
     _preview = null;
+    _percent = 0;
+    _stage = null;
     return token;
   }
 
@@ -516,41 +708,73 @@ class AnalysisController extends ChangeNotifier {
     bool stale() => token.isCancelled || fen != target;
 
     try {
-      final entry = await _analyse(token: token);
+      final ctx = extractor.context(target);
+      final runner = _runner;
+      final search = TargetedSearch(
+        analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
+        extract: (lines, best) => _extractWithBest(runner, lines, best),
+        config: settings.engineConfig,
+      );
+      final r = await search.run(
+        query: q,
+        fen: target,
+        context: ctx,
+        baseline: (onFraction) async {
+          final entry = await _analyse(token: token, onFraction: onFraction);
+          if (entry == null) throw EngineException(_engineError ?? 'Анализ остановлен');
+          return entry.lines;
+        },
+        provider: llm.current,
+        cancel: token,
+        onProgress: (f, stage) {
+          if (stale()) return;
+          _phase = switch (stage) {
+            TargetedStage.plan => SearchPhase.ranking,
+            TargetedStage.verify => SearchPhase.extracting,
+            _ => SearchPhase.analysing,
+          };
+          _setProgress(f, stage.label);
+        },
+      );
       if (stale()) return;
-      if (entry == null) {
-        _fail(_engineError ?? 'Анализ остановлен');
-        return;
-      }
-      if (entry.lines.isEmpty) {
-        _fail('Движок не вернул ни одного варианта');
-        return;
-      }
 
-      _phase = SearchPhase.extracting;
-      notifyListeners();
-      entry.profiles ??= await _extractInBackground(_runner, entry.lines);
-      entry.context ??= extractor.context(target);
-      if (stale()) return;
-      _profiles = entry.profiles!;
-      _context = entry.context;
-      _bestScore = entry.lines.first.score;
-      for (final l in entry.lines) {
+      final exact = r.exactIds;
+      // Only lines that really contain the asked-for themes are shown; if
+      // there are none, the closest ones are, marked as such.
+      final pool = exact == null || exact.isEmpty
+          ? r.profiles
+          : [for (final p in r.profiles) if (exact.contains(p.lineId)) p];
+      _profiles = r.profiles;
+      _context = ctx;
+      _bestScore = r.best;
+      for (final l in r.lines) {
         _resultLines[l.lineId] = l;
       }
 
       _phase = SearchPhase.ranking;
-      notifyListeners();
+      _setProgress(0.95, 'Модель объясняет варианты');
       final out = await _matcher.match(
         query: q,
-        context: entry.context!,
-        profiles: entry.profiles!,
+        context: ctx,
+        profiles: pool,
         provider: llm.current,
         cancel: token,
+        intents: r.plan.intents,
       );
       if (stale()) return;
-      _outcome = out;
+      _outcome = out.withSearch(
+        exact: exact?.isNotEmpty,
+        examined: r.examined,
+        plannedByModel: r.plan.fromLlm,
+        planNote: r.plan.llmError,
+      );
       _phase = SearchPhase.done;
+    } on SearchCancelled {
+      return;
+    } on EngineUnavailable {
+      if (!stale()) _fail('Движок не вернул ни одного варианта');
+    } on EngineException catch (e) {
+      if (!stale()) _fail(e.message);
     } on LlmException catch (e) {
       if (e.kind != LlmErrorKind.cancelled && !stale()) _fail(e.message);
     } catch (e) {
@@ -558,6 +782,7 @@ class AnalysisController extends ChangeNotifier {
     } finally {
       if (identical(_searchToken, token)) _searchToken = null;
       notifyListeners();
+      _scheduleSave();
     }
   }
 
@@ -571,7 +796,7 @@ class AnalysisController extends ChangeNotifier {
       return;
     }
     _phase = SearchPhase.fetching;
-    notifyListeners();
+    _setProgress(0.02, 'Запрос к базе мастеров');
     bool stale() => token.isCancelled || fen != target;
 
     try {
@@ -579,8 +804,10 @@ class AnalysisController extends ChangeNotifier {
       if (stale()) return;
       _mastersInfo = info;
       final frags = <MasterFragment>[];
-      for (final ref in info.topGames.take(12)) {
+      final refs = info.topGames.take(12).toList();
+      for (final ref in refs) {
         if (stale()) return;
+        _setProgress(0.05 + 0.35 * frags.length / math.max(1, refs.length), 'Загрузка партий мастеров');
         final String pgn;
         try {
           pgn = await client.gamePgn(ref.id);
@@ -613,6 +840,7 @@ class AnalysisController extends ChangeNotifier {
       final lines = <ValidatedLine>[];
       for (final f in frags) {
         if (stale()) return;
+        _setProgress(0.4 + 0.45 * lines.length / frags.length, 'Stockfish оценивает партии');
         final r = await engine.analyse(f.line.endFen, quick, cancel: token);
         final endWhite = Setup.parseFen(f.line.endFen).turn == Side.white;
         final EngineScore score = switch (r.terminal) {
@@ -626,7 +854,7 @@ class AnalysisController extends ChangeNotifier {
       if (stale()) return;
 
       _phase = SearchPhase.extracting;
-      notifyListeners();
+      _setProgress(0.86, 'Проверка признаков');
       final moverWhite = Setup.parseFen(target).turn == Side.white;
       final best = lines.reduce((a, b) {
         int pov(ValidatedLine l) => moverWhite ? scoreToCp(l.score) : -scoreToCp(l.score);
@@ -643,17 +871,26 @@ class AnalysisController extends ChangeNotifier {
         _resultLines[l.lineId] = l;
       }
 
+      // Strict check: only fragments that contain the asked-for themes.
+      final hard = SearchPlan(intents: QueryIntentParser.parse(q)).hard;
+      final exact = hard.isEmpty
+          ? null
+          : {for (final p in _profiles) if (TargetedSearch.isExact(hard, p)) p.lineId};
+      final pool = exact == null || exact.isEmpty
+          ? _profiles
+          : [for (final p in _profiles) if (exact.contains(p.lineId)) p];
+
       _phase = SearchPhase.ranking;
-      notifyListeners();
+      _setProgress(0.92, 'Модель объясняет партии');
       final out = await _matcher.match(
         query: q,
         context: _context!,
-        profiles: _profiles,
+        profiles: pool,
         provider: llm.current,
         cancel: token,
       );
       if (stale()) return;
-      _outcome = out;
+      _outcome = out.withSearch(exact: exact?.isNotEmpty);
       _phase = SearchPhase.done;
     } on MastersException catch (e) {
       if (!stale()) _fail(e.message);
@@ -664,6 +901,7 @@ class AnalysisController extends ChangeNotifier {
     } finally {
       if (identical(_searchToken, token)) _searchToken = null;
       notifyListeners();
+      _scheduleSave();
       if (!stale() && engineOn) unawaited(analyse());
     }
   }
@@ -689,6 +927,8 @@ class AnalysisController extends ChangeNotifier {
     final side = GameSearchService.sideFromQuery(q) ?? (_flipped ? Side.black : Side.white);
     _phase = SearchPhase.scanning;
     _scan = (0, 1);
+    _percent = 0;
+    _stage = null;
     notifyListeners();
     engine.stop();
     final quick = _quickConfig(multiPv: math.min(3, settings.engineConfig.multiPv));
@@ -704,7 +944,7 @@ class AnalysisController extends ChangeNotifier {
         onProgress: (done, total) {
           if (token.isCancelled) return;
           _scan = (done, total);
-          notifyListeners();
+          _setProgress(done / math.max(1, total), 'Stockfish проверяет позиции партии');
         },
         cancel: token,
       );
@@ -726,9 +966,6 @@ class AnalysisController extends ChangeNotifier {
   }
 
   // Static so the closure sent to the isolate captures only its arguments.
-  static Future<List<LineProfile>> _extractInBackground(BackgroundRunner run, List<ValidatedLine> lines) =>
-      run(() => const PositionFeatureExtractor().extractAll(lines));
-
   static Future<List<LineProfile>> _extractWithBest(BackgroundRunner run, List<ValidatedLine> lines, EngineScore best) =>
       run(() => [
             for (var i = 0; i < lines.length; i++)
@@ -859,6 +1096,17 @@ class AnalysisController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Previews an engine line as shown on screen (the engine may have
+  /// renumbered its lines since).
+  void openPreviewOf(ValidatedLine l) {
+    if (l.startFen != fen) return;
+    final current = _liveLines.where((x) => x.uci.first == l.uci.first).firstOrNull;
+    final line = current ?? l;
+    _preview = (lineId: line.lineId, line: line);
+    _previewPly = 0;
+    notifyListeners();
+  }
+
   /// Jumps to the position of a whole-game search result and previews the
   /// line found there.
   void openMoment(GameMoment m) {
@@ -961,13 +1209,105 @@ class AnalysisController extends ChangeNotifier {
     return line.uci[_previewPly];
   }
 
+  // --------------------------------------------------------------- session
+
+  static const _sessionKey = 'session_v1';
+  Timer? _saveTimer;
+
+  void _scheduleSave() {
+    if (session == null) return;
+    _saveTimer?.cancel();
+    _saveTimer = Timer(const Duration(milliseconds: 600), () => unawaited(saveSession()));
+  }
+
+  /// Writes the game, the current position and the shown results.
+  Future<void> saveSession() async {
+    final store = session;
+    if (store == null) return;
+    final o = _outcome;
+    Map<String, Object?>? results;
+    if (o != null && !searching && _moments == null) {
+      final ordered = [
+        for (final p in _profiles)
+          if (_resultLines[p.lineId] case final l?) (p, l),
+      ];
+      final shown = {for (final m in o.matches) m.lineId};
+      final keep = [for (final e in ordered) if (shown.contains(e.$1.lineId)) e];
+      if (keep.isNotEmpty && keep.first.$2.startFen == fen) {
+        results = {
+          'fen': fen,
+          'scope': _scope.name,
+          'query': _query,
+          'outcome': o.toStorage(),
+          'lines': [for (final e in keep) e.$2.toStorage()],
+          'origins': {for (final e in keep) if (e.$1.origin != null) '${e.$1.lineId}': e.$1.origin},
+          if (_bestScore != null) 'best': _bestScore!.toJson(),
+        };
+      }
+    }
+    final data = {
+      'pgn': _tree.toPgn(),
+      'path': _pathOf(_node),
+      'flipped': _flipped,
+      'results': ?results,
+    };
+    try {
+      await store.setString(_sessionKey, jsonEncode(data));
+    } catch (_) {
+      // Storage full or unavailable: the session is simply not kept.
+    }
+  }
+
+  /// Restores the game, position and results of the previous launch.
+  Future<void> restoreSession() async {
+    final store = session;
+    if (store == null) return;
+    try {
+      final raw = await store.getString(_sessionKey);
+      if (raw == null) return;
+      final j = jsonDecode(raw) as Map<String, Object?>;
+      final t = GameTree.fromPgn(j['pgn']! as String);
+      _tree = t;
+      _node = _follow(t, (j['path'] as List?)?.cast<int>() ?? const []);
+      _flipped = j['flipped'] == true;
+      final r = j['results'];
+      if (r is Map<String, Object?> && r['fen'] == fen) {
+        final lines = [for (final l in r['lines']! as List) ValidatedLine.fromJson(l as Map<String, Object?>)];
+        final b = r['best'] as Map<String, Object?>?;
+        final best = b == null
+            ? lines.first.score
+            : (b['mate_in'] != null ? EngineScore.mate(b['mate_in']! as int) : EngineScore.cp(b['eval_cp']! as int));
+        final origins = (r['origins'] as Map?)?.cast<String, String>() ?? const {};
+        final profiles = await _extractWithBest(_runner, lines, best);
+        _profiles = [for (final p in profiles) p.copyWith(origin: origins['${p.lineId}'])];
+        for (final l in lines) {
+          _resultLines[l.lineId] = l;
+        }
+        _scope = SearchScope.values.where((v) => v.name == r['scope']).firstOrNull ?? SearchScope.engine;
+        _query = r['query'] as String? ?? '';
+        _outcome = MatchOutcome.fromStorage(r['outcome']! as Map<String, Object?>);
+        _context = extractor.context(fen);
+        _bestScore = best;
+        _phase = SearchPhase.done;
+      }
+    } catch (_) {
+      // A damaged or old session is ignored.
+      _tree = GameTree();
+      _node = _tree.root;
+    }
+    notifyListeners();
+    _lookupTablebase();
+  }
+
   @override
   void dispose() {
+    _saveTimer?.cancel();
     _searchToken?.cancel();
     _scanToken?.cancel();
     _analysisToken?.cancel();
     _stopAutoplay();
     masters?.close();
+    lichess?.close();
     super.dispose();
   }
 }

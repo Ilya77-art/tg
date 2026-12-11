@@ -41,14 +41,14 @@ class MoveTreeView extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
         child: Text(
           n.comment!,
-          style: TextStyle(fontStyle: FontStyle.italic, fontSize: 12.5, color: depth == 0 ? Colors.white60 : Colors.white38),
+          style: TextStyle(fontStyle: FontStyle.italic, fontSize: 15, color: depth == 0 ? Colors.white60 : Colors.white38),
         ),
       ));
     }
 
     void bracket(String b, int depth) => tokens.add(Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(b, style: TextStyle(color: Colors.white38, fontSize: depth > 1 ? 12.5 : 13.5)),
+          child: Text(b, style: TextStyle(color: Colors.white38, fontSize: depth > 1 ? 15 : 16.5)),
         ));
 
     void line(MoveNode from, int depth, bool startOfLine) {
@@ -90,8 +90,8 @@ class _StartToken extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        width: 6,
-        height: 18,
+        width: 7,
+        height: 22,
         margin: const EdgeInsets.only(right: 4),
         decoration: BoxDecoration(color: AppTheme.accent.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(2)),
       );
@@ -138,14 +138,14 @@ class _MoveTokenState extends State<_MoveToken> {
     final c = context.read<AnalysisController>();
     final main = widget.depth == 0;
     final nag = n.assessment;
-    final size = main ? 14.5 : 13.0;
+    final size = main ? 18.0 : 16.0;
     return InkWell(
       key: _key,
       borderRadius: BorderRadius.circular(5),
       onTap: () => c.goTo(n),
       onLongPress: () => NodeActionsSheet.show(context, n),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
         decoration: BoxDecoration(
           color: widget.current ? AppTheme.accent.withValues(alpha: 0.28) : null,
           borderRadius: BorderRadius.circular(5),

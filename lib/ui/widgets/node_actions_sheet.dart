@@ -61,7 +61,7 @@ class _NodeActionsSheetState extends State<NodeActionsSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('$label ${n.san}', style: AppTheme.notation.copyWith(fontSize: 18, fontWeight: FontWeight.w700)),
+            Text('$label ${n.san}', style: AppTheme.notation.copyWith(fontSize: 21, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,

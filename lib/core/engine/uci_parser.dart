@@ -12,6 +12,7 @@ class UciInfo {
     this.nodes,
     this.nps,
     this.timeMs,
+    this.wdl,
   });
 
   final int? depth;
@@ -26,6 +27,9 @@ class UciInfo {
   final int? nps;
   final int? timeMs;
 
+  /// Already converted to White's point of view.
+  final Wdl? wdl;
+
   bool get hasLine => depth != null && score != null && pv.isNotEmpty;
 
   EngineLine toLine() => EngineLine(
@@ -37,6 +41,7 @@ class UciInfo {
         nodes: nodes,
         nps: nps,
         bound: bound,
+        wdl: wdl,
       );
 }
 
@@ -57,6 +62,7 @@ abstract final class UciParser {
     EngineScore? score;
     var bound = ScoreBound.exact;
     var pv = const <String>[];
+    Wdl? wdl;
 
     int? intAt(int i) => i < tokens.length ? int.tryParse(tokens[i]) : null;
 
@@ -93,6 +99,13 @@ abstract final class UciParser {
               i++;
             }
           }
+        case 'wdl':
+          final w = intAt(i + 1), d = intAt(i + 2), l = intAt(i + 3);
+          if (w != null && d != null && l != null) {
+            final raw = Wdl(w, d, l);
+            wdl = whiteToMove ? raw : raw.flipped;
+          }
+          i += 3;
         case 'pv':
           pv = tokens.sublist(i + 1).where(_looksLikeUci).toList(growable: false);
           i = tokens.length;
@@ -100,7 +113,7 @@ abstract final class UciParser {
           // info ... string <free text> — the rest is not structured
           i = tokens.length;
         default:
-          // ignore: currmove, currmovenumber, hashfull, tbhits, cpuload, wdl...
+          // ignore: currmove, currmovenumber, hashfull, tbhits, cpuload...
           break;
       }
       i++;
@@ -116,6 +129,7 @@ abstract final class UciParser {
       nodes: nodes,
       nps: nps,
       timeMs: timeMs,
+      wdl: wdl,
     );
   }
 
