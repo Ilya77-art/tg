@@ -76,6 +76,10 @@ abstract final class FeatureNarrator {
           ? 'Размен ферзей и $eg с лишней пешкой'
           : 'Размен ферзей и переход в $eg';
     }
+    if (p.phaseEnd == 'endgame' && p.hasTag(FeatureTags.extraPawn)) {
+      final eg = _endgameRu[p.endgameType] ?? 'эндшпиль';
+      return '${_capitalize(eg)} с лишней пешкой: $first';
+    }
     if (p.pawns.centerOpened) return 'Вскрытие центра: $first';
     if (p.hasTag(FeatureTags.pawnStorm)) return 'Пешечный штурм: $first';
     if (matched.isNotEmpty) return '${_capitalize(matched.first.label)}: $first';

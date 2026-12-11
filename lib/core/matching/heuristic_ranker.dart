@@ -59,7 +59,12 @@ abstract final class HeuristicRanker {
     }
     final match = wsum == 0 ? 0.0 : sum / wsum;
     matched.sort((a, b) => b.$2.compareTo(a.$2));
-    final score = (85 * match + 15 * soundness).round().clamp(0, 100);
+    // A line that throws away more than ~1.5 pawns against the engine's
+    // best is a mistake, not a scenario to play for: scale it down hard so
+    // that an outright blunder never outranks a sound line.
+    final loss = p.evalLossCp;
+    final penalty = loss <= 150 ? 1.0 : (1 - (loss - 150) / 450).clamp(0.3, 1.0);
+    final score = ((85 * match + 15 * soundness) * penalty).round().clamp(0, 100);
     return HeuristicResult(
       lineId: p.lineId,
       score: score,

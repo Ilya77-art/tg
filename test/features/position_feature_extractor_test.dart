@@ -43,7 +43,7 @@ void main() {
     final p = profile(fen, ['d5c7', 'e8d7', 'c7a8'], score: const EngineScore.cp(800));
     final forks = p.tactics.ofType('fork').toList();
     expect(forks, hasLength(1));
-    expect(forks.first.text, contains('Nc7+'));
+    expect(forks.first.text, '1. Nc7+ нападает сразу на Ra8, Ke8');
     expect(forks.first.text, contains('Ke8'));
     expect(forks.first.text, contains('Ra8'));
     expect(p.tags, containsAll([FeatureTags.fork, FeatureTags.materialAdvantage, FeatureTags.winning]));
@@ -53,7 +53,7 @@ void main() {
     const fen = '4k3/8/2n5/8/8/1B6/8/4K3 w - - 0 1';
     final p = profile(fen, ['b3a4'], score: const EngineScore.cp(300));
     final pins = p.tactics.ofType('pin').toList();
-    expect(pins.single.text, 'Ba4 pins Nc6 to Ke8');
+    expect(pins.single.text, 'Ba4 связывает Nc6 с Ke8');
     expect(pins.single.byWhite, isTrue);
     expect(p.tags, contains(FeatureTags.pin));
   });
@@ -142,5 +142,50 @@ void main() {
     expect(c.materialBalance, 0);
     expect(c.kingWhite, 'uncastled');
     expect(c.materialSummary, 'Q+2R+2B+2N+8P vs Q+2R+2B+2N+8P');
+  });
+
+  group('regressions from real Stockfish lines', () {
+    const iqp = 'r1bq1rk1/pp2bppp/2n2n2/3p4/3N4/2N1B3/PP2BPPP/R2Q1RK1 b - - 3 10';
+
+    test('a plain exchange in the middle of a line is not a sacrifice', () {
+      // 15... Nc4 16. Bxc4 Rxc4 and 15. Bg5 ... Nxf3+ 16. Nxf3 are trades.
+      for (final san in [
+        '10... Re8 11. Qb3 Bd6 12. h3 Na5 13. Qc2 Bd7 14. Rad1 Rc8 15. Qb1 Nc4 16. Bxc4 Rxc4 17. Bg5 Be5 18. Nf3',
+        '10... Rb8 11. Qb3 Be6 12. Rad1 a6 13. Rfe1 Re8 14. Bf3 Ne5 15. Bg5 Nxf3+ 16. Nxf3 b5',
+      ]) {
+        final p = profile(iqp, sanToUci(iqp, san), score: const EngineScore.cp(-70));
+        expect(p.material.sacrifices, isEmpty, reason: san);
+      }
+    });
+
+    test('a capture left unanswered by the cut-off PV is resolved by SEE', () {
+      // The PV stops at 18. Nxd6 — Black simply recaptures with the queen.
+      const san = '10... Bd6 11. Qb3 Na5 12. Qc2 Ng4 13. Bxg4 Bxg4 14. h3 Be6 '
+          '15. Rad1 Nc4 16. Nf5 Nxe3 17. fxe3 Rc8 18. Nxd6';
+      final p = profile(iqp, sanToUci(iqp, san), score: const EngineScore.cp(-70));
+      expect(p.material.sacrifices, isEmpty);
+      expect(p.material.balanceEnd, p.material.balanceStart);
+    });
+
+    test('static exchange evaluation', () {
+      Board b(String fen) => Setup.parseFen(fen).board;
+      // Undefended knight on d5 attacked by a pawn: wins 3.
+      expect(PositionFeatureExtractor.staticExchange(b('4k3/8/8/3n4/4P3/8/8/4K3 w - - 0 1'), Square.d5, Side.white), 3);
+      // Pawn defended by pawn, attacked by queen: not worth taking.
+      expect(PositionFeatureExtractor.staticExchange(b('4k3/8/2p5/3p4/8/8/8/3QK3 w - - 0 1'), Square.d5, Side.white), 0);
+      // Knight defended by a pawn, attacked by a pawn: PxN, PxP wins 3 - 1 = 2.
+      expect(PositionFeatureExtractor.staticExchange(b('4k3/8/4p3/3n4/4P3/8/8/4K3 w - - 0 1'), Square.d5, Side.white), 2);
+      // ...and with a rook behind, the rook wins the recapturing pawn too: 3.
+      expect(PositionFeatureExtractor.staticExchange(b('4k3/8/4p3/3n4/4P3/8/8/3RK3 w - - 0 1'), Square.d5, Side.white), 3);
+    });
+
+    test('Bxf7+ that is not won back is a real piece sacrifice', () {
+      const fen = 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4';
+      final p = profile(fen, sanToUci(fen, '4. Bxf7+ Kxf7 5. Ng5+ Ke8 6. d3 h6'), score: const EngineScore.cp(-20));
+      final sac = p.material.sacrifices.single;
+      expect(sac.byWhite, isTrue);
+      expect(sac.kind, 'piece');
+      expect(sac.atMove, '4. Bxf7+');
+    });
   });
 }

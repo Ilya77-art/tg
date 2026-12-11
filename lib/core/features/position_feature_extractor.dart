@@ -8,13 +8,13 @@ import 'feature_tags.dart';
 import 'position_features.dart';
 
 int roleValue(Role r) => switch (r) {
-      Role.pawn => 1,
-      Role.knight => 3,
-      Role.bishop => 3,
-      Role.rook => 5,
-      Role.queen => 9,
-      Role.king => 0,
-    };
+  Role.pawn => 1,
+  Role.knight => 3,
+  Role.bishop => 3,
+  Role.rook => 5,
+  Role.queen => 9,
+  Role.king => 0,
+};
 
 /// Engine score as centipawns, mates mapped to ±(10000 - N).
 int scoreToCp(EngineScore s) {
@@ -54,10 +54,7 @@ class PositionFeatureExtractor {
     if (lines.isEmpty) return const [];
     final sorted = [...lines]..sort((a, b) => a.lineId.compareTo(b.lineId));
     final best = sorted.first.score;
-    return [
-      for (var i = 0; i < sorted.length; i++)
-        extract(sorted[i], bestScore: best, rank: i + 1),
-    ];
+    return [for (var i = 0; i < sorted.length; i++) extract(sorted[i], bestScore: best, rank: i + 1)];
   }
 
   LineProfile extract(ValidatedLine line, {EngineScore? bestScore, int rank = 1}) {
@@ -83,7 +80,7 @@ class PositionFeatureExtractor {
     final phaseEnd = _phase(positions.last);
     final material = _material(ctx, evalWhite);
     final tactics = _tactics(ctx);
-    final pawns = _pawns(ctx);
+    final pawns = _pawns(ctx, endgame: phaseEnd == 'endgame');
     final kingW = _kingSafety(ctx, Side.white, tactics, phaseEnd);
     final kingB = _kingSafety(ctx, Side.black, tactics, phaseEnd);
     final endgameType = phaseEnd == 'endgame' ? _endgameType(positions.last.board) : null;
@@ -121,8 +118,7 @@ class PositionFeatureExtractor {
     return sum;
   }
 
-  static int materialBalance(Board b) =>
-      sideMaterial(b, Side.white) - sideMaterial(b, Side.black);
+  static int materialBalance(Board b) => sideMaterial(b, Side.white) - sideMaterial(b, Side.black);
 
   static String materialSummary(Board b) {
     String side(Side s) {
@@ -140,30 +136,79 @@ class PositionFeatureExtractor {
     return '${side(Side.white)} vs ${side(Side.black)}';
   }
 
+  /// Static exchange evaluation: material (pawn units) that [stm] can win by
+  /// starting a capture sequence on [sq], each side always recapturing with
+  /// its least valuable attacker and free to stop. 0 if nothing to win.
+  static int staticExchange(Board b, Square sq, Side stm) {
+    final target = b.roleAt(sq);
+    if (target == null || b.pieceAt(sq)!.color == stm) return 0;
+    int v(Role r) => r == Role.king ? 100 : roleValue(r);
+    var occupied = b.occupied;
+    final gain = <int>[];
+    var onSquare = v(target);
+    var side = stm;
+    while (true) {
+      final attackers = b.attacksTo(sq, side, occupied: occupied).intersect(occupied);
+      if (attackers.isEmpty) break;
+      Square? from;
+      var fromValue = 1 << 20;
+      for (final a in attackers.squares) {
+        final av = v(b.roleAt(a)!);
+        if (av < fromValue) {
+          fromValue = av;
+          from = a;
+        }
+      }
+      gain.add(onSquare - (gain.isEmpty ? 0 : gain.last));
+      onSquare = fromValue;
+      occupied = occupied.withoutSquare(from!);
+      side = side.opposite;
+    }
+    if (gain.isEmpty) return 0;
+    for (var d = gain.length - 1; d > 0; d--) {
+      gain[d - 1] = -math.max(-gain[d - 1], gain[d]);
+    }
+    return math.max(0, math.min(gain.first, 9));
+  }
+
+  /// Material balance after position [i] of the line with the pending
+  /// recapture on the square just moved to resolved by [staticExchange].
+  /// Without it every exchange shows a one-ply "deficit", and PVs cut at a
+  /// fixed length ("18. Nxd6" with "18... Qxd6" left out) look like
+  /// sacrifices.
+  static int _settledBalance(_LineCtx c, int i) {
+    final pos = c.positions[i];
+    final raw = materialBalance(pos.board);
+    if (i == 0) return raw;
+    final win = staticExchange(pos.board, c.moves[i - 1].to, pos.turn);
+    return raw + (pos.turn == Side.white ? win : -win);
+  }
+
   MaterialProfile _material(_LineCtx c, int evalWhite) {
     final positions = c.positions;
     final start = positions.first;
     final end = positions.last;
-    final balances = [for (final p in positions) materialBalance(p.board)];
-    final startBal = balances.first;
-    final endBal = balances.last;
+    final balances = [for (var i = 0; i < positions.length; i++) _settledBalance(c, i)];
+    final startBal = materialBalance(start.board);
+    final settledBal = balances.last;
 
     final sacrifices = <SacrificeInfo>[];
     for (final side in Side.values) {
       final sign = side == Side.white ? 1 : -1;
-      final net = (endBal - startBal) * sign;
+      final net = (settledBal - startBal) * sign;
       final evalSide = evalWhite * sign;
 
-      // Checkpoints: positions where the side is to move again, i.e. after
-      // the opponent had the chance to take what was offered.
+      // Checkpoints: positions right after one of the side's own moves.
+      // A deficit that survives the side's next move is real; one that only
+      // shows up between a capture and the recapture is just an exchange.
       final checkpoints = <int>[
-        for (var i = 2; i < positions.length; i++)
-          if (positions[i].turn == side) i,
-        if (positions.length > 1) positions.length - 1,
+        for (var i = 1; i < positions.length; i++)
+          if (positions[i].turn != side) i,
       ];
-      if (checkpoints.isEmpty) continue;
       var minDelta = 0;
-      var minIdx = checkpoints.first;
+      var minIdx = checkpoints.isEmpty ? 0 : checkpoints.first;
+      var persisting = 0;
+      var maxPersisting = 0;
       int? firstDrop;
       for (final idx in checkpoints) {
         final d = (balances[idx] - startBal) * sign;
@@ -171,30 +216,62 @@ class PositionFeatureExtractor {
           minDelta = d;
           minIdx = idx;
         }
+        if (d <= -1) {
+          persisting++;
+          maxPersisting = math.max(maxPersisting, persisting);
+        } else {
+          persisting = 0;
+        }
         if (d <= -1 && firstDrop == null) firstDrop = idx;
       }
+      // The sacrificing move is the side's last move before the deficit
+      // first appeared (usually right before the opponent's capture).
       String? at;
       if (firstDrop != null) {
-        final ply = c.lastPlyBy(side, before: firstDrop);
+        var j = firstDrop;
+        while (j > 1 && (balances[j - 1] - startBal) * sign <= -1) {
+          j--;
+        }
+        final ply = c.lastPlyBy(side, before: j);
+        if (ply != null) at = c.label(ply);
+      } else if (net <= -1) {
+        // The deficit only shows at the end of the line: blame the side's
+        // move before the position where the final deficit was first reached.
+        var k = positions.length - 1;
+        while (k > 1 && (balances[k - 1] - startBal) * sign <= net) {
+          k--;
+        }
+        final ply = c.lastPlyBy(side, before: k);
         if (ply != null) at = c.label(ply);
       }
 
       if (net <= -1 && evalSide >= -60) {
-        sacrifices.add(SacrificeInfo(
-          byWhite: side == Side.white,
-          kind: _sacrificeKind(start, end, side),
-          amount: -net,
-          temporary: false,
-          atMove: at,
-        ));
-      } else if (minDelta <= -2 && net >= 0 && evalSide >= -60) {
-        sacrifices.add(SacrificeInfo(
-          byWhite: side == Side.white,
-          kind: _sacrificeKind(start, positions[minIdx], side),
-          amount: -minDelta,
-          temporary: true,
-          atMove: at,
-        ));
+        sacrifices.add(
+          SacrificeInfo(
+            byWhite: side == Side.white,
+            kind: _kindForAmount(_sacrificeKind(start, end, side), -net),
+            amount: -net,
+            temporary: false,
+            atMove: at,
+          ),
+        );
+      } else if (minDelta <= -1 && maxPersisting >= 2 && net >= 0 && evalSide >= -60) {
+        // Temporary sacrifice: down material for at least two of the side's
+        // own moves, then won back.
+        sacrifices.add(
+          SacrificeInfo(
+            byWhite: side == Side.white,
+            // Count pieces one ply later: the settled balance at minIdx
+            // already assumes the opponent's recapture.
+            kind: _kindForAmount(
+              _sacrificeKind(start, positions[math.min(minIdx + 1, positions.length - 1)], side),
+              -minDelta,
+            ),
+            amount: -minDelta,
+            temporary: true,
+            atMove: at,
+          ),
+        );
       }
     }
 
@@ -203,19 +280,19 @@ class PositionFeatureExtractor {
     final minorW = lost(Side.white, Role.knight) + lost(Side.white, Role.bishop);
     final minorB = lost(Side.black, Role.knight) + lost(Side.black, Role.bishop);
 
-    final queensTraded = count(start, Side.white, Role.queen) > 0 &&
+    final queensTraded =
+        count(start, Side.white, Role.queen) > 0 &&
         count(start, Side.black, Role.queen) > 0 &&
         count(end, Side.white, Role.queen) == 0 &&
         count(end, Side.black, Role.queen) == 0;
-    final queensOnEnd =
-        count(end, Side.white, Role.queen) > 0 && count(end, Side.black, Role.queen) > 0;
+    final queensOnEnd = count(end, Side.white, Role.queen) > 0 && count(end, Side.black, Role.queen) > 0;
 
     final pairW = count(end, Side.white, Role.bishop) >= 2;
     final pairB = count(end, Side.black, Role.bishop) >= 2;
 
     return MaterialProfile(
       balanceStart: startBal,
-      balanceEnd: endBal,
+      balanceEnd: settledBal,
       summaryEnd: materialSummary(end.board),
       sacrifices: sacrifices,
       queensTraded: queensTraded,
@@ -226,16 +303,25 @@ class PositionFeatureExtractor {
       bishopPairEnd: pairW && pairB
           ? 'both'
           : pairW
-              ? 'white'
-              : pairB
-                  ? 'black'
-                  : null,
+          ? 'white'
+          : pairB
+          ? 'black'
+          : null,
     );
   }
 
+  /// Piece counts can be misleading when a line ends in the middle of a
+  /// trade; the net amount given is not. Keeps the two consistent.
+  static String _kindForAmount(String kind, int amount) {
+    if (amount <= 1) return 'pawn';
+    if (kind == 'queen' && amount < 6) kind = 'piece';
+    if (kind == 'rook' && amount < 4) kind = 'exchange';
+    if (kind == 'pawn' && amount >= 3) kind = 'piece';
+    return kind;
+  }
+
   static String _sacrificeKind(Position a, Position b, Side side) {
-    int l(Side s, Role r) =>
-        math.max(0, a.board.piecesOf(s, r).size - b.board.piecesOf(s, r).size);
+    int l(Side s, Role r) => math.max(0, a.board.piecesOf(s, r).size - b.board.piecesOf(s, r).size);
     final opp = side.opposite;
     final minorS = l(side, Role.knight) + l(side, Role.bishop);
     final minorO = l(opp, Role.knight) + l(opp, Role.bishop);
@@ -270,12 +356,9 @@ class PositionFeatureExtractor {
       if (capture) byWhite ? capW++ : capB++;
       if (move.promotion != null) {
         promotion = true;
-        markers.add(TacticalMarker(
-          type: 'promotion',
-          byWhite: byWhite,
-          text: '${c.label(i)} $san promotes',
-          ply: i,
-        ));
+        markers.add(
+          TacticalMarker(type: 'promotion', byWhite: byWhite, text: '${c.label(i)}: превращение пешки', ply: i),
+        );
       }
 
       // Capture immediately answered by a recapture on the same square.
@@ -284,14 +367,23 @@ class PositionFeatureExtractor {
         final prevBefore = c.positions[i - 1];
         final taken = prevBefore.board.roleAt(c.moves[i - 1].to);
         final taker = prevBefore.board.roleAt(c.moves[i - 1].from);
-        if (taken != null && taker != null) {
-          markers.add(TacticalMarker(
-            type: 'exchange',
-            byWhite: !byWhite,
-            text: '${c.label(i - 1)} ${c.line.san[i - 1]} ${c.line.san[i]}: '
-                '${taker.uppercaseLetter} for ${taken.uppercaseLetter}',
-            ply: i - 1,
-          ));
+        // Only a real trade of pieces is worth a marker; pawn recaptures
+        // and intermediate steps of a capture chain are just noise.
+        if (taken != null &&
+            taker != null &&
+            taken != Role.pawn &&
+            taker != Role.pawn &&
+            (roleValue(taken) - roleValue(taker)).abs() <= 1) {
+          markers.add(
+            TacticalMarker(
+              type: 'exchange',
+              byWhite: !byWhite,
+              text:
+                  '${c.label(i - 1)} ${c.line.san[i]}: размен '
+                  '${taker.uppercaseLetter} на ${taken.uppercaseLetter}',
+              ply: i - 1,
+            ),
+          );
         }
       }
 
@@ -304,12 +396,9 @@ class PositionFeatureExtractor {
       if (after.isCheck) {
         final checkers = after.checkers;
         if (checkers.isNotEmpty && !checkers.has(dest)) {
-          markers.add(TacticalMarker(
-            type: 'discovered_check',
-            byWhite: byWhite,
-            text: '${c.label(i)} $san discovered check',
-            ply: i,
-          ));
+          markers.add(
+            TacticalMarker(type: 'discovered_check', byWhite: byWhite, text: '${c.label(i)}: вскрытый шах', ply: i),
+          );
         }
       }
 
@@ -319,18 +408,21 @@ class PositionFeatureExtractor {
       for (final t in targets.squares) {
         final tp = after.board.pieceAt(t)!;
         final defended = after.board.attacksTo(t, opp).isNotEmpty;
-        final worth = tp.role == Role.king ||
+        final worth =
+            tp.role == Role.king ||
             roleValue(tp.role) > roleValue(piece.role) ||
             (!defended && roleValue(tp.role) >= 3);
         if (worth) hit.add(_pieceName(tp.role, t));
       }
       if (hit.length >= 2) {
-        markers.add(TacticalMarker(
-          type: 'fork',
-          byWhite: byWhite,
-          text: '${c.label(i)} $san forks ${hit.join(', ')}',
-          ply: i,
-        ));
+        markers.add(
+          TacticalMarker(
+            type: 'fork',
+            byWhite: byWhite,
+            text: '${c.label(i)} нападает сразу на ${hit.join(', ')}',
+            ply: i,
+          ),
+        );
       }
 
       // Pins created by the moved piece.
@@ -360,23 +452,20 @@ class PositionFeatureExtractor {
         final attacked = end.board.attacksTo(sq, end.turn).isNotEmpty;
         final defended = end.board.attacksTo(sq, victim).isNotEmpty;
         if (attacked && !defended) {
-          markers.add(TacticalMarker(
-            type: 'hanging',
-            byWhite: end.turn == Side.white,
-            text: '${_pieceName(role, sq)} hangs',
-          ));
+          markers.add(
+            TacticalMarker(
+              type: 'hanging',
+              byWhite: end.turn == Side.white,
+              text: '${_pieceName(role, sq)} без защиты',
+            ),
+          );
         }
       }
     }
 
     final mate = end.isCheckmate;
     if (mate) {
-      markers.add(TacticalMarker(
-        type: 'mate',
-        byWhite: end.turn == Side.black,
-        text: 'checkmate',
-        ply: c.moves.length - 1,
-      ));
+      markers.add(TacticalMarker(type: 'mate', byWhite: end.turn == Side.black, text: 'мат', ply: c.moves.length - 1));
     }
 
     final plies = math.max(1, c.moves.length);
@@ -393,8 +482,8 @@ class PositionFeatureExtractor {
     );
   }
 
-  static String _pieceName(Role r, Square s) =>
-      r == Role.pawn ? 'pawn ${s.name}' : '${r.uppercaseLetter}${s.name}';
+  /// `Nc3`, `Ke8`; a pawn is just its square (`d5`), as in notation.
+  static String _pieceName(Role r, Square s) => r == Role.pawn ? s.name : '${r.uppercaseLetter}${s.name}';
 
   /// Absolute pins (to the king) and relative pins (to the queen) of
   /// [pinnedSide]'s pieces.
@@ -419,12 +508,15 @@ class PositionFeatureExtractor {
         final bl = blockers.first!;
         if (b.sideAt(bl) != pinnedSide) continue;
         final blRole = b.roleAt(bl)!;
-        if (blRole == Role.king || blRole == Role.queen) continue;
+        // Pinned pawns are everywhere (f7 against g8, d2 against e1) and
+        // say little about the position; only pieces are reported.
+        if (blRole == Role.king || blRole == Role.queen || blRole == Role.pawn) continue;
         if (targetRole == Role.queen && roleValue(blRole) >= roleValue(p.role)) continue;
         out.add((
           key: '${s.name}${bl.name}${t.name}',
-          text: '${_pieceName(p.role, s)} pins ${_pieceName(blRole, bl)} '
-              'to ${_pieceName(targetRole, t)}',
+          text:
+              '${_pieceName(p.role, s)} связывает ${_pieceName(blRole, bl)} '
+              'с ${_pieceName(targetRole, t)}',
         ));
       }
     }
@@ -433,7 +525,7 @@ class PositionFeatureExtractor {
 
   // ----------------------------------------------------------------- pawns
 
-  PawnProfile _pawns(_LineCtx c) {
+  PawnProfile _pawns(_LineCtx c, {required bool endgame}) {
     final start = c.positions.first.board;
     final end = c.positions.last.board;
 
@@ -492,13 +584,14 @@ class PositionFeatureExtractor {
     }
     opened.sort();
 
-    int centerPawns(Board b) =>
-        (b.pawns & (SquareSet.fromFile(File.d) | SquareSet.fromFile(File.e))).size;
+    int centerPawns(Board b) => (b.pawns & (SquareSet.fromFile(File.d) | SquareSet.fromFile(File.e))).size;
     final cs = centerPawns(start);
     final ce = centerPawns(end);
 
+    // A pawn storm is a middlegame attacking plan; in an endgame pawns
+    // advancing towards the king are just pawns running.
     String? stormBy;
-    if (white.stormMoves >= 2 || black.stormMoves >= 2) {
+    if (!endgame && (white.stormMoves >= 2 || black.stormMoves >= 2)) {
       stormBy = white.stormMoves >= black.stormMoves ? 'white' : 'black';
     }
 
@@ -515,9 +608,9 @@ class PositionFeatureExtractor {
   }
 
   static List<String> _openFiles(Board b) => [
-        for (final f in File.values)
-          if ((b.pawns & SquareSet.fromFile(f)).isEmpty) f.name,
-      ];
+    for (final f in File.values)
+      if ((b.pawns & SquareSet.fromFile(f)).isEmpty) f.name,
+  ];
 
   static List<Square> _passed(Board b, Side s) {
     final enemy = b.piecesOf(s.opposite, Role.pawn);
@@ -552,9 +645,9 @@ class PositionFeatureExtractor {
   }
 
   static List<String> _doubled(Board b, Side s) => [
-        for (final f in File.values)
-          if ((b.piecesOf(s, Role.pawn) & SquareSet.fromFile(f)).size >= 2) f.name,
-      ];
+    for (final f in File.values)
+      if ((b.piecesOf(s, Role.pawn) & SquareSet.fromFile(f)).size >= 2) f.name,
+  ];
 
   static int _islands(Board b, Side s) {
     var islands = 0;
@@ -603,16 +696,7 @@ class PositionFeatureExtractor {
     ].isNotEmpty;
 
     final phaseStart = _phase(start);
-    final exposureEnd = _exposure(
-      end.board,
-      side,
-      status,
-      shield,
-      open.length,
-      attackers,
-      checks,
-      phaseEnd,
-    );
+    final exposureEnd = _exposure(end.board, side, status, shield, open.length, attackers, checks, phaseEnd);
     final statusStart = _kingStatus(start, side, phaseStart);
     final exposureStart = _exposure(
       start.board,
@@ -771,7 +855,8 @@ class PositionFeatureExtractor {
     final moverChecks = t.checksBy(mw);
     final moverMate = t.mateInLine && enemy.mated;
     final stormByMover = p.pawns.stormBy == moverName;
-    final kingAttack = moverMate ||
+    final kingAttack =
+        moverMate ||
         moverChecks >= 2 ||
         (enemy.exposure >= 6 && enemy.exposure > enemy.exposureStart) ||
         (stormByMover && enemy.status.startsWith('castled')) ||

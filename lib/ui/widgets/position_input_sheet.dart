@@ -38,8 +38,8 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
     'Гамбит Эванса (ход белых)': 'r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4',
     'Сицилианская, атака Рихтера–Раузера':
         'r1bqkb1r/pp2pppp/2np1n2/6B1/3NP3/2N5/PPP2PPP/R2QKB1R b KQkq - 5 6',
-    'Изолятор (ферзевый гамбит)': 'r1bq1rk1/pp2bppp/2n2n2/3p4/3N4/2N1B3/PP2BPPP/R2Q1RK1 b - - 3 10',
-    'Ладейный эндшпиль': '8/5pk1/6p1/R7/5P2/r5P1/5K2/8 w - - 0 40',
+    'Изолятор (защита Тарраша)': 'r1bq1rk1/pp2bppp/2n2n2/3p2B1/3N4/2N3P1/PP2PPBP/R2Q1RK1 b - - 0 10',
+    'Ладейный эндшпиль': '8/R4pk1/6p1/7p/4PP1P/5KP1/2r5/8 w - - 0 40',
   };
 
   @override
