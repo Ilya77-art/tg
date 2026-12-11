@@ -767,6 +767,7 @@ class AnalysisController extends ChangeNotifier {
         examined: r.examined,
         plannedByModel: r.plan.fromLlm,
         planNote: r.plan.llmError,
+        planMeaning: r.plan.meaning,
       );
       _phase = SearchPhase.done;
     } on SearchCancelled {

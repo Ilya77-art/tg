@@ -90,6 +90,7 @@ class MatchOutcome {
     this.examined = const [],
     this.plannedByModel = false,
     this.planNote,
+    this.planMeaning,
   });
 
   final String query;
@@ -122,6 +123,9 @@ class MatchOutcome {
   /// Why the model could not plan the search, if it failed.
   final String? planNote;
 
+  /// How the language model restated the query («размен ферзей, эндшпиль»).
+  final String? planMeaning;
+
   Map<String, Object?> toStorage() => {
         'query': query,
         'matches': [for (final m in matches) m.toStorage()],
@@ -133,6 +137,7 @@ class MatchOutcome {
         'examined': examined,
         'by_model': plannedByModel,
         if (planNote != null) 'plan_note': planNote,
+        if (planMeaning != null) 'plan_meaning': planMeaning,
       };
 
   static MatchOutcome fromStorage(Map<String, Object?> j) => MatchOutcome(
@@ -147,6 +152,7 @@ class MatchOutcome {
         examined: (j['examined'] as List?)?.cast<String>() ?? const [],
         plannedByModel: j['by_model'] == true,
         planNote: j['plan_note'] as String?,
+        planMeaning: j['plan_meaning'] as String?,
       );
 
   MatchOutcome withSearch({
@@ -154,6 +160,7 @@ class MatchOutcome {
     List<String> examined = const [],
     bool plannedByModel = false,
     String? planNote,
+    String? planMeaning,
   }) =>
       MatchOutcome(
         query: query,
@@ -169,6 +176,7 @@ class MatchOutcome {
         examined: examined,
         plannedByModel: plannedByModel,
         planNote: planNote,
+        planMeaning: planMeaning,
       );
 }
 

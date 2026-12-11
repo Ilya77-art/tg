@@ -56,6 +56,15 @@ class ResultsView extends StatelessWidget {
               text: 'Модель не составила задание (${outcome!.planNote}) — Stockfish искал по распознанным темам.',
             ),
           ),
+        if (outcome?.planMeaning case final meaning? when meaning.isNotEmpty && !c.searching)
+          SliverToBoxAdapter(
+            child: InfoBanner(
+              key: const Key('plan-meaning'),
+              icon: Icons.psychology_alt_outlined,
+              color: AppTheme.accent,
+              text: 'Модель поняла запрос как «$meaning»',
+            ),
+          ),
         if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)
           SliverToBoxAdapter(
             child: InfoBanner(
@@ -82,7 +91,9 @@ class ResultsView extends StatelessWidget {
             itemBuilder: (context, i) => MatchCard(match: matches[i]),
           ),
           if (outcome.examined.isNotEmpty && !c.searching)
-            SliverToBoxAdapter(child: _Examined(outcome.examined, byModel: outcome.plannedByModel)),
+            SliverToBoxAdapter(
+              child: _Examined(outcome.examined, byModel: outcome.plannedByModel),
+            ),
         ],
         if (moments != null) ...[
           if (moments.isEmpty)

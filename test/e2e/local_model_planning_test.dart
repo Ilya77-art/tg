@@ -67,7 +67,7 @@ void main() {
       if (bad) wrong++;
       chosen += p.themes.length;
       onTopic += p.themes.where(want.contains).length;
-      _log('${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → themes=${p.themes} avoid=${p.avoid} '
+      _log('${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
           'file=${p.file} moves=${p.moves.length} (${sw.elapsedMilliseconds} ms)');
     }
     final avg = times.reduce((a, b) => a + b) ~/ times.length;

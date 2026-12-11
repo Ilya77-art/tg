@@ -83,25 +83,44 @@ void main() {
   group('SearchPlanner', () {
     final sanToUci = {'Bxf7+': 'c4f7', 'b4': 'b2b4', 'O-O': 'e1g1', 'Qxd8+': 'd1d8'};
 
-    test('the schema offers the theme words with a harmless first choice', () {
+    test('the model restates the query; moves only from the legal list', () {
       final schema = SearchPlanner.schema(sanToUci.keys.toList());
-      final items = ((schema['properties']! as Map)['themes']! as Map)['items']! as Map;
-      final values = items['enum']! as List;
-      expect(values.first, SearchPlanner.none);
-      expect(values, contains('размен ферзей'));
-      expect(values, contains(SearchPlanner.labelOf(Intents.fork)));
+      final props = schema['properties']! as Map;
+      expect((props['meaning']! as Map)['type'], 'string');
+      expect(((props['candidate_moves']! as Map)['items']! as Map)['enum'], sanToUci.keys.toList());
+      expect(SearchPlanner.system(compact: true), contains('meaning'));
     });
 
-    test('parse maps words and ids back, drops the empty choice and illegal moves', () {
+    test('every theme word is read back by the rules as that theme', () {
+      for (final t in SearchPlanner.themes.where((t) => t != Intents.equal)) {
+        final read = QueryIntentParser.parse(SearchPlanner.labelOf(t));
+        expect(read.any((i) => i.id == t && !i.negated), isTrue, reason: '$t ← «${SearchPlanner.labelOf(t)}»');
+      }
+    });
+
+    test('parse reads the restatement with the rule parser, and the moves', () {
       final p = SearchPlanner.parse(
-        'ok {"themes":["ничего из списка","размен ферзей","fork"],"avoid":["жертва (любая)"],"file":"",'
+        'ok {"meaning":"размен ферзей, эндшпиль","avoid":"жертва, острая игра","file":"",'
         '"candidate_moves":["1. b4","Bxf7","Nf9"]}',
         sanToUci,
       );
-      expect(p.themes, [Intents.queensTraded, Intents.fork]);
-      expect(p.avoid, [Intents.sacrifice]);
+      expect(p.themes, containsAll([Intents.queensTraded, Intents.endgame]));
+      expect(p.avoid, containsAll([Intents.sacrifice, Intents.sharp]));
+      expect(p.meaning, 'размен ферзей, эндшпиль');
       expect(p.file, isNull);
       expect(p.moves, ['b2b4', 'c4f7']);
+    });
+
+    test('a negation inside the restatement is something to avoid; a file comes along', () {
+      final p = SearchPlanner.parse('{"meaning":"без размена ферзей, вскрытие линии e","avoid":"","file":"","candidate_moves":[]}', sanToUci);
+      expect(p.themes, contains(Intents.queensKept));
+      expect(p.file, 'e');
+    });
+
+    test('older answers with theme lists still work', () {
+      final p = SearchPlanner.parse('{"themes":["размен ферзей","fork"],"avoid":["жертва"],"candidate_moves":[]}', sanToUci);
+      expect(p.themes, containsAll([Intents.queensTraded, Intents.fork]));
+      expect(p.avoid, [Intents.sacrifice]);
     });
 
     test('broken output is a FormatException', () {
