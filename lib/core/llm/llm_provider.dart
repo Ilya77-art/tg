@@ -81,3 +81,51 @@ abstract interface class LlmProvider {
 
   Future<void> dispose();
 }
+
+/// A function the model may call: its name, what it does and a JSON Schema
+/// (the same subset as [LlmProvider.generateJson]) of its arguments.
+class LlmTool {
+  const LlmTool({required this.name, required this.description, this.parameters});
+
+  final String name;
+  final String description;
+
+  /// `null` for a tool without arguments.
+  final Map<String, Object?>? parameters;
+}
+
+/// The model's call of an [LlmTool].
+class LlmToolCall {
+  const LlmToolCall(this.name, this.args, {this.raw});
+
+  final String name;
+  final Map<String, Object?> args;
+
+  /// The provider's own record of the call (Gemini's part with its thought
+  /// signature), sent back verbatim when the conversation goes on.
+  final Map<String, Object?>? raw;
+}
+
+/// An earlier round of a tool conversation: the call the model made and
+/// the answer it got (for a rejected call, the error that says why).
+class LlmToolTurn {
+  const LlmToolTurn(this.call, this.response);
+
+  final LlmToolCall call;
+  final Map<String, Object?> response;
+}
+
+/// A provider with native function calling (Gemini). The on-device model
+/// has none: offline, requests are routed by rules instead, so the phone
+/// does not spend seconds on an extra prompt.
+abstract interface class ToolCallingProvider implements LlmProvider {
+  /// Asks the model to call exactly one of [tools]. [turns] carry the
+  /// earlier calls and their answers, so a rejected call can be corrected.
+  Future<LlmToolCall> callTool({
+    required String system,
+    required String user,
+    required List<LlmTool> tools,
+    List<LlmToolTurn> turns = const [],
+    CancelToken? cancel,
+  });
+}

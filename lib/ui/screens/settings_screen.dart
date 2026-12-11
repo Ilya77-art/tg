@@ -280,11 +280,42 @@ class _GeminiSectionState extends State<_GeminiSection> {
           DropdownButtonFormField<String>(
             isExpanded: true,
             initialValue: GeminiProvider.knownModels.contains(s.geminiModel) ? s.geminiModel : null,
-            decoration: const InputDecoration(labelText: 'Модель'),
+            decoration: const InputDecoration(
+              labelText: 'Быстрая модель',
+              helperText: 'Разбирает запрос, выбирает инструмент, ранжирует варианты',
+            ),
             items: [for (final m in GeminiProvider.knownModels) DropdownMenuItem(value: m, child: Text(m))],
             onChanged: (v) => s.setGeminiModel(v!),
           ),
           const SizedBox(height: 12),
+          DropdownButtonFormField<String>(
+            key: const Key('reasoning-model'),
+            isExpanded: true,
+            initialValue: s.reasoningModel.isEmpty || GeminiProvider.knownModels.contains(s.reasoningModel)
+                ? s.reasoningModel
+                : null,
+            decoration: const InputDecoration(
+              labelText: 'Рассуждающая модель',
+              helperText: 'Пишет короткий ответ над карточками; ответ сверяется с данными движка',
+            ),
+            items: [
+              for (final m in GeminiProvider.knownModels) DropdownMenuItem(value: m, child: Text('$m · думает')),
+              const DropdownMenuItem(value: '', child: Text('Не писать ответ')),
+            ],
+            onChanged: (v) => s.setReasoningModel(v ?? ''),
+          ),
+          SwitchListTile(
+            key: const Key('agent-routing'),
+            contentPadding: EdgeInsets.zero,
+            value: s.agentRouting,
+            onChanged: s.setAgentRouting,
+            title: const Text('Модель выбирает инструмент'),
+            subtitle: const Text(
+              'Вызов функций: варианты, «почему нельзя», планы, новинки, мастера. '
+              'Явные запросы разбирают правила — без модели.',
+            ),
+          ),
+          const SizedBox(height: 4),
           Row(
             children: [
               Icon(_hasKey ? Icons.lock : Icons.lock_open, size: 16, color: _hasKey ? AppTheme.good : AppTheme.faint),

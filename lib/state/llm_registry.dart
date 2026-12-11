@@ -18,10 +18,13 @@ class LlmRegistry extends ChangeNotifier {
     required this.models,
     LlmProvider Function(QwenModelSpec spec)? localFactory,
     LlmProvider Function(String model)? geminiFactory,
+    LlmProvider Function(String model)? reasoningFactory,
   }) {
-    _localFactory = localFactory ??
-        (spec) => LocalQwenProvider(spec: spec, modelPath: () => models.installedPath(spec));
+    _localFactory =
+        localFactory ?? (spec) => LocalQwenProvider(spec: spec, modelPath: () => models.installedPath(spec));
     _geminiFactory = geminiFactory ?? (model) => GeminiProvider(apiKey: keyStore.readGeminiKey, model: model);
+    _reasoningFactory =
+        reasoningFactory ?? (model) => GeminiProvider(apiKey: keyStore.readGeminiKey, model: model, thinking: true);
     settings.addListener(_onSettings);
   }
 
@@ -30,11 +33,14 @@ class LlmRegistry extends ChangeNotifier {
   final ModelManager models;
   late final LlmProvider Function(QwenModelSpec spec) _localFactory;
   late final LlmProvider Function(String model) _geminiFactory;
+  late final LlmProvider Function(String model) _reasoningFactory;
 
   LlmProvider? _local;
   QwenModelSpec? _localSpec;
   LlmProvider? _gemini;
   String? _geminiModel;
+  LlmProvider? _reasoning;
+  String? _reasoningModel;
 
   /// Provider for the selected mode, or `null` in [LlmMode.off].
   LlmProvider? get current {
@@ -58,6 +64,28 @@ class LlmRegistry extends ChangeNotifier {
         }
         return _gemini;
     }
+  }
+
+  /// The fast model with function calling that routes requests: Gemini
+  /// when it is chosen and routing is on. The on-device model has no
+  /// function calling; offline, rules route.
+  ToolCallingProvider? get router {
+    if (!settings.agentRouting) return null;
+    final p = current;
+    return p is ToolCallingProvider ? p : null;
+  }
+
+  /// The reasoning model that writes the answer over the cards (Gemini
+  /// only: on the phone the cards speak for themselves).
+  LlmProvider? get writer {
+    final model = settings.reasoningModel;
+    if (settings.llmMode != LlmMode.gemini || model.isEmpty) return null;
+    if (_reasoning == null || _reasoningModel != model) {
+      _reasoning?.dispose();
+      _reasoning = _reasoningFactory(model);
+      _reasoningModel = model;
+    }
+    return _reasoning;
   }
 
   Future<LlmStatus> status() async {
@@ -90,6 +118,7 @@ class LlmRegistry extends ChangeNotifier {
     settings.removeListener(_onSettings);
     _local?.dispose();
     _gemini?.dispose();
+    _reasoning?.dispose();
     super.dispose();
   }
 }

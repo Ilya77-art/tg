@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/agent/chess_agent.dart';
 import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/engine_presets.dart';
@@ -29,6 +31,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agent/fake_tool_llm.dart';
 import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
@@ -84,8 +87,11 @@ class _Harness {
     List<String> Function(String fen) lines = _engineLines,
     HumanMoveSource? people,
     LichessMastersClient? masters,
+    LlmProvider? writer,
   }) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
+    // Without a writer, no answer over the cards.
+    if (writer == null) unawaited(settings.setReasoningModel(''));
     final keys = MemoryKeyStore('k');
     models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
     llm = LlmRegistry(
@@ -94,6 +100,7 @@ class _Harness {
       models: models,
       geminiFactory: (_) => fakeLlm,
       localFactory: (_) => fakeLlm,
+      reasoningFactory: (_) => writer ?? fakeLlm,
     );
     transport = FakeUciTransport(infoLinesFor: lines);
     human = maia
@@ -528,6 +535,72 @@ void main() {
     expect(find.byType(SearchScreen), findsNothing);
     expect(h.controller.previewPlan, same(plans[1]));
     expect(h.controller.previewPlanArrows, isNotEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('agent: the model picks «почему нельзя» for a free question; the checked answer sits over the card', (
+    tester,
+  ) async {
+    phone(tester);
+    final writer = FakeToolLlm(
+      texts: [
+        'Нет: после 4. Bxf7+ Kxf7 5. Nxe5+ Nxe5 6. Qh5 g6 7. Qxe5 белые отыгрывают лишь пешку и остаются без фигуры. '
+            'Сильнее спокойное 4. O-O.',
+      ],
+    );
+    final h = _Harness(
+      fakeLlm: FakeToolLlm(
+        calls: [
+          const LlmToolCall('why_not', {'move': 'Bxf7+'}),
+        ],
+      ),
+      writer: writer,
+    );
+    await h.settings.setLlmMode(LlmMode.gemini);
+    await tester.pumpWidget(h.app);
+    h.controller.loadFen(evansFen);
+    await pumpUntil(tester, () => !h.controller.analysing && h.controller.engineLines.length == 3);
+    await tester.pump();
+
+    await openSearch(tester);
+    await tester.enterText(find.byKey(const Key('query-field')), 'можно ли сразу взять слоном на f7?');
+    await tester.tap(find.byKey(const Key('search-button')));
+    await pumpUntil(
+      tester,
+      () => h.controller.phase == SearchPhase.done && !h.controller.answering && h.controller.agentAnswer != null,
+    );
+    await settle(tester);
+    expect(h.controller.agentRoute!.tool, AgentTool.whyNot);
+    expect(h.controller.whyNotResult!.uci, 'c4f7');
+    expect(
+      tester.widget<Text>(find.byKey(const Key('agent-route'))).data,
+      'Инструмент: опровержение хода · выбрала модель',
+    );
+    expect(find.byKey(const Key('agent-answer')), findsOneWidget);
+    expect(find.textContaining('остаются без фигуры'), findsOneWidget);
+    expect(find.textContaining('ОТВЕТ · FAKEGEMINI'), findsOneWidget);
+    expect(find.byKey(const Key('agent-answer-rewritten')), findsNothing);
+    expect(writer.textRequests.single, contains('Инструмент: why_not'));
+    expect(tester.takeException(), isNull);
+
+    // Settings: the two models and the routing switch.
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('menu')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('settings-menu')));
+    await settle(tester);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('agent-routing')),
+      200,
+      scrollable: find.descendant(of: find.byType(SettingsScreen), matching: find.byType(Scrollable)).first,
+    );
+    await tester.pump();
+    expect(find.text('Рассуждающая модель'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('agent-routing')));
+    await settle(tester);
+    expect(h.settings.agentRouting, isFalse);
+    expect(h.llm.router, isNull);
     expect(tester.takeException(), isNull);
   });
 

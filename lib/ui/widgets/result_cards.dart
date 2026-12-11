@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/agent/chess_agent.dart';
 import '../../core/chess/line_validator.dart';
 import '../../core/features/feature_tags.dart';
 import '../../core/matching/game_search.dart';
@@ -747,7 +748,11 @@ class NoveltyCard extends StatelessWidget {
             loss: _lossText(n.lossCp),
           ),
           const SizedBox(height: 10),
-          Text(n.rarityText, key: Key('novelty-rarity-$index'), style: AppTheme.body(15.5, color: AppTheme.muted)),
+          Text(
+            n.rarityText,
+            key: Key('novelty-rarity-$index'),
+            style: AppTheme.body(15.5, color: AppTheme.muted),
+          ),
           _Body(
             moves: n.line.formatted(maxPlies: 10),
             explanation: [n.title, if (n.idea.isNotEmpty) n.idea].join('. '),
@@ -764,10 +769,7 @@ class NoveltyCard extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 104,
-                      child: Text(r.label, style: AppTheme.notation.copyWith(fontSize: 16.5)),
-                    ),
+                    SizedBox(width: 104, child: Text(r.label, style: AppTheme.notation.copyWith(fontSize: 16.5))),
                     SizedBox(
                       width: 56,
                       child: Text(humanPercent(r.p), style: AppTheme.body(15.5, weight: FontWeight.w700)),
@@ -797,7 +799,9 @@ class NoveltyCard extends StatelessWidget {
                 children: [
                   const Icon(Icons.bolt, size: 22, color: AppTheme.orange),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(trap, style: AppTheme.body(16, color: const Color(0xFF2B2D35)))),
+                  Expanded(
+                    child: Text(trap, style: AppTheme.body(16, color: const Color(0xFF2B2D35))),
+                  ),
                 ],
               ),
             ),
@@ -808,6 +812,104 @@ class NoveltyCard extends StatelessWidget {
             icon: const Icon(Icons.play_arrow, size: 24),
             label: const Text('Показать на доске'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// «Инструмент: сравнение планов · выбрала модель»: what the fast model
+/// chose for the request.
+class AgentRouteLine extends StatelessWidget {
+  const AgentRouteLine({super.key, required this.route});
+
+  final AgentRoute route;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 2),
+      child: Row(
+        children: [
+          const Icon(Icons.call_split, size: 18, color: AppTheme.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              'Инструмент: ${route.text}',
+              key: const Key('agent-route'),
+              style: AppTheme.body(15, color: AppTheme.muted, weight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The reasoning model's short answer over the cards, checked against the
+/// tool's facts.
+class AgentAnswerCard extends StatelessWidget {
+  const AgentAnswerCard({super.key, required this.answer, required this.loading});
+
+  final AgentAnswer? answer;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final a = answer;
+    final text = a?.text;
+    if (!loading && text == null) {
+      if (a == null || a.issues.isEmpty) return const SizedBox.shrink();
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+        child: Text(
+          'Ответ модели скрыт: не прошёл проверку фактов (${a.issues.join('; ')}).',
+          key: const Key('agent-answer-rejected'),
+          style: AppTheme.body(14.5, color: AppTheme.muted),
+        ),
+      );
+    }
+    return Container(
+      key: const Key('agent-answer'),
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: AppTheme.blue.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppTheme.blue.withValues(alpha: 0.35), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.auto_awesome, size: 18, color: AppTheme.blue),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  loading ? 'МОДЕЛЬ ПИШЕТ ОТВЕТ…' : 'ОТВЕТ · ${a!.model.toUpperCase()}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTheme.body(13.5, color: AppTheme.blue, weight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (loading)
+            const LinearProgressIndicator(minHeight: 3, color: AppTheme.blue, backgroundColor: AppTheme.line)
+          else ...[
+            Text(text!, key: const Key('agent-answer-text'), style: AppTheme.body(17, height: 1.4)),
+            if (a!.rewritten)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Первый ответ не прошёл проверку фактов — модель его переписала.',
+                  key: const Key('agent-answer-rewritten'),
+                  style: AppTheme.body(14, color: AppTheme.muted),
+                ),
+              ),
+          ],
         ],
       ),
     );

@@ -21,6 +21,8 @@ class AppSettings extends ChangeNotifier {
   LlmMode _llmMode = LlmMode.localQwen;
   QwenModelSpec _qwenModel = QwenModelSpec.qwen3_4b;
   String _geminiModel = GeminiProvider.defaultModel;
+  String _reasoningModel = GeminiProvider.defaultReasoningModel;
+  bool _agentRouting = true;
   EnginePreset _preset = EnginePreset.balanced;
   EngineConfig _custom = const EngineConfig(threads: 2, hashMb: 64, multiPv: 5, depth: 18);
   bool _useMovetime = false;
@@ -36,6 +38,14 @@ class AppSettings extends ChangeNotifier {
   LlmMode get llmMode => _llmMode;
   QwenModelSpec get qwenModel => _qwenModel;
   String get geminiModel => _geminiModel;
+
+  /// The Gemini model that thinks and writes the answer over the cards;
+  /// empty for no answer.
+  String get reasoningModel => _reasoningModel;
+
+  /// The fast model picks the tool for a request (function calling);
+  /// off, rules route.
+  bool get agentRouting => _agentRouting;
   EnginePreset get preset => _preset;
   EngineConfig get customConfig => _custom;
   bool get useMovetime => _useMovetime;
@@ -84,6 +94,8 @@ class AppSettings extends ChangeNotifier {
     _llmMode = _enumByName(LlmMode.values, await p.getString('llm_mode')) ?? _llmMode;
     _qwenModel = _enumByName(QwenModelSpec.values, await p.getString('qwen_model')) ?? _qwenModel;
     _geminiModel = await p.getString('gemini_model') ?? _geminiModel;
+    _reasoningModel = await p.getString('gemini_reasoning_model') ?? _reasoningModel;
+    _agentRouting = await p.getBool('agent_routing') ?? _agentRouting;
     _preset = _enumByName(EnginePreset.values, await p.getString('engine_preset')) ?? _preset;
     _useMovetime = await p.getBool('use_movetime') ?? false;
     _maxResults = await p.getInt('max_results') ?? _maxResults;
@@ -135,6 +147,18 @@ class AppSettings extends ChangeNotifier {
     _geminiModel = v;
     notifyListeners();
     await _prefs.setString('gemini_model', v);
+  }
+
+  Future<void> setReasoningModel(String v) async {
+    _reasoningModel = v;
+    notifyListeners();
+    await _prefs.setString('gemini_reasoning_model', v);
+  }
+
+  Future<void> setAgentRouting(bool v) async {
+    _agentRouting = v;
+    notifyListeners();
+    await _prefs.setBool('agent_routing', v);
   }
 
   Future<void> setPreset(EnginePreset v) async {

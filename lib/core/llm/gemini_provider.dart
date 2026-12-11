@@ -14,11 +14,14 @@ import 'llm_provider.dart';
 ///   proxy/server logs);
 /// * structured output uses `responseMimeType: application/json` +
 ///   `responseSchema`;
-/// * 429/5xx are retried with backoff.
-class GeminiProvider implements LlmProvider {
+/// * 429/5xx are retried with backoff;
+/// * [callTool] uses native function calling (mode ANY: the model must
+///   call one of the tools).
+class GeminiProvider implements ToolCallingProvider {
   GeminiProvider({
     required this.apiKey,
     this.model = defaultModel,
+    this.thinking = false,
     http.Client? client,
     this.timeout = const Duration(seconds: 60),
     this.baseUrl = 'https://generativelanguage.googleapis.com/v1beta',
@@ -26,7 +29,12 @@ class GeminiProvider implements LlmProvider {
     this.retryDelay = const Duration(seconds: 1),
   }) : _client = client ?? http.Client();
 
+  /// The fast model: reads the request, picks the tool, ranks the lines.
   static const defaultModel = 'gemini-2.5-flash';
+
+  /// The reasoning model (thinking on): writes the answer over the cards.
+  /// Flash with thinking works on a free key; Pro thinks deeper.
+  static const defaultReasoningModel = 'gemini-2.5-flash';
   static const knownModels = [
     'gemini-2.5-flash',
     'gemini-2.5-flash-lite',
@@ -37,13 +45,16 @@ class GeminiProvider implements LlmProvider {
   final Future<String?> Function() apiKey;
   final http.Client _client;
   final String model;
+
+  /// The reasoning model: Flash thinks before it answers (Pro always does).
+  final bool thinking;
   final Duration timeout;
   final String baseUrl;
   final int maxRetries;
   final Duration retryDelay;
 
   @override
-  String get name => 'Gemini · $model';
+  String get name => 'Gemini · $model${thinking && model.contains('flash') ? ' (рассуждает)' : ''}';
 
   @override
   bool get isLocal => false;
@@ -110,7 +121,8 @@ class GeminiProvider implements LlmProvider {
       cancel: cancel,
       generationConfig: {
         'temperature': 0.4,
-        'maxOutputTokens': maxTokens,
+        // Thinking tokens count towards the limit.
+        'maxOutputTokens': thinking || !model.contains('flash') ? maxTokens + 4096 : maxTokens,
         ..._thinkingConfig(),
       },
     );
@@ -119,11 +131,75 @@ class GeminiProvider implements LlmProvider {
   /// 2.5 Flash models think by default and thinking tokens count towards
   /// `maxOutputTokens`; ranking does not need it, so it is switched off for
   /// latency and cost. Pro models cannot disable thinking.
-  Map<String, Object?> _thinkingConfig() => model.contains('flash')
+  Map<String, Object?> _thinkingConfig() => model.contains('flash') && !thinking
       ? {
           'thinkingConfig': {'thinkingBudget': 0},
         }
       : const {};
+
+  @override
+  Future<LlmToolCall> callTool({
+    required String system,
+    required String user,
+    required List<LlmTool> tools,
+    List<LlmToolTurn> turns = const [],
+    CancelToken? cancel,
+  }) async {
+    final body = await _post({
+      'systemInstruction': {
+        'parts': [
+          {'text': system},
+        ],
+      },
+      'contents': [
+        {
+          'role': 'user',
+          'parts': [
+            {'text': user},
+          ],
+        },
+        for (final t in turns) ...[
+          {
+            'role': 'model',
+            'parts': [
+              t.call.raw ??
+                  {
+                    'functionCall': {'name': t.call.name, 'args': t.call.args},
+                  },
+            ],
+          },
+          {
+            'role': 'user',
+            'parts': [
+              {
+                'functionResponse': {'name': t.call.name, 'response': t.response},
+              },
+            ],
+          },
+        ],
+      ],
+      'tools': [
+        {
+          'functionDeclarations': [
+            for (final t in tools)
+              {
+                'name': t.name,
+                'description': t.description,
+                if (t.parameters != null) 'parameters': toGeminiSchema(t.parameters!),
+              },
+          ],
+        },
+      ],
+      'toolConfig': {
+        'functionCallingConfig': {
+          'mode': 'ANY',
+          'allowedFunctionNames': [for (final t in tools) t.name],
+        },
+      },
+      'generationConfig': {'temperature': 0, ..._thinkingConfig()},
+    }, cancel);
+    return _extractCall(body);
+  }
 
   Future<String> _generate({
     required String system,
@@ -131,11 +207,7 @@ class GeminiProvider implements LlmProvider {
     required Map<String, Object?> generationConfig,
     CancelToken? cancel,
   }) async {
-    final key = await apiKey();
-    if (key == null || key.trim().isEmpty) {
-      throw const LlmException(LlmErrorKind.noApiKey, 'API-ключ Gemini не задан');
-    }
-    final body = jsonEncode({
+    final body = await _post({
       'systemInstruction': {
         'parts': [
           {'text': system},
@@ -150,7 +222,17 @@ class GeminiProvider implements LlmProvider {
         },
       ],
       'generationConfig': generationConfig,
-    });
+    }, cancel);
+    return _extractText(body);
+  }
+
+  /// POSTs [request] to `generateContent`; returns the body of a 200.
+  Future<String> _post(Map<String, Object?> request, CancelToken? cancel) async {
+    final key = await apiKey();
+    if (key == null || key.trim().isEmpty) {
+      throw const LlmException(LlmErrorKind.noApiKey, 'API-ключ Gemini не задан');
+    }
+    final body = jsonEncode(request);
     final uri = Uri.parse('$baseUrl/models/$model:generateContent');
 
     var attempt = 0;
@@ -179,7 +261,7 @@ class GeminiProvider implements LlmProvider {
         throw const LlmException(LlmErrorKind.cancelled, 'Запрос отменён');
       }
 
-      if (r.statusCode == 200) return _extractText(r.body);
+      if (r.statusCode == 200) return r.body;
 
       final retryable = r.statusCode == 429 || r.statusCode >= 500;
       if (retryable && attempt < maxRetries) {
@@ -189,6 +271,33 @@ class GeminiProvider implements LlmProvider {
       }
       throw _errorFor(r.statusCode, r.body);
     }
+  }
+
+  static LlmToolCall _extractCall(String body) {
+    final Map<String, Object?> json;
+    try {
+      json = jsonDecode(body) as Map<String, Object?>;
+    } catch (_) {
+      throw const LlmException(LlmErrorKind.badResponse, 'Некорректный ответ Gemini');
+    }
+    final feedback = json['promptFeedback'] as Map<String, Object?>?;
+    if (feedback?['blockReason'] != null) {
+      throw LlmException(LlmErrorKind.blocked, 'Запрос заблокирован Gemini: ${feedback!['blockReason']}');
+    }
+    final c = (json['candidates'] as List?)?.whereType<Map<String, Object?>>().firstOrNull;
+    final parts = ((c?['content'] as Map<String, Object?>?)?['parts'] as List?) ?? const [];
+    for (final p in parts.whereType<Map<String, Object?>>()) {
+      final call = p['functionCall'];
+      if (call is Map<String, Object?> && call['name'] is String) {
+        final args = call['args'];
+        return LlmToolCall(
+          call['name']! as String,
+          args is Map<String, Object?> ? args : const {},
+          raw: p,
+        );
+      }
+    }
+    throw const LlmException(LlmErrorKind.badResponse, 'Gemini не выбрал инструмент');
   }
 
   static String _extractText(String body) {

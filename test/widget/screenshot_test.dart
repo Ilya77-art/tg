@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/agent/chess_agent.dart';
 import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
@@ -30,6 +31,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../agent/fake_tool_llm.dart';
 import '../engine/fake_uci_transport.dart';
 import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
@@ -156,7 +158,9 @@ Future<void> _capture(WidgetTester tester, GlobalKey boundary, String? out, Stri
 void main() {
   final out = Platform.environment['SCREENSHOT_DIR'];
 
-  testWidgets('novelty screen', (tester) async {
+  /// The novelty hunt, by the lamp or, with [gemini], by a free question
+  /// the model routes and answers.
+  Future<void> noveltyScreen(WidgetTester tester, {FakeToolLlm? gemini, FakeToolLlm? writer}) async {
     await tester.runAsync(_loadFonts);
     final view = tester.view;
     view.physicalSize = const Size(412 * 2, 915 * 2);
@@ -164,10 +168,16 @@ void main() {
     addTearDown(view.reset);
 
     final settings = AppSettings(store: MemoryKvStore(), cores: 4);
-    await settings.setLlmMode(LlmMode.off);
+    await settings.setLlmMode(gemini == null ? LlmMode.off : LlmMode.gemini);
     final keys = MemoryKeyStore('k');
     final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
-    final llm = LlmRegistry(settings: settings, keyStore: keys, models: models);
+    final llm = LlmRegistry(
+      settings: settings,
+      keyStore: keys,
+      models: models,
+      geminiFactory: (_) => gemini!,
+      reasoningFactory: (_) => writer!,
+    );
     final controller = AnalysisController(
       human: _NoveltyPeople(),
       engine: StockfishService(FakeUciTransport(infoLinesFor: noveltyLines)),
@@ -218,13 +228,27 @@ void main() {
 
     await frames(40);
     expect(controller.fen, evansFen);
-    await tester.tap(find.byKey(const Key('hunt-novelty')));
+    if (gemini == null) {
+      await tester.tap(find.byKey(const Key('hunt-novelty')));
+    } else {
+      await tester.tap(find.byKey(const Key('open-search')));
+      await frames(12);
+      await tester.enterText(find.byKey(const Key('query-field')), 'чем удивить соперника?');
+      await tester.tap(find.byKey(const Key('search-button')));
+    }
     await tester.runAsync(() async {
-      while (controller.searching) {
+      while (controller.searching || controller.answering) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     });
     await frames(20);
+    if (gemini != null) {
+      expect(controller.agentRoute!.tool, AgentTool.huntNovelty);
+      expect(controller.agentAnswer!.text, isNotNull, reason: '${controller.agentAnswer!.issues}');
+      await _capture(tester, boundary, out, 'agent');
+      controller.dispose();
+      return;
+    }
     expect(controller.noveltyResult!.novelties.first.label, '4. Nc3');
     await _capture(tester, boundary, out, 'novelty');
     await tester.ensureVisible(find.byKey(const Key('novelty-trap-0')));
@@ -237,6 +261,21 @@ void main() {
     await _capture(tester, boundary, out, 'novelty_board');
     expect(tester.takeException(), isNull);
     controller.dispose();
+  }
+
+  testWidgets('novelty screen', noveltyScreen);
+
+  testWidgets('agent: a free question, the model routes to the novelty hunt and answers', (tester) async {
+    await noveltyScreen(
+      tester,
+      gemini: FakeToolLlm(calls: [const LlmToolCall('hunt_novelty', {})]),
+      writer: FakeToolLlm(
+        texts: [
+          'Попробуйте 4. Nc3: мастера его ни разу не играли, а Stockfish держит равенство (+0,18). '
+              'Если соперник ~1500 ответит 4... Nd4?, то после 5. Nxe5! у белых перевес 1,2.',
+        ],
+      ),
+    );
   });
 
   testWidgets('screens', (tester) async {

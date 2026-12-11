@@ -594,6 +594,20 @@ class _Results extends StatelessWidget {
           SliverToBoxAdapter(
             child: InfoBanner(color: AppTheme.red, text: c.searchError!),
           ),
+        if (c.agentRoute case final r? when !c.searching && r.note != null)
+          SliverToBoxAdapter(
+            child: InfoBanner(
+              key: const Key('agent-route-note'),
+              color: AppTheme.blue,
+              text: '${r.note} Ищу варианты по описанию.',
+            ),
+          )
+        else if (c.agentRoute case final r? when !c.searching && r.byModel)
+          SliverToBoxAdapter(child: AgentRouteLine(route: r)),
+        if (!c.searching && (c.answering || c.agentAnswer != null))
+          SliverToBoxAdapter(
+            child: AgentAnswerCard(answer: c.agentAnswer, loading: c.answering),
+          ),
         if (outcome?.fallbackReason != null)
           SliverToBoxAdapter(
             child: InfoBanner(
@@ -611,7 +625,9 @@ class _Results extends StatelessWidget {
         if (c.whyNotResult != null && !c.searching) SliverToBoxAdapter(child: WhyNotCard(result: c.whyNotResult!)),
         if (c.noveltyResult case final hunt? when !c.searching) ...[
           for (final note in hunt.notes)
-            SliverToBoxAdapter(child: InfoBanner(color: AppTheme.orange, text: note)),
+            SliverToBoxAdapter(
+              child: InfoBanner(color: AppTheme.orange, text: note),
+            ),
           if (hunt.novelties.isEmpty)
             const SliverToBoxAdapter(
               child: InfoBanner(color: AppTheme.orange, text: 'Корректных ходов-кандидатов не нашлось.'),

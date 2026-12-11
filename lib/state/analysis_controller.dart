@@ -6,6 +6,8 @@ import 'dart:math' as math;
 import 'package:dartchess/dartchess.dart';
 import 'package:flutter/foundation.dart';
 
+import '../core/agent/chess_agent.dart';
+import '../core/agent/rule_router.dart';
 import '../core/chess/game_tree.dart';
 import '../core/chess/line_validator.dart';
 import '../core/chess/openings.dart';
@@ -463,6 +465,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNotHuman = null;
     _plans = null;
     _novelty = null;
+    _resetAgent();
     _resultLines.clear();
     _fragments.clear();
     _mastersInfo = null;
@@ -668,6 +671,27 @@ class AnalysisController extends ChangeNotifier {
   String? _reading;
   bool _readingByModel = false;
 
+  // the orchestrator
+  AgentRoute? _route;
+  AgentAnswer? _answer;
+  CancelToken? _answerToken;
+
+  /// Which tool answered the request and who chose it (rules or model).
+  AgentRoute? get agentRoute => _route;
+
+  /// The reasoning model's short answer over the cards.
+  AgentAnswer? get agentAnswer => _answer;
+
+  /// The reasoning model is writing the answer.
+  bool get answering => _answerToken != null;
+
+  void _resetAgent() {
+    _route = null;
+    _answer = null;
+    _answerToken?.cancel();
+    _answerToken = null;
+  }
+
   /// Steps of a search in the current position, for the progress cells.
   static const engineSteps = ['План', 'Лучшие ходы', 'Ходы под запрос', 'Проверка', 'Глубже', 'Ещё ходы', 'Объяснение'];
 
@@ -794,6 +818,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNotHuman = null;
     _plans = null;
     _novelty = null;
+    _resetAgent();
     _gameQuery = null;
     _searchError = null;
     _scan = null;
@@ -810,18 +835,144 @@ class AnalysisController extends ChangeNotifier {
     if (q.isEmpty) return;
     if (scope != null) _scope = scope;
     unawaited(settings.markSearchTried());
-    // «Почему нельзя Nxe5?», «а если Кf6»: a move of this position to refute.
-    final asked = whyNotMoveIn(q, fen);
-    if (asked != null) return _searchWhyNot(q, fen, asked);
-    if (isPlansQuery(q)) return _searchPlans(q, fen);
-    if (isNoveltyQuery(q)) return _searchNovelty(q, fen);
-    switch (_scope) {
-      case SearchScope.engine:
+    final target = fen;
+    final agent = ChessAgent(router: llm.router, writer: llm.writer);
+    // «Почему нельзя Nxe5?», «какие здесь планы?», «найди новинку»: the
+    // rules know at once; otherwise the fast model picks the tool.
+    var route = ChessAgent.byRules(q, target);
+    if (route == null && _scope == SearchScope.engine && agent.router != null) {
+      final token = _beginPositionSearch(q);
+      _steps = const ['Инструмент'];
+      _phase = SearchPhase.ranking;
+      _setProgress(0.02, 'Модель выбирает инструмент');
+      try {
+        route = await agent.route(q, _agentContext(q, target), cancel: token);
+      } on LlmException {
+        return;
+      }
+      if (token.isCancelled || fen != target) return;
+    }
+    if (route == null && _scope == SearchScope.engine) route = const AgentRoute(AgentTool.findLines);
+    final Future<void> run;
+    if (route == null) {
+      run = switch (_scope) {
+        SearchScope.engine => _searchEngine(q),
+        SearchScope.masters => _searchMasters(q),
+        SearchScope.game => _searchGame(q),
+      };
+    } else {
+      // The search resets the state synchronously, before its first await.
+      run = _run(route, q, target);
+      _route = route;
+      notifyListeners();
+    }
+    await run;
+    if (route != null && fen == target && _phase == SearchPhase.done && _searchError == null) {
+      await _writeAnswer(agent, q, target, route);
+    }
+  }
+
+  Future<void> _run(AgentRoute route, String q, String target) {
+    switch (route.tool) {
+      case AgentTool.findLines:
         return _searchEngine(q);
-      case SearchScope.masters:
+      case AgentTool.whyNot:
+        return _searchWhyNot(q, target, route.move!);
+      case AgentTool.comparePlans:
+        return _searchPlans(q, target);
+      case AgentTool.huntNovelty:
+        return _searchNovelty(q, target);
+      case AgentTool.mastersGames:
+        _scope = SearchScope.masters;
         return _searchMasters(q);
-      case SearchScope.game:
+      case AgentTool.gameMoments:
+        _scope = SearchScope.game;
         return _searchGame(q);
+    }
+  }
+
+  AgentContext _agentContext(String q, String target) {
+    final o = opening;
+    return AgentContext(
+      fen: target,
+      opening: o == null ? null : '${o.eco} ${o.name}',
+      mastersAvailable: masters != null,
+      gamePlies: tree.mainline().length,
+      gameIdea: QueryIntentParser.parse(q).isNotEmpty,
+    );
+  }
+
+  /// The reasoning model's answer from the tool's result.
+  Future<void> _writeAnswer(ChessAgent agent, String q, String target, AgentRoute route) async {
+    final writer = agent.writer;
+    if (writer == null) return;
+    final facts = _factsFor(route.tool);
+    if (facts == null) return;
+    final token = CancelToken();
+    _answerToken = token;
+    notifyListeners();
+    try {
+      final a = await agent.answer(q, target, facts, cancel: token);
+      if (identical(_answerToken, token)) _answer = a;
+    } on LlmException catch (e) {
+      if (e.kind != LlmErrorKind.cancelled && identical(_answerToken, token)) {
+        _answer = AgentAnswer(model: writer.name, issues: [e.message]);
+      }
+    } finally {
+      if (identical(_answerToken, token)) {
+        _answerToken = null;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// What the tool found, as the answer's model reads it.
+  AgentFacts? _factsFor(AgentTool tool) {
+    switch (tool) {
+      case AgentTool.findLines:
+        final out = _outcome;
+        if (out == null || out.matches.isEmpty) return null;
+        final shown = out.matches.take(4).toList();
+        final lines = <String>[];
+        final items = <Map<String, Object?>>[];
+        for (final m in shown) {
+          final l = _resultLines[m.lineId];
+          if (l == null) continue;
+          final moves = SanFormatter.format(l.startFen, l.san);
+          lines.add(moves);
+          items.add({
+            'title': m.title,
+            'moves': moves,
+            'eval': l.score.format(),
+            'relevance': m.relevanceScore,
+            'explanation': m.explanation,
+          });
+        }
+        final ids = {for (final m in shown) m.lineId};
+        return AgentFacts(
+          tool: tool,
+          json: {'exact_match': out.exact != false, 'lines': items},
+          lines: lines,
+          profiles: [
+            for (final p in _profiles)
+              if (ids.contains(p.lineId)) p,
+          ],
+        );
+      case AgentTool.whyNot:
+        final r = _whyNot;
+        if (r == null) return null;
+        return AgentFacts(
+          tool: tool,
+          json: {...r.toJson(), if (_whyNotHuman != null) 'people': _whyNotHuman!.toJson()},
+        );
+      case AgentTool.comparePlans:
+        final p = _plans;
+        return p == null ? null : AgentFacts(tool: tool, json: p.toJson());
+      case AgentTool.huntNovelty:
+        final n = _novelty;
+        return n == null || n.novelties.isEmpty ? null : AgentFacts(tool: tool, json: n.toJson());
+      case AgentTool.mastersGames || AgentTool.gameMoments:
+        return null;
     }
   }
 
@@ -838,6 +989,7 @@ class AnalysisController extends ChangeNotifier {
     _whyNotHuman = null;
     _plans = null;
     _novelty = null;
+    _resetAgent();
     _gameQuery = null;
     _searchError = null;
     _explanations.clear();
@@ -1196,21 +1348,11 @@ class AnalysisController extends ChangeNotifier {
   /// Plans А/Б/В of the position, when that was the last search.
   PlanComparison? get plansResult => _plans;
 
-  static final _plansQuery = RegExp(
-    r'^(?:а\s+)?(?:(?:какие|какой|каков|что\s+за)\s+)?(?:(?:здесь|тут)\s+)?(?:планы?|план\s+игры)'
-    r'(?:\s+(?:здесь|тут|у\s+\S+|в\s+этой\s+позиции))?\s*[?!.]*$'
-    // (\w and \b know only Latin letters.)
-    r'|^сравн[а-яё]*\s+планы?(?:\s|[?!.]|$)'
-    r'|^(?:а\s+)?что\s+(?:(?:здесь|тут|теперь)\s+)?делать(?:\s|[?!.]|$)'
-    r'|^(?:а\s+)?как\s+(?:(?:здесь|тут|теперь)\s+)?(?:играть|продолжать)(?:\s|[?!.]|$)',
-    caseSensitive: false,
-  );
-
   /// «Какие здесь планы?», «сравни планы», «что делать?».
-  static bool isPlansQuery(String query) => _plansQuery.hasMatch(query.trim());
+  static bool isPlansQuery(String query) => RuleRouter.isPlans(query);
 
   /// Compares the plans of the current position.
-  Future<void> comparePlans() => _searchPlans('какие здесь планы?', fen);
+  Future<void> comparePlans() => search('какие здесь планы?');
 
   Future<void> _searchPlans(String q, String target) async {
     final token = _beginPositionSearch(q);
@@ -1290,14 +1432,8 @@ class AnalysisController extends ChangeNotifier {
 
   static const noveltySteps = NoveltyHunter.steps;
 
-  static final _noveltyQuery = RegExp(
-    r'(?:^|\s)(?:новинк[а-яё]*|сюрприз[а-яё]*|(?:редк|необычн|ядовит)[а-яё]*\s+(?:ход|продолжени)[а-яё]*)'
-    r'(?:\s|[?!.,]|$)',
-    caseSensitive: false,
-  );
-
   /// «Найди новинку», «есть ли здесь редкий ход?», «сюрприз для соперника».
-  static bool isNoveltyQuery(String query) => _noveltyQuery.hasMatch(query.trim());
+  static bool isNoveltyQuery(String query) => RuleRouter.isNovelty(query);
 
   /// Rating groups of the lichess explorer around the people's level, and
   /// their label: 1500 → [1400, 1600], «1400–1800».
@@ -1311,7 +1447,7 @@ class AnalysisController extends ChangeNotifier {
   }
 
   /// Looks for novelties in the current position.
-  Future<void> huntNovelty() => _searchNovelty('найди новинку', fen);
+  Future<void> huntNovelty() => search('найди новинку');
 
   Future<void> _searchNovelty(String q, String target) async {
     final token = _beginPositionSearch(q);
@@ -1404,58 +1540,9 @@ class AnalysisController extends ChangeNotifier {
     if (_whyNotHuman != null) notifyListeners();
   }
 
-  static final _whyNotQuery = RegExp(
-    r'^(?:а\s+)?(?:почему\s+(?:нельзя|не|плохо|бы\s+не)(?:\s+сыграть)?|что\s+(?:если|будет\s+после)|если)\s+(.+?)\s*[?!.]*$',
-    caseSensitive: false,
-  );
-
   /// The move (UCI) that a query like «почему нельзя Nxe5?» or «а если
   /// Кf6» asks about, if it is legal in [fen].
-  static String? whyNotMoveIn(String query, String fen) {
-    final m = _whyNotQuery.firstMatch(query.trim());
-    if (m == null) return null;
-    final rest = m[1]!.toLowerCase();
-    final pos = Chess.fromSetup(Setup.parseFen(fen));
-    // «рокировка», «длинная рокировка», «рокироваться».
-    if (RegExp(r'рокиров').hasMatch(rest)) {
-      final long = rest.contains('длинн');
-      return WhyNotService.parseMove(fen, long ? 'O-O-O' : 'O-O');
-    }
-    // «взять на e5», «бить на f7»: a capture there, by the cheapest piece.
-    final take = RegExp(r'(?:взять|брать|бить|побить|съесть|размен[а-яё]*)\s+(?:на\s+)?([a-hасе][1-8])')
-        .firstMatch(rest);
-    if (take != null) {
-      final to = Square.parse(
-        take[1]!.replaceAllMapped(RegExp('[асе]'), (x) => const {'а': 'a', 'с': 'c', 'е': 'e'}[x[0]]!),
-      );
-      if (to != null && pos.board.pieceAt(to) != null) {
-        NormalMove? cheapest;
-        int value(Role r) =>
-            const {Role.pawn: 1, Role.knight: 3, Role.bishop: 3, Role.rook: 5, Role.queen: 9, Role.king: 99}[r]!;
-        for (final e in pos.legalMoves.entries) {
-          if (!e.value.has(to)) continue;
-          final mv = NormalMove(from: e.key, to: to);
-          final role = pos.board.roleAt(e.key)!;
-          if (cheapest == null || value(role) < value(pos.board.roleAt(cheapest.from)!)) cheapest = mv;
-        }
-        if (cheapest != null) {
-          final promo =
-              pos.board.roleAt(cheapest.from) == Role.pawn && (to.rank == Rank.first || to.rank == Rank.eighth);
-          return (promo ? NormalMove(from: cheapest.from, to: to, promotion: Role.queen) : cheapest).uci;
-        }
-      }
-    }
-    final words = m[1]!.split(RegExp(r'\s+'));
-    // «почему нельзя 12. f4», «почему не Кf6 сразу»: try the move words.
-    for (var i = 0; i < words.length; i++) {
-      final w = words[i];
-      final uci =
-          WhyNotService.parseMove(fen, w) ??
-          (i + 1 < words.length && RegExp(r'^\d+\.+$').hasMatch(w) ? WhyNotService.parseMove(fen, words[i + 1]) : null);
-      if (uci != null) return uci;
-    }
-    return null;
-  }
+  static String? whyNotMoveIn(String query, String fen) => RuleRouter.whyNotMove(query, fen);
 
   /// Explains why the move of [node] is worse than the engine's best:
   /// goes to the position before it and refutes it there.

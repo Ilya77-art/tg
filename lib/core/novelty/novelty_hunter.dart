@@ -172,6 +172,7 @@ class Novelty {
   Map<String, Object?> toJson() => {
     'move': label,
     'kind': kind,
+    'line': SanFormatter.format(line.startFen, line.san),
     'eval': line.score.format(),
     'loss_cp': lossCp,
     'idea': title,
