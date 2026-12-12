@@ -8,6 +8,7 @@ import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
+import 'package:chess_lens/core/search/targeted_search.dart';
 import 'package:chess_lens/core/search/move_facts.dart';
 import 'package:chess_lens/core/search/search_plan.dart';
 import 'package:chess_lens/core/settings/app_settings.dart';
@@ -34,7 +35,10 @@ List<String> _lines(String fen) {
   return const [];
 }
 
-Future<(AnalysisController, FakeUciTransport, MemoryKvStore)> _controller({MemoryKvStore? session}) async {
+Future<(AnalysisController, FakeUciTransport, MemoryKvStore)> _controller({
+  MemoryKvStore? session,
+  int f7Cp = -230,
+}) async {
   final settings = AppSettings(store: MemoryKvStore(), cores: 2);
   await settings.setLlmMode(LlmMode.off);
   await settings.setPreset(EnginePreset.custom);
@@ -48,7 +52,7 @@ Future<(AnalysisController, FakeUciTransport, MemoryKvStore)> _controller({Memor
     searchLinesFor: (fen, moves) => [
       for (var i = 0; i < moves.length; i++)
         switch (moves[i]) {
-          'c4f7' => 'info depth 14 multipv ${i + 1} score cp -230 pv c4f7 e8f7 f3e5 c6e5 d1h5 g7g6 h5e5',
+          'c4f7' => 'info depth 14 multipv ${i + 1} score cp $f7Cp pv c4f7 e8f7 f3e5 c6e5 d1h5 g7g6 h5e5',
           'f3e5' => 'info depth 14 multipv ${i + 1} score cp -150 pv f3e5 c6e5 d2d4 c5d4 d1d4',
           // Other root moves mostly hang something.
           final m => 'info depth 14 multipv ${i + 1} score cp ${-320 - 10 * i} pv $m',
@@ -116,13 +120,19 @@ void main() {
     });
 
     test('a negation inside the restatement is something to avoid; a file comes along', () {
-      final p = SearchPlanner.parse('{"meaning":"без размена ферзей, вскрытие линии e","avoid":"","file":"","candidate_moves":[]}', sanToUci);
+      final p = SearchPlanner.parse(
+        '{"meaning":"без размена ферзей, вскрытие линии e","avoid":"","file":"","candidate_moves":[]}',
+        sanToUci,
+      );
       expect(p.themes, contains(Intents.queensKept));
       expect(p.file, 'e');
     });
 
     test('older answers with theme lists still work', () {
-      final p = SearchPlanner.parse('{"themes":["размен ферзей","fork"],"avoid":["жертва"],"candidate_moves":[]}', sanToUci);
+      final p = SearchPlanner.parse(
+        '{"themes":["размен ферзей","fork"],"avoid":["жертва"],"candidate_moves":[]}',
+        sanToUci,
+      );
       expect(p.themes, containsAll([Intents.queensTraded, Intents.fork]));
       expect(p.avoid, [Intents.sacrifice]);
     });
@@ -160,7 +170,9 @@ void main() {
         query: 'жертва фигуры',
         context: const PositionFeatureExtractor().context(evansFen),
         moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
-        provider: FakeLlmProvider(jsonResponse: '{"meaning":"атака на короля","avoid":"","file":"","candidate_moves":[]}'),
+        provider: FakeLlmProvider(
+          jsonResponse: '{"meaning":"атака на короля","avoid":"","file":"","candidate_moves":[]}',
+        ),
       );
       expect(p.hard.map((i) => i.id), [Intents.pieceSacrifice]);
       expect(p.alternatives, isEmpty);
@@ -197,6 +209,23 @@ void main() {
         expect(percents[i], greaterThanOrEqualTo(percents[i - 1]));
       }
       expect(c.searchPercent, isNull, reason: 'no percent once done');
+      c.dispose();
+    });
+
+    test('exact lines too poor to show give way to the closest ones', () async {
+      // Bxf7+ now drops almost four pawns: the lines that sacrifice the
+      // b-pawn and then the bishop contain both asked-for themes but rank
+      // below what is shown. The gambit itself (4. b4 Bxb4 5. c3) is shown,
+      // marked as not exact, instead of an empty result.
+      final (c, _, _) = await _controller(f7Cp: -360);
+      c.loadFen(evansFen);
+      await c.search('жертва пешки за инициативу');
+      final o = c.outcome!;
+      final hard = SearchPlan(intents: o.intents).hard;
+      expect(c.profiles.where((p) => TargetedSearch.isExact(hard, p)), isNotEmpty);
+      expect(o.exact, isFalse);
+      expect(o.matches, isNotEmpty);
+      expect(c.profileFor(o.matches.first.lineId)!.movesSan, startsWith('4. b4 Bxb4 5. c3'));
       c.dispose();
     });
 

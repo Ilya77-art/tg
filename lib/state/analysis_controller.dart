@@ -1201,6 +1201,36 @@ class AnalysisController extends ChangeNotifier {
     options: MatcherOptions(maxResults: settings.maxResults, localCandidateLimit: settings.localCandidates),
   );
 
+  /// Ranks the lines that contain every asked-for theme. A line can contain
+  /// them and still be a poor way to play for them (a "pawn sacrifice" that
+  /// also drops a piece): when none of the exact lines is good enough to
+  /// show, the closest of all lines are shown instead, marked as not exact,
+  /// rather than nothing.
+  Future<(MatchOutcome, bool?)> _matchExactFirst({
+    required String query,
+    required PositionContext context,
+    required Set<int>? exact,
+    required List<LineProfile> all,
+    required CancelToken token,
+    List<QueryIntent>? intents,
+  }) async {
+    Future<MatchOutcome> run(List<LineProfile> pool) => _matcher.match(
+      query: query,
+      context: context,
+      profiles: pool,
+      provider: llm.current,
+      cancel: token,
+      intents: intents,
+    );
+    if (exact == null || exact.isEmpty) return (await run(all), exact == null ? null : false);
+    final out = await run([
+      for (final p in all)
+        if (exact.contains(p.lineId)) p,
+    ]);
+    if (out.matches.isNotEmpty || token.isCancelled) return (out, true);
+    return (await run(all), false);
+  }
+
   Future<void> _searchEngine(String q) async {
     final token = _beginPositionSearch(q);
     final target = fen;
@@ -1255,15 +1285,9 @@ class AnalysisController extends ChangeNotifier {
       );
       if (stale()) return;
 
-      final exact = r.exactIds;
       // Only lines that really contain the asked-for themes are shown; if
       // there are none, the closest ones are, marked as such.
-      final pool = exact == null || exact.isEmpty
-          ? r.profiles
-          : [
-              for (final p in r.profiles)
-                if (exact.contains(p.lineId)) p,
-            ];
+      final exact = r.exactIds;
       _profiles = r.profiles;
       _context = ctx;
       _bestScore = r.best;
@@ -1274,17 +1298,17 @@ class AnalysisController extends ChangeNotifier {
       _phase = SearchPhase.ranking;
       _step = engineSteps.length - 1;
       _setProgress(0.95, 'Модель объясняет варианты');
-      final out = await _matcher.match(
+      final (out, isExact) = await _matchExactFirst(
         query: q,
         context: ctx,
-        profiles: pool,
-        provider: llm.current,
-        cancel: token,
+        exact: exact,
+        all: r.profiles,
+        token: token,
         intents: r.plan.intents,
       );
       if (stale()) return;
       _outcome = out.withSearch(
-        exact: exact?.isNotEmpty,
+        exact: isExact,
         examined: r.examined,
         plannedByModel: r.plan.fromLlm,
         planNote: r.plan.llmError,
@@ -1399,24 +1423,18 @@ class AnalysisController extends ChangeNotifier {
               for (final p in _profiles)
                 if (TargetedSearch.isExact(hard, p)) p.lineId,
             };
-      final pool = exact == null || exact.isEmpty
-          ? _profiles
-          : [
-              for (final p in _profiles)
-                if (exact.contains(p.lineId)) p,
-            ];
 
       _phase = SearchPhase.ranking;
       _setProgress(0.92, 'Модель объясняет партии');
-      final out = await _matcher.match(
+      final (out, isExact) = await _matchExactFirst(
         query: q,
         context: _context!,
-        profiles: pool,
-        provider: llm.current,
-        cancel: token,
+        exact: exact,
+        all: _profiles,
+        token: token,
       );
       if (stale()) return;
-      _outcome = out.withSearch(exact: exact?.isNotEmpty);
+      _outcome = out.withSearch(exact: isExact);
       _phase = SearchPhase.done;
     } on MastersException catch (e) {
       if (!stale()) _fail(e.message);
