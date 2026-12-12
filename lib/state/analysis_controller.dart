@@ -249,6 +249,7 @@ class AnalysisController extends ChangeNotifier {
   Wdl? get shownWdl {
     final line = _preview?.line;
     if (line != null) return line.wdl ?? WinRateModel.ofFen(line.score, line.startFen);
+    if (gameOver case final over?) return over.wdl;
     if (!engineOn) return null;
     final now = wdl;
     if (now != null) {
@@ -262,6 +263,7 @@ class AnalysisController extends ChangeNotifier {
   EngineScore? get shownEvaluation {
     final line = _preview?.line;
     if (line != null) return line.score;
+    if (gameOver case final over?) return over.score;
     if (!engineOn) return null;
     final now = evaluation;
     if (now != null) _heldScore = now;
@@ -270,10 +272,53 @@ class AnalysisController extends ChangeNotifier {
 
   /// The chances shown belong to the previous position (the new one has no
   /// lines yet).
-  bool get chancesHeld => engineOn && _preview == null && _liveLines.isEmpty && _heldWdl != null;
+  bool get chancesHeld => engineOn && _preview == null && _liveLines.isEmpty && _heldWdl != null && gameOver == null;
 
   Wdl? _heldWdl;
   EngineScore? _heldScore;
+
+  /// The result when the game is over on the board — mate, stalemate or too
+  /// little material for either side to mate — straight from the rules, with
+  /// or without the engine. The engine has nothing to search there, and the
+  /// chances of the position before must not stay on screen.
+  ({Wdl wdl, EngineScore score, String text})? get gameOver {
+    final f = fen;
+    if (_gameOverFen != f) {
+      _gameOverFen = f;
+      _gameOver = gameOverOf(f);
+    }
+    return _gameOver;
+  }
+
+  String? _gameOverFen;
+  ({Wdl wdl, EngineScore score, String text})? _gameOver;
+
+  static ({Wdl wdl, EngineScore score, String text})? gameOverOf(String fen) {
+    final Position p;
+    try {
+      p = Chess.fromSetup(Setup.parseFen(fen));
+    } catch (_) {
+      return null;
+    }
+    if (p.isCheckmate) {
+      final whiteWon = p.turn == Side.black;
+      return (
+        wdl: whiteWon ? const Wdl(1000, 0, 0) : const Wdl(0, 0, 1000),
+        // The bar full for the winner.
+        score: EngineScore.mate(whiteWon ? 1 : -1),
+        text: whiteWon ? 'Мат · белые выиграли' : 'Мат · чёрные выиграли',
+      );
+    }
+    if (p.isStalemate) return (wdl: const Wdl(0, 1000, 0), score: const EngineScore.cp(0), text: 'Пат · ничья');
+    if (p.isInsufficientMaterial) {
+      return (
+        wdl: const Wdl(0, 1000, 0),
+        score: const EngineScore.cp(0),
+        text: 'Ничья · не хватает материала для мата',
+      );
+    }
+    return null;
+  }
 
   /// Depth of the lichess cloud evaluation shown, if the lines come from it.
   int? get cloudDepth => _cacheFor(fen)?.cloudDepth;

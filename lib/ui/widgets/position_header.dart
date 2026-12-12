@@ -25,7 +25,6 @@ class PositionHeader extends StatelessWidget {
     final c = context.watch<AnalysisController>();
     final board = Setup.parseFen(c.fen).board;
     final tb = c.tablebase;
-    final wdl = c.shownWdl;
     final opening = c.opening;
     final label = c.gameLabel;
     return Column(
@@ -79,14 +78,9 @@ class PositionHeader extends StatelessWidget {
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: tb != null
+          child: tb != null && c.gameOver == null
               ? _TablebaseCard(verdict: tb, compact: compact)
-              : AnimatedOpacity(
-                  // The previous position's chances, until the new one has lines.
-                  opacity: c.chancesHeld ? 0.55 : 1,
-                  duration: const Duration(milliseconds: 150),
-                  child: _Chances(wdl: wdl, compact: compact),
-                ),
+              : ChancesRow(compact: compact),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 3, 16, 4),
@@ -107,6 +101,7 @@ class PositionHeader extends StatelessWidget {
   /// «облако lichess, глубина 40 · Stockfish остановлен», «Stockfish · глубина 14/18»,
   /// «Stockfish · глубина 22 · из кэша»…
   static String _source(AnalysisController c, AppSettings settings) {
+    if (c.gameOver case final over?) return over.text;
     if (c.tablebase != null) return 'таблицы эндшпиля lichess · точный результат';
     if (!c.engineOn) return 'Stockfish выключен';
     final cloud = c.cloudDepth;
@@ -176,6 +171,25 @@ class _Title extends StatelessWidget {
       ),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
+    );
+  }
+}
+
+/// The chances of White, a draw and Black for the position on the board:
+/// above the board and at the top of the search screen. With the engine on
+/// they are always there: the previous position's, dimmed, until the new one
+/// has lines; the result itself once the game is over.
+class ChancesRow extends StatelessWidget {
+  const ChancesRow({super.key, this.compact = false});
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AnalysisController>();
+    return AnimatedOpacity(
+      opacity: c.chancesHeld ? 0.55 : 1,
+      duration: const Duration(milliseconds: 150),
+      child: _Chances(wdl: c.shownWdl, compact: compact),
     );
   }
 }

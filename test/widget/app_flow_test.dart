@@ -306,6 +306,9 @@ void main() {
     await tester.tap(find.byKey(const Key('back-to-results')));
     await settle(tester);
     expect(find.byKey(const Key('results-header')), findsOneWidget);
+    // The chances stay in sight on the results screen too.
+    expect(h.controller.engineOn, isTrue);
+    expect(find.byKey(const Key('search-chances')), findsOneWidget);
     await tester.tap(find.byKey(const Key('close-search')));
     await settle(tester);
     expect(h.controller.previewLineId, 2);

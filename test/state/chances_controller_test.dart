@@ -67,4 +67,51 @@ void main() {
     c.setEngineOn(false);
     expect(c.shownWdl, isNull);
   });
+
+  test('a finished game shows its result, not the chances of the position before', () async {
+    final settings = AppSettings(store: MemoryKvStore(), cores: 2);
+    await settings.setLlmMode(LlmMode.off);
+    await settings.setPreset(EnginePreset.custom);
+    await settings.setCustom(multiPv: 1, depth: 12, threads: 1, hashMb: 16);
+    await settings.setGameReview(false);
+    final transport = FakeUciTransport(infoLinesFor: (fen) => ['info depth 12 multipv 1 score mate 1 pv h5f7']);
+    final c = AnalysisController(
+      engine: StockfishService(transport),
+      settings: settings,
+      llm: LlmRegistry(
+        settings: settings,
+        keyStore: MemoryKeyStore(),
+        models: ModelManager(ModelDownloader(directory: () async => Directory.systemTemp)),
+      ),
+      runner: inlineRunner,
+      session: MemoryKvStore(),
+    );
+    addTearDown(c.dispose);
+    expect(c.loadPgn('1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# *'), isNull);
+    final line = c.tree.mainline();
+    c.goTo(line[line.length - 2]);
+    await c.analyse();
+    expect(c.shownWdl, isNotNull);
+    c.goTo(line.last);
+    await c.analyse();
+    expect(c.gameOver?.text, 'Мат · белые выиграли');
+    expect(c.shownWdl!.percent, (100, 0, 0));
+    expect(c.chancesHeld, isFalse);
+    expect(c.shownEvaluation!.winningChances, 1);
+    // Shown with the engine off as well: it is the rules, not a search.
+    c.setEngineOn(false);
+    expect(c.shownWdl!.percent, (100, 0, 0));
+
+    expect(AnalysisController.gameOverOf('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1')?.wdl.percent, (
+      0,
+      100,
+      0,
+    ), reason: 'stalemate');
+    expect(AnalysisController.gameOverOf('8/8/4k3/8/8/3NK3/8/8 w - - 0 1')?.wdl.percent, (
+      0,
+      100,
+      0,
+    ), reason: 'K+N v K');
+    expect(AnalysisController.gameOverOf('6rk/6pp/8/8/8/8/5PPP/6KR w - - 0 1'), isNull);
+  });
 }

@@ -11,6 +11,7 @@ import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../theme.dart';
+import '../widgets/position_header.dart' show ChancesRow;
 import '../widgets/result_cards.dart';
 
 /// «Поиск по описанию»: where to look, the typed query, the
@@ -118,6 +119,12 @@ class _SearchScreenState extends State<SearchScreen> {
                 ],
               ),
             ),
+            // The chances stay in sight while searching and reading results.
+            if (c.engineOn || c.gameOver != null)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
+                child: ChancesRow(key: Key('search-chances'), compact: true),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: ScopeSegments(
