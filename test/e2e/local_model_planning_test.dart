@@ -104,6 +104,21 @@ const _newIdeas = <(String, String, Set<String>, Set<String>)>[
   (_evans, 'открыть дорогу слону на королевский фланг', {'diagonal_opened'}, {}),
 ];
 
+/// Fresh: written after the three sets above were seen with the new
+/// glossary and before it was reworded; for an honest before/after.
+const _fresh = <(String, String, Set<String>, Set<String>)>[
+  (_carlsbad, 'перевести коня на поле, где его не прогнать', {'outpost', 'weak_squares'}, {}),
+  (_evans, 'забрать то, что плохо лежит', {'hanging_piece', 'material_advantage'}, {}),
+  (_rook, 'сделать из пешки ферзя', {'promotion', 'passed_pawn'}, {}),
+  (_evans, 'пусть чёрный король так и останется посередине', {'king_in_center', 'king_attack'}, {}),
+  (_evans, 'сначала отдать, потом забрать с лихвой', {'temporary_sacrifice', 'sacrifice', 'pawn_sacrifice', 'piece_sacrifice'}, {'quiet'}),
+  (_carlsbad, 'избавиться от ладей обеих сторон', {'rook_trade', 'simplification'}, {}),
+  (_evans, 'быстрее вывести коней и слонов', {'development'}, {}),
+  (_carlsbad, 'запереть соперника, пусть задыхается без места', {'space'}, {}),
+  (_carlsbad, 'не трогать ничего и ждать ошибки соперника', {'quiet', 'prophylaxis'}, {'sacrifice', 'sharp', 'king_attack'}),
+  (_evans, 'зацепиться за поле в центре и не отпускать', {'outpost', 'centralization', 'weak_squares'}, {}),
+];
+
 void main() {
   test(
     '${_spec.title}: free wording → themes and moves',
@@ -114,11 +129,12 @@ void main() {
         seed: int.tryParse(Platform.environment['QWEN_SEED'] ?? '') ?? 7,
       );
       const extractor = PositionFeatureExtractor();
-      var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0, newHits = 0;
+      var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0, newHits = 0, freshHits = 0, freshWrong = 0;
       final times = <int>[];
-      for (final (k, (fen, query, want, forbid)) in [..._cases, ..._holdout, ..._newIdeas].indexed) {
-        final fresh = k >= _cases.length + _holdout.length;
-        final held = k >= _cases.length && !fresh;
+      for (final (k, (fen, query, want, forbid)) in [..._cases, ..._holdout, ..._newIdeas, ..._fresh].indexed) {
+        final late = k >= _cases.length + _holdout.length + _newIdeas.length;
+        final fresh = k >= _cases.length + _holdout.length && !late;
+        final held = k >= _cases.length && !fresh && !late;
         final pos = Chess.fromSetup(Setup.parseFen(fen));
         final facts = MoveFactsAnalyzer.all(pos);
         final sw = Stopwatch()..start();
@@ -139,7 +155,10 @@ void main() {
         final p = SearchPlanner.parse(text, {for (final f in facts) f.san: f.uci});
         final ok = p.themes.any(want.contains);
         final bad = p.themes.any(forbid.contains);
-        if (fresh) {
+        if (late) {
+          if (ok) freshHits++;
+          if (bad) freshWrong++;
+        } else if (fresh) {
           if (ok) newHits++;
         } else if (held) {
           if (ok) heldHits++;
@@ -151,7 +170,7 @@ void main() {
           onTopic += p.themes.where(want.contains).length;
         }
         _log(
-          '${held ? 'H ' : (fresh ? 'N ' : '')}${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
+          '${held ? 'H ' : (fresh ? 'N ' : (late ? 'F ' : ''))}${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
           'file=${p.file} moves=${p.moves.length} (${sw.elapsedMilliseconds} ms)',
         );
       }
@@ -162,7 +181,7 @@ void main() {
         '${_spec.title} (${_full ? 'full prompt' : 'meaning only'}): $hits/${_cases.length} understood, '
         '$wrong contradictions, $precision% of chosen themes on topic, avg $avg ms after the first; '
         'held out: $heldHits/${_holdout.length} understood, $heldWrong contradictions; '
-        'new ideas: $newHits/${_newIdeas.length}',
+        'new ideas: $newHits/${_newIdeas.length}; fresh: $freshHits/${_fresh.length}, $freshWrong contradictions',
       );
       await model.dispose();
       expect(hits, greaterThanOrEqualTo(1));
