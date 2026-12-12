@@ -12,6 +12,12 @@ class SideStrategy {
     this.badBishopStart = false,
     this.minorityAttack,
     this.kingWalk,
+    this.homeStart = 0,
+    this.homeEnd = 0,
+    this.centralStart = 0,
+    this.centralEnd = 0,
+    this.advancedStart = 0,
+    this.advancedEnd = 0,
   });
 
   /// Own knights/bishops on outposts at the end, e.g. `Nd5`.
@@ -29,12 +35,32 @@ class SideStrategy {
   /// King march in the endgame, e.g. `31. Ke3`.
   final String? kingWalk;
 
+  /// Knights and bishops still on their home squares, at the start and at
+  /// the end: fewer is development.
+  final int homeStart;
+  final int homeEnd;
+
+  /// Knights, bishops and queens (and, in an endgame, the king) on the
+  /// central squares c3–f6.
+  final int centralStart;
+  final int centralEnd;
+
+  /// Pawns on this side's 5th and 6th ranks: space taken.
+  final int advancedStart;
+  final int advancedEnd;
+
+  /// Minor pieces brought out during the line.
+  int get developed => homeStart - homeEnd;
+
   Map<String, Object?> toJson() => {
         'outposts': outposts,
         'new_weak_squares': newHoles,
         'bad_bishop': badBishop,
         'minority_attack': minorityAttack,
         'king_walk': kingWalk,
+        if (developed > 0) 'pieces_developed': developed,
+        if (centralEnd != centralStart) 'central_pieces': '$centralStart→$centralEnd',
+        if (advancedEnd != advancedStart) 'advanced_pawns': '$advancedStart→$advancedEnd',
       };
 }
 
@@ -92,6 +118,12 @@ abstract final class StrategicAnalyzer {
         badBishopStart: badBishop(start, s),
         minorityAttack: _minorityAttack(positions, moves, s, label),
         kingWalk: endgame || end.queens.isEmpty ? _kingWalk(positions, moves, s, label) : null,
+        homeStart: piecesAtHome(start, s),
+        homeEnd: piecesAtHome(end, s),
+        centralStart: centralPieces(start, s, king: endgame),
+        centralEnd: centralPieces(end, s, king: endgame),
+        advancedStart: advancedPawns(start, s),
+        advancedEnd: advancedPawns(end, s),
       );
     }
 
@@ -105,6 +137,28 @@ abstract final class StrategicAnalyzer {
   }
 
   static int _rel(Square sq, Side s) => s == Side.white ? sq.rank : 7 - sq.rank;
+
+  static const _homeSquares = {
+    Side.white: [Square.b1, Square.c1, Square.f1, Square.g1],
+    Side.black: [Square.b8, Square.c8, Square.f8, Square.g8],
+  };
+
+  /// Knights and bishops of [s] on their starting squares.
+  static int piecesAtHome(Board b, Side s) {
+    final minors = b.piecesOf(s, Role.knight) | b.piecesOf(s, Role.bishop);
+    return _homeSquares[s]!.where(minors.has).length;
+  }
+
+  /// Knights, bishops, queens (and the king, if [king]) of [s] on c3–f6.
+  static int centralPieces(Board b, Side s, {bool king = false}) {
+    var pieces = b.piecesOf(s, Role.knight) | b.piecesOf(s, Role.bishop) | b.piecesOf(s, Role.queen);
+    if (king) pieces = pieces | b.piecesOf(s, Role.king);
+    return pieces.squares.where((q) => q.file >= 2 && q.file <= 5 && q.rank >= 2 && q.rank <= 5).length;
+  }
+
+  /// Pawns of [s] on its 5th and 6th ranks.
+  static int advancedPawns(Board b, Side s) =>
+      b.piecesOf(s, Role.pawn).squares.where((q) => _rel(q, s) == 4 || _rel(q, s) == 5).length;
 
   /// Whether a pawn of [by] can (now or after advancing) attack [sq].
   static bool canPawnAttack(Board b, Square sq, Side by) {

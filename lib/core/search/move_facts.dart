@@ -47,7 +47,16 @@ class MoveFacts {
     this.doubleCheck = false,
     this.skewer = false,
     this.freeCapture = false,
+    this.white = true,
+    this.opensDiagonal = false,
   });
+
+  /// The side that makes the move.
+  final bool white;
+
+  /// After the move an own bishop or queen (not the moved piece) sees at
+  /// least two more squares along its diagonals.
+  final bool opensDiagonal;
 
   /// The move opens a line for another piece of the same side, which now
   /// gives check or hits something worth more than itself.
@@ -368,6 +377,11 @@ abstract final class MoveFactsAnalyzer {
       }
     }
     final freeCapture = capturedRole != null && b.attacksTo(move.to, opp).isEmpty;
+    var diagonalGain = 0;
+    for (final sq in (a.bySide(me) & (a.bishops | a.queens)).squares) {
+      if (sq == to) continue;
+      diagonalGain += bishopAttacks(sq, a.occupied).size - bishopAttacks(sq, b.occupied).size;
+    }
 
     return MoveFacts(
       uci: uci,
@@ -404,6 +418,8 @@ abstract final class MoveFactsAnalyzer {
       doubleCheck: after.checkers.size >= 2,
       skewer: skewer,
       freeCapture: freeCapture,
+      white: me == Side.white,
+      opensDiagonal: diagonalGain >= 2,
     );
   }
 

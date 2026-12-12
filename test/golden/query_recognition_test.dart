@@ -9,7 +9,11 @@ import 'query_set.dart';
 (bool, String) check(QueryCase c) {
   final got = QueryIntentParser.parse(c.query);
   final wished = {for (final i in got) if (!i.negated) i.id};
-  final avoided = {for (final i in got) if (i.negated) i.id};
+  // The parser's form of «избежать размена ферзей» is «сохранить ферзей».
+  final avoided = {
+    for (final i in got) if (i.negated) i.id,
+    if (wished.contains('queens_kept')) 'queens_traded',
+  };
   final ok = wished.containsAll(c.want) && avoided.containsAll(c.avoid) && wished.intersection(c.forbid).isEmpty;
   return (ok, '+${wished.join(',')} -${avoided.join(',')}');
 }

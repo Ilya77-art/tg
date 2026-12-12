@@ -90,16 +90,31 @@ const _holdout = <(String, String, Set<String>, Set<String>)>[
   (_evans, 'обменять ладью на коня или слона ради инициативы', {'exchange_sacrifice', 'sacrifice'}, {}),
 ];
 
+/// Ideas added with their own themes later (a king kept in the centre,
+/// development, space…), in wording the rule parser does not read, so the
+/// model has to: written before the model was run with the new glossary.
+const _newIdeas = <(String, String, Set<String>, Set<String>)>[
+  (_evans, 'не позволить чёрному королю спрятаться', {'king_in_center', 'king_attack'}, {}),
+  (_carlsbad, 'вывести всё и соединить ладьи', {'development', 'castles'}, {}),
+  (_carlsbad, 'сжать соперника пешками, чтобы ему некуда было ходить', {'space'}, {}),
+  (_carlsbad, 'поставить фигуры поближе к середине доски', {'centralization'}, {}),
+  (_rook, 'загнать своего короля так, чтобы у него не было ходов, и спастись', {'stalemate', 'equal'}, {}),
+  (_evans, 'ненадолго расстаться с фигурой', {'temporary_sacrifice', 'piece_sacrifice', 'sacrifice'}, {}),
+  (_evans, 'чтобы у соперника пешка отстала и стала мишенью', {'backward_pawn', 'weak_squares'}, {}),
+  (_evans, 'открыть дорогу слону на королевский фланг', {'diagonal_opened'}, {}),
+];
+
 void main() {
   test(
     '${_spec.title}: free wording → themes and moves',
     () async {
       final model = LocalQwenProvider(spec: _spec, modelPath: () async => _gguf);
       const extractor = PositionFeatureExtractor();
-      var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0;
+      var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0, newHits = 0;
       final times = <int>[];
-      for (final (k, (fen, query, want, forbid)) in [..._cases, ..._holdout].indexed) {
-        final held = k >= _cases.length;
+      for (final (k, (fen, query, want, forbid)) in [..._cases, ..._holdout, ..._newIdeas].indexed) {
+        final fresh = k >= _cases.length + _holdout.length;
+        final held = k >= _cases.length && !fresh;
         final pos = Chess.fromSetup(Setup.parseFen(fen));
         final facts = MoveFactsAnalyzer.all(pos);
         final sw = Stopwatch()..start();
@@ -120,7 +135,9 @@ void main() {
         final p = SearchPlanner.parse(text, {for (final f in facts) f.san: f.uci});
         final ok = p.themes.any(want.contains);
         final bad = p.themes.any(forbid.contains);
-        if (held) {
+        if (fresh) {
+          if (ok) newHits++;
+        } else if (held) {
           if (ok) heldHits++;
           if (bad) heldWrong++;
         } else {
@@ -130,7 +147,7 @@ void main() {
           onTopic += p.themes.where(want.contains).length;
         }
         _log(
-          '${held ? 'H ' : ''}${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
+          '${held ? 'H ' : (fresh ? 'N ' : '')}${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
           'file=${p.file} moves=${p.moves.length} (${sw.elapsedMilliseconds} ms)',
         );
       }
@@ -140,7 +157,8 @@ void main() {
       _log(
         '${_spec.title} (${_full ? 'full prompt' : 'meaning only'}): $hits/${_cases.length} understood, '
         '$wrong contradictions, $precision% of chosen themes on topic, avg $avg ms after the first; '
-        'held out: $heldHits/${_holdout.length} understood, $heldWrong contradictions',
+        'held out: $heldHits/${_holdout.length} understood, $heldWrong contradictions; '
+        'new ideas: $newHits/${_newIdeas.length}',
       );
       await model.dispose();
       expect(hits, greaterThanOrEqualTo(1));

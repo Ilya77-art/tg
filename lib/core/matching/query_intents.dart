@@ -87,6 +87,20 @@ abstract final class Intents {
   static const hangingPiece = 'hanging_piece';
   static const trappedPiece = 'trapped_piece';
 
+  // Plans and structures the extractor measures along the line.
+  static const kingInCenter = 'king_in_center';
+  static const pawnMajority = 'pawn_majority';
+  static const backwardPawn = 'backward_pawn';
+  static const diagonalOpened = 'diagonal_opened';
+  static const minorTrade = 'minor_trade';
+  static const rookTrade = 'rook_trade';
+  static const temporarySacrifice = 'temporary_sacrifice';
+  static const halfOpenFile = 'half_open_file';
+  static const development = 'development';
+  static const centralization = 'centralization';
+  static const space = 'space';
+  static const stalemate = 'stalemate';
+
   static const labels = <String, String>{
     sacrifice: 'жертва',
     pawnSacrifice: 'жертва пешки',
@@ -138,6 +152,18 @@ abstract final class Intents {
     smotheredMate: 'спёртый мат',
     hangingPiece: 'незащищённая фигура',
     trappedPiece: 'ловля фигуры',
+    kingInCenter: 'король соперника в центре',
+    pawnMajority: 'пешечное большинство',
+    backwardPawn: 'отсталая пешка',
+    diagonalOpened: 'вскрытие диагонали',
+    minorTrade: 'размен лёгких фигур',
+    rookTrade: 'размен ладей',
+    temporarySacrifice: 'временная жертва',
+    halfOpenFile: 'полуоткрытая линия',
+    development: 'развитие',
+    centralization: 'централизация',
+    space: 'пространство',
+    stalemate: 'пат',
   };
 }
 
@@ -162,6 +188,13 @@ abstract final class QueryIntentParser {
 
   static RegExp _re(String p) => RegExp(p.replaceAll('{L}', _l).replaceAll('{R}', _r).replaceAll(r'\w', _w));
 
+  /// Keeping the opponent from castling: «не дать сопернику рокироваться»,
+  /// «лишить короля рокировки», «нерокированный король». Not a negated wish
+  /// to castle oneself.
+  static const _castleDenial =
+      r'не\s+да(ть|вать|вая|м)(\s+\S+){0,2}?\s+рокир\w*|(помеша\w*|меша\w*|лиши\w*|запрети\w*)(\s+\S+){0,2}?\s+рокир\w*|'
+      r'{L}нерокир\w*|пока\s+(\S+\s+)?не\s+рокир\w*|(prevent\w*|stop\w*|deny\w*)(\s+\S+){0,2}?\s+castl\w*';
+
   static const _rules = <_Rule>[
     // queens — specific phrases first
     _Rule(Intents.queensTraded, r'без\s+ферз|queenless', negatable: false),
@@ -172,12 +205,12 @@ abstract final class QueryIntentParser {
     ),
     _Rule(
       Intents.queensTraded,
-      r'разме\w*\s+ферз|ферз\w*\s+разме|меня\w*\s+ферз|trad\w*\s+(of\s+)?(the\s+)?queens|queen\s*trade|exchang\w*\s+(of\s+)?(the\s+)?queens',
+      r'разме\w*\s+ферз|ферз\w*\s+разме|меня\w*\s+ферз|(разме|помен|обмен|меня)\w*\s+королев(?!ск)|trad\w*\s+(of\s+)?(the\s+)?queens|queen\s*trade|exchang\w*\s+(of\s+)?(the\s+)?queens',
     ),
     // king attack / mate
     _Rule(
       Intents.kingAttack,
-      r'атак\w*(\s+\S+){0,3}?\s+корол|штурм\w*(\s+\S+){0,2}?\s+корол|охот\w*\s+на\s+корол|king\s*-?\s*(side\s+)?attack|attack\w*(\s+\S+){0,3}?\s+king|матов\w*\s+атак',
+      r'атак\w*(\s+\S+){0,3}?\s+корол|штурм\w*(\s+\S+){0,2}?\s+корол|охот\w*\s+на\s+корол|king\s*-?\s*(side\s+)?attack|king\s+hunt|hunt\w*\s+(down\s+)?(the\s+)?king|attack\w*(\s+\S+){0,3}?\s+king|матов\w*\s+атак',
     ),
     _Rule(Intents.kingAttack, r'{L}атак\w*|{L}attack\w*', weight: 0.7),
     _Rule(
@@ -186,6 +219,14 @@ abstract final class QueryIntentParser {
       r'прикрыти\w*\s+корол|наступлен\w*\s+на\s+королевск|королевск\w*\s+фланг\w*\s+(атак|наступ|штурм)',
     ),
     _Rule(Intents.kingAttack, r'{L}(против|на)\s+(\S+\s+)?корол|against\s+(the\s+)?(\S+\s+)?king', weight: 0.8),
+    // the opponent's king caught in the centre (not one's own: «оставить
+    // своего короля в центре» is not a wish to attack it)
+    _Rule(
+      Intents.kingInCenter,
+      r'(?<!(сво|мо)\w*\s)корол\w*(\s+\S+){0,3}?\s+в\s+центре|застр\w*\s+в\s+центре|'
+      r'(?<!(my|own)\s)king\w*(\s+\S+){0,3}?\s+in\s+the\s+cent(er|re)|uncastled',
+    ),
+    _Rule(Intents.kingInCenter, _castleDenial, negatable: false),
     _Rule(Intents.mate, r'{L}(за)?мат(ов\w*|у|ом|а|е)?{R}|checkmat|{L}mat(e|es|ing){R}'),
     _Rule(
       Intents.backRankMate,
@@ -202,7 +243,7 @@ abstract final class QueryIntentParser {
     ),
     _Rule(
       Intents.materialAdvantage,
-      r'выигр\w*\s+материал|лишн\w*\s+(фигур|качеств|ладь|кон|слон)|выигр\w*\s+(фигур|качеств)|материальн\w*\s+перевес|win\w*\s+material|material\s+advantage|win\w*\s+(a\s+)?piece',
+      r'выигр\w*\s+материал|лишн\w*\s+(фигур|качеств|ладь|кон|слон)|выигр\w*\s+(фигур|качеств)|материальн\w*\s+перевес|win\w*\s+material|material\s+advantage|win\w*\s+(a\s+)?piece|win\w*\s+(the\s+)?exchange',
     ),
     // style
     _Rule(Intents.quietMove, r'{L}тих\w*\s+ход|quiet\s+moves?'),
@@ -214,7 +255,7 @@ abstract final class QueryIntentParser {
     ),
     _Rule(
       Intents.sharp,
-      r'{L}остр\w*|тактич|{L}тактик\w*|комбинац|осложн|агрессивн|sharp|tactic|complicat|combination|aggressive',
+      r'{L}остр\w*|обостр\w*|тактич|{L}тактик\w*|комбинац|осложн|агрессивн|sharp|tactic|complicat|combination|aggressive',
       weight: 0.6,
     ),
     // structure
@@ -230,6 +271,37 @@ abstract final class QueryIntentParser {
     _Rule(Intents.passedPawn, r'проходн|passed\s+pawn|passer'),
     _Rule(Intents.isolatedPawn, r'изолир|изолятор|isolated|{L}iqp{R}'),
     _Rule(Intents.doubledPawns, r'сдвоен|doubled'),
+    _Rule(
+      Intents.pawnMajority,
+      r'большинств|majority|(три|четыре|две|3|4|2)\s+пешк\w*\s+против\s+(двух|трех|одной|2|3|1)|'
+      r'(перевес|преимуществ)\w*\s+(в\s+)?пешк\w*\s+на\s+(\S+\s+)?фланг|пешечн\w*\s+перевес',
+    ),
+    _Rule(Intents.backwardPawn, r'{L}отстал(ая|ую|ой|ые|ых|ым|ыми|ост\w*){R}|backward'),
+    _Rule(
+      Intents.diagonalOpened,
+      r'(вскр\w*|откр\w*|освобо\w*|расчист\w*|длинн\w*|больш\w*|главн\w*)(\s+\S+){0,2}?\s+диагонал|'
+      r'диагонал\w*(\s+\S+){0,2}?\s+(открыва|открыл|вскрыва|вскрыл|свободн|освобо)|'
+      r'(слон|ферз)\w*(\s+\S+){0,2}?\s+(по\s+)?диагонал|диагонал\w*\s+на\s+(\S+\s+)?корол|'
+      r'(open\w*|clear\w*|long|big)\s+(up\s+)?(the\s+|a\s+)?(\S+\s+)?diagonal|fianchetto\w*\s+bishop',
+    ),
+    _Rule(Intents.halfOpenFile, r'полуоткрыт|half\s*-?\s*open|semi\s*-?\s*open'),
+    _Rule(
+      Intents.development,
+      r'{L}развит(ие|ия|ии|ием){R}|{L}разви(ть|ться|ваться|ваясь|лся|вая)(?!\s+(атак|инициатив|успех|наступлен))|'
+      r'(вывест\w*|вывод\w*|выводя)\s+(сво\w*\s+|все\s+|остальн\w*\s+|легк\w*\s+)?фигур|мобилиз\w*|'
+      r'{L}develop\w*',
+    ),
+    _Rule(
+      Intents.centralization,
+      r'централиз\w*|centrali[sz]\w*|'
+      r'(постав\w*|перевест\w*|перевод\w*|привест\w*|перебро\w*|направ\w*)\s+(\S+\s+){0,2}?в\s+центр{R}|'
+      r'(bring|put|move)\w*\s+(\S+\s+){0,2}?(to|in|into)\s+the\s+cent(er|re)',
+    ),
+    _Rule(
+      Intents.space,
+      r'пространств|{L}стесн\w*|{L}сковать\s+(соперник|противник)|{L}space{R}|cramp\w*|squeez\w*',
+    ),
+    _Rule(Intents.stalemate, r'{L}пат(а|у|ом|е|ы|ов\w*)?{R}|stalemat\w*'),
     // tactics
     _Rule(
       Intents.pin,
@@ -267,7 +339,7 @@ abstract final class QueryIntentParser {
     ),
     _Rule(Intents.bishopPair, r'дв(а|ух)\s+слон|пар\w*\s+слон|bishop\s+pair|two\s+bishops'),
     // positional plans
-    _Rule(Intents.outpost, r'форпост|опорн\w*\s+пункт|сильн\w*\s+(пол[еяю]|пункт|клетк)|outpost'),
+    _Rule(Intents.outpost, r'форпост|вечн\w*\s+(кон|слон)|опорн\w*\s+пункт|сильн\w*\s+(пол[еяю]|пункт|клетк)|outpost'),
     _Rule(Intents.weakSquares, r'слаб\w*\s+(пол|клет)|{L}дыр\w*|ослаб\w*\s+(пол|клет)|weak\s+squares?|{L}holes?{R}'),
     _Rule(
       Intents.badBishop,
@@ -277,7 +349,7 @@ abstract final class QueryIntentParser {
     _Rule(Intents.minorityAttack, r'атак\w*\s+меньшинств|minority\s+attack', negatable: false),
     _Rule(
       Intents.kingWalk,
-      r'поход\w*\s+корол|марш\w*\s+корол|активн\w*\s+корол|корол\w*\s+(идет|пойдет|вперед|в\s+центр)|king\s+(walk|march)|active\s+king',
+      r'поход\w*\s+корол|марш\w*\s+корол|активн\w*\s+корол|корол\w*\s+(идет|пойдет|вперед|в\s+центр{R})|king\s+(walk|march)|active\s+king',
     ),
     _Rule(
       Intents.fortress,
@@ -304,7 +376,8 @@ abstract final class QueryIntentParser {
     _Rule(
       Intents.ownKingSafe,
       r'безопасн\w*\s+(сво\w*\s+)?корол|укрыт\w*\s+корол|king\s+safety|safe\s+king|защит\w*\s+(сво\w*\s+)?корол|'
-      r'(спрят\w*|укры\w*)\s+(сво\w*\s+)?корол',
+      r'(спрят\w*|укры\w*)\s+(сво\w*\s+)?корол|'
+      r'(сво|мо|my|own)\w*\s+(корол|king)\w*(\s+\S+){0,2}?\s+(в\s+безопасност|безопасн|укрыт|цел|safe)',
       negatable: false,
     ),
   ];
@@ -315,7 +388,7 @@ abstract final class QueryIntentParser {
 
   static final _sacrifice = _re(
     r'жертв|гамбит|sacrific|{L}sac{R}|gambit|'
-    r'(отда\w*|подстав\w*|бросит\w*|бросая|сунуть|ставит\w*\s+под\s+бой)\s+(\S+\s+)?(пешк|фигур|качеств|ферз|слон|кон[яь]|ладь)|'
+    r'(отда\w*|подстав\w*|бросит\w*|бросая|сунуть|ставит\w*\s+под\s+бой)\s+(\S+\s+)?(пешк|фигур|качеств|ферз|слон|кон[яь]|ладь|материал)|'
     r'give\s+up\s+(a\s+|the\s+)?(pawn|piece|bishop|knight|rook|queen|exchange)',
   );
 
@@ -326,14 +399,33 @@ abstract final class QueryIntentParser {
     Intents.pieceSacrifice: RegExp(r'фигур|кон[яьем]|слон|ладь|piece|knight|bishop|rook'),
   };
 
+  /// The material comes back: «жертва с отыгрышем», «псевдожертва».
+  static final _temporary = _re(
+    r'временн\w*|отыгр\w*|псевдо|{L}верн(уть|ет|ем|ут)\w*|возврат\w*|с\s+возвратом|'
+    r'temporar\w*|pseudo|regain\w*|win\w*\s+(it\s+)?back|get\w*\s+(it\s+)?back|recoup\w*',
+  );
+
   static final _rookForMinor = _re(r'(ладь\w*|rook)\s+за\s+(слон|кон|фигур|легк|minor|bishop|knight)');
 
   static final _winning = _re(r'выигр\w*|побед\w*|решающ\w*|{L}win(s|ning)?{R}|crush\w*|decisive');
-  static final _materialWords = RegExp(r'^\s*(пешк|материал|фигур|качеств|a\s+pawn|material|a\s+piece|pawn|piece)');
+  static final _materialWords =
+      RegExp(r'^\s*(пешк|материал|фигур|качеств|a\s+pawn|material|a\s+piece|pawn|piece|the\s+exchange|exchange)');
   static final _trades = _re(
-    r'упрощ\w*|упрост\w*|разме\w*|{L}меня(ть|ться|ет|ют|емся)|simplif\w*|{L}trad\w*|exchanges',
+    r'упрощ\w*|упрост\w*|разме\w*|{L}обмен\w*|{L}помен[яи]\w*|{L}меня(ть|ться|ет|ют|емся|я|ясь)|simplif\w*|{L}trad\w*|exchanges|'
+    r'exchang\w*(?=\s+(off\s+)?(the\s+|all\s+)?(\S+\s+)?(rooks|bishops|knights|minor|pieces|queens))',
   );
-  static final _queenWords = RegExp(r'^\s*(ферз|of\s+the\s+queens|of\s+queens|queens)');
+  static final _queenWords =
+      RegExp(r'^\s*(ферз|королев(?!ск)|of\s+the\s+queens|of\s+queens|queens|off\s+(the\s+)?queens)');
+  static final _queenBefore = RegExp(r'(ферз\S*|queens?)\s*$');
+
+  /// Which pieces a trade is about: the next words («разменять активного
+  /// слона», «trade rooks») or the word before («коней разменять»).
+  static final _minorWords = _re(
+    r'^\s*(\S+\s+){0,2}?(слон|кон(ь|я|ю|ем|е|и|ей|ям|ями|ях){R}|легк\w*\s+фигур|минорн|(the\s+|off\s+)*(bishops?|knights?|minor))',
+  );
+  static final _rookWords = RegExp(r'^\s*(\S+\s+){0,2}?(ладь|ладей|ладья|ладьям|(the\s+|off\s+)*rooks?)');
+  static final _minorBefore = RegExp(r'(слон\S*|кон(ей|ями|ям|и)|bishops?|knights?)\s*$');
+  static final _rookBefore = RegExp(r'(ладь\S*|ладей|rooks?)\s*$');
 
   static final _openFile = [
     _re(
@@ -344,6 +436,7 @@ abstract final class QueryIntentParser {
     _re(r'{L}([a-h])\s*[-‑]?\s*(?:вертикал|file|лини)'),
   ];
   static final _openWord = RegExp(r'вскр|откр|open|ломать|прорыв');
+  static final _halfOpen = RegExp(r'полуоткрыт|half\s*-?\s*open|semi\s*-?\s*open');
   static final _genericFile = _re(
     r'вскр\w*\s+(лини|вертикал)|open\w*\s+(a\s+|the\s+)?(file|line)|'
     r'(захват\w*|занят\w*|заня\w*|взять)\s+(\S+\s+)?(полу)?открыт\w*\s+(лини|вертикал)',
@@ -404,6 +497,10 @@ abstract final class QueryIntentParser {
       }
       add(QueryIntent(id, negated: negated(m.start)));
     }
+    if (_sacrifice.hasMatch(q)) {
+      final t = _temporary.firstMatch(q);
+      if (t != null) add(QueryIntent(Intents.temporarySacrifice, negated: negated(t.start)));
+    }
 
     // «отдать ладью за слона»: a rook for a minor piece is the exchange.
     if (_rookForMinor.hasMatch(q)) {
@@ -425,8 +522,15 @@ abstract final class QueryIntentParser {
 
     // Trades / simplification — unless the trade is about queens.
     for (final m in _trades.allMatches(q)) {
-      if (_queenWords.hasMatch(q.substring(m.end))) continue;
-      add(QueryIntent(Intents.simplification, weight: 0.8, negated: negated(m.start)));
+      final after = q.substring(m.end, (m.end + 40).clamp(0, q.length)).split(RegExp(r'[,.;]')).first;
+      final before = q.substring((m.start - 20).clamp(0, m.start), m.start);
+      if (_queenWords.hasMatch(after) || _queenBefore.hasMatch(before)) continue;
+      final id = _rookWords.hasMatch(after) || _rookBefore.hasMatch(before)
+          ? Intents.rookTrade
+          : _minorWords.hasMatch(after) || _minorBefore.hasMatch(before)
+              ? Intents.minorTrade
+              : Intents.simplification;
+      add(QueryIntent(id, weight: id == Intents.simplification ? 0.8 : 1.0, negated: negated(m.start)));
     }
 
     // Opening a specific file: "вскрыть линию f", "f-file".
@@ -435,13 +539,18 @@ abstract final class QueryIntentParser {
       for (final m in _openFile[r].allMatches(q)) {
         final file = m.group(1)!;
         final ctx = q.substring((m.start - 25).clamp(0, q.length), (m.end + 10).clamp(0, q.length));
-        if (r == 0 || _openWord.hasMatch(ctx)) {
+        if (_halfOpen.hasMatch(ctx)) {
+          // «полуоткрытая линия c»: the file letter goes with it.
+          found.removeWhere((i) => i.id == Intents.halfOpenFile && i.arg == null);
+          add(QueryIntent(Intents.halfOpenFile, arg: file, negated: negated(m.start)));
+          fileFound = true;
+        } else if (r == 0 || _openWord.hasMatch(ctx)) {
           add(QueryIntent(Intents.openFile, arg: file, negated: negated(m.start)));
           fileFound = true;
         }
       }
     }
-    if (!fileFound) {
+    if (!fileFound && !_halfOpen.hasMatch(q)) {
       final m = _genericFile.firstMatch(q);
       if (m != null) add(QueryIntent(Intents.fileOpened, negated: negated(m.start)));
     }
@@ -453,6 +562,16 @@ abstract final class QueryIntentParser {
     }
     if (found.any((i) => i.id == Intents.perpetual)) {
       found.removeWhere((i) => i.id == Intents.checks);
+    }
+    // «не дать сопернику рокироваться» is about the opponent's king, not a
+    // wish (or a refusal) to castle.
+    if (_re(_castleDenial).hasMatch(q) || _re(r'{L}(на|против|под)\s+(\S+\s+)?рокировк').hasMatch(q)) {
+      // «атака на длинную рокировку» is the opponent's castled king too.
+      found.removeWhere((i) => i.id == Intents.castles);
+    }
+    // «централизовать короля» is not the opponent's king in the centre.
+    if (found.any((i) => i.id == Intents.centralization)) {
+      found.removeWhere((i) => i.id == Intents.kingInCenter && !_re(_castleDenial).hasMatch(q));
     }
 
     // "избежать размена ферзей" => keep the queens.
@@ -526,7 +645,9 @@ abstract final class QueryIntentParser {
 
   /// Fixes one-letter typos in chess words («жервта», «ендшпиль»,
   /// «рокеровка», «атка»), so that the rules read them.
-  static String fixTypos(String q) => q.replaceAllMapped(RegExp(r'[а-я]{4,}'), (m) {
+  static String fixTypos(String q) => _fixWords(q.replaceAll('ферьз', 'ферз'));
+
+  static String _fixWords(String q) => q.replaceAllMapped(RegExp(r'[а-я]{4,}'), (m) {
     final w = m.group(0)!;
     if (_stems.any(w.startsWith)) return w;
     for (final stem in _stems) {

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../features/feature_tags.dart';
+import '../features/position_delta.dart';
 import '../features/position_features.dart';
 import 'query_intents.dart';
 
@@ -324,7 +325,74 @@ abstract final class HeuristicRanker {
         return mine('free_capture');
       case Intents.trappedPiece:
         return mine('trapped');
+      case Intents.kingInCenter:
+        if (p.hasTag(FeatureTags.enemyKingInCenter)) return 1;
+        // Still able to castle: keeping it there with checks and threats.
+        if (p.phaseEnd != 'endgame' && enemyKing.status == 'uncastled') {
+          return math.min(0.7, 0.3 + 0.1 * moverChecks + (enemyKing.exposure > enemyKing.exposureStart ? 0.2 : 0));
+        }
+        return 0;
+      case Intents.pawnMajority:
+        final d = p.delta?.side(mw);
+        final flank = d?.majorityAfter?.split(' ').first;
+        if (d == null || flank == null) return 0;
+        final files = flank == 'queenside' ? 'abc' : 'fgh';
+        if (d.passedGained.any((sq) => files.contains(sq[0])) || d.majorityChanged) return 1;
+        // Pushing the pawns of the majority.
+        return _moverPawnFiles(p).any(files.contains) ? 0.85 : 0.5;
+      case Intents.backwardPawn:
+        final d = p.delta;
+        if (d == null) return 0;
+        if (d.side(!mw).backwardGained.isNotEmpty) return 1;
+        return d.side(!mw).after.backward.isNotEmpty ? 0.6 : 0;
+      case Intents.diagonalOpened:
+        // Many short diagonals lose their pawns in any line: the one asked
+        // for is long, or points at the king, and has a bishop or queen.
+        final opened = p.delta?.diagonals.where((g) => g.opened).toList() ?? const [];
+        bool own(String? piece) => piece != null && (piece[0] == piece[0].toUpperCase()) == mw;
+        final king = enemyKing.square;
+        bool strong(DiagonalChange g) => g.squares.length >= 7 || g.squares.any((s) => s.name == king);
+        if (opened.any((g) => own(g.piece) && strong(g))) return 1;
+        if (opened.any((g) => own(g.piece))) return 0.5;
+        return opened.any((g) => g.piece == null && strong(g)) ? 0.4 : (opened.isNotEmpty ? 0.2 : 0);
+      case Intents.minorTrade:
+        return p.material.minorTrades >= 1 ? 1 : 0;
+      case Intents.rookTrade:
+        return p.material.rookTrades >= 1 ? 1 : 0;
+      case Intents.temporarySacrifice:
+        if (sacs.any((s) => s.temporary)) return 1;
+        return sacs.isNotEmpty ? 0.3 : 0;
+      case Intents.halfOpenFile:
+        final gained = p.delta?.side(mw).halfOpenFilesGained ?? const <String>[];
+        final f = i.arg;
+        if (f != null) return gained.contains(f) ? 1 : (gained.isNotEmpty ? 0.4 : 0);
+        return gained.isNotEmpty ? 1 : 0;
+      case Intents.development:
+        if (p.phaseEnd == 'endgame') return 0;
+        final own = p.strategy.of(mw), their = p.strategy.of(!mw);
+        final lead = their.homeEnd - own.homeEnd;
+        if (own.developed >= 1 && lead >= 1) return 1;
+        if (own.developed >= 1 || ownKing.castledInLine) return 0.7;
+        return lead >= 2 ? 0.6 : 0;
+      case Intents.centralization:
+        final own = p.strategy.of(mw);
+        if (own.centralEnd - own.centralStart >= 1) return 1;
+        return own.centralEnd >= 2 ? 0.4 : 0;
+      case Intents.space:
+        final own = p.strategy.of(mw);
+        if (own.advancedEnd - own.advancedStart >= 1) return 1;
+        return own.advancedEnd >= 2 ? 0.5 : 0;
+      case Intents.stalemate:
+        return p.tactics.stalemateInLine ? 1 : 0;
     }
     return 0;
+  }
+
+  /// Files the mover's pawns move to in the line («b4», «axb5»).
+  static Iterable<String> _moverPawnFiles(LineProfile p) sync* {
+    for (var k = 0; k < p.sanList.length; k += 2) {
+      final m = RegExp(r'^[a-h](?:x([a-h]))?([1-8])?').firstMatch(p.sanList[k]);
+      if (m != null) yield m.group(1) ?? p.sanList[k][0];
+    }
   }
 }

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:dartchess/dartchess.dart' show Role;
+import 'package:dartchess/dartchess.dart' show Role, Square;
 
 import '../matching/query_intents.dart';
 import 'move_facts.dart';
@@ -156,6 +156,52 @@ abstract final class CandidateSelector {
       case Intents.trappedPiece:
         if (f.materialGain >= 3) return 0.6;
         return !f.capture && f.forkTargets >= 1 ? 0.5 : 0;
+      case Intents.kingInCenter:
+        var s = 0.0;
+        if (f.check) s += 0.5;
+        if (f.centralBreak) s += 0.5;
+        s += math.min(0.3, f.kingZoneHits * 0.1);
+        if (f.sacrifice > 0 && (f.check || f.kingZoneHits > 0)) s += 0.2;
+        return s.clamp(0.0, 1.0);
+      case Intents.pawnMajority:
+        if (f.newPassed) return 1;
+        if (f.passedPush) return 0.6;
+        return f.role == Role.pawn && !f.capture && (f.to.file <= 2 || f.to.file >= 5) ? 0.5 : 0;
+      case Intents.backwardPawn:
+        // Fixing the pawn: a piece onto the square in front of it, or a
+        // pawn lever next to it — the line shows whether it stays behind.
+        return f.outpost ? 0.5 : 0;
+      case Intents.diagonalOpened:
+        if (f.opensDiagonal) return 1;
+        return f.role == Role.bishop && f.kingZoneHits > 0 ? 0.4 : 0;
+      case Intents.minorTrade:
+        return f.tradeOffer && (f.role == Role.knight || f.role == Role.bishop) ? 1 : 0;
+      case Intents.rookTrade:
+        return f.tradeOffer && f.role == Role.rook ? 1 : 0;
+      case Intents.temporarySacrifice:
+        if (f.sacrifice == 0) return 0;
+        return f.check || f.forkTargets >= 1 || f.discovered ? 1 : 0.7;
+      case Intents.halfOpenFile:
+        final file = i.arg;
+        if (f.role == Role.pawn && f.capture) return file == null || f.from.file.name == file ? 1 : 0.4;
+        final major = f.role == Role.rook || f.role == Role.queen;
+        return major && file != null && f.to.file.name == file ? 0.5 : 0;
+      case Intents.development:
+        if (f.endgame) return 0;
+        final home = f.white ? 0 : 7;
+        if ((f.role == Role.knight || f.role == Role.bishop) && f.from.rank == home && f.sacrifice == 0) return 1;
+        return f.castle ? 0.7 : 0;
+      case Intents.centralization:
+        bool central(Square q) => q.file >= 2 && q.file <= 5 && q.rank >= 2 && q.rank <= 5;
+        if (f.role == Role.king) return f.endgame && f.kingToCenter ? 1 : 0;
+        if (f.role == Role.pawn || f.sacrifice > 0) return 0;
+        return central(f.to) && !central(f.from) ? 1 : 0;
+      case Intents.space:
+        if (f.role != Role.pawn || f.capture) return 0;
+        final rel = f.white ? f.to.rank : 7 - f.to.rank;
+        return rel >= 4 ? 1 : (rel == 3 ? 0.6 : 0);
+      case Intents.stalemate:
+        return f.sacrifice > 0 ? 0.4 : 0;
     }
     return 0;
   }
@@ -196,6 +242,9 @@ abstract final class CandidateSelector {
     Intents.discoveredAttack,
     Intents.doubleCheck,
     Intents.hangingPiece,
+    Intents.minorTrade,
+    Intents.rookTrade,
+    Intents.temporarySacrifice,
   };
 
   /// Chooses up to [limit] root moves: the best-fitting ones by their own

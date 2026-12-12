@@ -164,7 +164,7 @@ void main() {
 
     test("a model-only reading needs one of the model's themes, not all", () async {
       final p = await SearchPlanner.plan(
-        query: 'поменять королев',
+        query: 'убрать королев с доски',
         context: const PositionFeatureExtractor().context(evansFen),
         moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
         provider: FakeLlmProvider(
@@ -193,12 +193,12 @@ void main() {
     test('an on-device model is asked for the meaning alone, without the moves', () async {
       final model = FakeLlmProvider(isLocal: true, jsonResponse: '{"meaning":"размен ферзей","avoid":"","file":""}');
       final p = await SearchPlanner.plan(
-        query: 'поменять королев',
+        query: 'убрать королев с доски',
         context: const PositionFeatureExtractor().context(evansFen),
         moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
         provider: model,
       );
-      expect(model.lastUser, 'Запрос: «поменять королев»');
+      expect(model.lastUser, 'Запрос: «убрать королев с доски»');
       expect(model.lastUser, isNot(contains('legal_moves')));
       expect((model.lastSchema!['properties']! as Map).keys, isNot(contains('candidate_moves')));
       expect(p.fromLlm, isTrue);
@@ -231,17 +231,22 @@ void main() {
     test('the full prompt (cloud) ends with the query, after the move notes', () {
       final facts = MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen)));
       final u = SearchPlanner.user(
-        query: 'поменять королев',
+        query: 'убрать королев с доски',
         context: const PositionFeatureExtractor().context(evansFen),
         moves: facts,
         compact: false,
       );
-      expect(u.trim().split('\n').last, 'Запрос ещё раз: «поменять королев»');
+      expect(u.trim().split('\n').last, 'Запрос ещё раз: «убрать королев с доски»');
       expect(SearchPlanner.system(compact: false), contains('не переписывай их в meaning'));
     });
 
+    test('colloquial queens: «поменять королев» is a queen trade', () {
+      expect(QueryIntentParser.parse('поменять королев').map((i) => i.id), [Intents.queensTraded]);
+      expect(QueryIntentParser.parse('атака на королевском фланге').map((i) => i.id), isNot(contains(Intents.queensTraded)));
+    });
+
     test('for a query the rules did not understand the model decides', () {
-      final rules = QueryIntentParser.parse('поменять королев');
+      final rules = QueryIntentParser.parse('убрать королев с доски');
       final merged = SearchPlanner.merge(rules, [Intents.queensTraded], [Intents.sharp], null);
       final hard = SearchPlan(intents: merged).hard;
       expect(hard.map((i) => i.id), contains(Intents.queensTraded));

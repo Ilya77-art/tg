@@ -650,6 +650,7 @@ class PositionFeatureExtractor {
       forcedExchanges: forced,
       promotion: promotion,
       mateInLine: mate,
+      stalemateInLine: c.positions.last.isStalemate,
       density: math.min(1.0, (checksW + checksB + capW + capB) / plies),
     );
   }

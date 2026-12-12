@@ -249,6 +249,7 @@ class TacticsProfile {
     required this.promotion,
     required this.mateInLine,
     required this.density,
+    this.stalemateInLine = false,
   });
 
   final int checksWhite;
@@ -261,6 +262,9 @@ class TacticsProfile {
   final int forcedExchanges;
   final bool promotion;
   final bool mateInLine;
+
+  /// The line ends in stalemate.
+  final bool stalemateInLine;
 
   /// (checks + captures) / plies, 0..1.
   final double density;
@@ -275,6 +279,7 @@ class TacticsProfile {
         'forced_exchanges': forcedExchanges,
         'promotion': promotion,
         'mate': mateInLine,
+        if (stalemateInLine) 'stalemate': true,
         'density': double.parse(density.toStringAsFixed(2)),
       };
 }

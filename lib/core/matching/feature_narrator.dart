@@ -134,6 +134,20 @@ abstract final class FeatureNarrator {
       Intents.kingWalk when mine.kingWalk != null => 'Поход короля: ${mine.kingWalk}',
       Intents.prophylaxis when p.strategy.prophylaxis != null => 'Профилактика: $first',
       Intents.fortress when p.hasTag(FeatureTags.fortress) => 'Защита без материала: $first',
+      Intents.kingInCenter when p.hasTag(FeatureTags.enemyKingInCenter) =>
+        'Король ${sideGen(!p.moverWhite)} застрял в центре: $first',
+      Intents.minorTrade when p.material.minorTrades > 0 => 'Размен лёгких фигур: $first',
+      Intents.rookTrade when p.material.rookTrades > 0 => 'Размен ладей: $first',
+      Intents.stalemate when p.tactics.stalemateInLine => 'Пат: $first',
+      Intents.backwardPawn when (p.delta?.side(!p.moverWhite).backwardGained.isNotEmpty ?? false) =>
+        'Отсталая пешка ${p.delta!.side(!p.moverWhite).backwardGained.first}: $first',
+      Intents.halfOpenFile when (p.delta?.side(p.moverWhite).halfOpenFilesGained.isNotEmpty ?? false) =>
+        'Полуоткрытая линия ${p.delta!.side(p.moverWhite).halfOpenFilesGained.first}: $first',
+      Intents.pawnMajority when p.delta?.side(p.moverWhite).majorityAfter != null =>
+        'Пешечное большинство на ${p.delta!.side(p.moverWhite).majorityAfter!.startsWith('queenside') ? 'ферзевом' : 'королевском'} фланге: $first',
+      Intents.development when mine.developed > 0 => 'Развитие: $first',
+      Intents.centralization when mine.centralEnd > mine.centralStart => 'Централизация: $first',
+      Intents.space when mine.advancedEnd > mine.advancedStart => 'Захват пространства: $first',
       _ => null,
     };
   }
