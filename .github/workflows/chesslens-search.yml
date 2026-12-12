@@ -25,13 +25,20 @@ jobs:
           cache: true
       - run: flutter pub get
       - name: Test Flutter app including golden searches
-        run: flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
+        run: |
+          export FLUTTER_ROOT="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
+          flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
       - name: Build a separate ARM64 test application
         run: |
           sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".searchtest"' android/app/build.gradle.kts
           sed -i 's/android:label="ChessLens"/android:label="ChessLens Search"/' android/app/src/main/AndroidManifest.xml
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Search-arm64.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$tools" verify --verbose ChessLens-Search-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging ChessLens-Search-arm64.apk > apk-info.txt
+          grep "package: name='com.chesslens.chess_lens.searchtest'" apk-info.txt
+          sha256sum ChessLens-Search-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: ChessLens-Search-arm64

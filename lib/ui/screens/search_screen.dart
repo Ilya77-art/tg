@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/matching/game_search.dart';
 import '../../core/masters/lichess_masters.dart';
+import '../../core/matching/query_intents.dart';
 import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
@@ -582,8 +583,8 @@ class _Results extends StatelessWidget {
               key: const Key('nearest-banner'),
               color: AppTheme.orange,
               text:
-                  'Точного совпадения нет: ни один вариант не содержит '
-                  '${outcome.intents.where((i) => i.weight >= 0.7).map((i) => i.label).join(', ')}. Ближайшие:',
+                  'Точного совпадения нет. Условия поиска — '
+                  '${QueryIntent.describe(outcome.intents.where((i) => i.weight >= 0.7))}. Ближайшие:',
             ),
           ),
         if (showHeader)
@@ -619,7 +620,7 @@ class _Results extends StatelessWidget {
               child: _Empty(
                 outcome.intents.isEmpty
                     ? 'Ничего не найдено'
-                    : 'Ничего не найдено: ${outcome.intents.map((i) => i.label).join(', ')}',
+                    : 'Ничего не найдено: ${QueryIntent.describe(outcome.intents)}',
               ),
             ),
           SliverList.builder(

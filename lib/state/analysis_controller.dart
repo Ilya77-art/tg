@@ -1480,8 +1480,10 @@ class AnalysisController extends ChangeNotifier {
         onPlan: (plan) {
           if (stale()) return;
           final meaning = plan.meaning;
-          _readingByModel = meaning != null && meaning.isNotEmpty;
-          _reading = _readingByModel ? meaning : plan.intents.where((i) => !i.negated).map((i) => i.label).join(', ');
+          // A model's free-text summary can omit alternatives or prohibitions.
+          final structured = plan.intents.any((i) => i.negated || i.alternative != null || i.arg != null);
+          _readingByModel = !structured && meaning != null && meaning.isNotEmpty;
+          _reading = _readingByModel ? meaning : QueryIntent.describe(plan.intents.where((i) => i.weight > 0.5));
           if (_reading!.isEmpty) _reading = null;
           notifyListeners();
         },
@@ -1694,7 +1696,7 @@ class AnalysisController extends ChangeNotifier {
     _examining = const [];
     _readingByModel = false;
     _reading =
-        '${intents.where((i) => !i.negated).map((i) => i.label).join(', ')} · '
+        '${QueryIntent.describe(intents)} · '
         'сторона: ${side == Side.white ? 'белые' : 'чёрные'}';
     notifyListeners();
     engine.stop();

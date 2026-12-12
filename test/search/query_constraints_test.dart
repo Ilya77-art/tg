@@ -1,6 +1,7 @@
 import 'package:chess_lens/core/agent/rule_router.dart';
 import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/matching/heuristic_ranker.dart';
+import 'package:chess_lens/core/matching/match_models.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/matching/scenario_matcher_service.dart';
 import 'package:chess_lens/core/search/candidate_selector.dart';
@@ -23,9 +24,12 @@ void main() {
     final castle = evans.first;
     final options = hard('рокировка или мат без жертв');
     expect(options, hasLength(3));
+    final restored = options.map(intentToJson).map(intentFromJson).toList();
+    expect(restored, options);
+    expect(QueryIntent.describe(restored), 'рокировка или мат, избегать: жертва');
     expect(TargetedSearch.isExact(options, castle), isTrue);
     expect(TargetedSearch.isExact(hard('рокировка и мат'), castle), isFalse);
-    expect(TargetedSearch.isExact(hard('castle or mate without castling'), evans[1]), isFalse);
+    expect(TargetedSearch.isExact(hard('castle or mate without sacrifices'), evans[1]), isFalse);
     expect(HeuristicRanker.scoreLine(options, castle).score,
         HeuristicRanker.scoreLine(hard('рокировка без жертв'), castle).score);
     final moves = MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen)));
@@ -43,6 +47,7 @@ void main() {
     final mate = profile(fen, ['g5f7']);
     expect(TargetedSearch.isExact(hard('мат в один ход'), mate), isTrue);
     expect(TargetedSearch.isExact(hard('mate in 2'), mate), isFalse);
+    expect(TargetedSearch.isExact(hard('checkmate in two'), mate), isFalse);
     final pv = profile(evansFen, ['c4f7'], score: const EngineScore.mate(3));
     expect(TargetedSearch.isExact(hard('мат в три хода'), pv), isTrue);
     expect(TargetedSearch.isExact(hard('мат за 2'), pv), isFalse);

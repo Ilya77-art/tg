@@ -66,7 +66,7 @@ abstract final class Rethink {
     final listed = [...open]..sort((a, b) => (b.quiet ? 0 : 1).compareTo(a.quiet ? 0 : 1));
     final b = StringBuffer()
       ..writeln('Запрос: «${q.length > 300 ? q.substring(0, 300) : q}»')
-      ..writeln('Ищем: ${[for (final i in wanted) SearchPlanner.labelOf(i.id)].join(', ')}')
+      ..writeln('Ищем: ${QueryIntent.describe(wanted)}')
       ..writeln('Проверено Stockfish (ход — оценка — что нашлось):');
     for (final c in checked.take(compact ? 8 : 14)) {
       b.writeln(c.describe());
@@ -89,7 +89,7 @@ abstract final class Rethink {
               (
                 p,
                 [
-                  for (final i in wanted)
+                  for (final i in QueryIntent.bestOf(wanted, (i) => HeuristicRanker.intentScore(i, p)))
                     if (HeuristicRanker.intentScore(i, p) >= 0.6) i,
                 ],
               ),
@@ -103,10 +103,11 @@ abstract final class Rethink {
         () => CheckedLine(
           san: p.sanList.first,
           lossCp: p.evalLossCp,
-          found: [for (final i in hit) SearchPlanner.labelOf(i.id)],
+          found: [for (final i in hit) i.arg == null ? SearchPlanner.labelOf(i.id) : i.label],
           missing: [
             for (final i in wanted)
-              if (!hit.contains(i)) SearchPlanner.labelOf(i.id),
+              if (!hit.contains(i) && !(i.alternative != null && hit.any((h) => h.alternative == i.alternative)))
+                i.arg == null ? SearchPlanner.labelOf(i.id) : i.label,
           ],
         ),
       );

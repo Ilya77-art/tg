@@ -66,6 +66,7 @@ Map<String, Object?> intentToJson(QueryIntent i) => {
       'w': i.weight,
       if (i.negated) 'neg': true,
       if (i.arg != null) 'arg': i.arg,
+      if (i.alternative != null) 'or_group': i.alternative,
     };
 
 QueryIntent intentFromJson(Map<String, Object?> j) => QueryIntent(
@@ -73,6 +74,7 @@ QueryIntent intentFromJson(Map<String, Object?> j) => QueryIntent(
       weight: (j['w'] as num?)?.toDouble() ?? 1,
       negated: j['neg'] == true,
       arg: j['arg'] as String?,
+      alternative: j['or_group'] as int?,
     );
 
 class MatchOutcome {

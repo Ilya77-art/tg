@@ -32,6 +32,21 @@ class QueryIntent {
     return result;
   }
 
+  /// Human-readable criteria for the search screen, including exclusions.
+  static String describe(Iterable<QueryIntent> intents) {
+    final parts = <String>[];
+    final seen = <int>{};
+    for (final intent in intents) {
+      final group = intent.alternative;
+      if (group == null) {
+        parts.add(intent.label);
+      } else if (seen.add(group)) {
+        parts.add(intents.where((i) => i.alternative == group).map((i) => i.label).join(' или '));
+      }
+    }
+    return parts.join(', ');
+  }
+
   /// A file, a mate distance, castling notation or a SAN promotion piece.
   final String? arg;
 
@@ -48,7 +63,11 @@ class QueryIntent {
 
   @override
   bool operator ==(Object other) =>
-      other is QueryIntent && other.id == id && other.negated == negated && other.arg == arg && other.alternative == alternative;
+      other is QueryIntent &&
+      other.id == id &&
+      other.negated == negated &&
+      other.arg == arg &&
+      other.alternative == alternative;
 
   @override
   int get hashCode => Object.hash(id, negated, arg, alternative);
@@ -214,7 +233,7 @@ abstract final class QueryIntentParser {
       r'прикрыти\w*\s+корол|наступлен\w*\s+на\s+королевск|королевск\w*\s+фланг\w*\s+(атак|наступ|штурм)',
     ),
     _Rule(Intents.kingAttack, r'{L}(против|на)\s+(\S+\s+)?корол|against\s+(the\s+)?(\S+\s+)?king', weight: 0.8),
-    _Rule(Intents.mate, r'{L}(за)?мат(ов\w*|у|ом|а|е|ы|ануть)?{R}|checkmat|{L}mat(e|es|ing){R}'),
+    _Rule(Intents.mate, r'{L}(за)?мат(ов\w*|у|ом|а|е|ы|ануть)?{R}|checkmat(es?|ing)|{L}mat(e|es|ing){R}'),
     _Rule(
       Intents.backRankMate,
       r'(мат\w*|слабост\w*|слаб\w*)\s+(по|на)?\s*(последн|первой|восьм|задн)\w*\s+(горизонтал|лини|ряд)|'
@@ -385,11 +404,11 @@ abstract final class QueryIntentParser {
         // ("избежать размена ферзей и вскрыть центр").
         .replaceAllMapped(
           RegExp(r'\b(without|no) (sacrifices?|checks?|trades?) (and|or) (?=(sacrifices?|checks?|trades?)\b)'),
-          (m) => m[0]! + "without ",
+          (m) => '${m[0]}without ',
         )
         .replaceAllMapped(
           RegExp(r'(?<![а-я])без (жертв[ыа]?|шахов|разменов|рокировки) (и|или) (?=(жертв[ыа]?|шахов|размена|разменов|рокировки)(?![а-я]))'),
-          (m) => m[0]! + "без ",
+          (m) => '${m[0]}без ',
         );
     final found = <QueryIntent>[];
     final positions = <QueryIntent, int>{};
@@ -585,8 +604,11 @@ abstract final class QueryIntentParser {
       groups[right] = group;
     }
     return [
-      for (final i in intents)
-        if (groups.containsKey(i)) QueryIntent(i.id, arg: i.arg, weight: i.weight, alternative: groups[i]) else i,
+      for (final i in ordered)
+        if (groups.containsKey(i))
+          QueryIntent(i.id, arg: i.arg, weight: i.weight, alternative: groups[i])
+        else
+          i,
     ];
   }
 

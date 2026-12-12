@@ -84,7 +84,8 @@ List<String> _lines(String fen) {
 }
 
 Future<void> _loadFonts() async {
-  const material = '/opt/flutter-sdk/flutter/bin/cache/artifacts/material_fonts';
+  final flutterRoot = Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter-sdk/flutter';
+  final material = '$flutterRoot/bin/cache/artifacts/material_fonts';
   Future<void> load(String family, List<String> files) async {
     final loader = FontLoader(family);
     for (final f in files) {
