@@ -1,0 +1,10 @@
+tags:
+  e2e:
+    # Needs a Stockfish binary and (optionally) a Qwen GGUF; see test/e2e.
+    timeout: 10m
+  golden-gen:
+    # Rebuilds test/golden/golden_set.json with a Stockfish binary.
+    timeout: 20m
+  golden-tune:
+    # Tunes the ranker weights on the golden set; prints a report.
+    timeout: 20m
