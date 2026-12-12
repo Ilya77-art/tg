@@ -47,12 +47,30 @@ class QueryIntent {
     return parts.join(', ');
   }
 
-  /// A file, a mate distance, castling notation or a SAN promotion piece.
+  /// A file, a mate distance, castling notation or a SAN piece letter.
   final String? arg;
+
+  static const _actors = {
+    'N': 'конём',
+    'B': 'слоном',
+    'R': 'ладьёй',
+    'Q': 'ферзём',
+    'K': 'королём',
+    'P': 'пешкой',
+  };
+
+  /// The piece delivering a fork, including one created on promotion.
+  bool acceptsActor(String san) {
+    if (arg == null) return true;
+    final promotion = RegExp(r'=([QRBN])').firstMatch(san);
+    if (promotion != null) return promotion[1] == arg;
+    return arg == 'P' ? RegExp(r'^[a-h]').hasMatch(san) : san.startsWith(arg!);
+  }
 
   String get label {
     final base = Intents.labels[id] ?? id;
     final withArg = switch (id) {
+      Intents.fork when arg != null => '$base ${_actors[arg]}',
       Intents.mate when arg != null => 'мат в $arg',
       Intents.checks when arg == '1' => 'шах',
       Intents.promotion when arg != null => '$base =$arg',
@@ -492,6 +510,7 @@ abstract final class QueryIntentParser {
         continue;
       }
       final arg = switch (rule.id) {
+        Intents.fork => _forkActor(q, m),
         Intents.mate => _mateDistance(q.substring(m.end)),
         Intents.checks => const {'шах', 'шаха', 'шахом', 'check'}.contains(m[0]) ? '1' : null,
         Intents.promotion => _promotionTarget(q),
@@ -552,6 +571,28 @@ abstract final class QueryIntentParser {
       found.removeWhere((i) => i.id == Intents.checks && i.arg == '1');
     }
     return _alternatives(q, _dedupe(found), positions);
+  }
+
+  // Only instrumental forms and direct modifiers name the attacking
+  // piece. In "вилка на ферзя и ладью" both nouns are targets.
+  static String? _forkActor(String q, Match m) {
+    final after = q.substring(m.start);
+    final before = q.substring(0, m.start);
+    final actor = RegExp(
+      r'^(?:(?:вилк[а-я]*|двойн[а-я]* (?:удар|нападение)) )?'
+      r'(конем|пешкой|ферзем|ладьей|слоном|королем)(?![а-я])',
+    ).firstMatch(after)?[1] ??
+        RegExp(r'(?:^| )(конем|пешкой|ферзем|ладьей|слоном|королем|knight|pawn|queen|rook|bishop|king) $')
+            .firstMatch(before)?[1];
+    return switch (actor) {
+      'конем' || 'knight' => 'N',
+      'пешкой' || 'pawn' => 'P',
+      'ферзем' || 'queen' => 'Q',
+      'ладьей' || 'rook' => 'R',
+      'слоном' || 'bishop' => 'B',
+      'королем' || 'king' => 'K',
+      _ => null,
+    };
   }
 
   static String? _mateDistance(String suffix) {

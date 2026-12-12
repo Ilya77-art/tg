@@ -71,6 +71,7 @@ abstract final class CandidateSelector {
         if (f.centralBreak || f.stormPush) s += 0.3;
         return s.clamp(0.0, 1.0);
       case Intents.fork:
+        if (!i.acceptsActor(f.san)) return 0;
         if (f.forkTargets >= 2) return 1;
         return f.check && f.forkTargets >= 1 ? 0.5 : 0;
       case Intents.pin:

@@ -39,6 +39,17 @@ void main() {
     expect(TargetedSearch.isExact(hard('короткая рокировка'), castle), isTrue);
   });
 
+  test('fork actor is verified at the motif, not inferred from its targets', () {
+    const fen = 'r3k3/8/8/3N4/8/8/7K/8 w - - 0 1';
+    final fork = profile(fen, ['d5c7']);
+    expect(TargetedSearch.isExact(hard('вилка конём'), fork), isTrue);
+    expect(TargetedSearch.isExact(hard('queen fork'), fork), isFalse);
+    expect(parse('вилка на ферзя и ладью').single.arg, isNull);
+    final move = MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(fen))).singleWhere((m) => m.uci == 'd5c7');
+    expect(CandidateSelector.score(hard('вилка ферзём'), move), 0);
+    expect(CandidateSelector.score(hard('knight fork'), move), greaterThan(0));
+  });
+
   test('one check, multiple checks and distance to mate', () {
     final check = profile(evansFen, ['c4f7']);
     expect(TargetedSearch.isExact(hard('дать шах'), check), isTrue);

@@ -282,11 +282,22 @@ abstract final class HeuristicRanker {
         if (p.pawns.of(!mw).doubledFiles.isNotEmpty) return 1;
         return p.pawns.of(mw).doubledFiles.isNotEmpty ? 0.6 : 0;
       case Intents.pin:
-        if (p.tactics.ofType('pin').any((m) => m.byWhite == mw)) return 1;
-        return p.tactics.ofType('pin').isNotEmpty ? 0.4 : 0;
       case Intents.fork:
-        if (p.tactics.ofType('fork').any((m) => m.byWhite == mw)) return 1;
-        return 0;
+        // Prefer a motif created early to a coincidental one deep in a PV.
+        // A pin merely found on the final board has no known onset.
+        var fit = 0.0;
+        for (final marker in p.tactics.ofType(i.id)) {
+          if (marker.byWhite != mw) continue;
+          final ply = marker.ply;
+          if (i.id == Intents.fork && i.arg != null &&
+              (ply == null || ply >= p.sanList.length || !i.acceptsActor(p.sanList[ply]))) {
+            continue;
+          }
+          final strength = ply == null ? 0.65 : math.max(0.75, 1.0 - 0.04 * ply);
+          fit = math.max(fit, strength);
+        }
+        if (fit == 0 && i.id == Intents.pin && p.tactics.ofType('pin').isNotEmpty) return 0.4;
+        return fit;
       case Intents.checks:
         if (i.arg == '1') return moverChecks > 0 ? 1 : 0;
         return math.min(1, moverChecks / 2);
