@@ -485,6 +485,8 @@ ${_glossaryWithHints()}
     (Intents.quiet, Intents.exchangeSacrifice),
     (Intents.quiet, Intents.queenSacrifice),
     (Intents.quiet, Intents.temporarySacrifice),
+    (Intents.exchangeSacrifice, Intents.minorTrade),
+    (Intents.exchangeSacrifice, Intents.rookTrade),
     (Intents.quiet, Intents.kingAttack),
     (Intents.quiet, Intents.mate),
     (Intents.queensTraded, Intents.queensKept),

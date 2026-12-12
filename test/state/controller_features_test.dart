@@ -240,6 +240,13 @@ void main() {
       expect(SearchPlanner.system(compact: false), contains('не переписывай их в meaning'));
     });
 
+    test('a rook for a minor piece is the exchange, not a rook trade', () {
+      for (final q in ['обменять ладью на коня', 'поменять ладью на слона', 'trade a rook for a knight']) {
+        expect(QueryIntentParser.parse(q).map((i) => i.id), [Intents.exchangeSacrifice], reason: q);
+      }
+      expect(QueryIntentParser.parse('разменять ладьи').map((i) => i.id), [Intents.rookTrade]);
+    });
+
     test('colloquial queens: «поменять королев» is a queen trade', () {
       expect(QueryIntentParser.parse('поменять королев').map((i) => i.id), [Intents.queensTraded]);
       expect(QueryIntentParser.parse('атака на королевском фланге').map((i) => i.id), isNot(contains(Intents.queensTraded)));

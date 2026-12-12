@@ -427,6 +427,11 @@ abstract final class QueryIntentParser {
   static final _minorBefore = RegExp(r'(слон\S*|кон(ей|ями|ям|и)|bishops?|knights?)\s*$');
   static final _rookBefore = RegExp(r'(ладь\S*|ладей|rooks?)\s*$');
 
+  /// «обменять ладью на коня», «trade a rook for a bishop»: the exchange.
+  static final _rookForMinorTrade = _re(
+    r'^\s*(\S+\s+)?(ладь\w*|rook)\s+(на|за|for)\s+(\S+\s+)?(кон|слон|легк|фигур|minor|bishop|knight|piece)',
+  );
+
   static final _openFile = [
     _re(
       r'(?:вертикал\w*|лини\w*|file)\s+[«"'
@@ -525,6 +530,10 @@ abstract final class QueryIntentParser {
       final after = q.substring(m.end, (m.end + 40).clamp(0, q.length)).split(RegExp(r'[,.;]')).first;
       final before = q.substring((m.start - 20).clamp(0, m.start), m.start);
       if (_queenWords.hasMatch(after) || _queenBefore.hasMatch(before)) continue;
+      if (_rookForMinorTrade.hasMatch(after)) {
+        add(QueryIntent(Intents.exchangeSacrifice, negated: negated(m.start)));
+        continue;
+      }
       final id = _rookWords.hasMatch(after) || _rookBefore.hasMatch(before)
           ? Intents.rookTrade
           : _minorWords.hasMatch(after) || _minorBefore.hasMatch(before)
