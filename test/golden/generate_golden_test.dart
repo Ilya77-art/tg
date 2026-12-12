@@ -1,7 +1,9 @@
-// Builds test/golden/golden_set.json from tool/golden/puzzles.csv with the
-// REAL Stockfish: for each puzzle position (after the opponent's setup
-// move) the engine's three best lines, and the solution's own line when the
-// engine prefers another first move.
+// Builds test/golden/golden_set.json from tool/golden/puzzles.csv and
+// tool/golden/puzzles_motifs.csv with the REAL Stockfish: for each puzzle
+// position (after the opponent's setup move) the engine's three best lines,
+// and the solution's own line when the engine prefers another first move.
+// Examples already in the file are kept as they are (Stockfish with two
+// threads does not repeat itself exactly); only new puzzles are searched.
 //
 //   STOCKFISH_PATH=/usr/games/stockfish flutter test test/golden/generate_golden_test.dart --tags golden-gen
 @Tags(['golden-gen'])
@@ -32,10 +34,23 @@ void main() {
     'generate the golden set',
     () async {
       final engine = StockfishService(ProcessUciTransport(_stockfish!));
-      final rows = const CsvRows().parse(File('tool/golden/puzzles.csv').readAsStringSync());
+      final rows = [
+        for (final f in ['tool/golden/puzzles.csv', 'tool/golden/puzzles_motifs.csv'])
+          if (File(f).existsSync()) ...const CsvRows().parse(File(f).readAsStringSync()),
+      ];
+      final setFile = File('test/golden/golden_set.json');
+      final known = <String, Map<String, Object?>>{
+        if (setFile.existsSync())
+          for (final e in (jsonDecode(setFile.readAsStringSync()) as Map)['examples'] as List)
+            (e as Map)['id'] as String: e.cast<String, Object?>(),
+      };
       final out = <Map<String, Object?>>[];
       const cfg = EngineConfig(threads: 2, hashMb: 64, multiPv: 3, depth: _depth);
       for (final r in rows) {
+        if (known[r['id']] case final kept?) {
+          out.add(kept);
+          continue;
+        }
         final moves = r['moves']!.split(' ');
         Position pos = Chess.fromSetup(Setup.parseFen(r['fen']!));
         pos = pos.play(Move.parse(moves.first)!);
@@ -67,7 +82,7 @@ void main() {
             'lines: ${engine.engineName ?? 'Stockfish'}, depth $_depth, MultiPV 3',
         'examples': out,
       });
-      File('test/golden/golden_set.json').writeAsStringSync('$json\n');
+      setFile.writeAsStringSync('$json\n');
       // ignore: avoid_print
       print('${out.length} examples');
     },

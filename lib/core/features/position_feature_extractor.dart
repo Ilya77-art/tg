@@ -374,6 +374,7 @@ class PositionFeatureExtractor {
     var promotion = false;
     final markers = <TacticalMarker>[];
     final seenPins = <String>{};
+    final seenTrapped = <String>{};
 
     for (var i = 0; i < c.moves.length; i++) {
       final before = c.positions[i];
@@ -432,6 +433,115 @@ class PositionFeatureExtractor {
         if (checkers.isNotEmpty && !checkers.has(dest)) {
           markers.add(
             TacticalMarker(type: 'discovered_check', byWhite: byWhite, text: '${c.label(i)}: вскрытый шах', ply: i),
+          );
+        }
+        if (checkers.size >= 2) {
+          markers.add(
+            TacticalMarker(type: 'double_check', byWhite: byWhite, text: '${c.label(i)}: двойной шах', ply: i),
+          );
+        }
+      }
+
+      // Discovered attack: the move opens a line for another piece of the
+      // same side, which now hits something worth more than itself (or
+      // something left without defence).
+      if (!after.isCheck) {
+        for (final sq
+            in (after.board.bySide(side) & (after.board.bishops | after.board.rooks | after.board.queens)).squares) {
+          if (sq == dest) continue;
+          final slider = after.board.pieceAt(sq)!;
+          final now = attacks(slider, sq, after.board.occupied) & after.board.bySide(opp);
+          final was = attacks(slider, sq, before.board.occupied);
+          for (final t in now.squares) {
+            if (was.has(t) || !between(sq, t).has(move.from)) continue;
+            final tp = after.board.pieceAt(t)!;
+            final defended = after.board.attacksTo(t, opp).isNotEmpty;
+            if (tp.role == Role.king) continue;
+            if (roleValue(tp.role) > roleValue(slider.role) || (!defended && roleValue(tp.role) >= 3)) {
+              markers.add(
+                TacticalMarker(
+                  type: 'discovered_attack',
+                  byWhite: byWhite,
+                  text: '${c.label(i)} открывает ${_pieceName(slider.role, sq)} путь к ${_pieceName(tp.role, t)}',
+                  ply: i,
+                ),
+              );
+            }
+          }
+        }
+      }
+
+      // Skewer: a long-range piece hits a valuable piece with a lesser one
+      // behind it on the same line; the front piece steps aside and the one
+      // behind is taken by the same piece next move.
+      if (piece.role == Role.bishop || piece.role == Role.rook || piece.role == Role.queen) {
+        final hits = attacks(piece, dest, after.board.occupied) & after.board.bySide(opp);
+        for (final a in hits.squares) {
+          final front = after.board.pieceAt(a)!;
+          if (front.role != Role.king && front.role != Role.queen && front.role != Role.rook) continue;
+          // The first piece beyond the front one, away from the attacker.
+          Square? behind;
+          for (final s2 in (ray(dest, a) & after.board.occupied).squares) {
+            if (s2 == a || s2 == dest || !between(dest, s2).has(a)) continue;
+            if (behind == null || between(a, s2).size < between(a, behind).size) behind = s2;
+          }
+          if (behind == null) continue;
+          final back = after.board.pieceAt(behind)!;
+          if (back.color != opp || back.role == Role.pawn) continue;
+          if (front.role != Role.king && roleValue(back.role) > roleValue(front.role)) continue;
+          final next = i + 2;
+          if (next < c.moves.length && c.moves[next].from == dest && c.moves[next].to == behind) {
+            markers.add(
+              TacticalMarker(
+                type: 'skewer',
+                byWhite: byWhite,
+                text:
+                    '${c.label(i)}: линейный удар по ${_pieceName(front.role, a)}, '
+                    'за ним ${_pieceName(back.role, behind)}',
+                ply: i,
+              ),
+            );
+          }
+        }
+      }
+
+      // A piece taken for free right away: nothing defended it.
+      if (i == 0 && capture && !castling) {
+        final taken = before.board.pieceAt(move.to);
+        if (taken != null && before.board.attacksTo(move.to, opp).isEmpty) {
+          markers.add(
+            TacticalMarker(
+              type: 'free_capture',
+              byWhite: byWhite,
+              text: '${c.label(i)}: ${_pieceName(taken.role, move.to)} брошен без защиты',
+              ply: i,
+            ),
+          );
+        }
+      }
+
+      // A trapped piece: attacked, with no square to go to that is not
+      // attacked, and taken a little later.
+      for (final t in after.board.bySide(opp).diff(after.board.pawns | after.board.kings).squares) {
+        if (after.board.attacksTo(t, side).isEmpty) continue;
+        final tp = after.board.pieceAt(t)!;
+        final occ = after.board.occupied.withoutSquare(t);
+        final escapes = attacks(tp, t, after.board.occupied).diff(after.board.bySide(opp));
+        if (escapes.squares.any((e) => after.board.attacksTo(e, side, occupied: occ).isEmpty)) continue;
+        // Taken within the next two moves of this side (on any square: it
+        // may run to an attacked one first).
+        var taken = false;
+        for (var j = i + 2; j <= i + 4 && j < c.moves.length; j += 2) {
+          if (c.positions[j].board.roleAt(c.moves[j].to) == tp.role) taken = true;
+        }
+        if (taken && seenTrapped.add('${tp.role}${t.name}')) {
+          markers.add(
+            TacticalMarker(
+              type: 'trapped',
+              byWhite: byWhite,
+              text: '${c.label(i)}: ${_pieceName(tp.role, t)} пойман',
+              ply: i,
+            ),
           );
         }
       }
@@ -499,7 +609,35 @@ class PositionFeatureExtractor {
 
     final mate = end.isCheckmate;
     if (mate) {
-      markers.add(TacticalMarker(type: 'mate', byWhite: end.turn == Side.black, text: 'мат', ply: c.moves.length - 1));
+      final last = c.moves.length - 1;
+      final winnerWhite = end.turn == Side.black;
+      markers.add(TacticalMarker(type: 'mate', byWhite: winnerWhite, text: 'мат', ply: last));
+      final k = end.board.kingOf(end.turn);
+      final checkers = end.checkers;
+      if (k != null) {
+        // On the back rank, by a rook or queen along it.
+        final backRank = end.turn == Side.white ? 0 : 7;
+        if (k.rank == backRank &&
+            checkers.squares.any((s) => s.rank == backRank && (end.board.rooks | end.board.queens).has(s))) {
+          markers.add(
+            TacticalMarker(
+              type: 'back_rank_mate',
+              byWhite: winnerWhite,
+              text: 'мат по последней горизонтали',
+              ply: last,
+            ),
+          );
+        }
+        // By a knight, the king hemmed in by its own pieces.
+        if (checkers.size == 1 && end.board.knights.has(checkers.first!)) {
+          final knightHits = knightAttacks(checkers.first!);
+          final around = kingAttacks(k);
+          final own = around & end.board.bySide(end.turn);
+          if (own.size >= 2 && around.squares.every((s) => own.has(s) || knightHits.has(s))) {
+            markers.add(TacticalMarker(type: 'smothered_mate', byWhite: winnerWhite, text: 'спёртый мат', ply: last));
+          }
+        }
+      }
     }
 
     final plies = math.max(1, c.moves.length);

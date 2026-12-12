@@ -144,6 +144,39 @@ void main() {
     expect(c.materialSummary, 'Q+2R+2B+2N+8P vs Q+2R+2B+2N+8P');
   });
 
+  group('motifs: the kinds of mate, double check, skewer', () {
+    Set<String> types(String fen, List<String> uci) => {for (final m in profile(fen, uci).tactics.markers) m.type};
+
+    test('a knight mates a king walled in by its own pieces: a smothered mate', () {
+      final t = types('6rk/6pp/7N/8/8/8/8/6K1 w - - 0 1', ['h6f7']);
+      expect(t, containsAll(['mate', 'smothered_mate']));
+      expect(t, isNot(contains('back_rank_mate')));
+    });
+
+    test('a rook mates along the last rank', () {
+      final t = types('6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1', ['a1a8']);
+      expect(t, containsAll(['mate', 'back_rank_mate']));
+      expect(t, isNot(contains('smothered_mate')));
+    });
+
+    test('the knight steps off the file and checks too: a double check', () {
+      final t = types('4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1', ['e4f6', 'e8f8']);
+      // One checker is the knight that moved, so it is reported as the
+      // double check, not as a plain discovered one.
+      expect(t, contains('double_check'));
+      expect(types('4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1', ['e4c5']), isNot(contains('double_check')));
+    });
+
+    test('a bishop checks the king and takes the rook behind it: a skewer', () {
+      final p = profile('r7/8/2k5/8/8/8/2B5/6K1 w - - 0 1', ['c2e4', 'c6c5', 'e4a8']);
+      final skewer = p.tactics.ofType('skewer').single;
+      expect(skewer.byWhite, isTrue);
+      expect(skewer.ply, 0);
+      // Without the capture there is no skewer, just a check.
+      expect(types('r7/8/2k5/8/8/8/2B5/6K1 w - - 0 1', ['c2e4', 'c6c5', 'g1g2']), isNot(contains('skewer')));
+    });
+  });
+
   group('regressions from real Stockfish lines', () {
     const iqp = 'r1bq1rk1/pp2bppp/2n2n2/3p4/3N4/2N1B3/PP2BPPP/R2Q1RK1 b - - 3 10';
 

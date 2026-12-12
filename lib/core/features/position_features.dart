@@ -225,7 +225,9 @@ class PawnProfile {
 class TacticalMarker {
   const TacticalMarker({required this.type, required this.byWhite, required this.text, this.ply});
 
-  /// `pin`, `fork`, `exchange`, `hanging`, `promotion`, `mate`, `discovered_check`.
+  /// `pin`, `fork`, `exchange`, `hanging`, `promotion`, `mate`, `discovered_check`,
+  /// `double_check`, `discovered_attack`, `skewer`, `free_capture`, `trapped`,
+  /// `back_rank_mate`, `smothered_mate`.
   final String type;
   final bool byWhite;
 

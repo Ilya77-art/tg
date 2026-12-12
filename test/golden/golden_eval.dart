@@ -105,6 +105,14 @@ const goldenQueries = [
   GoldenQuery('promotion', 'превращение пешки', Intents.promotion, {'promotion'}),
   GoldenQuery('quiet', 'тихий ход', Intents.quietMove, {'quietMove'}),
   GoldenQuery('endgame', 'эндшпиль', Intents.endgame, {'endgame'}),
+  GoldenQuery('hanging', 'висящая фигура', Intents.hangingPiece, {'hangingPiece'}),
+  GoldenQuery('smothered_mate', 'спёртый мат', Intents.smotheredMate, {'smotheredMate'}),
+  GoldenQuery('back_rank_mate', 'мат по последней горизонтали', Intents.backRankMate, {'backRankMate'}),
+  GoldenQuery('double_check', 'двойной шах', Intents.doubleCheck, {'doubleCheck'}),
+  GoldenQuery('skewer', 'линейный удар', Intents.skewer, {'skewer'}),
+  // A double check is always discovered as well.
+  GoldenQuery('discovered_attack', 'вскрытое нападение', Intents.discoveredAttack, {'discoveredAttack', 'doubleCheck'}),
+  GoldenQuery('trapped_piece', 'поймать фигуру', Intents.trappedPiece, {'trappedPiece'}),
 ];
 
 class GoldenSet {
@@ -378,6 +386,8 @@ const routingSet = [
 ];
 
 /// FNV-1a: a stable hash for the split and the distractors.
+int fnv1a(String s) => _hash(s);
+
 int _hash(String s) {
   var h = 0x811c9dc5;
   for (final c in s.codeUnits) {

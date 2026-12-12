@@ -160,6 +160,8 @@ abstract final class HeuristicRanker {
     final moverChecks = p.tactics.checksBy(mw);
     final balMover = mw ? p.material.balanceEnd : -p.material.balanceEnd;
     double has(String tag) => p.hasTag(tag) ? 1 : 0;
+    // A motif of the side that plays the line.
+    double mine(String marker) => p.tactics.ofType(marker).any((m) => m.byWhite == mw) ? 1 : 0;
 
     final unsound = p.material.unsoundSacrifices.where((s) => s.byWhite == mw).toList();
 
@@ -308,6 +310,20 @@ abstract final class HeuristicRanker {
         return has(FeatureTags.perpetual);
       case Intents.prophylaxis:
         return has(FeatureTags.prophylaxis);
+      case Intents.skewer:
+        return mine('skewer');
+      case Intents.discoveredAttack:
+        return math.max(mine('discovered_attack'), math.max(mine('discovered_check'), mine('double_check')));
+      case Intents.doubleCheck:
+        return mine('double_check');
+      case Intents.backRankMate:
+        return mine('back_rank_mate');
+      case Intents.smotheredMate:
+        return mine('smothered_mate');
+      case Intents.hangingPiece:
+        return mine('free_capture');
+      case Intents.trappedPiece:
+        return mine('trapped');
     }
     return 0;
   }

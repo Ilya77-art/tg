@@ -43,7 +43,23 @@ class MoveFacts {
     this.doublesEnemyPawns = false,
     this.takesBishopPair = false,
     this.endgame = false,
+    this.discovered = false,
+    this.doubleCheck = false,
+    this.skewer = false,
+    this.freeCapture = false,
   });
+
+  /// The move opens a line for another piece of the same side, which now
+  /// gives check or hits something worth more than itself.
+  final bool discovered;
+  final bool doubleCheck;
+
+  /// A long-range piece hits a king, queen or rook with another piece
+  /// behind it on the same line.
+  final bool skewer;
+
+  /// Takes a piece nothing defended.
+  final bool freeCapture;
 
   /// Standard UCI (castling as `e1g1`), as Stockfish expects it.
   final String uci;
@@ -122,6 +138,13 @@ class MoveFacts {
     if (materialGain > 0) parts.add('выигрыш материала');
     if (forkTargets >= 2) parts.add('вилка');
     if (pinCreated) parts.add('связка');
+    if (doubleCheck) {
+      parts.add('двойной шах');
+    } else if (discovered) {
+      parts.add('вскрытое нападение');
+    }
+    if (skewer) parts.add('линейный удар');
+    if (freeCapture) parts.add('берёт незащищённую фигуру');
     if (kingZoneHits >= 2) parts.add('к королю');
     if (centralBreak) parts.add('прорыв в центре');
     if (stormPush) parts.add('штурм');
@@ -316,6 +339,36 @@ abstract final class MoveFactsAnalyzer {
     final kingMove = role == Role.king && !castle;
     final kingToCenter = kingMove && _centreDist(to) < _centreDist(move.from);
 
+    // --- lines the move opens for the other pieces, and long-range hits.
+    var discovered = false;
+    for (final sq in (a.bySide(me) & (a.bishops | a.rooks | a.queens)).squares) {
+      if (sq == to) continue;
+      final slider = a.pieceAt(sq)!;
+      final was = attacks(slider, sq, b.occupied);
+      for (final t in (attacks(slider, sq, a.occupied) & a.bySide(opp)).squares) {
+        if (was.has(t) || !between(sq, t).has(move.from)) continue;
+        final tr = a.roleAt(t)!;
+        final defended = a.attacksTo(t, opp).isNotEmpty;
+        if (tr == Role.king || _v(tr) > _v(slider.role) || (!defended && _v(tr) >= 3)) discovered = true;
+      }
+    }
+    var skewer = false;
+    if (movedSafe && (movedRole == Role.bishop || movedRole == Role.rook || movedRole == Role.queen)) {
+      for (final t in reach.intersect(a.bySide(opp)).squares) {
+        final front = a.roleAt(t)!;
+        if (front != Role.king && front != Role.queen && front != Role.rook) continue;
+        Square? behind;
+        for (final s2 in (ray(to, t) & a.occupied).squares) {
+          if (s2 == t || s2 == to || !between(to, s2).has(t)) continue;
+          if (behind == null || between(t, s2).size < between(t, behind).size) behind = s2;
+        }
+        final back = behind == null ? null : a.pieceAt(behind);
+        if (back == null || back.color != opp || back.role == Role.pawn) continue;
+        if (front == Role.king || _v(back.role) <= _v(front)) skewer = true;
+      }
+    }
+    final freeCapture = capturedRole != null && b.attacksTo(move.to, opp).isEmpty;
+
     return MoveFacts(
       uci: uci,
       san: san,
@@ -347,6 +400,10 @@ abstract final class MoveFactsAnalyzer {
       doublesEnemyPawns: doubles,
       takesBishopPair: takesPair,
       endgame: endgame,
+      discovered: discovered,
+      doubleCheck: after.checkers.size >= 2,
+      skewer: skewer,
+      freeCapture: freeCapture,
     );
   }
 

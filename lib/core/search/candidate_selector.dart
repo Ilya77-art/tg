@@ -1,5 +1,7 @@
 import 'dart:math' as math;
 
+import 'package:dartchess/dartchess.dart' show Role;
+
 import '../matching/query_intents.dart';
 import 'move_facts.dart';
 
@@ -132,6 +134,28 @@ abstract final class CandidateSelector {
         return f.quiet ? 0.8 : 0;
       case Intents.ownKingSafe:
         return f.castle ? 0.8 : (f.quiet && f.role.name != 'king' ? 0.3 : 0);
+      case Intents.skewer:
+        if (f.skewer) return 1;
+        return f.check && (f.role == Role.bishop || f.role == Role.rook || f.role == Role.queen) ? 0.4 : 0;
+      case Intents.discoveredAttack:
+        return f.discovered ? 1 : 0;
+      case Intents.doubleCheck:
+        if (f.doubleCheck) return 1;
+        return f.discovered && f.check ? 0.6 : 0;
+      case Intents.backRankMate:
+        // A rook or queen checking along the enemy's back rank.
+        final back = f.to.rank == 0 || f.to.rank == 7;
+        if (f.check && back && (f.role == Role.rook || f.role == Role.queen)) return 1;
+        return f.check ? 0.4 : 0;
+      case Intents.smotheredMate:
+        if (f.check && f.role == Role.knight) return 1;
+        return f.check && f.role == Role.queen && f.sacrifice > 0 ? 0.7 : 0;
+      case Intents.hangingPiece:
+        if (f.freeCapture) return 1;
+        return f.materialGain >= 1 ? 0.6 : 0;
+      case Intents.trappedPiece:
+        if (f.materialGain >= 3) return 0.6;
+        return !f.capture && f.forkTargets >= 1 ? 0.5 : 0;
     }
     return 0;
   }
@@ -168,6 +192,10 @@ abstract final class CandidateSelector {
     Intents.pin,
     Intents.castles,
     Intents.queensTraded,
+    Intents.skewer,
+    Intents.discoveredAttack,
+    Intents.doubleCheck,
+    Intents.hangingPiece,
   };
 
   /// Chooses up to [limit] root moves: the best-fitting ones by their own

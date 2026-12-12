@@ -74,7 +74,10 @@ abstract final class FeatureNarrator {
     if (bad != null) {
       return 'Некорректная жертва ${_kindGen[bad.kind] ?? 'материала'}: ${bad.atMove ?? first}';
     }
-    if (p.tactics.mateInLine) return 'Форсированный мат: $first';
+    if (p.tactics.mateInLine) {
+      final smothered = p.tactics.ofType('smothered_mate').any((m) => m.byWhite == p.moverWhite);
+      return smothered ? 'Спёртый мат: $first' : 'Форсированный мат: $first';
+    }
     final fork = p.tactics.ofType('fork').where((m) => m.byWhite == p.moverWhite).firstOrNull;
     if (fork != null) return 'Вилка и выигрыш материала: $first';
     if (p.hasTag(FeatureTags.kingAttack)) return 'Атака на короля: $first';
@@ -111,7 +114,16 @@ abstract final class FeatureNarrator {
   static String? planTitle(LineProfile p, String intentId) {
     final first = p.sanList.isEmpty ? '' : _firstMove(p);
     final mine = p.strategy.of(p.moverWhite), theirs = p.strategy.of(!p.moverWhite);
+    bool blow(String type) => p.tactics.ofType(type).any((m) => m.byWhite == p.moverWhite);
     return switch (intentId) {
+      Intents.smotheredMate when blow('smothered_mate') => 'Спёртый мат: $first',
+      Intents.backRankMate when blow('back_rank_mate') => 'Мат по последней горизонтали: $first',
+      Intents.doubleCheck when blow('double_check') => 'Двойной шах: $first',
+      Intents.skewer when blow('skewer') => 'Линейный удар: $first',
+      Intents.discoveredAttack when blow('discovered_attack') || blow('discovered_check') =>
+        'Вскрытое нападение: $first',
+      Intents.trappedPiece when blow('trapped') => 'Ловля фигуры: $first',
+      Intents.hangingPiece when blow('free_capture') => 'Забирает незащищённую фигуру: $first',
       Intents.perpetual when p.hasTag(FeatureTags.perpetual) => 'Вечный шах: $first',
       Intents.minorityAttack when mine.minorityAttack != null => 'Атака меньшинства: ${mine.minorityAttack}',
       Intents.outpost when mine.outposts.isNotEmpty =>
@@ -204,6 +216,10 @@ abstract final class FeatureNarrator {
         'fork' => 'вилка (${m.text})',
         'pin' => 'связка (${m.text})',
         'discovered_check' => 'вскрытый шах (${m.text})',
+        'discovered_attack' => 'вскрытое нападение (${m.text})',
+        'double_check' || 'skewer' => m.text,
+        'trapped' => 'ловля фигуры (${m.text})',
+        'smothered_mate' || 'back_rank_mate' => m.text,
         'promotion' => 'превращение пешки',
         _ => null,
       };

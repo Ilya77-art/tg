@@ -401,6 +401,8 @@ class WhyNotService {
         'fork' => 'Вилка: ${t.text}.',
         'pin' => 'Связка: ${t.text}.',
         'discovered_check' => 'Вскрытый шах: ${t.text}.',
+        'discovered_attack' => 'Вскрытое нападение: ${t.text}.',
+        'double_check' || 'skewer' || 'trapped' => '${t.text}.',
         'promotion' => 'Пешка соперника проходит в ферзи.',
         _ => null,
       };

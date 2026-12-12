@@ -4,6 +4,7 @@ Hugging Face (Lichess/chess-puzzles). Reads only the row groups it needs
 over HTTP ranges.
 
     python3 -I tool/golden/fetch_puzzles.py tool/golden/puzzles.csv
+    python3 -I tool/golden/fetch_puzzles.py tool/golden/puzzles_motifs.csv motifs tool/golden/puzzles.csv
 
 Needs pyarrow and requests (which honours HTTPS_PROXY and
 REQUESTS_CA_BUNDLE). Deterministic: the same seed gives the same puzzles.
@@ -32,6 +33,18 @@ BUCKETS = [
     ('quiet', {'quietMove'}),
     ('hanging', {'hangingPiece'}),
     ('endgame', {'endgame'}),
+]
+
+# A second, separate sample (its own seed, so the first one stays as it
+# is): motifs the app learned to recognise later. The rarest first.
+MOTIF_SEED = SEED + 1
+MOTIF_BUCKETS = [
+    ('smothered_mate', {'smotheredMate'}),
+    ('back_rank_mate', {'backRankMate'}),
+    ('double_check', {'doubleCheck'}),
+    ('skewer', {'skewer'}),
+    ('discovered_attack', {'discoveredAttack'}),
+    ('trapped_piece', {'trappedPiece'}),
 ]
 
 
@@ -82,13 +95,13 @@ class RangeFile(io.RawIOBase):
         return n
 
 
-def main(out):
-    rng = random.Random(SEED)
+def main(out, buckets=BUCKETS, seed=SEED, exclude=frozenset()):
+    rng = random.Random(seed)
     with io.BufferedReader(RangeFile(URL), buffer_size=2 ** 20) as f:
         pf = pq.ParquetFile(f)
         groups = list(range(pf.num_row_groups))
         rng.shuffle(groups)
-        picked = {name: [] for name, _ in BUCKETS}
+        picked = {name: [] for name, _ in buckets}
         for g in groups:
             if all(len(v) >= PER_THEME for v in picked.values()):
                 break
@@ -99,8 +112,10 @@ def main(out):
             for row in t:
                 if row['Popularity'] < 85 or row['NbPlays'] < 1000 or not 1000 <= row['Rating'] <= 2300:
                     continue
+                if row['PuzzleId'] in exclude:
+                    continue
                 themes = set(row['Themes'])
-                for name, wanted in BUCKETS:
+                for name, wanted in buckets:
                     if themes & wanted:
                         if len(picked[name]) < PER_THEME:
                             picked[name].append((name, row))
@@ -115,4 +130,9 @@ def main(out):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    if len(sys.argv) > 2 and sys.argv[2] == 'motifs':
+        with open(sys.argv[3]) as f:
+            taken = frozenset(row['id'] for row in csv.DictReader(f))
+        main(sys.argv[1], MOTIF_BUCKETS, MOTIF_SEED, taken)
+    else:
+        main(sys.argv[1])
