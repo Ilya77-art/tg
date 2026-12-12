@@ -38,14 +38,23 @@ List<String> _lines(String fen) {
 Future<(AnalysisController, FakeUciTransport, MemoryKvStore)> _controller({
   MemoryKvStore? session,
   int f7Cp = -230,
+  FakeLlmProvider? model,
 }) async {
   final settings = AppSettings(store: MemoryKvStore(), cores: 2);
-  await settings.setLlmMode(LlmMode.off);
+  await settings.setLlmMode(model == null ? LlmMode.off : (model.isLocal ? LlmMode.localQwen : LlmMode.gemini));
+  await settings.setReasoningModel('');
   await settings.setPreset(EnginePreset.custom);
   await settings.setCustom(multiPv: 3, depth: 16, threads: 1, hashMb: 16);
   await settings.setEngineEnabled(false);
   final models = ModelManager(ModelDownloader(directory: () async => Directory.systemTemp));
-  final llm = LlmRegistry(settings: settings, keyStore: MemoryKeyStore(), models: models);
+  final llm = LlmRegistry(
+    settings: settings,
+    keyStore: MemoryKeyStore('k'),
+    models: models,
+    geminiFactory: (_) => model!,
+    localFactory: (_) => model!,
+    reasoningFactory: (_) => model!,
+  );
   final transport = FakeUciTransport(
     infoLinesFor: _lines,
     // Bxf7+ loses the bishop for a pawn; Nxe5 is roughly as bad.
@@ -178,6 +187,56 @@ void main() {
       expect(p.alternatives, isEmpty);
     });
 
+    test('an on-device model is asked for the meaning alone, without the moves', () async {
+      final model = FakeLlmProvider(isLocal: true, jsonResponse: '{"meaning":"размен ферзей","avoid":"","file":""}');
+      final p = await SearchPlanner.plan(
+        query: 'поменять королев',
+        context: const PositionFeatureExtractor().context(evansFen),
+        moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
+        provider: model,
+      );
+      expect(model.lastUser, 'Запрос: «поменять королев»');
+      expect(model.lastUser, isNot(contains('legal_moves')));
+      expect((model.lastSchema!['properties']! as Map).keys, isNot(contains('candidate_moves')));
+      expect(p.fromLlm, isTrue);
+      expect(p.llmMoves, isEmpty);
+      expect(p.alternatives.map((i) => i.id), [Intents.queensTraded]);
+      // Every example of the short prompt is read back as JSON.
+      for (final m in RegExp(r'→ (\{.*\})').allMatches(SearchPlanner.meaningSystem())) {
+        expect(SearchPlanner.parse(m.group(1)!, const {}).themes, isNotEmpty, reason: m.group(1));
+      }
+    });
+
+    test('a file counts only when the query names one', () async {
+      Future<SearchPlan> ask(String query) => SearchPlanner.plan(
+        query: query,
+        context: const PositionFeatureExtractor().context(evansFen),
+        moves: MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen))),
+        provider: FakeLlmProvider(
+          isLocal: true,
+          jsonResponse: '{"meaning":"вскрытие линий","avoid":"","file":"g"}',
+        ),
+      );
+      final vague = await ask('пустить ладьи в дело');
+      expect(vague.intents.map((i) => i.id), contains(Intents.fileOpened));
+      expect(vague.intents.where((i) => i.id == Intents.openFile), isEmpty);
+      final named = await ask('пустить ладьи по линии g');
+      final open = named.intents.where((i) => i.id == Intents.openFile && !i.negated).toList();
+      expect(open.map((i) => i.arg), contains('g'));
+    });
+
+    test('the full prompt (cloud) ends with the query, after the move notes', () {
+      final facts = MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(evansFen)));
+      final u = SearchPlanner.user(
+        query: 'поменять королев',
+        context: const PositionFeatureExtractor().context(evansFen),
+        moves: facts,
+        compact: false,
+      );
+      expect(u.trim().split('\n').last, 'Запрос ещё раз: «поменять королев»');
+      expect(SearchPlanner.system(compact: false), contains('не переписывай их в meaning'));
+    });
+
     test('for a query the rules did not understand the model decides', () {
       final rules = QueryIntentParser.parse('поменять королев');
       final merged = SearchPlanner.merge(rules, [Intents.queensTraded], [Intents.sharp], null);
@@ -226,6 +285,70 @@ void main() {
       expect(o.exact, isFalse);
       expect(o.matches, isNotEmpty);
       expect(c.profileFor(o.matches.first.lineId)!.movesSan, startsWith('4. b4 Bxb4 5. c3'));
+      c.dispose();
+    });
+
+    test('the model sees what Stockfish found and its picks are checked too', () async {
+      final model = FakeLlmProvider(
+        jsonFor: (schema, user) {
+          final keys = (schema['properties']! as Map).keys.toSet();
+          if (keys.contains('matches')) return '{"matches":[]}';
+          if (keys.contains('meaning')) {
+            return '{"meaning":"","avoid":"","file":"","candidate_moves":[]}';
+          }
+          // The second word: a move already tried, an illegal one and d4.
+          return '{"candidate_moves":["O-O","Ke2??","d4"]}';
+        },
+      );
+      final (c, transport, _) = await _controller(model: model);
+      c.loadFen(evansFen);
+      // No move here gives up the queen: the selector has nothing to add.
+      await c.search('жертва ферзя');
+      final calls = model.jsonCalls.where((k) {
+        final keys = (k.schema['properties']! as Map).keys;
+        return keys.length == 1 && keys.contains('candidate_moves');
+      }).toList();
+      expect(calls, hasLength(1), reason: 'nothing found: the model is asked again');
+      final told = calls.single.user;
+      expect(told, contains('Ищем: жертва ферзя'));
+      expect(told, contains('O-O — не хуже лучшего — нашлось: ничего из запроса; нет: жертва ферзя'));
+      expect(told, contains('b4 — хуже лучшего на 0.2'));
+      // Only moves not yet tried are offered.
+      final offered = ((calls.single.schema['properties']! as Map)['candidate_moves']! as Map)['items']! as Map;
+      expect(offered['enum'], isNot(contains('O-O')));
+      expect(offered['enum'], contains('d4'));
+      // d4 is searched with searchmoves.
+      expect(transport.searched.last, ['d2d4']);
+      expect(c.outcome!.rethought, ['d4']);
+      expect(c.outcome!.examined, contains('d4'));
+      c.dispose();
+    });
+
+    test('an on-device model only restates the query: no second round', () async {
+      final model = FakeLlmProvider(
+        isLocal: true,
+        jsonFor: (schema, user) {
+          final keys = (schema['properties']! as Map).keys.toSet();
+          if (keys.contains('matches')) return '{"matches":[]}';
+          if (keys.contains('meaning')) return '{"meaning":"","avoid":"","file":""}';
+          return '{"candidate_moves":["d4"]}';
+        },
+      );
+      final (c, _, _) = await _controller(model: model);
+      c.loadFen(evansFen);
+      await c.search('жертва ферзя');
+      final kinds = [for (final k in model.jsonCalls) (k.schema['properties']! as Map).keys.toSet()];
+      expect(kinds.first, {'meaning', 'avoid', 'file'});
+      expect(kinds.where((k) => k.length == 1 && k.contains('candidate_moves')), isEmpty);
+      expect(c.outcome!.rethought, isEmpty);
+      c.dispose();
+    });
+
+    test('without a model the search widens by the facts alone', () async {
+      final (c, _, _) = await _controller();
+      c.loadFen(evansFen);
+      await c.search('жертва фигуры');
+      expect(c.outcome!.rethought, isEmpty);
       c.dispose();
     });
 

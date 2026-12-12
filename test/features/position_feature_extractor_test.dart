@@ -167,6 +167,16 @@ void main() {
       expect(types('4k3/8/8/8/4N3/8/8/4RK2 w - - 0 1', ['e4c5']), isNot(contains('double_check')));
     });
 
+    test('Bg5 pins the knight to the queen, though they are worth the same', () {
+      final p = profile('r1bq1rk1/ppp2ppp/2np1n2/2b1p3/2B1P3/2PP1N2/PP3PPP/RNBQ1RK1 w - - 0 7', ['c1g5']);
+      expect(p.tactics.ofType('pin').map((m) => m.byWhite), contains(true));
+      // A rook in front of its queen is worth more than the bishop: it may
+      // step aside and give the queen for the bishop and the rook.
+      expect(types('4q2k/3r4/8/8/8/3B4/8/6K1 w - - 0 1', ['d3b5']), isNot(contains('pin')));
+      // A knight there is pinned.
+      expect(types('4q2k/3n4/8/8/8/3B4/8/6K1 w - - 0 1', ['d3b5']), contains('pin'));
+    });
+
     test('a bishop checks the king and takes the rook behind it: a skewer', () {
       final p = profile('r7/8/2k5/8/8/8/2B5/6K1 w - - 0 1', ['c2e4', 'c6c5', 'e4a8']);
       final skewer = p.tactics.ofType('skewer').single;

@@ -12,6 +12,7 @@ import '../matching/heuristic_ranker.dart';
 import '../matching/query_intents.dart';
 import 'candidate_selector.dart';
 import 'move_facts.dart';
+import 'rethink.dart';
 import 'search_plan.dart';
 
 typedef EngineAnalyse = Future<AnalysisResult> Function(
@@ -34,6 +35,7 @@ enum TargetedStage {
   root('Stockfish проверяет ходы под запрос'),
   verify('Проверка признаков'),
   probe('Stockfish ищет идею глубже'),
+  rethink('Модель разбирает проверку Stockfish'),
   widen('Stockfish проверяет ещё ходы');
 
   const TargetedStage(this.label);
@@ -48,6 +50,7 @@ class TargetedResult {
     required this.exactIds,
     required this.examined,
     required this.best,
+    this.rethought = const [],
   });
 
   final SearchPlan plan;
@@ -63,6 +66,9 @@ class TargetedResult {
   /// Root moves (SAN) that Stockfish examined because of the query.
   final List<String> examined;
   final EngineScore best;
+
+  /// Moves (SAN) the model proposed after seeing Stockfish's check.
+  final List<String> rethought;
 }
 
 /// The core of query-driven search: the query is turned into a plan
@@ -79,6 +85,7 @@ class TargetedSearch {
     this.rootLimit = 8,
     this.probeLimit = 4,
     this.wantExact = 2,
+    this.rethink,
   });
 
   final EngineAnalyse analyse;
@@ -93,12 +100,20 @@ class TargetedSearch {
   /// Stop widening the search once this many exact matches are found.
   final int wantExact;
 
+  /// Whether the model, if there is one, sees the engine's check and picks
+  /// more moves when too few lines match ([Rethink]). By default only a
+  /// cloud model does: measured with Qwen3-4B on the device
+  /// (`test/e2e/rethink_e2e_test.dart`), the round cost about 23 s a search
+  /// and none of the 16 moves it added gave a matching line.
+  final bool? rethink;
+
   static const _weights = {
     TargetedStage.plan: (0.0, 0.10),
     TargetedStage.baseline: (0.10, 0.30),
     TargetedStage.root: (0.30, 0.62),
     TargetedStage.verify: (0.62, 0.66),
-    TargetedStage.probe: (0.66, 0.86),
+    TargetedStage.probe: (0.66, 0.80),
+    TargetedStage.rethink: (0.80, 0.86),
     TargetedStage.widen: (0.86, 0.95),
   };
 
@@ -297,12 +312,49 @@ class TargetedSearch {
       }
     }
 
-    // 6. Still short: examine the next batch of fitting root moves.
+    // 6. Still short: the model, shown what Stockfish found in the lines
+    // checked so far, proposes more root moves; the selector fills the
+    // batch up with the next fitting ones.
+    final rethought = <String>[];
     if (!enough()) {
+      final tried = {...baseFirst, ...root.map((c) => c.uci)};
+      var picks = const <String>[];
+      final wanted = [
+        for (final i in [...hard, ...anyOf])
+          if (!i.negated) i,
+      ];
+      if (provider != null && (rethink ?? !provider.isLocal) && wanted.isNotEmpty) {
+        report(TargetedStage.rethink, 0);
+        final clock = Stopwatch()..start();
+        final expected = provider.isLocal ? 20000 : 3000;
+        final ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+          report(TargetedStage.rethink, 0.9 * (1 - math.exp(-clock.elapsedMilliseconds / expected)));
+        });
+        try {
+          picks = await Rethink.ask(
+            provider: provider,
+            query: query,
+            wanted: wanted,
+            profiles: profiles,
+            open: [
+              for (final f in facts)
+                if (!tried.contains(f.uci)) f,
+            ],
+            cancel: cancel,
+          );
+        } finally {
+          ticker.cancel();
+        }
+        checkCancel();
+        final sanOf = {for (final f in facts) f.uci: f.san};
+        rethought.addAll([for (final u in picks) sanOf[u]!]);
+        report(TargetedStage.rethink, 1);
+      }
       final more = CandidateSelector.select(
         intents: plan.intents,
         moves: facts,
-        exclude: {...baseFirst, ...root.map((c) => c.uci)},
+        llmUci: picks,
+        exclude: tried,
         limit: rootLimit,
         engineSlots: 0,
       );
@@ -326,6 +378,7 @@ class TargetedSearch {
       exactIds: exact,
       examined: examined,
       best: best,
+      rethought: rethought,
     );
   }
 

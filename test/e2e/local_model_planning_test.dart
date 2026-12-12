@@ -2,8 +2,12 @@
 // the REAL model through llama.cpp. Used to choose the models offered in
 // the app:
 //
-//   QWEN_GGUF=/path/model.gguf QWEN_SPEC=qwen3_4b \
+//   QWEN_GGUF=/path/model.gguf QWEN_SPEC=qwen3_4b [PLAN_MODE=full] \
 //   flutter test test/e2e/local_model_planning_test.dart --tags e2e
+//
+// PLAN_MODE=full asks with the position and the annotated moves (the
+// cloud prompt); by default the short call the app makes on the device,
+// the query alone.
 @Tags(['e2e'])
 library;
 
@@ -19,6 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 final _gguf = Platform.environment['QWEN_GGUF'];
 final _spec = QwenModelSpec.byName(Platform.environment['QWEN_SPEC']) ?? QwenModelSpec.qwen3_4b;
+final _full = Platform.environment['PLAN_MODE'] == 'full';
 
 // ignore: avoid_print
 void _log(Object o) => print(o);
@@ -30,51 +35,117 @@ const _carlsbad = 'r1bq1rk1/pp1nbppp/2p1pn2/3p4/3P4/2NBPN2/PP3PPP/R2Q1RK1 w - - 
 /// (position, wording the rule parser does not understand, acceptable
 /// themes — at least one must be chosen, themes that must not be chosen).
 const _cases = <(String, String, Set<String>, Set<String>)>[
-  (_evans, 'хочу ворваться к королю, не жалея материала', {'king_attack', 'piece_sacrifice', 'pawn_sacrifice', 'sacrifice'}, {'quiet'}),
+  (
+    _evans,
+    'хочу ворваться к королю, не жалея материала',
+    {'king_attack', 'piece_sacrifice', 'pawn_sacrifice', 'sacrifice'},
+    {'quiet'},
+  ),
   (_evans, 'поменять королев', {'queens_traded', 'simplification'}, {'queens_kept'}),
   (_rook, 'провести пешку в дамки', {'passed_pawn', 'promotion'}, {}),
   (_carlsbad, 'надвинуть пешки на ферзевом фланге против большинства соперника', {'minority_attack', 'pawn_storm'}, {}),
   (_carlsbad, 'поставить коня туда, откуда его пешкой не выгнать', {'outpost', 'weak_squares'}, {}),
-  (_evans, 'никакой тактики, просто тихо развиваться', {'quiet', 'castles', 'prophylaxis'},
-      {'sharp', 'piece_sacrifice', 'pawn_sacrifice', 'sacrifice', 'king_attack'}),
+  (
+    _evans,
+    'никакой тактики, просто тихо развиваться',
+    {'quiet', 'castles', 'prophylaxis'},
+    {'sharp', 'piece_sacrifice', 'pawn_sacrifice', 'sacrifice', 'king_attack'},
+  ),
   (_evans, 'напасть сразу на две фигуры', {'fork'}, {}),
   (_rook, 'увести короля вперёд, пусть сам идёт в бой', {'king_walk'}, {}),
   (_carlsbad, 'чтобы у соперника остался слон, запертый своими пешками', {'bad_bishop'}, {}),
-  (_carlsbad, 'разменять всё и спокойно сделать ничью', {'simplification', 'queens_traded', 'equal'}, {'sharp', 'king_attack'}),
+  (
+    _carlsbad,
+    'разменять всё и спокойно сделать ничью',
+    {'simplification', 'queens_traded', 'equal'},
+    {'sharp', 'king_attack'},
+  ),
+  // Written later, before the prompt was changed: the motifs added to the
+  // parser and wordings the first ten do not cover.
+  (_evans, 'ударить по двум целям одновременно', {'fork', 'double_check'}, {}),
+  (_evans, 'выиграть фигуру, которую соперник оставил без охраны', {'hanging_piece', 'material_advantage'}, {}),
+  (_evans, 'шах, после которого открывается удар другой фигуры', {'discovered_attack', 'double_check'}, {}),
+  (_rook, 'отрезать короля и довести пешку до последней горизонтали', {'promotion', 'passed_pawn'}, {}),
+  (
+    _carlsbad,
+    'ничего не отдавать, играть надёжно',
+    {'quiet', 'prophylaxis', 'own_king_safe'},
+    {'sacrifice', 'piece_sacrifice', 'pawn_sacrifice', 'sharp', 'king_attack'},
+  ),
+  (_carlsbad, 'запереть чужого коня так, чтобы ему некуда было уйти', {'trapped_piece'}, {}),
+];
+
+/// Held out: written after the short prompt was first measured and before
+/// its glossary was written; measured once.
+const _holdout = <(String, String, Set<String>, Set<String>)>[
+  (_carlsbad, 'держать ферзей на доске и играть на атаку', {'queens_kept', 'king_attack'}, {'queens_traded'}),
+  (_rook, 'пусть пешка бежит в ферзи', {'promotion', 'passed_pawn'}, {}),
+  (_evans, 'отдать пешку, чтобы быстрее развить фигуры', {'pawn_sacrifice', 'sacrifice', 'initiative'}, {'quiet'}),
+  (_carlsbad, 'устроить штурм пешками на короля', {'pawn_storm', 'king_attack'}, {}),
+  (_evans, 'объявлять шах за шахом', {'checks', 'perpetual'}, {}),
+  (_carlsbad, 'чтобы у противника появились дыры в позиции', {'weak_squares'}, {}),
+  (_rook, 'просто удержать ничью', {'equal', 'fortress'}, {'sharp', 'king_attack'}),
+  (_evans, 'чтобы моя фигура держала под ударом сразу короля и ладью', {'fork'}, {}),
+  (_carlsbad, 'занять ладьями открытую линию', {'open_file', 'file_opened'}, {}),
+  (_evans, 'обменять ладью на коня или слона ради инициативы', {'exchange_sacrifice', 'sacrifice'}, {}),
 ];
 
 void main() {
-  test('${_spec.title}: free wording → themes and moves', () async {
-    final model = LocalQwenProvider(spec: _spec, modelPath: () async => _gguf);
-    const extractor = PositionFeatureExtractor();
-    var hits = 0, wrong = 0, chosen = 0, onTopic = 0;
-    final times = <int>[];
-    for (final (fen, query, want, forbid) in _cases) {
-      final pos = Chess.fromSetup(Setup.parseFen(fen));
-      final facts = MoveFactsAnalyzer.all(pos);
-      final sw = Stopwatch()..start();
-      final text = await model.generateJson(
-        system: SearchPlanner.system(compact: true),
-        user: SearchPlanner.user(query: query, context: extractor.context(fen), moves: facts, compact: true),
-        schema: SearchPlanner.schema([for (final f in facts) f.san]),
-        maxTokens: 160,
+  test(
+    '${_spec.title}: free wording → themes and moves',
+    () async {
+      final model = LocalQwenProvider(spec: _spec, modelPath: () async => _gguf);
+      const extractor = PositionFeatureExtractor();
+      var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0;
+      final times = <int>[];
+      for (final (k, (fen, query, want, forbid)) in [..._cases, ..._holdout].indexed) {
+        final held = k >= _cases.length;
+        final pos = Chess.fromSetup(Setup.parseFen(fen));
+        final facts = MoveFactsAnalyzer.all(pos);
+        final sw = Stopwatch()..start();
+        final text = _full
+            ? await model.generateJson(
+                system: SearchPlanner.system(compact: true),
+                user: SearchPlanner.user(query: query, context: extractor.context(fen), moves: facts, compact: true),
+                schema: SearchPlanner.schema([for (final f in facts) f.san]),
+                maxTokens: 160,
+              )
+            : await model.generateJson(
+                system: SearchPlanner.meaningSystem(),
+                user: SearchPlanner.meaningUser(query),
+                schema: SearchPlanner.meaningSchema(),
+                maxTokens: 90,
+              );
+        times.add(sw.elapsedMilliseconds);
+        final p = SearchPlanner.parse(text, {for (final f in facts) f.san: f.uci});
+        final ok = p.themes.any(want.contains);
+        final bad = p.themes.any(forbid.contains);
+        if (held) {
+          if (ok) heldHits++;
+          if (bad) heldWrong++;
+        } else {
+          if (ok) hits++;
+          if (bad) wrong++;
+          chosen += p.themes.length;
+          onTopic += p.themes.where(want.contains).length;
+        }
+        _log(
+          '${held ? 'H ' : ''}${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
+          'file=${p.file} moves=${p.moves.length} (${sw.elapsedMilliseconds} ms)',
+        );
+      }
+      // The first call also loads the model.
+      final avg = times.skip(1).reduce((a, b) => a + b) ~/ (times.length - 1);
+      final precision = chosen == 0 ? 0 : (onTopic * 100 / chosen).round();
+      _log(
+        '${_spec.title} (${_full ? 'full prompt' : 'meaning only'}): $hits/${_cases.length} understood, '
+        '$wrong contradictions, $precision% of chosen themes on topic, avg $avg ms after the first; '
+        'held out: $heldHits/${_holdout.length} understood, $heldWrong contradictions',
       );
-      times.add(sw.elapsedMilliseconds);
-      final p = SearchPlanner.parse(text, {for (final f in facts) f.san: f.uci});
-      final ok = p.themes.any(want.contains);
-      final bad = p.themes.any(forbid.contains);
-      if (ok) hits++;
-      if (bad) wrong++;
-      chosen += p.themes.length;
-      onTopic += p.themes.where(want.contains).length;
-      _log('${ok ? '✓' : '✗'}${bad ? '!' : ' '} «$query» → «${p.meaning}» themes=${p.themes} avoid=${p.avoid} '
-          'file=${p.file} moves=${p.moves.length} (${sw.elapsedMilliseconds} ms)');
-    }
-    final avg = times.reduce((a, b) => a + b) ~/ times.length;
-    final precision = chosen == 0 ? 0 : (onTopic * 100 / chosen).round();
-    _log('${_spec.title}: $hits/${_cases.length} understood, $wrong contradictions, '
-        '$precision% of chosen themes on topic, avg $avg ms');
-    await model.dispose();
-    expect(hits, greaterThanOrEqualTo(1));
-  }, skip: _gguf == null ? 'set QWEN_GGUF and QWEN_SPEC to run' : false, timeout: const Timeout(Duration(minutes: 20)));
+      await model.dispose();
+      expect(hits, greaterThanOrEqualTo(1));
+    },
+    skip: _gguf == null ? 'set QWEN_GGUF and QWEN_SPEC to run' : false,
+    timeout: const Timeout(Duration(minutes: 20)),
+  );
 }

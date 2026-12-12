@@ -625,7 +625,8 @@ class _Results extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Text(
                   '${outcome.plannedByModel ? 'По заданию модели' : 'По запросу'} Stockfish отдельно проверил: '
-                  '${outcome.examined.join(', ')}',
+                  '${outcome.examined.join(', ')}'
+                  '${outcome.rethought.isEmpty ? '' : '. Увидев проверку, модель добавила: ${outcome.rethought.join(', ')}'}',
                   style: AppTheme.body(15, color: AppTheme.muted),
                 ),
               ),

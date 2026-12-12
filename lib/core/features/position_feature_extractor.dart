@@ -683,7 +683,9 @@ class PositionFeatureExtractor {
         // Pinned pawns are everywhere (f7 against g8, d2 against e1) and
         // say little about the position; only pieces are reported.
         if (blRole == Role.king || blRole == Role.queen || blRole == Role.pawn) continue;
-        if (targetRole == Role.queen && roleValue(blRole) >= roleValue(p.role)) continue;
+        // A piece pinned to its queen: unless it is worth more than the
+        // piece pinning it (then stepping aside to trade is no loss).
+        if (targetRole == Role.queen && roleValue(blRole) > roleValue(p.role)) continue;
         out.add((
           key: '${s.name}${bl.name}${t.name}',
           text:

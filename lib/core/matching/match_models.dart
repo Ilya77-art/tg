@@ -91,6 +91,7 @@ class MatchOutcome {
     this.plannedByModel = false,
     this.planNote,
     this.planMeaning,
+    this.rethought = const [],
   });
 
   final String query;
@@ -126,6 +127,10 @@ class MatchOutcome {
   /// How the language model restated the query («размен ферзей, эндшпиль»).
   final String? planMeaning;
 
+  /// Moves (SAN) the model proposed after seeing Stockfish's check of the
+  /// first ones; Stockfish checked them too.
+  final List<String> rethought;
+
   Map<String, Object?> toStorage() => {
         'query': query,
         'matches': [for (final m in matches) m.toStorage()],
@@ -138,6 +143,7 @@ class MatchOutcome {
         'by_model': plannedByModel,
         if (planNote != null) 'plan_note': planNote,
         if (planMeaning != null) 'plan_meaning': planMeaning,
+        if (rethought.isNotEmpty) 'rethought': rethought,
       };
 
   static MatchOutcome fromStorage(Map<String, Object?> j) => MatchOutcome(
@@ -153,6 +159,7 @@ class MatchOutcome {
         plannedByModel: j['by_model'] == true,
         planNote: j['plan_note'] as String?,
         planMeaning: j['plan_meaning'] as String?,
+        rethought: (j['rethought'] as List?)?.cast<String>() ?? const [],
       );
 
   MatchOutcome withSearch({
@@ -161,6 +168,7 @@ class MatchOutcome {
     bool plannedByModel = false,
     String? planNote,
     String? planMeaning,
+    List<String> rethought = const [],
   }) =>
       MatchOutcome(
         query: query,
@@ -177,6 +185,7 @@ class MatchOutcome {
         plannedByModel: plannedByModel,
         planNote: planNote,
         planMeaning: planMeaning,
+        rethought: rethought,
       );
 }
 

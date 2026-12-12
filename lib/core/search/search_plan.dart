@@ -152,17 +152,16 @@ abstract final class SearchPlanner {
 
   static String system({required bool compact}) => '''
 Ты переводишь шахматный запрос пользователя в задание для движка Stockfish.
-1. meaning — что пользователь хочет увидеть в варианте: 1–3 коротких стандартных шахматных термина через запятую (как в учебнике: «размен ферзей», «проходная пешка», «форпост», «жертва фигуры»). Только то, что есть в запросе; если ничего шахматного нет — пустая строка.
+1. meaning — что пользователь хочет увидеть в варианте: 1–3 коротких стандартных шахматных термина через запятую (как в учебнике: «размен ферзей», «проходная пешка», «форпост», «жертва фигуры»). Только то, что сказано в запросе. Пометки ходов в списке — это не запрос: не переписывай их в meaning. Если ничего шахматного нет — пустая строка.
 2. avoid — термины того, чего пользователь просит избегать, через запятую; обычно пусто.
-3. file — буква вертикали, если запрос про конкретную вертикаль, иначе пустая строка.
+3. file — буква вертикали, только если запрос называет вертикаль; иначе пустая строка.
 4. candidate_moves — до 6 ходов из legal_moves, с которых может начаться такой вариант для стороны, которая ходит. Смотри на пометки ходов (жертва, шах, прорыв, штурм…). Если тема — план (атака меньшинства, поход короля, форпост, пешечный штурм), выбери первые ходы этого плана.
 Примеры:
 «упростить до окончания без ферзей» → meaning: "${labelOf(Intents.queensTraded)}, ${labelOf(Intents.endgame)}", avoid: ""
 «только без авантюр, солидно» → meaning: "${labelOf(Intents.quiet)}", avoid: "${labelOf(Intents.sacrifice)}, ${labelOf(Intents.sharp)}"
 «двойной удар конём» → meaning: "${labelOf(Intents.fork)}", avoid: ""
-Ответ — строго JSON по схеме.${compact ? '' : '\nТермины: ${_glossary()}'}''';
+Ответ — строго JSON по схеме.${compact ? '' : '\nТермины (термин — что он значит):\n${_glossaryWithHints()}'}''';
 
-  static String _glossary() => [for (final t in themes) labelOf(t)].join('; ');
 
   static String user({
     required String query,
@@ -186,32 +185,153 @@ abstract final class SearchPlanner {
       b.writeln('${m.san} — ${m.describe()}');
     }
     // No list of terms for small models: they copy such a list from the
-    // top whatever the query.
+    // top whatever the query. The query again at the end: what a model
+    // read last weighs most, and the move notes should not.
+    b.writeln('Запрос ещё раз: «${q.length > 300 ? q.substring(0, 300) : q}»');
     return b.toString();
   }
 
+  /// The answer of the short call that only restates the query.
+  static Map<String, Object?> meaningSchema() => {
+        'type': 'object',
+        'properties': {
+          'meaning': {'type': 'string', 'maxLength': 90},
+          'avoid': {'type': 'string', 'maxLength': 60},
+          'file': {
+            'type': 'string',
+            'enum': const ['', 'a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'],
+          },
+        },
+        'required': ['meaning', 'avoid', 'file'],
+      };
+
+  /// The short call for on-device models: the query alone, without the
+  /// position and the move list. What a query means does not depend on the
+  /// position, and a small model given annotated moves copied their notes
+  /// («жертва фигуры», «штурм») into the meaning whatever was asked; the
+  /// prompt is also a third as long. The moves are then chosen by the
+  /// selector from the facts.
+  static String meaningSystem() => '''
+Ты переводишь шахматный запрос пользователя на язык учебника, чтобы найти такие варианты движком.
+meaning — что пользователь хочет увидеть в варианте: 1–3 термина из словаря ниже, через запятую, ровно как они там написаны. Выбирай по смыслу запроса, а не по порядку в словаре; ничего не добавляй от себя. Если ничего шахматного нет — пустая строка.
+avoid — термины из словаря, которых просят избегать, через запятую; обычно пусто.
+file — буква вертикали, только если запрос называет вертикаль; иначе пустая строка.
+Словарь (термин — что он значит):
+${_glossaryWithHints()}
+Примеры:
+«упростить до окончания без ферзей» → {"meaning":"${labelOf(Intents.queensTraded)}, ${labelOf(Intents.endgame)}","avoid":"","file":""}
+«только без авантюр, солидно» → {"meaning":"${labelOf(Intents.quiet)}","avoid":"${labelOf(Intents.sacrifice)}, ${labelOf(Intents.sharp)}","file":""}
+«двойной удар конём» → {"meaning":"${labelOf(Intents.fork)}","avoid":"","file":""}
+«отдать слона, чтобы раскрыть короля» → {"meaning":"${labelOf(Intents.pieceSacrifice)}, ${labelOf(Intents.kingAttack)}","avoid":"","file":""}
+«занять ладьёй линию c» → {"meaning":"${labelOf(Intents.fileOpened)}","avoid":"","file":"c"}
+Ответ — строго JSON.''';
+
+  /// What each theme means, in a few words, for the short call: a small
+  /// model told only the names mapped a description («поставить коня туда,
+  /// откуда его не выгнать») to whatever term it had seen last.
+  static const _hints = <String, String>{
+    Intents.sacrifice: 'отдать материал ради чего-то',
+    Intents.pawnSacrifice: 'отдать пешку ради развития, атаки, линии',
+    Intents.pieceSacrifice: 'отдать коня или слона',
+    Intents.exchangeSacrifice: 'отдать ладью за лёгкую фигуру',
+    Intents.queenSacrifice: 'отдать ферзя',
+    Intents.kingAttack: 'нападение на короля соперника',
+    Intents.mate: 'поставить мат',
+    Intents.checks: 'несколько шахов подряд',
+    Intents.perpetual: 'бесконечные шахи, ничья',
+    Intents.fork: 'одна фигура нападает на две фигуры соперника',
+    Intents.pin: 'фигура соперника не может отойти: за ней король или ферзь',
+    Intents.skewer: 'удар по ценной фигуре, за которой стоит другая',
+    Intents.discoveredAttack: 'ход одной фигурой открывает удар другой',
+    Intents.doubleCheck: 'шах двумя фигурами сразу',
+    Intents.backRankMate: 'мат ладьёй или ферзём на первой/восьмой горизонтали',
+    Intents.smotheredMate: 'мат конём королю, зажатому своими фигурами',
+    Intents.hangingPiece: 'фигура без защиты, её можно забрать',
+    Intents.trappedPiece: 'фигуре соперника некуда отступить, она погибает',
+    Intents.initiative: 'давление, соперник вынужден отвечать',
+    Intents.sharp: 'тактика и риск',
+    Intents.quiet: 'без риска и жертв',
+    Intents.quietMove: 'сильный ход без взятия и шаха',
+    Intents.centerOpened: 'размен центральных пешек, центр открывается',
+    Intents.fileOpened: 'открыть вертикаль для ладей',
+    Intents.pawnStorm: 'двинуть пешки на рокировку соперника',
+    Intents.minorityAttack: 'меньше пешек на фланге наступают на большинство соперника',
+    Intents.passedPawn: 'пешка, которую не задержать пешками',
+    Intents.promotion: 'пешка доходит до последней горизонтали и становится ферзём',
+    Intents.isolatedPawn: 'пешка без соседей на соседних вертикалях',
+    Intents.doubledPawns: 'две пешки на одной вертикали',
+    Intents.queensTraded: 'ферзи меняются',
+    Intents.queensKept: 'ферзи остаются на доске',
+    Intents.simplification: 'много разменов',
+    Intents.endgame: 'окончание, мало фигур',
+    Intents.extraPawn: 'на пешку больше',
+    Intents.materialAdvantage: 'забрать материал',
+    Intents.winning: 'играть на победу',
+    Intents.equal: 'ровная позиция, ничья',
+    Intents.castles: 'рокировка',
+    Intents.kingWalk: 'король сам идёт вперёд',
+    Intents.outpost: 'поле для фигуры, откуда её не прогнать пешкой',
+    Intents.weakSquares: 'поля соперника, которые не защитить пешкой',
+    Intents.bishopPair: 'оба слона против слона и коня',
+    Intents.badBishop: 'слон, запертый своими пешками',
+    Intents.oppositeBishops: 'у сторон слоны разного цвета',
+    Intents.prophylaxis: 'помешать замыслу соперника',
+    Intents.fortress: 'удержать позицию без материала',
+    Intents.ownKingSafe: 'укрыть своего короля',
+  };
+
+  static String _glossaryWithHints() => [
+        for (final t in themes)
+          if (t != Intents.openFile) '${labelOf(t)} — ${_hints[t] ?? ''}',
+      ].join('\n');
+
+  static String meaningUser(String query) {
+    final q = query.replaceAll(RegExp(r'[«»\u0000-\u001f]'), ' ').trim();
+    return 'Запрос: «${q.length > 300 ? q.substring(0, 300) : q}»';
+  }
+
   /// Builds the plan. Never throws (except on cancellation): a model failure
-  /// leaves the rule-parsed intents.
+  /// leaves the rule-parsed intents. [meaningOnly] (by default for on-device
+  /// models) asks the model for the meaning alone, without the moves.
   static Future<SearchPlan> plan({
     required String query,
     required PositionContext context,
     required List<MoveFacts> moves,
     LlmProvider? provider,
     CancelToken? cancel,
+    bool? meaningOnly,
   }) async {
     final rules = QueryIntentParser.parse(query);
     if (provider == null || moves.isEmpty) return SearchPlan(intents: rules);
     final sanToUci = {for (final m in moves) m.san: m.uci};
+    final short = meaningOnly ?? provider.isLocal;
     try {
-      final text = await provider.generateJson(
-        system: system(compact: provider.isLocal),
-        user: user(query: query, context: context, moves: moves, compact: provider.isLocal),
-        schema: schema([for (final m in moves) m.san]),
-        maxTokens: 160,
-        cancel: cancel,
-      );
+      final text = short
+          ? await provider.generateJson(
+              system: meaningSystem(),
+              user: meaningUser(query),
+              schema: meaningSchema(),
+              maxTokens: 90,
+              cancel: cancel,
+            )
+          : await provider.generateJson(
+              system: system(compact: provider.isLocal),
+              user: user(query: query, context: context, moves: moves, compact: provider.isLocal),
+              schema: schema([for (final m in moves) m.san]),
+              maxTokens: 160,
+              cancel: cancel,
+            );
       final parsed = parse(text, sanToUci);
-      final intents = merge(rules, parsed.themes, parsed.avoid, parsed.file);
+      // Small models fill the file in for no reason: it counts only when
+      // the query names one.
+      final file = _namesFile(query) ? parsed.file : null;
+      var themes = parsed.themes;
+      if (file != null && themes.contains(Intents.fileOpened)) {
+        themes = [
+          for (final t in themes) t == Intents.fileOpened ? Intents.openFile : t,
+        ];
+      }
+      final intents = merge(rules, themes, parsed.avoid, file);
       final understood = rules.any((i) => !i.negated);
       return SearchPlan(
         intents: intents,
@@ -226,6 +346,14 @@ abstract final class SearchPlanner {
     } on FormatException catch (e) {
       return SearchPlan(intents: rules, llmError: 'Модель вернула некорректный план (${e.message})');
     }
+  }
+
+  /// Whether [query] names a file: a Latin letter a–h on its own, or a
+  /// Cyrillic look-alike after «линия»/«вертикаль».
+  static bool _namesFile(String query) {
+    final q = query.toLowerCase();
+    return RegExp(r'(?<![a-zа-яё])[a-h](?![a-zа-яё])').hasMatch(q) ||
+        RegExp(r'(лини[а-яё]*|вертикал[а-яё]*)\s+[асе](?![а-яё])').hasMatch(q);
   }
 
   /// Tolerant parse of the model's plan; unknown themes and illegal moves

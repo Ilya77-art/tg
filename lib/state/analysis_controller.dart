@@ -929,7 +929,16 @@ class AnalysisController extends ChangeNotifier {
   }
 
   /// Steps of a search in the current position, for the progress cells.
-  static const engineSteps = ['План', 'Лучшие ходы', 'Ходы под запрос', 'Проверка', 'Глубже', 'Ещё ходы', 'Объяснение'];
+  static const engineSteps = [
+    'План',
+    'Лучшие ходы',
+    'Ходы под запрос',
+    'Проверка',
+    'Глубже',
+    'Модель: ещё ходы',
+    'Ещё ходы',
+    'Объяснение',
+  ];
 
   /// Steps of the plan comparison.
   static const planSteps = ['Кандидаты', 'Ветки', 'Признаки', 'Планы'];
@@ -1306,7 +1315,7 @@ class AnalysisController extends ChangeNotifier {
         onProgress: (f, stage) {
           if (stale()) return;
           _phase = switch (stage) {
-            TargetedStage.plan => SearchPhase.ranking,
+            TargetedStage.plan || TargetedStage.rethink => SearchPhase.ranking,
             TargetedStage.verify => SearchPhase.extracting,
             _ => SearchPhase.analysing,
           };
@@ -1359,6 +1368,7 @@ class AnalysisController extends ChangeNotifier {
         plannedByModel: r.plan.fromLlm,
         planNote: r.plan.llmError,
         planMeaning: r.plan.meaning,
+        rethought: r.rethought,
       );
       _phase = SearchPhase.done;
     } on SearchCancelled {
