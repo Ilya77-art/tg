@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/chess/line_validator.dart';
 import '../../core/engine/engine_models.dart';
+import '../../core/human/practical.dart' show Discovery;
 import '../../core/neural/maia.dart';
 import '../../core/settings/app_settings.dart';
 import '../../state/analysis_controller.dart';
@@ -238,23 +239,37 @@ class _EngineLinesState extends State<EngineLines> {
         if (c.whyNotOffer case final offer?)
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 6),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: ActionChip(
-                key: const Key('why-not-offer'),
-                visualDensity: VisualDensity.compact,
-                backgroundColor: AppTheme.surface,
-                avatar: const Icon(Icons.help_outline, size: 18, color: AppTheme.red),
-                label: Text(
-                  'Почему ${SanFormatter.moveLabel(offer.node.parent!.fen, 0)} ${offer.node.san} плохо? '
-                  '−${AppTheme.pawns(offer.lossCp)}',
-                  style: AppTheme.body(13, weight: FontWeight.w700),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ActionChip(
+                  key: const Key('why-not-offer'),
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor: AppTheme.surface,
+                  avatar: const Icon(Icons.help_outline, size: 18, color: AppTheme.red),
+                  label: Text(
+                    'Почему ${SanFormatter.moveLabel(offer.node.parent!.fen, 0)} ${offer.node.san} плохо? '
+                    '−${AppTheme.pawns(offer.lossCp)}',
+                    style: AppTheme.body(13, weight: FontWeight.w700),
+                  ),
+                  onPressed: () {
+                    c.whyNotNode(offer.node);
+                    SearchScreen.open(context);
+                  },
                 ),
-                onPressed: () {
-                  c.whyNotNode(offer.node);
-                  SearchScreen.open(context);
-                },
-              ),
+                if (offer.bestSan case final best?)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 2, 4, 0),
+                    child: Text(
+                      'Лучше было ${SanFormatter.moveLabel(offer.node.parent!.fen, 0)} $best'
+                      '${offer.bestSince == null ? '' : ': ${Discovery.text(offer.bestSince!)}'}',
+                      key: const Key('why-not-offer-best'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.body(12.5, color: AppTheme.muted),
+                    ),
+                  ),
+              ],
             ),
           ),
         if (c.engineError != null)

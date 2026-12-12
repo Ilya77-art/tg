@@ -329,8 +329,10 @@ class AnalysisController extends ChangeNotifier {
 
   /// When the move just played on the board is clearly worse than the
   /// engine's best (by a pawn or more, at depth 10+): the move and the
-  /// loss, to offer «почему?».
-  ({MoveNode node, int lossCp})? get whyNotOffer {
+  /// loss, to offer «почему?»; with the better move and the depth from
+  /// which Stockfish sees it, when the review knows them.
+  ({MoveNode node, int lossCp, String? bestSan, int? bestSince})? get whyNotOffer {
+    final m = _node.isRoot ? null : review?.moveOf(_node);
     final p = _played;
     if (p != null && identical(p.node, _node) && _liveLines.isNotEmpty) {
       final now = _liveLines.first;
@@ -339,14 +341,13 @@ class AnalysisController extends ChangeNotifier {
         final loss =
             p.before.pov(white: white).sortValue.clamp(-10000, 10000) -
             now.score.pov(white: white).sortValue.clamp(-10000, 10000);
-        if (loss >= 100) return (node: p.node, lossCp: loss);
+        if (loss >= 100) return (node: p.node, lossCp: loss, bestSan: m?.bestSan, bestSince: m?.bestSince);
       }
     }
     // Any move of the game the review marked as a mistake or a blunder.
-    final m = _node.isRoot ? null : review?.moveOf(_node);
     final j = m?.judgement;
     if (m != null && (j == MoveJudgement.mistake || j == MoveJudgement.blunder)) {
-      return (node: _node, lossCp: m.lossCp);
+      return (node: _node, lossCp: m.lossCp, bestSan: m.bestSan, bestSince: m.bestSince);
     }
     return null;
   }

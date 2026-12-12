@@ -91,6 +91,9 @@ void main() {
     expect(c.engineLines, isNotEmpty);
     expect(c.engineLines.first.san.first, 'Qxf7#');
     expect(c.whyNotOffer?.node, same(line[5]));
+    expect(c.whyNotOffer?.bestSan, 'g6');
+    expect(c.whyNotOffer?.bestSince, nf6.bestSince);
+    expect(nf6.bestSince, isNotNull);
     c.goTo(line[4]);
     expect(c.whyNotOffer, isNull, reason: '3. Bc4 was fine');
     await _until(() => !c.analysing);
