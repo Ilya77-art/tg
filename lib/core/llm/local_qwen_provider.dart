@@ -27,7 +27,11 @@ class LocalQwenProvider implements LlmProvider {
     required this.modelPath,
     this.contextSize = 6144,
     this.prefixDir,
+    this.seed = 7,
   });
+
+  /// Sampler seed for JSON answers: the same query gets the same reading.
+  final int seed;
 
   final QwenModelSpec spec;
 
@@ -123,7 +127,7 @@ class LocalQwenProvider implements LlmProvider {
       engine,
       system,
       user,
-      GenerationParams(maxTokens: maxTokens, temp: 0.15, topP: 0.9, penalty: 1.05),
+      GenerationParams(maxTokens: maxTokens, temp: 0.15, topP: 0.9, penalty: 1.05, seed: seed),
       responseFormat: output.responseFormat,
       cancel: cancel,
     );

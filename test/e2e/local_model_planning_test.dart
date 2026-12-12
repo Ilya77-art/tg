@@ -108,7 +108,11 @@ void main() {
   test(
     '${_spec.title}: free wording → themes and moves',
     () async {
-      final model = LocalQwenProvider(spec: _spec, modelPath: () async => _gguf);
+      final model = LocalQwenProvider(
+        spec: _spec,
+        modelPath: () async => _gguf,
+        seed: int.tryParse(Platform.environment['QWEN_SEED'] ?? '') ?? 7,
+      );
       const extractor = PositionFeatureExtractor();
       var hits = 0, wrong = 0, chosen = 0, onTopic = 0, heldHits = 0, heldWrong = 0, newHits = 0;
       final times = <int>[];
