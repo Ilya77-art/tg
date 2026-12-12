@@ -25,7 +25,7 @@ class PositionHeader extends StatelessWidget {
     final c = context.watch<AnalysisController>();
     final board = Setup.parseFen(c.fen).board;
     final tb = c.tablebase;
-    final wdl = c.previewLine?.wdl ?? (c.engineOn ? c.wdl : null);
+    final wdl = c.shownWdl;
     final opening = c.opening;
     final label = c.gameLabel;
     return Column(
@@ -79,7 +79,14 @@ class PositionHeader extends StatelessWidget {
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: tb != null ? _TablebaseCard(verdict: tb, compact: compact) : _Chances(wdl: wdl, compact: compact),
+          child: tb != null
+              ? _TablebaseCard(verdict: tb, compact: compact)
+              : AnimatedOpacity(
+                  // The previous position's chances, until the new one has lines.
+                  opacity: c.chancesHeld ? 0.55 : 1,
+                  duration: const Duration(milliseconds: 150),
+                  child: _Chances(wdl: wdl, compact: compact),
+                ),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 3, 16, 4),
@@ -109,7 +116,13 @@ class PositionHeader extends StatelessWidget {
     final name = c.engine.engineName?.split(' ').take(2).join(' ') ?? 'Stockfish';
     // A remembered search: the Zobrist cache, maybe deeper than asked.
     final cached = c.linesFromCache ? ' · из кэша' : '';
-    if (p != null) return '$name · глубина ${p.depth}${target != null && p.depth < target ? '/$target' : ''}$cached';
+    if (p != null) {
+      // The review's deeper lines may be on screen while the search starts.
+      final shown = c.engineLines.isNotEmpty && c.engineLines.first.depth > p.depth
+          ? c.engineLines.first.depth
+          : p.depth;
+      return '$name · глубина $shown${target != null && shown < target ? '/$target' : ''}$cached';
+    }
     final lines = c.engineLines;
     if (lines.isNotEmpty) return '$name · глубина ${lines.first.depth}$cached';
     return c.analysing ? '$name считает…' : name;

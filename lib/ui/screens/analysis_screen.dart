@@ -166,7 +166,7 @@ class _BoardWithEval extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
-    final score = c.previewLine?.score ?? (c.engineOn ? c.evaluation : null);
+    final score = c.shownEvaluation;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

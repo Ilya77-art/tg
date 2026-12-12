@@ -221,6 +221,7 @@ class AnalysisResult {
     this.cancelled = false,
     this.terminal,
     this.fromCache = false,
+    this.bestSince,
   });
 
   final String fen;
@@ -237,6 +238,11 @@ class AnalysisResult {
   /// Remembered from an earlier search of the same position
   /// ([PositionCache]), not searched now.
   final bool fromCache;
+
+  /// The depth from which the final best move stayed the best: how deep
+  /// one has to look to find it («discovery depth»). Low — the move is
+  /// natural; high — it is easy to miss.
+  final int? bestSince;
 
   int get depth => lines.isEmpty ? 0 : lines.map((l) => l.depth).reduce(math.max);
 }

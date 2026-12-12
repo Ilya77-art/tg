@@ -220,6 +220,7 @@ class StockfishService {
         config: config,
         bestMove: bestMove,
         cancelled: search.stopRequested && !search.timedOut,
+        bestSince: search.bestSince(),
       );
     } finally {
       safety.cancel();
@@ -254,6 +255,9 @@ class _ActiveSearch {
 
   final _completer = Completer<String?>();
   final Map<int, EngineLine> _byPv = {};
+
+  /// The best (MultiPV 1) first move at every depth.
+  final Map<int, String> _bestAt = {};
   bool stopRequested = false;
   bool timedOut = false;
   int _lastDepth = 0;
@@ -293,6 +297,7 @@ class _ActiveSearch {
         : existing == null;
     if (!accept) return;
     _byPv[info.multipv] = info.toLine();
+    if (info.multipv == 1 && info.bound == ScoreBound.exact) _bestAt[info.depth!] = info.pv.first;
 
     final depthChanged = info.depth! > _lastDepth;
     if (depthChanged) _lastDepth = info.depth!;
@@ -312,6 +317,21 @@ class _ActiveSearch {
       lines: sortedLines(),
       nps: _nps,
     ));
+  }
+
+  /// The smallest depth from which the final best move was the best at
+  /// every depth reported.
+  int? bestSince() {
+    final lines = sortedLines();
+    if (lines.isEmpty || lines.first.pvUci.isEmpty || _bestAt.isEmpty) return null;
+    final best = lines.first.pvUci.first;
+    final depths = _bestAt.keys.toList()..sort();
+    int? since;
+    for (final d in depths.reversed) {
+      if (_bestAt[d] != best) break;
+      since = d;
+    }
+    return since;
   }
 
   List<EngineLine> sortedLines() {

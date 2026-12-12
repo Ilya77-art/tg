@@ -70,11 +70,16 @@ List<String> _lines(String fen) {
     for (final e in pos.legalMoves.entries)
       for (final to in e.value.squares) NormalMove(from: e.key, to: to).uci,
   ]..sort();
-  const scores = [32, 24, 10, -15, -60];
+  // White's evaluation drifts a little from move to move; the engine
+  // speaks for the side to move.
+  final white = pos.turn == Side.white;
+  final base = 12 + (pos.fullmoves * 17) % 45;
+  const drop = [0, 8, 22, 47, 92];
   const wdl = ['wdl 180 780 40', 'wdl 150 790 60', 'wdl 110 800 90', 'wdl 60 790 150', 'wdl 30 700 270'];
   return [
     for (var i = 0; i < moves.length && i < 3; i++)
-      'info depth 22 multipv ${i + 1} score cp ${scores[i]} ${wdl[i]} pv ${moves[i]} ${moves[(i + 3) % moves.length]}',
+      'info depth 22 multipv ${i + 1} score cp ${(white ? base : -base) - drop[i]} ${wdl[i]} '
+          'pv ${moves[i]} ${moves[(i + 3) % moves.length]}',
   ];
 }
 
@@ -367,11 +372,13 @@ void main() {
 
     // A search through the whole game: progress, then the moments.
     await tester.enterText(find.byKey(const Key('query-field')), 'жертва коня за атаку на короля');
+    // The background review has the positions already: the scan only
+    // checks the moves that fit the query. Hold the first of those.
     _goes = 0;
-    _holdAfter = 16;
+    _holdAfter = 1;
     await tester.tap(find.byKey(const Key('search-button')));
     await tester.runAsync(() async {
-      while (!_transport.holdSearch) {
+      for (var i = 0; i < 500 && !_transport.holdSearch && controller.searching; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
     });

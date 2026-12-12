@@ -13,6 +13,7 @@ import '../core/chess/line_validator.dart';
 import '../core/chess/openings.dart';
 import '../core/engine/engine_models.dart';
 import '../core/engine/stockfish_service.dart';
+import '../core/engine/win_rate.dart';
 import '../core/features/position_delta.dart';
 import '../core/features/pawn_structures.dart';
 import '../core/features/position_feature_extractor.dart';
@@ -29,6 +30,7 @@ import '../core/search/search_plan.dart';
 import '../core/search/targeted_search.dart';
 import '../core/novelty/novelty_hunter.dart';
 import '../core/plans/plan_comparer.dart';
+import '../core/review/game_review.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
@@ -232,8 +234,46 @@ class AnalysisController extends ChangeNotifier {
   /// Exact tablebase verdict for the current position (≤ 7 pieces).
   TablebaseVerdict? get tablebase => _tb?.fen == fen ? _tb : null;
 
-  /// White's win/draw/loss chances from the best engine line.
-  Wdl? get wdl => _liveLines.isEmpty ? null : _liveLines.first.wdl;
+  /// White's win/draw/loss chances from the best engine line; when the
+  /// line has none (the lichess cloud, an old cache entry) they are worked
+  /// out from its evaluation with Stockfish's own model.
+  Wdl? get wdl {
+    if (_liveLines.isEmpty) return null;
+    final best = _liveLines.first;
+    return best.wdl ?? WinRateModel.ofFen(best.score, best.startFen);
+  }
+
+  /// The chances to show next to the board. With the engine on they never
+  /// disappear: while a new position waits for its first lines, the last
+  /// known ones stay (dimmed, see [chancesHeld]).
+  Wdl? get shownWdl {
+    final line = _preview?.line;
+    if (line != null) return line.wdl ?? WinRateModel.ofFen(line.score, line.startFen);
+    if (!engineOn) return null;
+    final now = wdl;
+    if (now != null) {
+      _heldWdl = now;
+      _heldScore = evaluation;
+    }
+    return now ?? _heldWdl;
+  }
+
+  /// The evaluation for the bar, held the same way as [shownWdl].
+  EngineScore? get shownEvaluation {
+    final line = _preview?.line;
+    if (line != null) return line.score;
+    if (!engineOn) return null;
+    final now = evaluation;
+    if (now != null) _heldScore = now;
+    return now ?? _heldScore;
+  }
+
+  /// The chances shown belong to the previous position (the new one has no
+  /// lines yet).
+  bool get chancesHeld => engineOn && _preview == null && _liveLines.isEmpty && _heldWdl != null;
+
+  Wdl? _heldWdl;
+  EngineScore? _heldScore;
 
   /// Depth of the lichess cloud evaluation shown, if the lines come from it.
   int? get cloudDepth => _cacheFor(fen)?.cloudDepth;
@@ -292,14 +332,23 @@ class AnalysisController extends ChangeNotifier {
   /// loss, to offer «почему?».
   ({MoveNode node, int lossCp})? get whyNotOffer {
     final p = _played;
-    if (p == null || !identical(p.node, _node) || _liveLines.isEmpty) return null;
-    final now = _liveLines.first;
-    if (now.startFen != fen || now.depth < 10) return null;
-    final white = Setup.parseFen(p.node.parent!.fen).turn == Side.white;
-    final loss =
-        p.before.pov(white: white).sortValue.clamp(-10000, 10000) -
-        now.score.pov(white: white).sortValue.clamp(-10000, 10000);
-    return loss >= 100 ? (node: p.node, lossCp: loss) : null;
+    if (p != null && identical(p.node, _node) && _liveLines.isNotEmpty) {
+      final now = _liveLines.first;
+      if (now.startFen == fen && now.depth >= 10) {
+        final white = Setup.parseFen(p.node.parent!.fen).turn == Side.white;
+        final loss =
+            p.before.pov(white: white).sortValue.clamp(-10000, 10000) -
+            now.score.pov(white: white).sortValue.clamp(-10000, 10000);
+        if (loss >= 100) return (node: p.node, lossCp: loss);
+      }
+    }
+    // Any move of the game the review marked as a mistake or a blunder.
+    final m = _node.isRoot ? null : review?.moveOf(_node);
+    final j = m?.judgement;
+    if (m != null && (j == MoveJudgement.mistake || j == MoveJudgement.blunder)) {
+      return (node: _node, lossCp: m.lossCp);
+    }
+    return null;
   }
 
   void goTo(MoveNode node) {
@@ -473,7 +522,7 @@ class AnalysisController extends ChangeNotifier {
     _preview = null;
     _stopAutoplay();
     _progress = null;
-    _liveLines = _cacheFor(fen)?.lines ?? const [];
+    _liveLines = _cacheFor(fen)?.lines ?? _reviewLinesFor(fen) ?? const [];
     _engineError = null;
     notifyListeners();
     _scheduleSave();
@@ -529,7 +578,10 @@ class AnalysisController extends ChangeNotifier {
   void _onProgress(AnalysisProgress p) {
     if (p.fen != fen) return;
     _progress = p;
-    _liveLines = LineValidator.validateAll(startFen: p.fen, lines: p.lines);
+    // The review's deeper lines stay until the search gets as deep.
+    final shown = _liveLines;
+    final keep = shown.isNotEmpty && shown.first.startFen == p.fen && shown.first.depth > p.depth && p.lines.isNotEmpty;
+    if (!keep) _liveLines = LineValidator.validateAll(startFen: p.fen, lines: p.lines);
     notifyListeners();
   }
 
@@ -546,6 +598,7 @@ class AnalysisController extends ChangeNotifier {
       return cached;
     }
     _analysisToken?.cancel();
+    _reviewToken?.cancel();
     final t = token ?? CancelToken();
     _analysisToken = t;
     _analysing = true;
@@ -582,6 +635,7 @@ class AnalysisController extends ChangeNotifier {
           cloudDepth: c.depth,
         );
         if (fen == target) _liveLines = entry.lines;
+        _recordReview(entry.result);
         onFraction?.call(1);
         return entry;
       }
@@ -592,6 +646,7 @@ class AnalysisController extends ChangeNotifier {
       if (r.cancelled) return null;
       final entry = _store(r);
       if (fen == target) _liveLines = entry.lines;
+      _recordReview(r);
       return entry;
     } on EngineException catch (e) {
       _engineError = e.message;
@@ -622,7 +677,7 @@ class AnalysisController extends ChangeNotifier {
   void restartAnalysis() {
     if (!engineOn || searching) return;
     stopAnalysis();
-    _liveLines = _cacheFor(fen)?.lines ?? const [];
+    _liveLines = _cacheFor(fen)?.lines ?? _reviewLinesFor(fen) ?? const [];
     _progress = null;
     unawaited(analyse());
   }
@@ -636,6 +691,137 @@ class AnalysisController extends ChangeNotifier {
       multiPv: multiPv.clamp(1, 6),
       depth: math.min(c.depth ?? 12, 12),
     );
+  }
+
+  // ---------------------------------------------------------------- review
+
+  /// Positions of the game analysed by the background review (and by the
+  /// live analysis when it went deep enough), by [GameReview.keyOf].
+  final Map<String, ReviewEval> _reviewEvals = {};
+  final Set<String> _reviewTried = {};
+  CancelToken? _reviewToken;
+  bool _reviewScheduled = false;
+  bool _disposed = false;
+
+  /// Grows with every change of [_reviewEvals].
+  int _reviewVersion = 0;
+  (int, int)? _reviewMemoKey;
+  GameReview? _reviewMemo;
+
+  /// The search the review runs on each position of the main line: three
+  /// lines (what the game search asks for) at depth 16 at most.
+  EngineConfig get reviewConfig {
+    final c = settings.engineConfig;
+    return EngineConfig(threads: c.threads, hashMb: c.hashMb, multiPv: 3, depth: (c.depth ?? 16).clamp(10, 16));
+  }
+
+  /// The main line reviewed so far: evaluation graph, marks, accuracy.
+  GameReview? get review {
+    if (!hasMoves) return null;
+    final line = _tree.mainline();
+    final key = (Object.hashAll([_tree.root, ...line]), _reviewVersion);
+    if (_reviewMemoKey != key) {
+      _reviewMemoKey = key;
+      _reviewMemo = GameReview.build(
+        rootFen: _tree.root.fen,
+        mainline: line,
+        evalOf: (f) => _reviewEvals[GameReview.keyOf(f)],
+      );
+    }
+    return _reviewMemo;
+  }
+
+  /// The background review is searching a position now.
+  bool get reviewing => _reviewToken != null;
+
+  /// Lines of [fen] from the review, to show at once.
+  List<ValidatedLine>? _reviewLinesFor(String fen) {
+    final e = _reviewEvals[GameReview.keyOf(fen)];
+    if (e == null || e.terminal != null) return null;
+    // The same position reached with other move counters: renumber.
+    return e.result.fen == fen ? e.lines : LineValidator.validateAll(startFen: fen, lines: e.result.lines);
+  }
+
+  /// Keeps a finished search of a main line position deep enough for the
+  /// review.
+  void _recordReview(AnalysisResult r, {bool own = false}) {
+    if (r.cancelled || (r.lines.isEmpty && r.terminal == null)) return;
+    // The review's own search counts whatever depth the engine reached.
+    if (!own && r.terminal == null && r.depth < reviewConfig.depth!) return;
+    final k = GameReview.keyOf(r.fen);
+    final old = _reviewEvals[k];
+    if (old != null && old.depth >= r.depth && old.result.lines.length >= r.lines.length) return;
+    if (_reviewEvals.length > 1500) {
+      _reviewEvals.clear();
+      _reviewTried.clear();
+    }
+    _reviewEvals[k] = ReviewEval.of(r);
+    _reviewVersion++;
+  }
+
+  @override
+  void notifyListeners() {
+    super.notifyListeners();
+    _scheduleReview();
+  }
+
+  void _scheduleReview() {
+    if (_reviewScheduled || _disposed) return;
+    _reviewScheduled = true;
+    scheduleMicrotask(() {
+      _reviewScheduled = false;
+      _reviewStep();
+    });
+  }
+
+  /// Searches the next position of the main line the review has not seen,
+  /// when the engine is free: the live analysis has finished and no search
+  /// runs. Anything else that needs the engine stops it.
+  void _reviewStep() {
+    if (_disposed || !engineOn || !settings.gameReview || !hasMoves) return;
+    if (_reviewToken != null || _analysing || searching) return;
+    final next = _nextForReview();
+    if (next == null) return;
+    final token = _reviewToken = CancelToken();
+    engine
+        .analyse(next, reviewConfig, cancel: token)
+        .then(
+          (r) {
+            if (identical(_reviewToken, token)) _reviewToken = null;
+            if (_disposed) return;
+            if (!r.cancelled) {
+              _recordReview(r, own: true);
+              // Never ask twice for a position the engine had nothing on.
+              _reviewTried.add(GameReview.keyOf(r.fen));
+              // A position the board shows: its lines at once.
+              if (r.fen == fen && _liveLines.isEmpty) _liveLines = _reviewLinesFor(fen) ?? const [];
+            }
+            notifyListeners();
+          },
+          onError: (Object _) {
+            // The engine failed: the live analysis reports it.
+            if (identical(_reviewToken, token)) _reviewToken = null;
+            _reviewTried.add(GameReview.keyOf(next));
+          },
+        );
+  }
+
+  /// The first main line position without a review, from the current move
+  /// on, then from the start.
+  String? _nextForReview() {
+    final fens = [_tree.root.fen, for (final n in _tree.mainline()) n.fen];
+    final at = fens.indexOf(fen);
+    final order = at < 0 ? fens : [...fens.skip(at), ...fens.take(at)];
+    for (final f in order) {
+      final k = GameReview.keyOf(f);
+      if (!_reviewEvals.containsKey(k) && !_reviewTried.contains(k)) return f;
+    }
+    return null;
+  }
+
+  static int _legalMoves(String fen) {
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    return pos.legalMoves.values.fold(0, (a, s) => a + s.size);
   }
 
   // ---------------------------------------------------------------- search
@@ -1286,6 +1472,19 @@ class AnalysisController extends ChangeNotifier {
         intents: intents,
         side: side,
         analyse: (f) async {
+          // The background review has most positions already, deeper.
+          final known = _reviewEvals[GameReview.keyOf(f)];
+          if (known != null && known.terminal == null && known.depth >= quick.depth!) {
+            final r = known.result;
+            if (r.lines.length >= quick.multiPv || r.lines.length >= _legalMoves(f)) {
+              return AnalysisResult(
+                fen: f,
+                lines: r.lines.take(quick.multiPv).toList(),
+                config: quick,
+                fromCache: true,
+              );
+            }
+          }
           final r = await engine.analyse(f, quick, cancel: token);
           return r.terminal != null ? null : r;
         },
@@ -1975,6 +2174,8 @@ class AnalysisController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _reviewToken?.cancel();
     human?.removeListener(_onHumanSource);
     _humanSeq++;
     _saveTimer?.cancel();

@@ -67,7 +67,14 @@ class PositionCache {
       ..[k] = e;
     hits++;
     final lines = e.lines.take(config.multiPv).toList();
-    return AnalysisResult(fen: fen, lines: lines, config: config, bestMove: lines.first.pvUci.first, fromCache: true);
+    return AnalysisResult(
+      fen: fen,
+      lines: lines,
+      config: config,
+      bestMove: lines.first.pvUci.first,
+      fromCache: true,
+      bestSince: e.bestSince,
+    );
   }
 
   /// Remembers a finished search, unless a remembered one is already as deep
@@ -89,6 +96,7 @@ class PositionCache {
       depth: math.min(depth, r.lines.map((l) => l.depth).reduce(math.min)),
       complete: r.lines.length >= legal,
       lines: r.lines,
+      bestSince: r.bestSince,
     );
     final k = _key(Zobrist.hash(pos), r.config.searchMoves);
     final old = _entries[k];
@@ -181,7 +189,7 @@ class PositionCache {
 }
 
 class _Entry {
-  _Entry({required this.identity, required this.depth, required this.complete, required this.lines});
+  _Entry({required this.identity, required this.depth, required this.complete, required this.lines, this.bestSince});
 
   /// The FEN without move counters, against hash collisions.
   final String identity;
@@ -193,11 +201,15 @@ class _Entry {
   final bool complete;
   final List<EngineLine> lines;
 
+  /// [AnalysisResult.bestSince] of the search.
+  final int? bestSince;
+
   Map<String, Object?> toJson(String key) => {
     'k': key,
     'p': identity,
     'd': depth,
     if (complete) 'c': true,
+    'bs': ?bestSince,
     'l': [
       for (final l in lines)
         {
@@ -214,6 +226,7 @@ class _Entry {
     identity: j['p']! as String,
     depth: j['d']! as int,
     complete: j['c'] == true,
+    bestSince: j['bs'] as int?,
     lines: [
       for (final l in (j['l']! as List).cast<Map<String, Object?>>())
         EngineLine(

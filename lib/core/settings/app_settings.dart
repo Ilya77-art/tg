@@ -11,9 +11,7 @@ import 'kv_store.dart';
 
 /// User preferences (non-secret). Persisted in SharedPreferences.
 class AppSettings extends ChangeNotifier {
-  AppSettings({KvStore? store, int? cores})
-      : _prefs = store ?? PrefsKvStore(),
-        cores = cores ?? _safeCores();
+  AppSettings({KvStore? store, int? cores}) : _prefs = store ?? PrefsKvStore(), cores = cores ?? _safeCores();
 
   final KvStore _prefs;
   final int cores;
@@ -33,6 +31,7 @@ class AppSettings extends ChangeNotifier {
   bool _tablebase = true;
   bool _searchTried = false;
   bool _humanMoves = true;
+  bool _gameReview = true;
   int _maiaRating = 1500;
 
   LlmMode get llmMode => _llmMode;
@@ -68,6 +67,10 @@ class AppSettings extends ChangeNotifier {
   /// Show what people of [maiaRating] would play (the Maia network,
   /// downloaded from GitHub on first use).
   bool get humanMoves => _humanMoves;
+
+  /// Analyse the main line of the game in the background, once, when the
+  /// engine is free: evaluation graph, accuracy, marks of mistakes.
+  bool get gameReview => _gameReview;
 
   /// Rating whose moves the Maia network predicts (1100–1900).
   int get maiaRating => _maiaRating;
@@ -105,6 +108,7 @@ class AppSettings extends ChangeNotifier {
     _tablebase = await p.getBool('tablebase') ?? _tablebase;
     _searchTried = await p.getBool('search_tried') ?? _searchTried;
     _humanMoves = await p.getBool('human_moves') ?? _humanMoves;
+    _gameReview = await p.getBool('game_review') ?? _gameReview;
     _maiaRating = (await p.getInt('maia_rating') ?? _maiaRating).clamp(1100, 1900);
     final threads = await p.getInt('custom_threads');
     final hash = await p.getInt('custom_hash');
@@ -211,6 +215,12 @@ class AppSettings extends ChangeNotifier {
     _tablebase = v;
     notifyListeners();
     await _prefs.setBool('tablebase', v);
+  }
+
+  Future<void> setGameReview(bool v) async {
+    _gameReview = v;
+    notifyListeners();
+    await _prefs.setBool('game_review', v);
   }
 
   Future<void> setHumanMoves(bool v) async {

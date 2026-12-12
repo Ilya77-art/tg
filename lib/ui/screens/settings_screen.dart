@@ -59,6 +59,17 @@ class SettingsScreen extends StatelessWidget {
               max: 12,
               onChanged: s.setLocalCandidates,
             ),
+          const _Header('Разбор партии'),
+          SwitchListTile(
+            key: const Key('game-review-toggle'),
+            title: const Text('Разбирать партию в фоне'),
+            subtitle: const Text(
+              'Когда Stockfish свободен, он один раз считает каждую позицию главной линии: график оценки, точность, '
+              'пометки ?!, ? и ??, мгновенный поиск по партии. Останавливается, как только движок нужен для другого.',
+            ),
+            value: s.gameReview,
+            onChanged: s.setGameReview,
+          ),
           const _Header('Ходы людей (Maia)'),
           const _MaiaSection(),
           const _Header('Онлайн-данные lichess'),

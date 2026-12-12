@@ -123,7 +123,9 @@ class _EngineLinesState extends State<EngineLines> {
             if (cloud != null)
               'облако, глубина $cloud'
             else if (p != null)
-              'глубина ${p.depth}${cfg.depth != null && p.depth < cfg.depth! ? '/${cfg.depth}' : ''}'
+              // The review's deeper lines may be on screen while the search starts.
+              'глубина ${_shownDepth(p.depth, lines)}'
+                  '${cfg.depth != null && _shownDepth(p.depth, lines) < cfg.depth! ? '/${cfg.depth}' : ''}'
             else if (lines.isNotEmpty)
               'глубина ${lines.first.depth}',
           ].join(' · ');
@@ -319,6 +321,9 @@ class _EngineLinesState extends State<EngineLines> {
       ),
     );
   }
+
+  static int _shownDepth(int searched, List<ValidatedLine> lines) =>
+      lines.isEmpty || lines.first.depth < searched ? searched : lines.first.depth;
 
   static String _lines(int n) {
     final m10 = n % 10, m100 = n % 100;

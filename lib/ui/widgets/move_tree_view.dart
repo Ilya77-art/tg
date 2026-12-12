@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../../core/chess/game_tree.dart';
 import '../../core/chess/line_validator.dart';
 import '../../state/analysis_controller.dart';
+import '../../core/review/game_review.dart';
 import '../theme.dart';
+import 'eval_graph.dart';
 import 'node_actions_sheet.dart';
 
 /// The game in its own panel under the engine: a header with the size of
@@ -31,27 +33,43 @@ class GamePanel extends StatelessWidget {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
-            child: Row(
-              children: [
-                const Icon(Icons.format_list_numbered, size: 16, color: AppTheme.blue),
-                const SizedBox(width: 6),
-                Text('ПАРТИЯ', style: AppTheme.overline.copyWith(fontSize: 12)),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    [
-                      if (moves > 0) '$moves ${_plural(moves, 'ход', 'хода', 'ходов')}',
-                      if (variations > 0) '$variations ${_plural(variations, 'вариант', 'варианта', 'вариантов')}',
-                    ].join(' · '),
-                    key: const Key('game-size'),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.body(12, color: AppTheme.muted, weight: FontWeight.w600),
+            child: LayoutBuilder(
+              builder: (context, box) => Row(
+                children: [
+                  const Icon(Icons.format_list_numbered, size: 16, color: AppTheme.blue),
+                  const SizedBox(width: 6),
+                  Text('ПАРТИЯ', style: AppTheme.overline.copyWith(fontSize: 12)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      [
+                        if (moves > 0) '$moves ${_plural(moves, 'ход', 'хода', 'ходов')}',
+                        if (variations > 0) '$variations ${_plural(variations, 'вариант', 'варианта', 'вариантов')}',
+                      ].join(' · '),
+                      key: const Key('game-size'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTheme.body(12, color: AppTheme.muted, weight: FontWeight.w600),
+                    ),
                   ),
-                ),
-              ],
+                  if (_reviewText(c) case final text?)
+                    // The review status comes first; the size of the game
+                    // gives way on a narrow screen.
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: box.maxWidth * 0.5),
+                      child: Text(
+                        text,
+                        key: const Key('review-status'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTheme.body(12, color: AppTheme.ink, weight: FontWeight.w700),
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
+          if (c.engineOn || (c.review?.done ?? 0) > 0) const EvalGraph(),
           Expanded(
             child: c.hasMoves
                 ? const SingleChildScrollView(key: Key('notation'), child: MoveTreeView())
@@ -66,6 +84,20 @@ class GamePanel extends StatelessWidget {
         ],
       ),
     );
+  }
+
+  /// «разбор 40 %» while the background review runs, «точность 87 / 74 %»
+  /// (White / Black) when it is done.
+  static String? _reviewText(AnalysisController c) {
+    final r = c.review;
+    if (r == null || r.total < 3) return null;
+    if (!r.complete) {
+      if (!c.engineOn || !c.settings.gameReview) return null;
+      return 'разбор ${(r.fraction * 100).round()}\u202F%';
+    }
+    final (w, b) = r.accuracy;
+    if (w == null || b == null) return null;
+    return 'точность ${w.round()} / ${b.round()}\u202F%';
   }
 
   /// Full moves of the main line and the number of variations.
@@ -112,6 +144,10 @@ class MoveTreeView extends StatelessWidget {
     final c = context.watch<AnalysisController>();
     if (!c.hasMoves) return const SizedBox.shrink();
     final marked = {for (final m in c.moments ?? const []) ?m.played};
+    // Marks of the background review on the main line moves.
+    final judged = <MoveNode, MoveJudgement>{
+      for (final m in c.review?.moves ?? const <ReviewedMove>[]) m.node: ?m.judgement,
+    };
     final rootFen = c.rootFen;
     // Paragraphs: the main line between variations (indent 0) and each
     // variation off the main line (indent 1).
@@ -135,6 +171,7 @@ class MoveTreeView extends StatelessWidget {
           depth: depth,
           current: identical(n, c.current),
           marked: marked.contains(n),
+          judged: judged[n],
         ),
       );
     }
@@ -236,6 +273,7 @@ class _MoveToken extends StatefulWidget {
     required this.depth,
     required this.current,
     required this.marked,
+    this.judged,
   });
 
   final MoveNode node;
@@ -243,6 +281,9 @@ class _MoveToken extends StatefulWidget {
   final int depth;
   final bool current;
   final bool marked;
+
+  /// The review's mark, shown when the move has no glyph of its own.
+  final MoveJudgement? judged;
 
   @override
   State<_MoveToken> createState() => _MoveTokenState();
@@ -313,6 +354,16 @@ class _MoveTokenState extends State<_MoveToken> {
                     fontWeight: FontWeight.w800,
                     // ?! and ? stay orange on the blue pill, like in print.
                     color: current && nag != 6 && nag != 2 ? Colors.white : AppTheme.nagColor(nag),
+                  ),
+                )
+              else if (widget.judged case final j?)
+                // The engine's mark: lighter than a glyph of the game.
+                TextSpan(
+                  text: j.glyph,
+                  style: TextStyle(
+                    fontSize: size - 1,
+                    fontWeight: FontWeight.w600,
+                    color: current ? Colors.white : AppTheme.nagColor(j.nag).withValues(alpha: 0.85),
                   ),
                 ),
             ],
