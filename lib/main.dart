@@ -31,7 +31,14 @@ Future<void> main() async {
   final models = ModelManager(ModelDownloader(directory: getApplicationSupportDirectory));
   await models.refresh();
 
-  final llm = LlmRegistry(settings: settings, keyStore: keyStore, models: models);
+  final llm = LlmRegistry(
+    settings: settings,
+    keyStore: keyStore,
+    models: models,
+    // The on-device model keeps what it has read of its long instructions
+    // here (removed when the model is unloaded).
+    prefixDir: getTemporaryDirectory,
+  );
   final maia = MaiaManager(store: MaiaStore(directory: getApplicationSupportDirectory), settings: settings);
   await maia.refresh();
   // Positions searched before (in any mode, before a restart) are not

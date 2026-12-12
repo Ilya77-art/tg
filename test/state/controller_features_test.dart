@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:chess_lens/core/engine/engine_models.dart';
@@ -7,6 +9,7 @@ import 'package:chess_lens/core/engine/uci_parser.dart';
 import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/llm/model_downloader.dart';
+import 'package:chess_lens/core/matching/scenario_matcher_service.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/search/targeted_search.dart';
 import 'package:chess_lens/core/search/move_facts.dart';
@@ -324,6 +327,88 @@ void main() {
       c.dispose();
     });
 
+    test("the cards are shown at once; the model's titles replace them when ready", () async {
+      var firstId = 0;
+      final model = _GatedModel(
+        isLocal: true,
+        jsonFor: (schema, user) {
+          final keys = (schema['properties']! as Map).keys.toSet();
+          if (keys.contains('matches')) {
+            return jsonEncode({
+              'matches': [
+                {
+                  'line_id': firstId,
+                  'relevance_score': 95,
+                  'title': 'Удар по пункту f7 ради атаки',
+                  'explanation': 'Белые отдают слона, чтобы выманить короля в центр.',
+                },
+              ],
+            });
+          }
+          return '{"meaning":"","avoid":"","file":"","candidate_moves":[]}';
+        },
+      );
+      final (c, _, _) = await _controller(model: model);
+      c.loadFen(evansFen);
+      final done = c.search('жертва фигуры');
+      for (var i = 0; i < 200 && !c.refining; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(c.refining, isTrue, reason: 'the model is still writing');
+      expect(c.searching, isFalse, reason: 'the progress card gives way to the cards');
+      final draft = c.outcome!;
+      expect(draft.matches, isNotEmpty);
+      expect(draft.providerName, ScenarioMatcherService.heuristicProviderName);
+      expect(draft.examined, contains('Bxf7+'), reason: 'the draft carries what Stockfish examined');
+      firstId = draft.matches.first.lineId;
+      model.gate.complete();
+      await done;
+      expect(c.refining, isFalse);
+      expect(c.outcome!.providerName, model.name);
+      expect(c.outcome!.matches.first.title, 'Удар по пункту f7 ради атаки');
+      expect(c.outcome!.examined, contains('Bxf7+'));
+
+      // A new search drops the refinement of the old one.
+      final gated = _GatedModel(isLocal: true, jsonFor: model.jsonFor);
+      final (c2, _, _) = await _controller(model: gated);
+      c2.loadFen(evansFen);
+      unawaited(c2.search('жертва фигуры'));
+      for (var i = 0; i < 200 && !c2.refining; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(c2.refining, isTrue);
+      c2.cancelSearch();
+      expect(c2.refining, isFalse);
+      expect(c2.outcome, isNotNull, reason: 'the quick ranking stays');
+      gated.gate.complete();
+      c.dispose();
+      c2.dispose();
+    });
+
+    test('a search in the position under analysis takes that analysis over', () async {
+      final (c, transport, _) = await _controller();
+      c.loadFen(evansFen);
+      transport.holdSearch = true;
+      unawaited(c.analyse());
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(c.analysing, isTrue);
+      transport.holdSearch = false;
+      final done = c.search('жертва фигуры');
+      for (var i = 0; i < 20; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(transport.sent, isNot(contains('stop')), reason: 'the running analysis is not started over');
+      transport.finish();
+      await done;
+      expect(c.searchError, isNull);
+      expect(c.outcome!.examined, contains('Bxf7+'));
+      final plain = transport.sent.where((s) => s.startsWith('go') && !s.contains('searchmoves'));
+      expect(plain, hasLength(1), reason: '${transport.sent}');
+      c.dispose();
+    });
+
     test('an on-device model only restates the query: no second round', () async {
       final model = FakeLlmProvider(
         isLocal: true,
@@ -481,4 +566,24 @@ void main() {
       c.dispose();
     });
   });
+}
+
+/// Holds the ranking answer back until [gate] opens, like an on-device
+/// model that takes a minute.
+class _GatedModel extends FakeLlmProvider {
+  _GatedModel({super.jsonFor, super.isLocal});
+
+  final gate = Completer<void>();
+
+  @override
+  Future<String> generateJson({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    int maxTokens = 1200,
+    CancelToken? cancel,
+  }) async {
+    if ((schema['properties']! as Map).containsKey('matches')) await gate.future;
+    return super.generateJson(system: system, user: user, schema: schema, maxTokens: maxTokens, cancel: cancel);
+  }
 }

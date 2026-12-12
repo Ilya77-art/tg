@@ -696,19 +696,61 @@ class AnalysisController extends ChangeNotifier {
   /// Runs a MultiPV search on the current position (if not cached).
   Future<void> analyse() => _analyse();
 
-  Future<_CachedAnalysis?> _analyse({CancelToken? token, void Function(double)? onFraction}) async {
+  /// The analysis under way: a search in the same position with the same
+  /// settings waits for it instead of starting Stockfish over.
+  ({String key, CancelToken token, Future<_CachedAnalysis?> future, List<void Function(double)> fractions})?
+  _inflight;
+
+  Future<_CachedAnalysis?> _analyse({CancelToken? token, void Function(double)? onFraction}) {
     final target = fen;
     final config = settings.engineConfig;
+    final key = _key(target, config);
     final fresh = _freshFens.remove(target);
-    final cached = fresh ? null : _cache[_key(target, config)];
+    final cached = fresh ? null : _cache[key];
     if (cached != null && !cached.result.cancelled) {
       _liveLines = cached.lines;
       notifyListeners();
-      return cached;
+      return Future.value(cached);
+    }
+    final running = _inflight;
+    if (!fresh && running != null && running.key == key && !running.token.isCancelled) {
+      if (onFraction != null) running.fractions.add(onFraction);
+      return token == null ? running.future : _until(running.future, token);
     }
     _analysisToken?.cancel();
     _reviewToken?.cancel();
     final t = token ?? CancelToken();
+    final fractions = [?onFraction];
+    final future = _runAnalysis(target, config, t, fresh, fractions);
+    _inflight = (key: key, token: t, future: future, fractions: fractions);
+    return future;
+  }
+
+  /// [future], or null as soon as [token] is cancelled: the caller stops
+  /// waiting, the analysis it joined goes on.
+  static Future<T?> _until<T>(Future<T?> future, CancelToken token) {
+    final done = Completer<T?>();
+    token.onCancel(() {
+      if (!done.isCompleted) done.complete(null);
+    });
+    future.then(
+      (v) {
+        if (!done.isCompleted) done.complete(v);
+      },
+      onError: (Object e, StackTrace st) {
+        if (!done.isCompleted) done.completeError(e, st);
+      },
+    );
+    return done.future;
+  }
+
+  Future<_CachedAnalysis?> _runAnalysis(
+    String target,
+    EngineConfig config,
+    CancelToken t,
+    bool fresh,
+    List<void Function(double)> fractions,
+  ) async {
     _analysisToken = t;
     _analysing = true;
     _engineError = null;
@@ -733,7 +775,11 @@ class AnalysisController extends ChangeNotifier {
         onProgress: (p) {
           _onProgress(p);
           final d = p.targetDepth;
-          if (onFraction != null && d != null && d > 0) onFraction(p.depth / d);
+          if (d != null && d > 0) {
+            for (final f in List.of(fractions)) {
+              f(p.depth / d);
+            }
+          }
         },
         cancel: t,
         fresh: fresh,
@@ -746,7 +792,9 @@ class AnalysisController extends ChangeNotifier {
         );
         if (fen == target) _liveLines = entry.lines;
         _recordReview(entry.result);
-        onFraction?.call(1);
+        for (final f in List.of(fractions)) {
+          f(1);
+        }
         return entry;
       }
       if (r.terminal != null) {
@@ -766,6 +814,7 @@ class AnalysisController extends ChangeNotifier {
         _analysing = false;
         _analysisToken = null;
       }
+      if (identical(_inflight?.token, t)) _inflight = null;
       notifyListeners();
     }
   }
@@ -1157,6 +1206,9 @@ class AnalysisController extends ChangeNotifier {
       _steps = const ['Инструмент'];
       _phase = SearchPhase.ranking;
       _setProgress(0.02, 'Модель выбирает инструмент');
+      // Stockfish starts on the position while the (cloud) model picks the
+      // tool: the search for lines then takes this analysis over.
+      unawaited(_analyse());
       try {
         route = await agent.route(q, _agentContext(q, target), cancel: token);
       } on LlmException {
@@ -1328,6 +1380,10 @@ class AnalysisController extends ChangeNotifier {
   /// also drops a piece): when none of the exact lines is good enough to
   /// show, the closest of all lines are shown instead, marked as not exact,
   /// rather than nothing.
+  ///
+  /// With a language model, [onDraft] first gets the deterministic ranking,
+  /// which takes milliseconds, so the cards can be shown while the model
+  /// (a minute or more on a phone's CPU) writes titles and explanations.
   Future<(MatchOutcome, bool?)> _matchExactFirst({
     required String query,
     required PositionContext context,
@@ -1335,22 +1391,51 @@ class AnalysisController extends ChangeNotifier {
     required List<LineProfile> all,
     required CancelToken token,
     List<QueryIntent>? intents,
+    void Function(MatchOutcome out, bool? exact)? onDraft,
   }) async {
-    Future<MatchOutcome> run(List<LineProfile> pool) => _matcher.match(
-      query: query,
-      context: context,
-      profiles: pool,
-      provider: llm.current,
-      cancel: token,
-      intents: intents,
-    );
-    if (exact == null || exact.isEmpty) return (await run(all), exact == null ? null : false);
-    final out = await run([
-      for (final p in all)
-        if (exact.contains(p.lineId)) p,
-    ]);
-    if (out.matches.isNotEmpty || token.isCancelled) return (out, true);
-    return (await run(all), false);
+    final matcher = _matcher;
+    Future<(MatchOutcome, bool?)> pass(LlmProvider? provider) async {
+      Future<MatchOutcome> run(List<LineProfile> pool) => matcher.match(
+        query: query,
+        context: context,
+        profiles: pool,
+        provider: provider,
+        cancel: token,
+        intents: intents,
+      );
+      if (exact == null || exact.isEmpty) return (await run(all), exact == null ? null : false);
+      final out = await run([
+        for (final p in all)
+          if (exact.contains(p.lineId)) p,
+      ]);
+      if (out.matches.isNotEmpty || token.isCancelled) return (out, true);
+      return (await run(all), false);
+    }
+
+    final provider = llm.current;
+    if (provider != null && onDraft != null) {
+      final draft = await pass(null);
+      if (token.isCancelled) return draft;
+      onDraft(draft.$1, draft.$2);
+    }
+    return pass(provider);
+  }
+
+  /// The search whose cards are shown while the model is still writing
+  /// their titles and explanations.
+  CancelToken? _refineToken;
+
+  /// Whether the cards shown are the quick ranking and the model's text is
+  /// on its way.
+  bool get refining => _refineToken != null && identical(_refineToken, _searchToken);
+
+  /// Shows [out] as the result of the search [token] while the model
+  /// refines it.
+  void _showDraft(CancelToken token, MatchOutcome out) {
+    _outcome = out;
+    _phase = SearchPhase.done;
+    _refineToken = token;
+    notifyListeners();
   }
 
   Future<void> _searchEngine(String q) async {
@@ -1420,16 +1505,7 @@ class AnalysisController extends ChangeNotifier {
       _phase = SearchPhase.ranking;
       _step = engineSteps.length - 1;
       _setProgress(0.95, 'Модель объясняет варианты');
-      final (out, isExact) = await _matchExactFirst(
-        query: q,
-        context: ctx,
-        exact: exact,
-        all: r.profiles,
-        token: token,
-        intents: r.plan.intents,
-      );
-      if (stale()) return;
-      _outcome = out.withSearch(
+      MatchOutcome finish(MatchOutcome out, bool? isExact) => out.withSearch(
         exact: isExact,
         examined: r.examined,
         plannedByModel: r.plan.fromLlm,
@@ -1437,6 +1513,19 @@ class AnalysisController extends ChangeNotifier {
         planMeaning: r.plan.meaning,
         rethought: r.rethought,
       );
+      final (out, isExact) = await _matchExactFirst(
+        query: q,
+        context: ctx,
+        exact: exact,
+        all: r.profiles,
+        token: token,
+        intents: r.plan.intents,
+        onDraft: (o, e) {
+          if (!stale()) _showDraft(token, finish(o, e));
+        },
+      );
+      if (stale()) return;
+      _outcome = finish(out, isExact);
       _phase = SearchPhase.done;
     } on SearchCancelled {
       return;
@@ -1555,6 +1644,9 @@ class AnalysisController extends ChangeNotifier {
         exact: exact,
         all: _profiles,
         token: token,
+        onDraft: (o, e) {
+          if (!stale()) _showDraft(token, o.withSearch(exact: e));
+        },
       );
       if (stale()) return;
       _outcome = out.withSearch(exact: isExact);

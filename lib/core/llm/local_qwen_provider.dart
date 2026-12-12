@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:llamadart/llamadart.dart';
 
@@ -14,12 +15,18 @@ import 'qwen_model_catalog.dart';
 ///   schema (`responseFormat: json_schema`), so even a small model cannot
 ///   produce syntactically invalid JSON;
 /// * the model is loaded lazily on first use and kept in memory until
-///   [unload] / [dispose] (e.g. when the user switches to Gemini).
+///   [unload] / [dispose] (e.g. when the user switches to Gemini);
+/// * the context after each long system prompt is kept in a file
+///   ([prefixDir]): a search asks for a plan, a ranking and explanations,
+///   each with its own system prompt, and llama.cpp reuses only the start
+///   of the prompt it has just read, so each switch made the model read a
+///   thousand tokens again (about half a minute on a 4-core CPU).
 class LocalQwenProvider implements LlmProvider {
   LocalQwenProvider({
     required this.spec,
     required this.modelPath,
     this.contextSize = 6144,
+    this.prefixDir,
   });
 
   final QwenModelSpec spec;
@@ -27,6 +34,19 @@ class LocalQwenProvider implements LlmProvider {
   /// Returns the path of the downloaded GGUF or `null` if not installed.
   final Future<String?> Function() modelPath;
   final int contextSize;
+
+  /// A directory for the kept contexts (`null`: none are kept).
+  final Future<Directory?> Function()? prefixDir;
+
+  /// System prompts shorter than this are cheaper to read again than to
+  /// load from a file.
+  static const prefixMinChars = 1200;
+
+  /// The file with the context after each system prompt.
+  final Map<String, String> _prefixFiles = {};
+
+  /// The system prompt the context now starts with, if known.
+  String? _contextSystem;
 
   LlamaEngine? _engine;
   String? _loadedPath;
@@ -76,6 +96,7 @@ class LocalQwenProvider implements LlmProvider {
       );
       _engine = engine;
       _loadedPath = path;
+      await _sweep();
       return engine;
     } on LlamaException catch (e) {
       throw LlmException(LlmErrorKind.modelLoad, 'Не удалось загрузить модель: ${e.toString()}');
@@ -162,17 +183,17 @@ class LocalQwenProvider implements LlmProvider {
     }
     cancel?.onCancel(engine.cancelGeneration);
     try {
+      await _enterPrefix(engine, system, responseFormat);
+      _contextSystem = null;
       final text = await engine
           .create(
-            [
-              LlamaChatMessage.fromText(role: LlamaChatRole.system, text: system),
-              LlamaChatMessage.fromText(role: LlamaChatRole.user, text: user),
-            ],
+            _messages(system, user),
             params: params,
             responseFormat: responseFormat,
             enableThinking: false,
           )
           .text();
+      _contextSystem = system;
       if (cancel?.isCancelled ?? false) {
         throw const LlmException(LlmErrorKind.cancelled, 'Запрос отменён');
       }
@@ -184,10 +205,93 @@ class LocalQwenProvider implements LlmProvider {
     }
   }
 
+  static List<LlamaChatMessage> _messages(String system, String user) => [
+    LlamaChatMessage.fromText(role: LlamaChatRole.system, text: system),
+    LlamaChatMessage.fromText(role: LlamaChatRole.user, text: user),
+  ];
+
+  /// Makes the context start with [system]: as it is, from its file, or,
+  /// the first time, by reading the prompt once with a one-token answer and
+  /// keeping the result in a file. Any failure leaves llama.cpp to read the
+  /// prompt as usual.
+  Future<void> _enterPrefix(LlamaEngine engine, String system, Map<String, dynamic>? responseFormat) async {
+    if (_contextSystem == system || system.length < prefixMinChars) return;
+    if (!engine.supportsStatePersistence) return;
+    final kept = _prefixFiles[system];
+    if (kept != null) {
+      _contextSystem = null;
+      try {
+        await engine.stateLoadFile(kept, tokenCapacity: contextSize);
+        _contextSystem = system;
+      } catch (_) {
+        _prefixFiles.remove(system);
+        _delete(kept);
+      }
+      return;
+    }
+    final dir = await prefixDir?.call();
+    if (dir == null) return;
+    try {
+      // The tokens of the system prompt: where the prompts for two
+      // different user messages part.
+      Future<List<int>> tokens(String user) async => engine.tokenize(
+        (await engine.chatTemplate(_messages(system, user), enableThinking: false, responseFormat: responseFormat))
+            .prompt,
+      );
+      final a = await tokens('a');
+      final b = await tokens('b');
+      var n = 0;
+      while (n < a.length && n < b.length && a[n] == b[n]) {
+        n++;
+      }
+      if (n < 32) return;
+      _contextSystem = null;
+      await engine
+          .create(
+            _messages(system, 'a'),
+            params: const GenerationParams(maxTokens: 1, temp: 0),
+            enableThinking: false,
+          )
+          .text();
+      final path = '${dir.path}/llm-prefix-${system.hashCode.toUnsigned(32)}-${_prefixFiles.length}.kv';
+      if (await engine.stateSaveFile(path, tokens: a.sublist(0, n))) {
+        _prefixFiles[system] = path;
+        _contextSystem = system;
+      }
+    } catch (_) {
+      // Kept contexts only save time.
+    }
+  }
+
+  /// Removes contexts kept by an earlier run that ended without [unload].
+  Future<void> _sweep() async {
+    try {
+      final dir = await prefixDir?.call();
+      if (dir == null || !dir.existsSync()) return;
+      for (final f in dir.listSync().whereType<File>()) {
+        final name = f.uri.pathSegments.last;
+        if (name.startsWith('llm-prefix-') && name.endsWith('.kv') && !_prefixFiles.containsValue(f.path)) {
+          _delete(f.path);
+        }
+      }
+    } catch (_) {}
+  }
+
+  static void _delete(String path) {
+    try {
+      File(path).deleteSync();
+    } catch (_) {}
+  }
+
   Future<void> unload() async {
     final e = _engine;
     _engine = null;
     _loadedPath = null;
+    _contextSystem = null;
+    for (final path in _prefixFiles.values) {
+      _delete(path);
+    }
+    _prefixFiles.clear();
     await e?.dispose();
   }
 

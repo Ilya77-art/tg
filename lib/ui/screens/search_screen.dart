@@ -528,6 +528,14 @@ class _Results extends StatelessWidget {
           SliverToBoxAdapter(
             child: AgentAnswerCard(answer: c.agentAnswer, loading: c.answering),
           ),
+        if (c.refining)
+          SliverToBoxAdapter(
+            child: InfoBanner(
+              key: const Key('refining-note'),
+              color: AppTheme.blue,
+              text: 'Варианты подобраны по признакам; модель пишет названия и пояснения — карточки обновятся сами.',
+            ),
+          ),
         if (outcome?.fallbackReason != null)
           SliverToBoxAdapter(
             child: InfoBanner(

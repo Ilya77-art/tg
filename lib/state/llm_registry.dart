@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 
 import '../core/llm/gemini_provider.dart';
@@ -19,9 +21,11 @@ class LlmRegistry extends ChangeNotifier {
     LlmProvider Function(QwenModelSpec spec)? localFactory,
     LlmProvider Function(String model)? geminiFactory,
     LlmProvider Function(String model)? reasoningFactory,
+    Future<Directory?> Function()? prefixDir,
   }) {
     _localFactory =
-        localFactory ?? (spec) => LocalQwenProvider(spec: spec, modelPath: () => models.installedPath(spec));
+        localFactory ??
+        (spec) => LocalQwenProvider(spec: spec, modelPath: () => models.installedPath(spec), prefixDir: prefixDir);
     _geminiFactory = geminiFactory ?? (model) => GeminiProvider(apiKey: keyStore.readGeminiKey, model: model);
     _reasoningFactory =
         reasoningFactory ?? (model) => GeminiProvider(apiKey: keyStore.readGeminiKey, model: model, thinking: true);

@@ -90,6 +90,13 @@ class FakeUciTransport implements UciTransport {
     }
   }
 
+  /// Ends a held search as if Stockfish had reached its depth.
+  void finish() {
+    if (!_searching) return;
+    _searching = false;
+    _emit('bestmove ${_firstMove(_lastLines)}');
+  }
+
   String _firstMove(List<String> lines) {
     for (final l in lines) {
       final i = l.indexOf(' pv ');

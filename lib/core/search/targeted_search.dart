@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:dartchess/dartchess.dart';
@@ -86,6 +87,7 @@ class TargetedSearch {
     this.probeLimit = 4,
     this.wantExact = 2,
     this.rethink,
+    this.overlapBaseline,
   });
 
   final EngineAnalyse analyse;
@@ -106,6 +108,19 @@ class TargetedSearch {
   /// (`test/e2e/rethink_e2e_test.dart`), the round cost about 23 s a search
   /// and none of the 16 moves it added gave a matching line.
   final bool? rethink;
+
+  /// Whether Stockfish computes its own best lines while the model reads
+  /// the query: neither needs the other. By default it does, except with
+  /// an on-device model on a phone with too few cores for both (see
+  /// [overlapsWith]).
+  final bool? overlapBaseline;
+
+  /// Whether the baseline overlaps the model's reading for [provider] on
+  /// a device with [cores] cores: a cloud model only waits on the network;
+  /// llama.cpp takes up to four cores, and when it has to share them with
+  /// Stockfish both slow down.
+  static bool overlapsWith(LlmProvider? provider, {required int cores, required int engineThreads}) =>
+      provider == null || !provider.isLocal || cores >= 4 + engineThreads;
 
   static const _weights = {
     TargetedStage.plan: (0.0, 0.10),
@@ -165,6 +180,24 @@ class TargetedSearch {
     final moverWhite = pos.turn == Side.white;
     final facts = MoveFactsAnalyzer.all(pos);
 
+    // 2. Baseline (started first): the engine's own best lines, usually
+    // cached. It does not depend on the plan, so Stockfish works while the
+    // model reads the query; its percent is shown once the plan is in.
+    var planned = false;
+    var baseFraction = 0.0;
+    void onBase(double f) {
+      baseFraction = f;
+      if (planned) report(TargetedStage.baseline, f);
+    }
+
+    final overlap =
+        overlapBaseline ??
+        overlapsWith(provider, cores: Platform.numberOfProcessors, engineThreads: config.threads);
+    final early = overlap ? baseline(onBase) : null;
+    // If Stockfish fails while the model is still reading, the error comes
+    // when the baseline is awaited, not as an uncaught one.
+    early?.ignore();
+
     // 1. Plan: rules + the model's reading of the query. The model gives no
     // progress of its own, so the percent creeps on towards the end of the
     // stage meanwhile (a local model takes tens of seconds).
@@ -197,9 +230,9 @@ class TargetedSearch {
     onPlan?.call(plan);
     report(TargetedStage.plan, 1);
 
-    // 2. Baseline: the engine's own best lines (usually cached).
-    report(TargetedStage.baseline, 0);
-    final base = await baseline((f) => report(TargetedStage.baseline, f));
+    planned = true;
+    report(TargetedStage.baseline, baseFraction);
+    final base = await (early ?? baseline(onBase));
     checkCancel();
     if (base.isEmpty) throw const EngineUnavailable();
     final best = base.first.score;
