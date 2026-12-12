@@ -141,14 +141,18 @@ class StockfishService {
   /// Calling [analyse] again (or cancelling [cancel]) stops this search;
   /// the future then completes with the lines found so far and
   /// `cancelled == true`.
+  ///
+  /// With [fresh] the remembered searches are not asked: the position is
+  /// searched anew (and the new search is remembered instead).
   Future<AnalysisResult> analyse(
     String fen,
     EngineConfig config, {
     void Function(AnalysisProgress progress)? onProgress,
     CancelToken? cancel,
+    bool fresh = false,
   }) {
     _active?.requestStop();
-    final hit = cache?.lookup(fen, config);
+    final hit = fresh ? null : cache?.lookup(fen, config);
     if (hit != null) {
       onProgress?.call(AnalysisProgress(fen: fen, depth: hit.depth, targetDepth: config.depth, lines: hit.lines));
       return Future.value(hit);
@@ -161,6 +165,19 @@ class StockfishService {
 
   /// Stops the running search, if any.
   void stop() => _active?.requestStop();
+
+  /// A new game: stops the running search and clears Stockfish's hash
+  /// (`ucinewgame`), so that nothing of the previous game steers the next
+  /// searches. Queued like a search.
+  Future<void> newGame() {
+    _active?.requestStop();
+    return _enqueue(() async {
+      if (_disposed) return;
+      await ensureReady();
+      _transport.send('ucinewgame');
+      await _isReady();
+    });
+  }
 
   Future<AnalysisResult> _search(
     String fen,

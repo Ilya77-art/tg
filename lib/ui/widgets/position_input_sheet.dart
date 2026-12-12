@@ -50,12 +50,11 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
     super.dispose();
   }
 
-  void _load() {
+  /// A completely new analysis of what was pasted (see
+  /// [AnalysisController.startNewAnalysis]).
+  void _start([String? input]) {
     final c = context.read<AnalysisController>();
-    final input = _text.text.trim();
-    if (input.isEmpty) return;
-    final looksLikeFen = RegExp(r'^[1-8pnbrqkPNBRQK/]+\s+[wb]\b').hasMatch(input);
-    final err = looksLikeFen ? c.loadFen(input) : c.loadPgn(input);
+    final err = c.startNewAnalysis(input ?? _text.text);
     if (err != null) {
       setState(() => _error = err);
     } else {
@@ -85,7 +84,12 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
                 icon: const Icon(Icons.content_paste),
                 onPressed: () async {
                   final data = await Clipboard.getData(Clipboard.kTextPlain);
-                  if (data?.text != null) _text.text = data!.text!;
+                  final text = data?.text;
+                  if (text == null || !mounted) return;
+                  setState(() {
+                    _text.text = text;
+                    _error = null;
+                  });
                 },
               ),
             ),
@@ -98,10 +102,7 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
               for (final e in _samples.entries)
                 ActionChip(
                   label: Text(e.key),
-                  onPressed: () {
-                    c.loadFen(e.value);
-                    Navigator.of(context).pop();
-                  },
+                  onPressed: () => _start(e.value),
                 ),
             ],
           ),
@@ -129,7 +130,20 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
             ],
           ),
           const SizedBox(height: 4),
-          FilledButton(key: const Key('load-position'), onPressed: _load, child: const Text('Загрузить')),
+          FilledButton.icon(
+            key: const Key('load-position'),
+            onPressed: _start,
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Начать новый анализ'),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              'Прежняя партия, результаты поиска и память движка сбрасываются; вернуть партию можно кнопкой «Отменить».',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         ],
       ),
     );

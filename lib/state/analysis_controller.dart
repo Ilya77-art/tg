@@ -533,6 +533,68 @@ class AnalysisController extends ChangeNotifier {
     }
   }
 
+  /// Whether [input] is a FEN rather than a PGN: its first word is a board
+  /// with eight ranks.
+  static bool looksLikeFen(String input) {
+    final first = input.trim().split(RegExp(r'\s+')).first;
+    return RegExp(r'^[1-8pnbrqkPNBRQK]+(/[1-8pnbrqkPNBRQK]+){7}$').hasMatch(first);
+  }
+
+  /// A completely new analysis of a pasted FEN or PGN: nothing of the
+  /// previous one stays — results, the query, the review of the previous
+  /// game, remembered lines, the chances on screen, Stockfish's hash — and
+  /// the engine searches the new position afresh instead of answering from
+  /// its memory. The previous game can still be brought back with
+  /// «Отменить». Returns an error message, or `null`.
+  String? startNewAnalysis(String input) {
+    final text = input.trim();
+    if (text.isEmpty) return 'Вставьте FEN или PGN';
+    final GameTree t;
+    try {
+      if (looksLikeFen(text)) {
+        t = GameTree(Chess.fromSetup(Setup.parseFen(text.split(RegExp(r'[\r\n]')).first.trim())).fen);
+      } else {
+        t = GameTree.fromPgn(text, strict: true);
+      }
+    } on PositionSetupException catch (e) {
+      return 'Некорректный FEN: ${e.cause.name}';
+    } on FormatException catch (e) {
+      return e.message;
+    } catch (e) {
+      return looksLikeFen(text) ? 'Некорректный FEN: $e' : 'Не удалось прочитать PGN: $e';
+    }
+    if (hasMoves) _remember('Начат новый анализ');
+
+    // Everything that belongs to the previous analysis.
+    _analysisToken?.cancel();
+    _reviewToken?.cancel();
+    _reviewToken = null;
+    _cache.clear();
+    _cacheOrder.clear();
+    _reviewEvals.clear();
+    _reviewTried.clear();
+    _reviewVersion++;
+    _heldWdl = null;
+    _heldScore = null;
+    _played = null;
+    _tb = null;
+    _humanNow = null;
+    _query = '';
+    _scope = SearchScope.engine;
+    _filters = ResultFilters.none;
+    // A game opens at its end, as with «Загрузить».
+    final atEnd = t.root.children.isNotEmpty;
+    _freshFens
+      ..clear()
+      ..add(atEnd ? t.endOfLine(t.root).fen : t.rootFen);
+    unawaited(engine.newGame());
+    _setTree(t, atEnd: atEnd);
+    return null;
+  }
+
+  /// Positions the next search must compute anew (see [startNewAnalysis]).
+  final Set<String> _freshFens = {};
+
   void _setTree(GameTree t, {bool atEnd = false}) {
     _scanToken?.cancel();
     _tree = t;
@@ -637,7 +699,8 @@ class AnalysisController extends ChangeNotifier {
   Future<_CachedAnalysis?> _analyse({CancelToken? token, void Function(double)? onFraction}) async {
     final target = fen;
     final config = settings.engineConfig;
-    final cached = _cache[_key(target, config)];
+    final fresh = _freshFens.remove(target);
+    final cached = fresh ? null : _cache[_key(target, config)];
     if (cached != null && !cached.result.cancelled) {
       _liveLines = cached.lines;
       notifyListeners();
@@ -673,6 +736,7 @@ class AnalysisController extends ChangeNotifier {
           if (onFraction != null && d != null && d > 0) onFraction(p.depth / d);
         },
         cancel: t,
+        fresh: fresh,
       );
       final c = cloud;
       if (c != null) {
@@ -807,6 +871,9 @@ class AnalysisController extends ChangeNotifier {
 
   @override
   void notifyListeners() {
+    // A search that finishes after the controller is gone has no one to
+    // tell.
+    if (_disposed) return;
     super.notifyListeners();
     _scheduleReview();
   }

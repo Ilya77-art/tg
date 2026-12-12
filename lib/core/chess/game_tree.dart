@@ -185,17 +185,29 @@ class GameTree {
   // ------------------------------------------------------------------ PGN
 
   /// Parses a PGN with variations, comments and NAGs.
-  static GameTree fromPgn(String pgn) {
+  ///
+  /// A move that cannot be played drops its branch. With [strict] (a game
+  /// the user has just pasted) a main line move that cannot be played is an
+  /// error naming it, and so is a text with no moves and no position: it is
+  /// neither a game nor a position.
+  static GameTree fromPgn(String pgn, {bool strict = false}) {
     final game = PgnGame.parsePgn(pgn);
     final start = PgnGame.startingPosition(game.headers);
     final tree = GameTree(start.fen);
     for (final e in game.headers.entries) {
       if (e.key != 'FEN' && e.key != 'SetUp') tree.headers[e.key] = e.value;
     }
-    void walk(PgnNode<PgnNodeData> src, MoveNode dst) {
-      for (final child in src.children) {
+    if (strict && game.moves.children.isEmpty && !game.headers.containsKey('FEN')) {
+      throw const FormatException('Не похоже ни на FEN, ни на PGN');
+    }
+    void walk(PgnNode<PgnNodeData> src, MoveNode dst, {required bool main}) {
+      for (final (i, child) in src.children.indexed) {
         final pos = tree.positionAt(dst);
         final move = pos.parseSan(child.data.san);
+        if (move == null && strict && main && i == 0) {
+          final no = '${pos.fullmoves}${pos.turn == Side.white ? '.' : '...'}';
+          throw FormatException('Ход $no ${child.data.san} невозможен в этой позиции — проверьте PGN');
+        }
         if (move == null) continue;
         final node = tree.addMove(dst, move);
         if (node == null) continue;
@@ -207,11 +219,11 @@ class GameTree {
         for (final nag in child.data.nags ?? const <int>[]) {
           if (!node.nags.contains(nag)) node.nags.add(nag);
         }
-        walk(child, node);
+        walk(child, node, main: main && i == 0);
       }
     }
 
-    walk(game.moves, tree.root);
+    walk(game.moves, tree.root, main: true);
     if (tree.root.children.isEmpty && game.moves.children.isNotEmpty) {
       throw FormatException('Не удалось разобрать ход «${game.moves.children.first.data.san}»');
     }

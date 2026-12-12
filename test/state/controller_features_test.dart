@@ -405,6 +405,60 @@ void main() {
       c.dispose();
     });
 
+    test('a pasted FEN or PGN starts a completely new analysis', () async {
+      final (c, transport, _) = await _controller();
+      c.setEngineOn(true);
+      c.loadFen(evansFen);
+      await c.analyse();
+      await c.search('жертва фигуры');
+      expect(c.outcome, isNotNull);
+      expect(c.shownWdl, isNotNull);
+      final goes = transport.sent.where((x) => x.startsWith('go ')).length;
+
+      // The same position again: searched anew, after a new game for Stockfish.
+      expect(c.startNewAnalysis(evansFen), isNull);
+      expect(c.outcome, isNull);
+      expect(c.query, isEmpty);
+      expect(c.scope, SearchScope.engine);
+      expect(c.chancesHeld, isFalse, reason: 'no chances of the previous analysis on screen');
+      await c.analyse();
+      for (var i = 0; i < 20 && c.analysing; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      final sent = transport.sent;
+      final newGame = sent.lastIndexOf('ucinewgame');
+      expect(newGame, greaterThanOrEqualTo(0));
+      expect(sent.skip(newGame).where((x) => x.startsWith('go ')), isNotEmpty, reason: 'not answered from memory');
+      expect(sent.where((x) => x.startsWith('go ')).length, greaterThan(goes));
+      expect(c.engineLines, isNotEmpty);
+
+      // A game: it opens at its end; the previous one comes back with «Отменить».
+      expect(c.startNewAnalysis('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *'), isNull);
+      expect(c.current.san, 'Bc5');
+      expect(c.startNewAnalysis('[Event "x"]\n\n1. d4 d5 *'), isNull);
+      expect(c.undoLabel, 'Начат новый анализ');
+      c.undo();
+      expect(c.tree.toPgn(), contains('Bc5'));
+
+      // A board without the rest of the FEN is still a FEN.
+      expect(c.startNewAnalysis('8/R4pk1/6p1/7p/4PP1P/5KP1/2r5/8'), isNull);
+      expect(c.fen, startsWith('8/R4pk1/6p1/7p/4PP1P/5KP1/2r5/8 w'));
+      // No white king.
+      expect(c.startNewAnalysis('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQ1BNR w kq - 0 1'), startsWith('Некорректный FEN'));
+      expect(c.fen, startsWith('8/R4pk1'), reason: 'a failed paste changes nothing');
+      expect(c.startNewAnalysis('просто текст'), 'Не похоже ни на FEN, ни на PGN');
+      // A main line move that cannot be played is named, not cut off silently.
+      expect(
+        c.startNewAnalysis('1. e4 e5 2. Nf3 Nc6 3. Bb5 Qxe4 *'),
+        'Ход 3... Qxe4 невозможен в этой позиции — проверьте PGN',
+      );
+      // A bad move in a side line only drops that line.
+      expect(c.startNewAnalysis('1. e4 e5 (1... Qxe4) 2. Nf3 *'), isNull);
+      expect(c.current.san, 'Nf3');
+      expect(c.startNewAnalysis('  '), 'Вставьте FEN или PGN');
+      c.dispose();
+    });
+
     test('a deleted branch and a replaced game can be brought back', () async {
       final (c, _, _) = await _controller();
       c.loadPgn('1. e4 e5 2. Nf3 (2. f4 exf4) 2... Nc6 *');
