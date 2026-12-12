@@ -176,7 +176,7 @@ abstract final class MoveFactsAnalyzer {
     return out;
   }
 
-  /// Legal moves; promotions only to a queen or a knight.
+  /// All legal promotions, including rook and bishop underpromotions.
   static List<NormalMove> legalMoves(Position pos) {
     final out = <NormalMove>[];
     final lastRank = pos.turn == Side.white ? Rank.eighth : Rank.first;
@@ -186,7 +186,9 @@ abstract final class MoveFactsAnalyzer {
         if (isPawn && to.rank == lastRank) {
           out
             ..add(NormalMove(from: from, to: to, promotion: Role.queen))
-            ..add(NormalMove(from: from, to: to, promotion: Role.knight));
+            ..add(NormalMove(from: from, to: to, promotion: Role.knight))
+            ..add(NormalMove(from: from, to: to, promotion: Role.rook))
+            ..add(NormalMove(from: from, to: to, promotion: Role.bishop));
         } else {
           out.add(NormalMove(from: from, to: to));
         }

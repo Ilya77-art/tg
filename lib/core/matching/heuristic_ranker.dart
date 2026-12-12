@@ -126,7 +126,7 @@ abstract final class HeuristicRanker {
 
     var sum = 0.0, wsum = 0.0;
     final matched = <(QueryIntent, double)>[];
-    for (final i in intents) {
+    for (final i in QueryIntent.bestOf(intents, (i) => intentScore(i, p))) {
       var s = intentScore(i, p).clamp(0.0, 1.0);
       if (i.negated) s = 1 - s;
       sum += s * i.weight;
@@ -149,6 +149,21 @@ abstract final class HeuristicRanker {
       score: score,
       matched: [for (final m in matched) m.$1],
     );
+  }
+
+  /// A nearest match may lack a desired motif, but must never reverse an
+  /// explicit exclusion. Weak suggestions from a model cannot veto a line.
+  static bool allowed(List<QueryIntent> intents, LineProfile p) {
+    for (final i in intents) {
+      if (i.weight < 0.7 || i.alternative != null) continue;
+      if (i.negated) {
+        if (i.id == Intents.simplification && p.material.totalTrades > 0) return false;
+        if (intentScore(i, p) >= 0.5) return false;
+      } else if (i.id == Intents.queensKept && !p.material.queensOnBoardEnd) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// How well [p] satisfies a single (non-negated) intent, 0..1.
@@ -192,7 +207,12 @@ abstract final class HeuristicRanker {
         if (p.hasTag(FeatureTags.kingAttack)) return 0.75 + 0.08 * math.min(3, moverChecks);
         return math.min(0.55, enemyKing.exposure / 10 * 0.6 + moverChecks * 0.1);
       case Intents.mate:
-        return has(FeatureTags.mate);
+        if (!p.hasTag(FeatureTags.mate)) return 0;
+        if (i.arg == null) return 1;
+        // A truncated PV can end before mate. Use the engine distance,
+        // falling back to the played plies only if mate is on the board.
+        final distance = p.score.mate?.abs() ?? (enemyKing.mated ? (p.plies + 1) ~/ 2 : null);
+        return distance != null && distance.toString() == i.arg ? 1 : 0;
       case Intents.initiative:
         return math.min(
           1,
@@ -268,12 +288,24 @@ abstract final class HeuristicRanker {
         if (p.tactics.ofType('fork').any((m) => m.byWhite == mw)) return 1;
         return 0;
       case Intents.checks:
+        if (i.arg == '1') return moverChecks > 0 ? 1 : 0;
         return math.min(1, moverChecks / 2);
       case Intents.castles:
+        if (i.arg != null) {
+          for (var ply = 0; ply < p.sanList.length; ply += 2) {
+            if (p.sanList[ply].replaceAll(RegExp(r'[+#]'), '') == i.arg) return 1;
+          }
+          return 0;
+        }
         if (ownKing.castledInLine) return 1;
         return ownKing.status.startsWith('castled') ? 0.5 : 0;
       case Intents.promotion:
-        return has(FeatureTags.promotion);
+        // The global promotion tag can belong to the opponent.
+        for (var ply = 0; ply < p.uci.length; ply += 2) {
+          final move = p.uci[ply];
+          if (move.length == 5 && (i.arg == null || move[4].toUpperCase() == i.arg)) return 1;
+        }
+        return 0;
       case Intents.bishopPair:
         final pair = p.material.bishopPairEnd;
         return pair == sideName(mw) ? 1 : (pair == 'both' ? 0.5 : 0);

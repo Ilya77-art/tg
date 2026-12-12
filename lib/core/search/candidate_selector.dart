@@ -53,6 +53,7 @@ abstract final class CandidateSelector {
         if (f.sacrifice > 0 && (f.kingZoneHits > 0 || f.check)) s += 0.3;
         return s.clamp(0.0, 1.0);
       case Intents.mate:
+        if (i.arg == '1') return f.san.endsWith('#') ? 1 : 0;
         var s = 0.0;
         if (f.check) s += 0.6;
         s += math.min(0.4, f.kingZoneHits * 0.15);
@@ -93,7 +94,7 @@ abstract final class CandidateSelector {
         if (f.newPassed) return 1;
         return f.passedPush ? 0.8 : 0;
       case Intents.promotion:
-        if (f.promotion) return 1;
+        if (f.promotion) return i.arg == null || f.uci.endsWith(i.arg!.toLowerCase()) ? 1 : 0;
         return f.passedPush ? 0.7 : 0;
       case Intents.queensTraded:
         return f.queenTrade ? 1 : 0;
@@ -110,7 +111,8 @@ abstract final class CandidateSelector {
         if (f.materialGain >= 1) return 1;
         return f.forkTargets >= 2 ? 0.7 : 0;
       case Intents.castles:
-        return f.castle ? 1 : 0;
+        if (!f.castle) return 0;
+        return i.arg == null || f.san.replaceAll(RegExp(r'[+#]'), '') == i.arg ? 1 : 0;
       case Intents.kingWalk:
         if (!f.kingMove) return 0;
         return f.kingToCenter || f.endgame ? 1 : 0.4;
@@ -165,7 +167,7 @@ abstract final class CandidateSelector {
   static double score(List<QueryIntent> intents, MoveFacts f) {
     if (intents.isEmpty) return 0;
     var sum = 0.0, wsum = 0.0;
-    for (final i in intents) {
+    for (final i in QueryIntent.bestOf(intents, (i) => moveRelevance(i, f))) {
       final r = moveRelevance(i, f);
       if (i.negated) {
         sum -= r * i.weight;

@@ -53,10 +53,10 @@ void main() {
       expect(m.sacrificeKind, 'pawn');
     });
 
-    test('promotions are offered as queen and knight only', () {
+    test('all four promotions are offered', () {
       final pos = Chess.fromSetup(Setup.parseFen('8/P5k1/8/8/8/8/6K1/8 w - - 0 1'));
       final promos = MoveFactsAnalyzer.all(pos).where((m) => m.promotion).map((m) => m.san).toSet();
-      expect(promos, {'a8=Q', 'a8=N'});
+      expect(promos, {'a8=Q', 'a8=N', 'a8=R', 'a8=B'});
     });
   });
 

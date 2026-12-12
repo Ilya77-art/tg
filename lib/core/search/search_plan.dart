@@ -152,6 +152,7 @@ abstract final class SearchPlanner {
 
   static String system({required bool compact}) => '''
 Ты переводишь шахматный запрос пользователя в задание для движка Stockfish.
+Различай цель и запрет даже при разговорной формулировке. «Вилка или связка без жертвы» даёт обе темы в meaning и только жертву в avoid. «Выиграть пешку» не означает выиграть партию.
 1. meaning — что пользователь хочет увидеть в варианте: 1–3 коротких стандартных шахматных термина через запятую (как в учебнике: «размен ферзей», «проходная пешка», «форпост», «жертва фигуры»). Только то, что сказано в запросе. Пометки ходов в списке — это не запрос: не переписывай их в meaning. Если ничего шахматного нет — пустая строка.
 2. avoid — термины того, чего пользователь просит избегать, через запятую; обычно пусто.
 3. file — буква вертикали, только если запрос называет вертикаль; иначе пустая строка.
@@ -221,6 +222,7 @@ ${_glossaryWithHints()}
 Примеры:
 «упростить до окончания без ферзей» → {"meaning":"${labelOf(Intents.queensTraded)}, ${labelOf(Intents.endgame)}","avoid":"","file":""}
 «только без авантюр, солидно» → {"meaning":"${labelOf(Intents.quiet)}","avoid":"${labelOf(Intents.sacrifice)}, ${labelOf(Intents.sharp)}","file":""}
+«вилка или связка без жертвы» → {"meaning":"${labelOf(Intents.fork)}, ${labelOf(Intents.pin)}","avoid":"${labelOf(Intents.sacrifice)}","file":""}
 «двойной удар конём» → {"meaning":"${labelOf(Intents.fork)}","avoid":"","file":""}
 «отдать слона, чтобы раскрыть короля» → {"meaning":"${labelOf(Intents.pieceSacrifice)}, ${labelOf(Intents.kingAttack)}","avoid":"","file":""}
 «занять ладьёй линию c» → {"meaning":"${labelOf(Intents.fileOpened)}","avoid":"","file":"c"}
@@ -431,8 +433,8 @@ ${_glossaryWithHints()}
     final weight = rulesUnderstood ? 0.5 : 1.0;
     bool has(String id) => out.any((o) => o.id == id);
     for (final t in themes) {
-      if (has(t)) continue;
-      if (_conflicts(t, rules)) continue;
+      if (has(t) || _conflicts(t, rules)) continue;
+      if (t == Intents.fileOpened && has(Intents.openFile)) continue;
       final arg = t == Intents.openFile ? file : null;
       if (t == Intents.openFile && arg == null) {
         if (!has(Intents.fileOpened)) out.add(QueryIntent(Intents.fileOpened, weight: weight));
@@ -470,6 +472,8 @@ ${_glossaryWithHints()}
   /// way round), or the query asks to avoid it.
   static bool _conflicts(String theme, List<QueryIntent> rules) {
     bool opposite(String a, String b) => _opposites.any((p) => (p.$1 == a && p.$2 == b) || (p.$1 == b && p.$2 == a));
+    // A suggested kind of sacrifice cannot override "без жертв".
+    if (theme.endsWith('_sacrifice') && rules.any((r) => r.negated && r.id == Intents.sacrifice)) return true;
     return rules.any((r) => (!r.negated && opposite(theme, r.id)) || (r.id == theme && r.negated));
   }
 }

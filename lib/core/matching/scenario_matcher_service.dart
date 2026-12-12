@@ -69,6 +69,8 @@ class ScenarioMatcherService {
   }) async {
     final sw = Stopwatch()..start();
     intents ??= QueryIntentParser.parse(query);
+    // Filter before all paths, including fallback, LLM preselection and top-up.
+    profiles = [for (final p in profiles) if (HeuristicRanker.allowed(intents, p)) p];
     final heuristic = HeuristicRanker.rank(intents, profiles);
     final hById = {for (final h in heuristic) h.lineId: h};
     final byId = {for (final p in profiles) p.lineId: p};
@@ -147,8 +149,14 @@ class ScenarioMatcherService {
       // A small local model sometimes rates a line highly that plainly lacks
       // what was asked for (a quiet castling line for "жертва пешки"); when
       // the recognised intents are clearly not met, its vote is capped.
-      if (provider.isLocal && intents.isNotEmpty && h.score < 40) {
+      if (intents.isNotEmpty && h.score < 40) {
         finalScore = finalScore.clamp(0, h.score + 20);
+      }
+      // A positive requirement cannot be satisfied by adhering to a ban
+      // alone. Do not let a confident model displace a verified result.
+      if (intents.any((i) => !i.negated && i.weight >= 0.7) &&
+          !h.matched.any((i) => !i.negated && i.weight >= 0.7)) {
+        finalScore = finalScore.clamp(0, 35);
       }
       final lineSan = p.sanList.toSet();
 

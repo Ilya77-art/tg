@@ -438,14 +438,13 @@ class TargetedSearch {
     ];
   }
 
-  /// Whether [p] satisfies every clear theme of the query.
   /// Whether line [p] has every [hard] theme (and none it must avoid), and
   /// at least one of [anyOf] if given.
   static bool isExact(List<QueryIntent> hard, LineProfile p, {List<QueryIntent> anyOf = const []}) {
     if (hard.isEmpty && anyOf.isEmpty) return false;
     // An outright blunder is not a way to play for an idea.
-    if (p.evalLossCp > 400) return false;
-    for (final i in hard) {
+    if (p.evalLossCp > 400 || !HeuristicRanker.allowed(hard, p)) return false;
+    for (final i in QueryIntent.bestOf(hard, (i) => HeuristicRanker.intentScore(i, p))) {
       final s = HeuristicRanker.intentScore(i, p);
       if (i.negated ? s >= 0.5 : s < 0.6) return false;
     }

@@ -1,0 +1,40 @@
+name: ChessLens search tests and APK
+on:
+  push:
+    branches: [codex/chesslens-search-relevance]
+permissions:
+  contents: read
+concurrency:
+  group: chesslens-search-branch
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - name: Test Flutter app including golden searches
+        run: flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
+      - name: Build a separate ARM64 test application
+        run: |
+          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".searchtest"' android/app/build.gradle.kts
+          sed -i 's/android:label="ChessLens"/android:label="ChessLens Search"/' android/app/src/main/AndroidManifest.xml
+          flutter build apk --release --target-platform android-arm64
+          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Search-arm64.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessLens-Search-arm64
+          path: ChessLens-Search-arm64.apk
+          if-no-files-found: error
+          retention-days: 14

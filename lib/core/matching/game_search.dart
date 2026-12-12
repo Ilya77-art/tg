@@ -126,8 +126,11 @@ class GameSearchService {
           profiles.add(p);
         }
       }
-      final best = HeuristicRanker.rank(intents, profiles).first;
-      if (best.score < minScore || best.matched.isEmpty) continue;
+      final eligible = profiles.where((p) => HeuristicRanker.allowed(intents, p)).toList();
+      final best = HeuristicRanker.rank(intents, eligible).firstOrNull;
+      if (best == null || best.score < minScore || best.matched.isEmpty) continue;
+      // Merely avoiding a sacrifice does not answer "a fork without sacrifices".
+      if (intents.any((i) => !i.negated) && !best.matched.any((i) => !i.negated)) continue;
       final profile = profiles.firstWhere((p) => p.lineId == best.lineId);
       found.add(
         GameMoment(
