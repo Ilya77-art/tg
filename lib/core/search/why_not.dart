@@ -9,6 +9,7 @@ import '../engine/engine_models.dart';
 import '../features/position_delta.dart';
 import '../features/position_feature_extractor.dart';
 import '../features/position_features.dart';
+import '../human/practical.dart' show Discovery;
 import '../neural/maia.dart';
 import 'targeted_search.dart' show EngineAnalyse;
 
@@ -79,6 +80,7 @@ class WhyNotResult {
     required this.delta,
     this.profile,
     this.replySharpness,
+    this.refutationDepth,
   });
 
   final String fen;
@@ -102,6 +104,17 @@ class WhyNotResult {
 
   /// After the move: how forcing the refutation is.
   final Sharpness? replySharpness;
+
+  /// The depth from which Stockfish's refutation stayed its choice: how
+  /// hard the punishment is to find.
+  final int? refutationDepth;
+
+  /// «Опровержение видно с глубины 18 — трудно найти.»
+  String? get refutationDepthText {
+    final d = refutationDepth;
+    if (d == null || isBest || verdict.index < WhyNotVerdict.inaccuracy.index) return null;
+    return 'Опровержение ${Discovery.text(d)}.';
+  }
 
   bool get isBest => verdict == WhyNotVerdict.best;
 
@@ -150,6 +163,7 @@ class WhyNotResult {
     'refutation': refutation,
     'reasons': [for (final r in reasons) r.toJson()],
     'delta': delta.toJson(),
+    if (refutationDepth != null) 'refutation_depth': refutationDepth,
   };
 }
 
@@ -231,6 +245,7 @@ class WhyNotService {
 
     // 3. After the move: is the refutation the only reply?
     Sharpness? sharp;
+    int? refutationDepth;
     if (measureReply && verdict.index >= WhyNotVerdict.inaccuracy.index && line.fens.isNotEmpty) {
       final after = line.fens.first;
       final r = await analyse(
@@ -239,6 +254,10 @@ class WhyNotService {
         cancel: cancel,
       );
       sharp = Sharpness.fromLines(after, r.lines, san: (u) => _san(after, u));
+      // How deep the engine had to look to settle on the refutation.
+      if (line.uci.length > 1 && r.lines.firstOrNull?.pvUci.firstOrNull == line.uci[1]) {
+        refutationDepth = r.bestSince;
+      }
     }
 
     final profiles = extractor.extractAll([best, line]);
@@ -263,6 +282,7 @@ class WhyNotService {
       delta: delta,
       profile: pOwn,
       replySharpness: sharp,
+      refutationDepth: refutationDepth,
     );
   }
 

@@ -487,9 +487,10 @@ void main() {
       await frames(8);
       await shot('plan_human');
     }
+    // Back to the top, where the tree of plans is.
     await tester.drag(
       find.descendant(of: find.byKey(const Key('search-results')), matching: find.byType(Scrollable)).first,
-      const Offset(0, 420),
+      const Offset(0, 3000),
     );
     await frames(12);
     await tester.tap(find.byKey(const Key('plan-branch-0')));

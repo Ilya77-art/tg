@@ -552,6 +552,10 @@ class _Results extends StatelessWidget {
         ],
         if (c.plansResult case final plans? when !c.searching) ...[
           SliverToBoxAdapter(child: PlanTree(result: plans)),
+          if (plans.practicalNote case final note?)
+            SliverToBoxAdapter(
+              child: InfoBanner(key: const Key('plans-practical-note'), color: AppTheme.blue, text: note),
+            ),
           SliverList.builder(
             itemCount: plans.plans.length,
             itemBuilder: (context, i) => PlanCard(plan: plans.plans[i], index: i),

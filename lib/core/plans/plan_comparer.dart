@@ -9,6 +9,8 @@ import '../features/feature_tags.dart';
 import '../features/position_delta.dart';
 import '../features/position_feature_extractor.dart';
 import '../features/position_features.dart';
+import '../human/practical.dart';
+import '../neural/maia.dart' show HumanMoves;
 import '../search/targeted_search.dart' show EngineAnalyse;
 import '../search/why_not.dart' show pawnsText;
 
@@ -42,6 +44,7 @@ class Plan {
     required this.risk,
     this.counterplay,
     this.also = const [],
+    this.practical,
   });
 
   /// «А», «Б», «В», «Г».
@@ -77,6 +80,27 @@ class Plan {
   /// Other first moves that lead to the same plan.
   final List<String> also;
 
+  /// What the plan's first move scores against people of the chosen
+  /// rating, and how deep their right reply hides.
+  final Practical? practical;
+
+  Plan withPractical(Practical? p) => Plan(
+    letter: letter,
+    kind: kind,
+    title: title,
+    idea: idea,
+    line: line,
+    profile: profile,
+    keyMoves: keyMoves,
+    arrows: arrows,
+    keySquares: keySquares,
+    lossCp: lossCp,
+    risk: risk,
+    counterplay: counterplay,
+    also: also,
+    practical: p,
+  );
+
   String get firstMove => keyMoves.isEmpty ? '' : keyMoves.first;
 
   Map<String, Object?> toJson() => {
@@ -91,6 +115,7 @@ class Plan {
     'risk': risk.name,
     if (counterplay != null) 'counterplay': counterplay,
     if (also.isNotEmpty) 'also': also,
+    if (practical != null) 'vs_humans': practical!.toJson(),
   };
 }
 
@@ -107,10 +132,33 @@ class PlanComparison {
 
   bool get white => fen.split(' ')[1] == 'w';
 
+  /// The plan that scores most against people, when it is not the engine's
+  /// first (by two points of score or more).
+  Plan? get practicalBest {
+    final scored = [
+      for (final p in plans)
+        if (p.practical != null) p,
+    ];
+    if (scored.length < 2 || plans.first.practical == null) return null;
+    final top = scored.reduce((a, b) => b.practical!.expected > a.practical!.expected ? b : a);
+    if (identical(top, plans.first)) return null;
+    return top.practical!.expected - plans.first.practical!.expected >= 0.02 ? top : null;
+  }
+
+  /// «Против людей ~1500 больше очков приносит план Б: 71 % против 63 % у плана А.»
+  String? get practicalNote {
+    final b = practicalBest;
+    if (b == null) return null;
+    final a = plans.first;
+    return 'Против людей ~${b.practical!.rating} больше очков приносит план ${b.letter}: '
+        '${Practical.percent(b.practical!.expected)} против ${Practical.percent(a.practical!.expected)} у плана ${a.letter}.';
+  }
+
   Map<String, Object?> toJson() => {
     'side_to_move': white ? 'white' : 'black',
     'plans': [for (final p in plans) p.toJson()],
     if (sharpness != null) 'sharpness': sharpness!.toJson(),
+    if (practicalNote != null) 'vs_humans_note': practicalNote,
   };
 }
 
@@ -127,6 +175,7 @@ class PlanComparer {
     this.candidates = 4,
     this.minPlies = 8,
     this.maxPlies = 12,
+    this.human,
   });
 
   final EngineAnalyse analyse;
@@ -136,11 +185,16 @@ class PlanComparer {
   final int minPlies;
   final int maxPlies;
 
+  /// People's moves (Maia) after the given history of positions: with it,
+  /// each plan is scored against human replies too.
+  final Future<HumanMoves?> Function(List<String> fens)? human;
+
   static const letters = ['А', 'Б', 'В', 'Г'];
 
   Future<PlanComparison> compare(
     String fen, {
     List<EngineLine>? lines,
+    List<String>? history,
     CancelToken? cancel,
     void Function(double fraction, String stage)? onProgress,
   }) async {
@@ -169,11 +223,54 @@ class PlanComparer {
     final validated = [for (final l in full) LineValidator.validate(startFen: fen, line: l, maxPlies: maxPlies)];
     final profiles = extractor.extractAll(validated);
     onProgress?.call(0.9, 'Называю планы');
+    var named = plans(fen, validated, profiles);
+    if (human != null) named = await _vsHumans(fen, named, history, cfg, cancel, onProgress);
     return PlanComparison(
       fen: fen,
-      plans: plans(fen, validated, profiles),
+      plans: named,
       sharpness: Sharpness.fromLines(fen, engine, san: (u) => _san(fen, u)),
     );
+  }
+
+  /// Scores each plan's first move against the replies of people (one
+  /// restricted search per plan).
+  Future<List<Plan>> _vsHumans(
+    String fen,
+    List<Plan> named,
+    List<String>? history,
+    EngineConfig cfg,
+    CancelToken? cancel,
+    void Function(double fraction, String stage)? onProgress,
+  ) async {
+    final past = [...?history];
+    if (past.isEmpty || past.last != fen) past.add(fen);
+    final scorer = PracticalScorer(analyse: analyse);
+    final out = <Plan>[];
+    for (final (i, p) in named.indexed) {
+      if ((cancel?.isCancelled ?? false) || p.line.fens.isEmpty) {
+        out.add(p);
+        continue;
+      }
+      onProgress?.call(0.92 + 0.07 * i / named.length, 'Считаю очки против людей: план ${p.letter}');
+      final after = p.line.fens.first;
+      try {
+        final hm = await human!([...past, after]);
+        final pr = hm == null
+            ? null
+            : await scorer.score(
+                after,
+                hm,
+                cfg.copyWith(multiPv: 1, depth: cfg.depth == null ? null : math.max(12, cfg.depth! - 4)),
+                bestReply: p.line.uci.length > 1 ? p.line.uci[1] : null,
+                cancel: cancel,
+              );
+        out.add(p.withPractical(pr));
+      } on Object {
+        // The network or the engine failed: the plan stays as it is.
+        out.add(p);
+      }
+    }
+    return out;
   }
 
   Future<EngineLine> _extend(String fen, EngineLine l, EngineConfig cfg, CancelToken? cancel) async {

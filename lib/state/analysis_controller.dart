@@ -1570,21 +1570,25 @@ class AnalysisController extends ChangeNotifier {
                 EngineLine(multipv: l.lineId, depth: l.depth, score: l.score, pvUci: l.uci, wdl: l.wdl),
             ]
           : null;
+      final src = human;
+      final people = src != null && src.enabled ? src : null;
       final r =
           await PlanComparer(
             analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
             config: settings.engineConfig,
             extractor: extractor,
+            human: people?.predict,
           ).compare(
             target,
             lines: live,
+            history: historyFens,
             cancel: token,
             onProgress: (at, stage) {
               _step = stage.startsWith('Продлеваю')
                   ? 1
                   : stage.startsWith('Читаю')
                   ? 2
-                  : stage.startsWith('Называю')
+                  : stage.startsWith('Называю') || stage.startsWith('Считаю')
                   ? 3
                   : 0;
               _setProgress(at, stage);

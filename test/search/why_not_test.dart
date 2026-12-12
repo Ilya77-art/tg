@@ -54,6 +54,35 @@ void main() {
     expect(r.replySharpness!.onlyMove, isTrue);
     expect(r.reasons.map((x) => x.kind), isNot(contains('only_reply')), reason: 'taking a hanging piece is obvious');
     expect(r.toJson()['refutation'], '4... Nxe5 5. d3 d6');
+    expect(r.refutationDepth, 14, reason: 'the engine reported only depth 14');
+    await engine.dispose();
+  });
+
+  test('a refutation the engine settles on only deep is called hard to find', () async {
+    final transport = FakeUciTransport(
+      infoLinesFor: (fen) => fen.startsWith(_italian.substring(0, 30))
+          ? const ['info depth 16 multipv 1 score cp 25 pv e1g1 g8f6 d2d3 d7d6']
+          : [
+              // Up to depth 15 Black's best looks like 4... d6; from 16 on
+              // it is 4... Nxe5.
+              for (var d = 1; d <= 18; d++)
+                d < 16
+                    ? 'info depth $d multipv 1 score cp 20 pv d7d6 e5f3'
+                    : 'info depth $d multipv 1 score cp 190 pv c6e5 d2d3',
+              'info depth 18 multipv 2 score cp 20 pv d7d6 e5f3',
+            ],
+      searchLinesFor: (fen, moves) =>
+          moves.first == 'f3e5' ? const ['info depth 16 multipv 1 score cp -180 pv f3e5 c6e5 d2d3 d7d6'] : null,
+    );
+    final engine = StockfishService(transport);
+    final service = WhyNotService(
+      analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
+      config: const EngineConfig(threads: 1, hashMb: 16, multiPv: 1, depth: 16),
+    );
+    final r = await service.explain(_italian, 'f3e5');
+    expect(r.refutationDepth, 16);
+    expect(r.refutationDepthText, 'Опровержение видно с глубины 16 — трудно найти.');
+    expect(r.toJson()['refutation_depth'], 16);
     await engine.dispose();
   });
 

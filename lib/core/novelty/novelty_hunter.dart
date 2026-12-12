@@ -7,11 +7,12 @@ import '../chess/line_validator.dart';
 import '../chess/openings.dart' show OpeningName;
 import '../engine/engine_models.dart';
 import '../features/position_feature_extractor.dart';
+import '../human/practical.dart';
 import '../masters/lichess_masters.dart';
 import '../neural/maia.dart';
 import '../plans/plan_comparer.dart';
 import '../search/targeted_search.dart' show EngineAnalyse;
-import '../search/why_not.dart' show engineUci, pawnsText;
+import '../search/why_not.dart' show pawnsText;
 
 /// How often a move was played in a database.
 class MoveStats {
@@ -83,6 +84,7 @@ class Novelty {
     this.poison = 0,
     this.trapChance = 0,
     this.humanRating,
+    this.practical,
   });
 
   final String uci;
@@ -119,6 +121,10 @@ class Novelty {
   /// Share of human replies that lose a pawn or more.
   final double trapChance;
   final int? humanRating;
+
+  /// What the move scores against people of [humanRating] against what it
+  /// scores against the best reply, and how deep that reply hides.
+  final Practical? practical;
 
   /// Never played by masters in a position they know well.
   bool get theoretical => masters != null && masters!.games == 0 && masters!.total >= 20;
@@ -182,6 +188,7 @@ class Novelty {
     if (replies.isNotEmpty) 'human_replies': [for (final r in replies) r.toJson()],
     'poison_cp': poison.round(),
     'trap_chance': double.parse(trapChance.toStringAsFixed(3)),
+    if (practical != null) 'vs_humans': practical!.toJson(),
   };
 
   static String _count(int n) {
@@ -320,9 +327,19 @@ class NoveltyHunter {
       final san = line.san.first;
       final after = line.fens.first;
       final hm = await human?.call([...fens, after]);
-      final checked = hm == null
-          ? const <HumanReply>[]
-          : await _replies(after, hm, line, cfg.copyWith(depth: math.max(12, depth - 4)), cancel);
+      final practical = hm == null
+          ? null
+          : await PracticalScorer(analyse: analyse, replies: replies).score(
+              after,
+              hm,
+              cfg.copyWith(depth: math.max(12, depth - 4)),
+              bestReply: line.uci.length > 1 ? line.uci[1] : null,
+              cancel: cancel,
+            );
+      final checked = [
+        for (final r in practical?.replies ?? const <PracticalReply>[])
+          HumanReply(uci: r.uci, label: r.label, p: r.p, lossCp: r.lossCp, punish: r.punish),
+      ];
       final poison = checked.fold<double>(0, (a, r) => a + r.p * math.min(r.lossCp, 300));
       final trap = checked.fold<double>(0, (a, r) => a + (r.mistake ? r.p : 0));
       final masterStats = mastersPos == null
@@ -358,6 +375,7 @@ class NoveltyHunter {
           poison: poison,
           trapChance: trap,
           humanRating: hm?.level.rating,
+          practical: practical,
         ),
       );
     }
@@ -403,55 +421,6 @@ class NoveltyHunter {
       notes.add('$name недоступна: $e');
     }
     return null;
-  }
-
-  /// The opponent's likely replies after [after], each scored by Stockfish
-  /// against the opponent's best reply.
-  Future<List<HumanReply>> _replies(
-    String after,
-    HumanMoves hm,
-    ValidatedLine line,
-    EngineConfig cfg,
-    CancelToken? cancel,
-  ) async {
-    final top = [
-      for (final m in hm.moves.take(replies))
-        if (m.$3 >= 0.03) m,
-    ];
-    if (top.isEmpty) return const [];
-    final asked = {for (final m in top) engineUci(after, m.$1): m};
-    final best = line.uci.length > 1 ? line.uci[1] : null;
-    final search = {...asked.keys, ?best}.toList();
-    final r = await analyse(
-      after,
-      cfg.copyWith(multiPv: search.length, searchMoves: search),
-      cancel: cancel,
-    );
-    final opponentWhite = after.split(' ')[1] == 'w';
-    int pov(EngineScore s) => (opponentWhite ? 1 : -1) * s.sortValue.clamp(-10000, 10000);
-    final byMove = {
-      for (final l in r.lines)
-        if (l.pvUci.isNotEmpty) l.pvUci.first: l,
-    };
-    if (byMove.isEmpty) return const [];
-    final bestCp = byMove.values.map((l) => pov(l.score)).reduce(math.max);
-    return [
-      for (final MapEntry(key: uci, value: m) in asked.entries)
-        if (byMove[uci] case final l?)
-          HumanReply(
-            uci: uci,
-            label: '${SanFormatter.moveLabel(after, 0)} ${m.$2}',
-            p: m.$3,
-            lossCp: math.max(0, bestCp - pov(l.score)),
-            punish: l.pvUci.length > 1 ? _label(_play(after, uci), l.pvUci[1]) : null,
-          ),
-    ];
-  }
-
-  static String _play(String fen, String uci) {
-    final pos = Chess.fromSetup(Setup.parseFen(fen));
-    final m = Move.parse(uci);
-    return m == null || !pos.isLegal(m) ? fen : pos.play(m).fen;
   }
 
   /// «8. Qh5» for [uci] in [fen].

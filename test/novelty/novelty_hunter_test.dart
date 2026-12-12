@@ -47,6 +47,17 @@ void main() {
     expect(first.replies.map((r) => r.label), ['4... Nf6', '4... d6', '4... Nd4']);
     expect(first.replies.map((r) => r.lossCp), [0, 2, 122]);
     expect(first.trapChance, closeTo(0.15, 1e-9));
+    // Against people the move scores more than against the best reply.
+    final pr = first.practical!;
+    expect(pr.rating, 1500);
+    expect(pr.expected, greaterThan(pr.engineExpected));
+    expect(pr.engineExpected, greaterThan(0.5), reason: '+0,18 for White');
+    expect(pr.bestReply, '4... Nf6');
+    expect(pr.replyDepth, 14);
+    expect(pr.text, startsWith('Против людей ~1500: '));
+    expect(pr.bestReplyP, 0.55);
+    expect(pr.depthText, isNull, reason: 'people find 4... Nf6 more often than not');
+    expect((first.toJson()['vs_humans']! as Map)['best_reply_depth'], 14);
     expect(first.trapText, 'Ловушка: люди ~1500 отвечают 4... Nd4? в 15 % случаев — 5. Nxe5! и перевес 1,2.');
 
     // 4. h3 loses 0.6 and is not offered; the main line is named as such.

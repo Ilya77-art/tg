@@ -392,6 +392,20 @@ class WhyNotCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: AppTheme.notation.copyWith(fontSize: 19),
                   ),
+                  if (r.refutationDepthText case final depth?)
+                    Padding(
+                      key: const Key('why-not-depth'),
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.layers_outlined, size: 18, color: AppTheme.muted),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(depth, style: AppTheme.body(15, color: AppTheme.muted)),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
                 for (final reason in r.reasons)
                   Padding(
@@ -651,6 +665,24 @@ class PlanCard extends StatelessWidget {
             tags: const [],
             footnote: notes.isEmpty ? null : notes.join(' '),
           ),
+          if (p.practical case final pr?)
+            Padding(
+              key: Key('plan-practical-$index'),
+              padding: const EdgeInsets.only(top: 10),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.emoji_events_outlined, size: 20, color: AppTheme.muted),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      [pr.text, ?pr.depthText].join(' '),
+                      style: AppTheme.body(15.5, color: const Color(0xFF2B2D35)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (natural != null)
             Padding(
               key: Key('plan-human-$index'),
@@ -785,6 +817,15 @@ class NoveltyCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+            if (n.practical case final pr?)
+              Padding(
+                key: Key('novelty-practical-$index'),
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  [pr.text, ?pr.depthText].join(' '),
+                  style: AppTheme.body(15.5, color: const Color(0xFF2B2D35), weight: FontWeight.w600),
                 ),
               ),
           ],
