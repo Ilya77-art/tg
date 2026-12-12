@@ -20,6 +20,73 @@ class HeuristicResult {
   final List<QueryIntent> matched;
 }
 
+/// The numbers of [HeuristicRanker]: how much the fit to the request weighs
+/// against soundness, and how hard a line that gives away material is
+/// scaled down. Tuned on the golden set (test/golden,
+/// tool/golden/REPORT.md): 70/30 with a penalty from 0.75 pawn beat the
+/// former 85/15 from 1.5 pawns on the held-out puzzles and keeps every app
+/// scenario (an asked-for sacrifice that loses 2.5 pawns is still found).
+class RankerWeights {
+  const RankerWeights({
+    this.match = 70,
+    this.soundness = 30,
+    this.soundScale = 300,
+    this.penaltyFrom = 75,
+    this.penaltySpan = 450,
+    this.penaltyFloor = 0.3,
+    this.matchedAt = 0.6,
+  });
+
+  /// Points (of 100) for fitting the request and for soundness.
+  final double match;
+  final double soundness;
+
+  /// Centipawns of loss at which soundness reaches zero.
+  final double soundScale;
+
+  /// A loss above [penaltyFrom] scales the score down linearly, to
+  /// [penaltyFloor] at [penaltyFrom] + [penaltySpan].
+  final double penaltyFrom;
+  final double penaltySpan;
+  final double penaltyFloor;
+
+  /// An intent with this score or more counts as matched.
+  final double matchedAt;
+
+  static const defaults = RankerWeights();
+
+  RankerWeights copyWith({
+    double? match,
+    double? soundness,
+    double? soundScale,
+    double? penaltyFrom,
+    double? penaltySpan,
+    double? penaltyFloor,
+    double? matchedAt,
+  }) => RankerWeights(
+    match: match ?? this.match,
+    soundness: soundness ?? this.soundness,
+    soundScale: soundScale ?? this.soundScale,
+    penaltyFrom: penaltyFrom ?? this.penaltyFrom,
+    penaltySpan: penaltySpan ?? this.penaltySpan,
+    penaltyFloor: penaltyFloor ?? this.penaltyFloor,
+    matchedAt: matchedAt ?? this.matchedAt,
+  );
+
+  Map<String, double> toJson() => {
+    'match': match,
+    'soundness': soundness,
+    'sound_scale': soundScale,
+    'penalty_from': penaltyFrom,
+    'penalty_span': penaltySpan,
+    'penalty_floor': penaltyFloor,
+    'matched_at': matchedAt,
+  };
+
+  @override
+  String toString() => toJson().toString();
+}
+
 /// Deterministic ranker: scores each line profile against the intents
 /// parsed from the query.
 ///
@@ -28,8 +95,12 @@ class HeuristicResult {
 /// (3) as a grounding term blended into the LLM relevance score, so that a
 /// model cannot push a line to the top that plainly contradicts the facts.
 abstract final class HeuristicRanker {
-  static List<HeuristicResult> rank(List<QueryIntent> intents, List<LineProfile> profiles) {
-    final out = [for (final p in profiles) scoreLine(intents, p)];
+  static List<HeuristicResult> rank(
+    List<QueryIntent> intents,
+    List<LineProfile> profiles, {
+    RankerWeights weights = RankerWeights.defaults,
+  }) {
+    final out = [for (final p in profiles) scoreLine(intents, p, weights: weights)];
     out.sort((a, b) {
       final c = b.score.compareTo(a.score);
       return c != 0 ? c : a.lineId.compareTo(b.lineId);
@@ -37,9 +108,14 @@ abstract final class HeuristicRanker {
     return out;
   }
 
-  static HeuristicResult scoreLine(List<QueryIntent> intents, LineProfile p) {
+  static HeuristicResult scoreLine(
+    List<QueryIntent> intents,
+    LineProfile p, {
+    RankerWeights weights = RankerWeights.defaults,
+  }) {
+    final w = weights;
     // Soundness: how close the line is to the engine's best (0..1).
-    final soundness = 1 - math.min(1.0, p.evalLossCp / 300);
+    final soundness = 1 - math.min(1.0, p.evalLossCp / w.soundScale);
     if (intents.isEmpty) {
       return HeuristicResult(
         lineId: p.lineId,
@@ -55,16 +131,19 @@ abstract final class HeuristicRanker {
       if (i.negated) s = 1 - s;
       sum += s * i.weight;
       wsum += i.weight;
-      if (s >= 0.6) matched.add((i, s));
+      if (s >= w.matchedAt) matched.add((i, s));
     }
     final match = wsum == 0 ? 0.0 : sum / wsum;
     matched.sort((a, b) => b.$2.compareTo(a.$2));
-    // A line that throws away more than ~1.5 pawns against the engine's
-    // best is a mistake, not a scenario to play for: scale it down hard so
-    // that an outright blunder never outranks a sound line.
+    // A line that throws away more than [RankerWeights.penaltyFrom] against
+    // the engine's best is a mistake, not a scenario to play for: scale it
+    // down hard so that an outright blunder never outranks a sound line.
     final loss = p.evalLossCp;
-    final penalty = loss <= 150 ? 1.0 : (1 - (loss - 150) / 450).clamp(0.3, 1.0);
-    final score = ((85 * match + 15 * soundness) * penalty).round().clamp(0, 100);
+    final penalty = loss <= w.penaltyFrom
+        ? 1.0
+        : (1 - (loss - w.penaltyFrom) / w.penaltySpan).clamp(w.penaltyFloor, 1.0);
+    final total = w.match + w.soundness;
+    final score = ((100 * (w.match * match + w.soundness * soundness) / total) * penalty).round().clamp(0, 100);
     return HeuristicResult(
       lineId: p.lineId,
       score: score,
@@ -144,6 +223,15 @@ abstract final class HeuristicRanker {
         if (p.material.sacrifices.isNotEmpty) q -= 0.4;
         q -= 0.1 * (p.tactics.checksWhite + p.tactics.checksBlack);
         return q.clamp(0.0, 0.8);
+      case Intents.quietMove:
+        // A move with no check, capture or promotion that wins later: the
+        // threat it makes is what decides.
+        final first = p.sanList.isEmpty ? '' : p.sanList.first;
+        if (first.isEmpty || RegExp(r'[x+#=]').hasMatch(first)) return 0;
+        final gain = (mw ? 1 : -1) * (p.material.balanceEnd - p.material.balanceStart);
+        if (p.hasTag(FeatureTags.mate) || gain >= 2) return 1;
+        if (gain >= 1 || p.evalForMoverCp >= 300) return 0.7;
+        return 0.3;
       case Intents.sharp:
         if (p.hasTag(FeatureTags.sharp)) return 1;
         return math.min(0.7, p.tactics.density * 1.4);

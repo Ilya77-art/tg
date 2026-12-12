@@ -44,6 +44,10 @@ abstract final class Intents {
   static const extraPawn = 'extra_pawn';
   static const materialAdvantage = 'material_advantage';
   static const quiet = 'quiet';
+
+  /// A quiet move inside a combination (no check, no capture), as puzzle
+  /// collections call it.
+  static const quietMove = 'quiet_move';
   static const sharp = 'sharp';
   static const centerOpened = 'center_opened';
   static const openFile = 'open_file';
@@ -88,6 +92,7 @@ abstract final class Intents {
     extraPawn: 'лишняя пешка',
     materialAdvantage: 'выигрыш материала',
     quiet: 'спокойная игра',
+    quietMove: 'тихий ход',
     sharp: 'острая игра',
     centerOpened: 'вскрытие центра',
     openFile: 'вскрытие вертикали',
@@ -162,8 +167,9 @@ abstract final class QueryIntentParser {
     _Rule(Intents.materialAdvantage,
         r'выигр\w*\s+материал|лишн\w*\s+(фигур|качеств|ладь|кон|слон)|выигр\w*\s+(фигур|качеств)|материальн\w*\s+перевес|win\w*\s+material|material\s+advantage|win\w*\s+(a\s+)?piece'),
     // style
+    _Rule(Intents.quietMove, r'{L}тих\w*\s+ход|quiet\s+moves?'),
     _Rule(Intents.quiet,
-        r'{L}сух\w*|спокойн|{L}тих\w*\s+(игр|позиц)|позиционн|без\s+риска|надежн|солидн|quiet|{L}dry{R}|solid|risk\s*-?\s*free|positional|low\s*-?\s*risk',
+        r'{L}сух\w*|спокойн|{L}тих\w*\s+(игр|позиц)|позиционн|без\s+риска|надежн|солидн|quiet(?!\s+move)|{L}dry{R}|solid|risk\s*-?\s*free|positional|low\s*-?\s*risk',
         weight: 0.6,
         negatable: false),
     _Rule(Intents.sharp,

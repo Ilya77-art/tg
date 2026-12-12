@@ -128,6 +128,8 @@ abstract final class CandidateSelector {
       case Intents.quiet:
       case Intents.prophylaxis:
         return f.quiet ? 0.6 : 0;
+      case Intents.quietMove:
+        return f.quiet ? 0.8 : 0;
       case Intents.ownKingSafe:
         return f.castle ? 0.8 : (f.quiet && f.role.name != 'king' ? 0.3 : 0);
     }

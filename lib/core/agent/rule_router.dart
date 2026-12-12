@@ -7,8 +7,9 @@ import '../search/why_not.dart';
 /// «какие здесь планы?», «найди новинку») never wait for one.
 abstract final class RuleRouter {
   static final _plans = RegExp(
-    r'^(?:а\s+)?(?:(?:какие|какой|каков|что\s+за)\s+)?(?:(?:здесь|тут)\s+)?(?:планы?|план\s+игры)'
-    r'(?:\s+(?:здесь|тут|у\s+\S+|в\s+этой\s+позиции))?\s*[?!.]*$'
+    r'^(?:а\s+)?(?:(?:какие|какой|каков|что\s+за)\s+)?(?:(?:здесь|тут)\s+)?'
+    r'(?:(?:лучший|главный|основной)\s+)?(?:планы?|план\s+игры)'
+    r'(?:\s+(?:здесь|тут|у\s+\S+|за\s+\S+|в\s+этой\s+позиции))?\s*[?!.]*$'
     // (\w and \b know only Latin letters.)
     r'|^сравн[а-яё]*\s+планы?(?:\s|[?!.]|$)'
     r'|^(?:а\s+)?что\s+(?:(?:здесь|тут|теперь)\s+)?делать(?:\s|[?!.]|$)'
@@ -29,29 +30,62 @@ abstract final class RuleRouter {
   static bool isNovelty(String query) => _novelty.hasMatch(query.trim());
 
   static final _whyNot = RegExp(
-    r'^(?:а\s+)?(?:почему\s+(?:нельзя|не|плохо|бы\s+не)(?:\s+сыграть)?|что\s+(?:если|будет\s+после)|если)\s+(.+?)\s*[?!.]*$',
+    r'^(?:а\s+)?(?:почему\s+(?:нельзя|не|плохо|бы\s+не)(?:\s+сыграть)?|что\s+(?:если|будет\s+после)|если'
+    r'|можно\s+ли(?:\s+(?:сыграть|играть|пойти|ходить))?|стоит\s+ли(?:\s+(?:сыграть|играть|пойти))?'
+    r'|хорош[а-яё]*\s+ли(?:\s+ход)?)\s+(.+?)\s*[?!.]*$',
     caseSensitive: false,
   );
+
+  /// «Ng5 — хороший ход?», «а Кf6 плохо?».
+  static final _moveVerdict = RegExp(
+    r'^(?:а\s+)?(.+?)\s*(?:[—–-]+\s*)?(?:хорош|плох|сильн|слаб|нормальн|играбельн)[а-яё]*(?:\s+ход)?\s*[?!.]*$',
+    caseSensitive: false,
+  );
+
+  static const _roles = {
+    'ферз': Role.queen,
+    'ладь': Role.rook,
+    'слон': Role.bishop,
+    'кон': Role.knight,
+    'пешк': Role.pawn,
+  };
 
   /// The move (UCI) that a query like «почему нельзя Nxe5?» or «а если
   /// Кf6» asks about, if it is legal in [fen].
   static String? whyNotMove(String query, String fen) {
-    final m = _whyNot.firstMatch(query.trim());
+    final m = _whyNot.firstMatch(query.trim()) ?? _moveVerdict.firstMatch(query.trim());
     if (m == null) return null;
     final rest = m[1]!.toLowerCase();
     final pos = Chess.fromSetup(Setup.parseFen(fen));
+    Square? square(String s) =>
+        Square.parse(s.replaceAllMapped(RegExp('[асе]'), (x) => const {'а': 'a', 'с': 'c', 'е': 'e'}[x[0]]!));
+    // «пожертвовать слона на h7», «поставить ладью на d1»: that piece to that square.
+    final put = RegExp(
+      r'(?:пожертвовать|жертвовать|отдать|сыграть|пойти|поставить|перевести)\s+(ферз|ладь|слон|кон|пешк)[а-яё]*\s+(?:на\s+)?([a-hасе][1-8])',
+    ).firstMatch(rest);
+    if (put != null) {
+      final role = _roles[put[1]!]!;
+      final to = square(put[2]!);
+      if (to != null) {
+        for (final e in pos.legalMoves.entries) {
+          if (pos.board.roleAt(e.key) != role || !e.value.has(to)) continue;
+          final promo = role == Role.pawn && (to.rank == Rank.first || to.rank == Rank.eighth);
+          return NormalMove(from: e.key, to: to, promotion: promo ? Role.queen : null).uci;
+        }
+      }
+    }
     // «рокировка», «длинная рокировка», «рокироваться».
     if (RegExp(r'рокиров').hasMatch(rest)) {
       final long = rest.contains('длинн');
       return WhyNotService.parseMove(fen, long ? 'O-O-O' : 'O-O');
     }
     // «взять на e5», «бить на f7»: a capture there, by the cheapest piece.
-    final take = RegExp(r'(?:взять|брать|бить|побить|съесть|размен[а-яё]*)\s+(?:на\s+)?([a-hасе][1-8])')
-        .firstMatch(rest);
+    // «съесть пешку на e5»: the word for the taken piece may stand between.
+    final take = RegExp(
+      r'(?:взять|брать|бить|побить|съесть|размен[а-яё]*)\s+(?:(?:ферз|ладь|слон|кон|пешк)[а-яё]*\s+)?(?:на\s+)?([a-hасе][1-8])',
+    ).firstMatch(rest);
     if (take != null) {
-      final to = Square.parse(
-        take[1]!.replaceAllMapped(RegExp('[асе]'), (x) => const {'а': 'a', 'с': 'c', 'е': 'e'}[x[0]]!),
-      );
+      final to = square(take[1]!);
       if (to != null && pos.board.pieceAt(to) != null) {
         NormalMove? cheapest;
         int value(Role r) =>

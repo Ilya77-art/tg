@@ -75,6 +75,7 @@ abstract final class SearchPlanner {
     Intents.initiative,
     Intents.sharp,
     Intents.quiet,
+    Intents.quietMove,
     Intents.centerOpened,
     Intents.fileOpened,
     Intents.openFile,

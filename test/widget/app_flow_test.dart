@@ -576,7 +576,9 @@ void main() {
     await tester.pump();
 
     await openSearch(tester);
-    await tester.enterText(find.byKey(const Key('query-field')), 'можно ли сразу взять слоном на f7?');
+    // A free phrasing the offline rules do not read («можно ли взять на f7?»
+    // they route themselves), so the model chooses.
+    await tester.enterText(find.byKey(const Key('query-field')), 'а сработает ли сразу слон на f7?');
     await tester.tap(find.byKey(const Key('search-button')));
     await pumpUntil(
       tester,

@@ -4,6 +4,15 @@ import 'package:flutter_test/flutter_test.dart';
 Set<String> ids(String q) => QueryIntentParser.parse(q).map((i) => '${i.negated ? '!' : ''}${i.id}${i.arg != null ? ':${i.arg}' : ''}').toSet();
 
 void main() {
+  test('«тихий ход» is a quiet move in a combination, «тихая игра» is calm play', () {
+    expect(ids('тихий ход'), contains(Intents.quietMove));
+    expect(ids('тихий ход'), isNot(contains(Intents.quiet)));
+    expect(ids('find a quiet move'), contains(Intents.quietMove));
+    expect(ids('тихая игра'), contains(Intents.quiet));
+    expect(ids('quiet positional play'), contains(Intents.quiet));
+    expect(ids('quiet positional play'), isNot(contains(Intents.quietMove)));
+  });
+
   test('«вариант с жертвой пешки за атаку на короля»', () {
     expect(ids('вариант с жертвой пешки за атаку на короля'), {'pawn_sacrifice', 'king_attack'});
   });
