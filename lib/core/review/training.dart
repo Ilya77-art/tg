@@ -96,6 +96,39 @@ abstract final class ExerciseBuilder {
         return ('Потеря материала', 'После ${played.san} проверьте взятие на ${s.name} и порядок ответных взятий.');
       }
     }
+    // Compare the two resulting boards before assigning a strategic topic.
+    // Avoid blaming the player for a weakness that was already unavoidable.
+    final mine = side == Side.white;
+    final actualPawns = actual.board.piecesOf(side, Role.pawn);
+    final preferredPawns = after.board.piecesOf(side, Role.pawn);
+    final runner = actual.board.piecesOf(side.opposite, Role.pawn).squares.where((s) =>
+        BoardIdeas.passed(actual.board, side.opposite, s) &&
+        (!after.board.piecesOf(side.opposite, Role.pawn).has(s) || !BoardIdeas.passed(after.board, side.opposite, s)) &&
+        !BoardIdeas.passed(initial.board, side.opposite, s)).firstOrNull;
+    if (runner != null) {
+      return ('Создание чужой проходной', 'После ${played.san} у соперника появляется проходная ${runner.name}. Сравните с $first.');
+    }
+    bool isolated(Iterable<Square> ps, Square sq) => !ps.any((s) => (s.file - sq.file).abs() == 1);
+    final weak = actualPawns.squares.where((s) =>
+        isolated(actualPawns.squares, s) && !isolated(preferredPawns.squares, s) &&
+        !isolated(initial.board.piecesOf(side, Role.pawn).squares, s)).firstOrNull;
+    if (weak != null) {
+      return ('Изоляция пешки', 'В партии пешка ${weak.name} осталась без соседних пешек. Проверьте, как $first сохраняет поддержку.');
+    }
+    final king = actual.board.kingOf(side)!;
+    int shield(Board b) => (kingAttacks(king) & b.piecesOf(side, Role.pawn)).size;
+    if (actual.board.queens.isNotEmpty && king == after.board.kingOf(side) &&
+        king == initial.board.kingOf(side) && shield(actual.board) < shield(initial.board) &&
+        shield(actual.board) < shield(after.board)) {
+      return ('Безопасность короля', 'Ход ${played.san} уменьшает пешечное прикрытие короля на ${king.name}. Сравните с $first.');
+    }
+    final goal = best.strategy.of(mine);
+    if (goal.minorityAttack != null && !played.san.startsWith('b')) {
+      return ('Атака меньшинства', 'В варианте движка есть план ${goal.minorityAttack}. Проверьте, какую слабость он создаёт.');
+    }
+    if (goal.outposts.any((o) => o.endsWith(posMove.to.name)) && actualMove.to != posMove.to) {
+      return ('Игра за форпост', 'На ${posMove.to.name} фигуру трудно вытеснить пешкой. Сравните маршруты в двух вариантах.');
+    }
     final role = initial.board.roleAt(posMove.from);
     if (role == Role.pawn && (posMove.to.file == 3 || posMove.to.file == 4)) {
       return ('Игра в центре', 'Сравните, какие поля контролирует пешка после $first и что меняет ответ соперника.');

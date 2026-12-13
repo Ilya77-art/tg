@@ -77,6 +77,33 @@ void main() {
     expect(BoardIdeas.labels.keys, contains('connect_rooks'));
   });
 
+  final events = <String, (String, String)>{
+    'connect_rooks': ('4k3/8/8/8/8/8/4K3/R2B3R w - - 0 1', 'Bc2'),
+    'semi_open': ('6k1/8/4p3/8/8/8/8/R5K1 w - - 0 1', 'Re1'),
+    'rook_check_side': ('6k1/8/8/8/8/8/8/R5K1 w - - 0 1', 'Ra8+'),
+    'king_center': ('7k/7p/8/8/8/4K3/8/8 w - - 0 1', 'Ke4'),
+    'knight_rim': (Chess.initial.fen, 'Nh3'),
+    'tempo_queen': ('6k1/8/8/3q4/8/8/8/1N4K1 w - - 0 1', 'Nc3'),
+    'central_duo': (fenAfter('d4 e6'), 'e4'),
+    'edge_push': (Chess.initial.fen, 'h4'),
+    'pawn_wedge': ('6k1/8/8/8/3PPP2/8/8/6K1 w - - 0 1', 'e5'),
+    'remove_pair': ('6k1/8/8/3bb3/8/5N2/8/6K1 w - - 0 1', 'Nxe5'),
+    'mate_pawn': ('k7/p1K5/1P6/8/8/8/8/8 w - - 0 1', 'b7#'),
+    'mate_rook': ('k7/p1K5/8/8/8/8/8/7R w - - 0 1', 'Rh8#'),
+    'mate_knight': ('k1K5/pn6/4N3/8/8/8/8/8 w - - 0 1', 'Nc7#'),
+    'mate_bishop': ('k7/p1K5/B7/8/8/8/8/8 w - - 0 1', 'Bb7#'),
+    'mate_queen': ('k7/2K5/8/8/8/8/8/1Q6 w - - 0 1', 'Qb7#'),
+    'check_capture': ('k7/1pK5/8/8/8/8/8/1Q6 w - - 0 1', 'Qxb7#'),
+    'stalemate': ('k7/3Q4/2K5/8/8/8/8/8 w - - 0 1', 'Qc7'),
+  };
+  for (final e in events.entries) {
+    test('new event found by replay · ${e.key}', () {
+      final (fen, san) = e.value;
+      final p = const PositionFeatureExtractor().extract(line(fen, 1, 0, san));
+      expect(HeuristicRanker.intentScore(QueryIntent(e.key), p), 1);
+    });
+  }
+
   test('personal positions use the selected side, fit the move and survive a restart without duplicates', () async {
     final game = GameTree();
     final move = game.addMove(game.root, Move.parse('a2a3')!)!;
@@ -104,6 +131,12 @@ void main() {
     await other.read();
     expect(other.deck.single.solved, 1);
     expect(other.counts[card.theme], 1);
+    final secondFen = fenAfter('e4 e5');
+    final second = Lesson(fen: secondFen, played: 'a3', theme: card.theme, reason: 'Учебный пример',
+      answers: [line(secondFen, 1, 60, 'Nf3')], reply: '', drop: 13);
+    await other.add([second]);
+    expect(other.counts[card.theme], 2);
+    expect(other.deck.first, same(second));
     await other.clear();
     expect(other.deck, isEmpty);
   });

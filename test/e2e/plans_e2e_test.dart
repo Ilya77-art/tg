@@ -6,6 +6,10 @@ library;
 
 import 'dart:io';
 
+import 'package:chess_lens/core/chess/game_tree.dart';
+import 'package:chess_lens/core/review/game_review.dart';
+import 'package:chess_lens/core/review/training.dart';
+
 import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/plans/plan_comparer.dart';
@@ -32,6 +36,22 @@ void main() {
     );
   });
   tearDown(() => engine.dispose());
+
+  test('real game review creates a mate prevention exercise only for the responsible side', () async {
+    final game = GameTree.fromPgn('1. f3 e5 2. g4 Qh4# 0-1');
+    const config = EngineConfig(threads: 1, hashMb: 32, depth: 12, multiPv: 3);
+    final evals = <String, ReviewEval>{};
+    for (final n in [game.root, ...game.mainline()]) {
+      evals[n.fen] = ReviewEval.of(await engine.analyse(n.fen, config));
+    }
+    final review = GameReview.build(rootFen: game.rootFen, mainline: game.mainline(), evalOf: (f) => evals[f]);
+    final tasks = ExerciseBuilder.fromReview(review, true, (f) => evals[f]);
+    final lost = tasks.singleWhere((t) => t.played == 'g4');
+    expect(lost.theme, 'Защита от мата');
+    expect(lost.reply, contains('Qh4#'));
+    expect(lost.answers.first.san.first, isNot('g4'));
+    expect(ExerciseBuilder.fromReview(review, false, (f) => evals[f]).any((t) => t.played == 'g4'), isFalse);
+  }, skip: skip);
 
   void show(PlanComparison r) {
     for (final p in r.plans) {

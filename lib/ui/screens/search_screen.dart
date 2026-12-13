@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../core/matching/game_search.dart';
 import '../../core/masters/lichess_masters.dart';
 import '../../core/matching/query_intents.dart';
+import '../../core/search/search_plan.dart';
 import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
@@ -179,6 +180,42 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+class _IdeaCatalogue extends StatefulWidget {
+  const _IdeaCatalogue();
+  @override
+  State<_IdeaCatalogue> createState() => _IdeaCatalogueState();
+}
+
+class _IdeaCatalogueState extends State<_IdeaCatalogue> {
+  String filter = '';
+  @override
+  Widget build(BuildContext context) {
+    final ids = QueryIntentParser.parse(filter).map((i) => i.id).toSet();
+    final list = SearchPlanner.themes.where((id) =>
+        ids.contains(id) || SearchPlanner.labelOf(id).replaceAll('ё', 'е').contains(filter)).toList()
+      ..sort((a, b) => SearchPlanner.labelOf(a).compareTo(SearchPlanner.labelOf(b)));
+    return Scaffold(
+      appBar: AppBar(title: Text('Каталог · ${SearchPlanner.themes.length}')),
+      body: SafeArea(child: Column(children: [
+        Padding(padding: const EdgeInsets.all(14), child: TextField(
+          key: const Key('idea-filter'),
+          decoration: const InputDecoration(hintText: 'Название или синоним'),
+          onChanged: (v) => setState(() => filter = v.toLowerCase().replaceAll('ё', 'е').trim()),
+        )),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Text('Нажмите на тему, чтобы добавить её к запросу. Можно сочетать условия словами «и», «или» и «без».',
+            style: AppTheme.body(14, color: AppTheme.muted))),
+        if (list.isEmpty) const Text('Совпадений нет'),
+        Expanded(child: ListView.builder(itemCount: list.length, itemBuilder: (_, i) {
+          final label = SearchPlanner.labelOf(list[i]);
+          return ListTile(key: Key('idea-${list[i]}'), title: Text(label), trailing: const Icon(Icons.add),
+              onTap: () => Navigator.pop(context, label));
+        })),
+      ])),
+    );
+  }
+}
+
 /// Варианты · Партия · Мастера.
 class ScopeSegments extends StatelessWidget {
   const ScopeSegments({super.key, required this.value, required this.onChanged});
@@ -263,7 +300,20 @@ class _QueryInput extends StatelessWidget {
             textInputAction: TextInputAction.search,
             onSubmitted: (_) => onSubmit(),
             style: AppTheme.body(20, weight: FontWeight.w700),
-            decoration: InputDecoration(hintText: SearchScreen.hints[scope]),
+            decoration: InputDecoration(hintText: SearchScreen.hints[scope], suffixIcon: IconButton(
+              key: const Key('idea-catalogue'),
+              tooltip: 'Каталог идей',
+              icon: const Icon(Icons.menu_book_outlined),
+              onPressed: () async {
+                final term = await Navigator.of(context).push<String>(
+                  MaterialPageRoute(builder: (_) => const _IdeaCatalogue()),
+                );
+                if (term == null || !context.mounted) return;
+                final old = controller.text.trim();
+                final value = old.isEmpty ? term : '$old и $term';
+                controller.value = TextEditingValue(text: value, selection: TextSelection.collapsed(offset: value.length));
+              },
+            )),
           ),
           const SizedBox(height: 12),
           FilledButton.icon(

@@ -110,5 +110,16 @@ void main() {
     await _until(() => !c.analysing);
     await _until(() => false);
     expect(c.review!.complete, isFalse);
+    await settings.setEngineEnabled(false);
+    expect(c.loadPgn(_pgn), isNull);
+    final original = c.fen;
+    final cancelled = await c.prepareLessons(false, (i, _) { if (i == 0) c.cancelPractice(); });
+    expect(cancelled, isNull);
+    final deck = await c.prepareLessons(false, (_, _) {});
+    expect(deck!.single.played, 'Nf6');
+    expect(deck.single.theme, 'Защита от мата');
+    expect(deck.single.answers.first.san.first, 'g6');
+    expect(c.fen, original);
+    expect(c.engineOn, isFalse);
   });
 }

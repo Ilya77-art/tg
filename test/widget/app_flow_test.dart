@@ -66,6 +66,7 @@ class _Harness {
     HumanMoveSource? people,
     LichessMastersClient? masters,
     LlmProvider? writer,
+    KvStore? session,
   }) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
     // Without a writer, no answer over the cards.
@@ -91,6 +92,7 @@ class _Harness {
       runner: inlineRunner,
       openings: openings,
       human: people ?? human,
+      session: session,
       masters: masters,
     );
     app = ChessLensApp(
@@ -222,6 +224,53 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('coach builds a task, reveals the solution and preserves the user board', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore(),
+        lines: (fen) => [
+          if (fen.split(' ')[1] == 'w') 'info depth 16 multipv 1 score cp 55 pv e2e4 e7e5'
+          else 'info depth 16 multipv 1 score cp 90 pv e7e5',
+        ]);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    expect(h.controller.loadPgn('1. a3 *'), isNull);
+    final original = h.controller.fen;
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('open-coach')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('practice-collect')));
+    await pumpUntil(tester, () => find.byKey(const Key('practice-start')).evaluate().isNotEmpty);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('practice-start')));
+    await settle(tester);
+    expect(find.text('Ход белых'), findsOneWidget);
+    expect(find.textContaining('1. e4 e5'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('practice-answer')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('practice-answer')));
+    await settle(tester);
+    expect(find.textContaining('1. e4 e5'), findsOneWidget);
+    expect(h.controller.fen, original);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('catalogue appends a verifiable idea without running a search', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'));
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await openSearch(tester);
+    await tester.enterText(find.byKey(const Key('query-field')), 'вилка');
+    await tester.tap(find.byKey(const Key('idea-catalogue')));
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('idea-filter')), 'ладейный эндшпиль');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('idea-pure_rooks')));
+    await settle(tester);
+    expect(tester.widget<TextField>(find.byKey(const Key('query-field'))).controller!.text,
+        'вилка и ладейный эндшпиль');
+  });
+
   testWidgets('search screen → LLM → cards with boards → filters → preview → variation', (tester) async {
     phone(tester);
     final fake = FakeLlmProvider(jsonResponse: jsonEncode(_llmAnswer));

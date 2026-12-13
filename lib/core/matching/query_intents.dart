@@ -258,15 +258,15 @@ abstract final class QueryIntentParser {
     _Rule('queen_rook', r'ферз\w*\s+против\s+лад|ладь\w*\s+против\s+ферз|queen\s+(?:vs\.?|against)\s+rook'),
     _Rule('same_bishops', r'одноцветн\w*\s+слон|слон\w*\s+одного\s+цвет|same[ -]colou?r\w*\s+bishops'),
     _Rule('opposite_wings', r'разносторонн\w*\s+рокиров|корол\w*\s+на\s+разн\w*\s+фланг|opposite[ -]side\s+castl'),
-    _Rule('locked_center', r'(?:закрыт|заблокирован|заперт)\w*\s+центр|центр\w*\s+(?:закрыт|заблокирован)|closed\s+cent'),
-    _Rule('connect_rooks', r'соедин\w*\s+лад|связать\s+ладьи|connect\w*\s+(?:the\s+)?rooks'),
-    _Rule('semi_open', r'ладь\w*\s+на\s+полуоткрыт\w*\s+(?:лини|вертикал)|rook\s+on\s+(?:a\s+)?semi[ -]open'),
+    _Rule('locked_center', r'(?:закрыт|заблокирован|заперт|запереть|запри|закрой)\w*\s+центр|центр\w*\s+(?:закрыт|заблокирован)|closed\s+cent'),
+    _Rule('connect_rooks', r'соедин\w*\s+лад|ладь\w*\s+(?:соедин|видят\s+друг\s+друга)|связать\s+ладьи|connect\w*\s+(?:the\s+)?rooks'),
+    _Rule('semi_open', r'ладь\w*\s+на\s+полуоткрыт\w*\s+(?:лини|вертикал)|заня\w*\s+полуоткрыт\w*\s+(?:лини|вертикал)\w*\s+ладь|rook\s+on\s+(?:a\s+)?semi[ -]open'),
     _Rule('rook_check_side', r'боков\w*\s+шах\w*\s+лад|шах\w*\s+ладь\w*\s+сбоку|side\s+check\s+with\s+(?:a\s+)?rook'),
-    _Rule('king_center', r'централиз\w*\s+корол|корол\w*\s+в\s+центр\w*\s+в\s+эндшп|centrali[sz]\w*\s+(?:the\s+)?king'),
+    _Rule('king_center', r'централиз\w*\s+корол|(?:вывест|привест|подвест|перевест)\w*\s+корол\w*\s+(?:в|к)\s+центр|корол\w*\s+в\s+центр\w*\s+в\s+эндшп|centrali[sz]\w*\s+(?:the\s+)?king'),
     _Rule('knight_rim', r'кон[ьяе]\w*\s+на\s+(?:кра[юяй]|борту)|knight\s+on\s+(?:the\s+)?rim'),
     _Rule('tempo_queen', r'темп\w*\s+(?:на\s+)?ферз|напад\w*\s+(?:с\s+темпом\s+)?на\s+ферз|атак\w*\s+(?:на\s+)?ферз[яь]|attack\w*\s+(?:the\s+)?queen'),
     _Rule('central_duo', r'пешечн\w*\s+(?:дуэт|пар)\w*\s+в\s+центр|(?:пешки|пешками)\s+d4\s+и\s+e4|pawn\s+duo'),
-    _Rule('edge_push', r'крайн\w*\s+пешк\w*\s+вперед|(?:двин|толк|продвин)\w*\s+крайн\w*\s+пешк|push\s+(?:an?\s+)?rook\s+pawn'),
+    _Rule('edge_push', r'крайн\w*\s+пешк\w*\s+вперед|продвижен\w*\s+крайн\w*\s+пешк|(?:двин|толк|продвин)\w*\s+крайн\w*\s+пешк|push\s+(?:an?\s+)?rook\s+pawn'),
     _Rule('pawn_wedge', r'пешечн\w*\s+клин|pawn\s+wedge'),
     _Rule('remove_pair', r'лиш\w*\s+(?:соперник\w*\s+)?пар\w*\s+слон|разруш\w*\s+пар\w*\s+слон|eliminate\s+(?:the\s+)?bishop\s+pair'),
     _Rule('mate_pawn', r'мат\w*\s+пешкой|pawn\s+mate'),
@@ -448,6 +448,9 @@ abstract final class QueryIntentParser {
     ),
   ];
 
+  // Compile the vocabulary once. The catalogue also parses live keystrokes.
+  static final _compiled = [for (final rule in _rules) (rule, _re(rule.pattern))];
+
   static final _negation = _re(
     r'{L}(без|не(?!\s+только)|ни|никак\w*|избеж\w*|избег\w*|кроме|исключ\w*|запрет\w*|отказ\w*|avoid\w*|without|no|not(?!\s+only)|never|prevent\w*|предотврат\w*){R}',
   );
@@ -504,8 +507,8 @@ abstract final class QueryIntentParser {
     final found = <QueryIntent>[];
     final positions = <QueryIntent, int>{};
     final phrases = [
-      for (final rule in _rules)
-        for (final m in _re(rule.pattern).allMatches(q)) (rule, m),
+      for (final (rule, pattern) in _compiled)
+        for (final m in pattern.allMatches(q)) (rule, m),
     ];
     // Where every recognised phrase is: a negation word belongs to the
     // first phrase after it («не меняя ферзей атаковать» avoids the trade,
