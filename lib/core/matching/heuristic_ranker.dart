@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import '../features/board_ideas.dart';
+
+
 import '../features/feature_tags.dart';
 import '../features/position_features.dart';
 import 'query_intents.dart';
@@ -190,6 +193,10 @@ abstract final class HeuristicRanker {
       return sacs.isNotEmpty ? 0.45 : 0;
     }
 
+    if (BoardIdeas.labels.containsKey(i.id)) {
+      final hit = p.tactics.ofType(i.id).where((m) => m.byWhite == mw).firstOrNull;
+      return hit == null ? 0 : math.max(0.75, 1.0 - 0.04 * (hit.ply ?? 0));
+    }
     switch (i.id) {
       case Intents.sacrifice:
         if (sacs.isEmpty) return unsound.isNotEmpty ? 0.65 : 0;

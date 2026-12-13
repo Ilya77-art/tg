@@ -49,7 +49,15 @@ void main() {
       expect(p.keyMoves, isNotEmpty);
       expect(p.keyMoves.first, startsWith('11.'));
       expect(p.idea, isNotEmpty);
+      expect(p.routes.map((v) => v.style), PlanRisk.values);
+      for (final route in p.routes) {
+        expect(route.line.truncated, isFalse);
+        expect(route.line.uci.first, p.line.uci.first);
+        _log('   ${route.style.name} · ${route.branchMove ?? 'общая линия'} · ${route.line.formatted()}');
+      }
     }
+    expect(r.plans.any((p) => p.routes.where((v) => !v.conditional)
+        .map((v) => v.branchMove).toSet().length == 3), isTrue);
     expect(r.plans.first.lossCp, 0);
   }
 

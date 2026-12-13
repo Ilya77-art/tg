@@ -1,3 +1,5 @@
+import 'board_ideas.dart';
+
 /// Deterministic semantic tags attached to every line profile.
 ///
 /// Tags are phrased from the point of view of the side to move ("mover")
@@ -102,7 +104,7 @@ abstract final class FeatureTags {
   };
 
   static String label(String tag) {
-    final l = ru[tag];
+    final l = ru[tag] ?? BoardIdeas.labels[tag];
     if (l != null) return l;
     final m = RegExp(r'^open_([a-h])_file$').firstMatch(tag);
     if (m != null) return 'открыта вертикаль ${m.group(1)}';

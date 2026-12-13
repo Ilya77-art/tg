@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import '../features/board_ideas.dart';
+
+
 /// A criterion extracted from the user's natural-language query by simple
 /// rules. Used by the deterministic ranker (fallback / grounding) and shown
 /// in the UI as "how the query was understood".
@@ -202,6 +205,7 @@ abstract final class Intents {
     smotheredMate: 'спёртый мат',
     hangingPiece: 'незащищённая фигура',
     trappedPiece: 'ловля фигуры',
+    ...BoardIdeas.labels,
   };
 }
 
@@ -227,6 +231,30 @@ abstract final class QueryIntentParser {
   static RegExp _re(String p) => RegExp(p.replaceAll('{L}', _l).replaceAll('{R}', _r).replaceAll(r'\w', _w));
 
   static const _rules = <_Rule>[
+    _Rule('doubled_rooks', r'(?:сдво|удво)\w*\s+(?:обе\s+)?лад|ладь\w*\s+(?:на\s+одной\s+вертикал|друг\s+за\s+друг)|doubl\w*\s+(?:the\s+)?rooks|rooks\s+doubl'),
+    _Rule('seventh', r'ладь\w*\s+(?:на|по)\s+(?:втор|седьм|7|2)|rooks?\s+on\s+(?:the\s+)?(?:seventh|7th|second|2nd)'),
+    _Rule('pigs', r'(?:две|обе)\s+ладь\w*\s+на\s+(?:седьм|втор|7|2)|pigs?\s+on\s+the\s+seventh'),
+    _Rule('rook_lift', r'(?:подъем|подня|лифт|переброс|перевод)\w*\s+лад|ладейн\w*\s+лифт|rook\s+lift'),
+    _Rule('open_rook', r'ладь\w*\s+на\s+открыт\w*\s+(?:вертикал|лини)|rook\s+on\s+(?:an?\s+)?open\s+file'),
+    _Rule('behind_passer', r'ладь\w*\s+(?:сзади|за|позади)\s+(?:\w+\s+)?проходн|rook\s+behind\s+(?:\w+\s+){0,2}(?:passer|passed)'),
+    _Rule('blockade', r'блокад|(?:заблокир|блокир|останов)\w*\s+(?:\w+\s+)?проходн|blockad'),
+    _Rule('protected_passer', r'(?:защищенн|поддержанн)\w*\s+проходн|protected\s+pass'),
+    _Rule('connected_passers', r'связанн\w*\s+проходн|connected\s+pass'),
+    _Rule('passer_push', r'(?:продви|продвин|толк|двин|двиг)\w*\s+(?:\w+\s+)?проходн|push\w*\s+(?:\w+\s+){0,2}(?:passer|passed)'),
+    _Rule('opposition', r'оппозиц|opposition'),
+    _Rule('cutoff', r'отсеч\w*\s+корол|отрез\w*\s+корол|(?:king\s+cut\s+off|cut\w*\s+off\s+(?:the\s+)?king)'),
+    _Rule('luft', r'форточ|люфт|luft'),
+    _Rule('fianchetto', r'фиан[кх]ет|фиан[кх]ит|фьянкет|fianchett'),
+    _Rule('battery', r'батаре\w*(?:\s+ферз\w*\s+и\s+слон\w*)?|(?:queen\s+and\s+bishop\s+)?batter(?:y|ies)'),
+    _Rule('central_knight', r'централиз\w*\s+кон|кон[яье]\w*\s+(?:в|к)\s+центр|centrali[sz]\w*\s+(?:the\s+)?knight'),
+    _Rule('en_passant', r'на\s+проходе|en[ -]passant'),
+    _Rule('underpromotion', r'слаб\w*\s+превращ|неполноценн\w*\s+превращ|underpromot'),
+    _Rule('interpose', r'перекры\w*\s+(?:лини\w*\s+)?шах|закры\w*\s+от\s+шаха|interpos'),
+    _Rule('zwischenzug', r'промежуточн\w*\s+(?:ход|шах)|цвишенцуг|zwischenzug|in[ -]between\s+move'),
+    _Rule('clearance', r'освобо\w*\s+пол[яе]|square\s+clearance'),
+    _Rule('deflection', r'отвле\w*\s+(?:защитник|защищающ)|deflect'),
+    _Rule('remove_guard', r'(?:устран|уничтож|убра|сня|сруб)\w*\s+защитник|remov\w*\s+(?:the\s+)?(?:guard|defender)'),
+    _Rule('outside_passer', r'отдаленн\w*\s+проходн|outside\s+pass'),
     // queens — specific phrases first
     _Rule(Intents.queensTraded, r'без\s+ферз(?!ев)|queenless|no\s+queens', negatable: false),
     _Rule(
@@ -504,7 +532,13 @@ abstract final class QueryIntentParser {
       for (final (rule, m) in phrases)
         if (rule.id == Intents.fork || rule.id == Intents.discoveredAttack) m,
     ];
+    final specialized = [for (final (rule, m) in phrases) if (BoardIdeas.labels.containsKey(rule.id)) m];
     for (final (rule, m) in phrases) {
+      // The pawn being blocked belongs to the opponent. Do not also require
+      // our own passer, or a check when we were asked to interpose.
+      if ((rule.id == Intents.passedPawn || rule.id == Intents.checks || rule.id == Intents.promotion ||
+              rule.id == 'seventh') &&
+          specialized.any((s) => s.start < m.start && m.start < s.end)) continue;
       if (rule.id == Intents.kingAttack && rule.weight < 0.8 &&
           tacticalSpans.any((t) => t.start <= m.start && m.start < t.end)) {
         continue;
@@ -546,7 +580,9 @@ abstract final class QueryIntentParser {
     }
     if (!fileFound) {
       final m = _genericFile.firstMatch(q);
-      if (m != null) add(QueryIntent(Intents.fileOpened, negated: negated(m.start)), m.start);
+      if (m != null && !specialized.any((s) => s.start <= m.start && m.start < s.end)) {
+        add(QueryIntent(Intents.fileOpened, negated: negated(m.start)), m.start);
+      }
     }
 
     // "атака меньшинства" is a pawn plan, not an attack on the king; a

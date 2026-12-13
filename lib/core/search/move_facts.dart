@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:dartchess/dartchess.dart';
 
+import '../features/board_ideas.dart';
 import '../chess/game_tree.dart';
 import '../features/position_feature_extractor.dart';
 
@@ -29,6 +30,7 @@ class MoveFacts {
     this.approachesKing = false,
     this.forkTargets = 0,
     this.pinCreated = false,
+    this.ideas = const {},
     this.centralBreak = false,
     this.leverFiles = const {},
     this.stormPush = false,
@@ -89,6 +91,7 @@ class MoveFacts {
   /// valuable, undefended, or the king).
   final int forkTargets;
   final bool pinCreated;
+  final Set<String> ideas;
 
   /// A pawn move that attacks or takes a pawn in the centre (c–f files).
   final bool centralBreak;
@@ -137,6 +140,9 @@ class MoveFacts {
     }
     if (materialGain > 0) parts.add('выигрыш материала');
     if (forkTargets >= 2) parts.add('вилка');
+    for (final id in ideas) {
+      parts.add(BoardIdeas.labels[id]!);
+    }
     if (pinCreated) parts.add('связка');
     if (doubleCheck) {
       parts.add('двойной шах');
@@ -388,6 +394,7 @@ abstract final class MoveFactsAnalyzer {
       approachesKing: approaches,
       forkTargets: forkTargets,
       pinCreated: pin,
+      ideas: BoardIdeas.after(pos, move, after).keys.toSet(),
       centralBreak: centralBreak,
       leverFiles: levers,
       stormPush: storm,

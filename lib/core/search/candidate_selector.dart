@@ -28,6 +28,12 @@ abstract final class CandidateSelector {
   /// (plans: minority attack, king walk…) the first move only prepares and
   /// the line has to be followed further.
   static double moveRelevance(QueryIntent i, MoveFacts f) {
+    if (f.ideas.contains(i.id)) return 1;
+    // Preparatory moves are probes, never evidence of a complete combination.
+    if (i.id == 'zwischenzug') return f.check && !f.capture ? 0.7 : 0;
+    if (i.id == 'remove_guard') return f.capture ? 0.5 : 0;
+    if (i.id == 'deflection') return f.check || f.sacrifice > 0 ? 0.5 : 0;
+    if (i.id == 'clearance') return f.sacrifice > 0 || f.check ? 0.4 : 0;
     final sacKind = f.sacrificeKind;
     switch (i.id) {
       case Intents.sacrifice:

@@ -4,6 +4,7 @@ import 'package:dartchess/dartchess.dart';
 
 import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
+import 'board_ideas.dart';
 import 'feature_tags.dart';
 import 'position_delta.dart';
 import 'position_features.dart';
@@ -423,6 +424,11 @@ class PositionFeatureExtractor {
       }
 
       if (castling) continue;
+      final seen = BoardIdeas.after(before, move, after)
+        ..addAll(BoardIdeas.sequence(c.positions, c.moves, i));
+      for (final e in seen.entries) {
+        markers.add(TacticalMarker(type: e.key, byWhite: byWhite, text: '${c.label(i)}. ${e.value}', ply: i));
+      }
       final dest = move.to;
       final piece = after.board.pieceAt(dest);
       if (piece == null) continue;
@@ -1083,6 +1089,9 @@ class PositionFeatureExtractor {
     }
     if (t.ofType('pin').any((x) => x.byWhite == mw)) tags.add(FeatureTags.pin);
     if (t.ofType('fork').any((x) => x.byWhite == mw)) tags.add(FeatureTags.fork);
+    for (final m in t.markers) {
+      if (m.byWhite == mw && BoardIdeas.labels.containsKey(m.type) && !tags.contains(m.type)) tags.add(m.type);
+    }
     if (moverChecks >= 2) tags.add(FeatureTags.checks);
     if (t.forcedExchanges >= 2) tags.add(FeatureTags.forcedExchanges);
     if (t.promotion) tags.add(FeatureTags.promotion);

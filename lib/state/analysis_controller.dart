@@ -1331,7 +1331,10 @@ class AnalysisController extends ChangeNotifier {
         );
       case AgentTool.comparePlans:
         final p = _plans;
-        return p == null ? null : AgentFacts(tool: tool, json: p.toJson());
+        return p == null ? null : AgentFacts(tool: tool, json: {
+          ...p.toJson(),
+          if (PlanRisk.requested(_query) case final style?) 'requested_style': style.name,
+        });
       case AgentTool.huntNovelty:
         final n = _novelty;
         return n == null || n.novelties.isEmpty ? null : AgentFacts(tool: tool, json: n.toJson());
@@ -1782,6 +1785,20 @@ class AnalysisController extends ChangeNotifier {
   // ----------------------------------------------------------------- plans
 
   PlanComparison? _plans;
+  final _planStyles = <int, PlanRisk>{};
+
+  PlanRoute selectedRoute(int index) {
+    final routes = _plans!.plans[index].routes;
+    final choice = _planStyles[index] ?? PlanRisk.requested(_query);
+    if (choice != null) return routes[choice.index];
+    return routes.where((r) => r.cost == 0).firstOrNull ?? routes[PlanRisk.medium.index];
+  }
+
+  void selectPlanRisk(int index, PlanRisk style) {
+    if (_plans == null || index < 0 || index >= _plans!.plans.length) return;
+    _planStyles[index] = style;
+    notifyListeners();
+  }
 
   /// Plans А/Б/В of the position, when that was the last search.
   PlanComparison? get plansResult => _plans;
@@ -1830,6 +1847,7 @@ class AnalysisController extends ChangeNotifier {
             },
           );
       if (token.isCancelled || fen != target) return;
+      _planStyles.clear();
       _plans = r;
       _step = planSteps.length - 1;
       _phase = SearchPhase.done;
@@ -1849,7 +1867,7 @@ class AnalysisController extends ChangeNotifier {
   void openPlan(int index) {
     final r = _plans;
     if (r == null || r.fen != fen || index >= r.plans.length) return;
-    _preview = (lineId: null, line: r.plans[index].line);
+    _preview = (lineId: null, line: selectedRoute(index).line);
     _previewPly = 0;
     notifyListeners();
   }
@@ -1859,11 +1877,16 @@ class AnalysisController extends ChangeNotifier {
     final line = previewLine;
     final r = _plans;
     if (line == null || r == null) return null;
-    return r.plans.where((p) => identical(p.line, line)).firstOrNull;
+    return r.plans.where((p) => identical(p.line, line) ||
+        p.continuations.any((route) => identical(route.line, line))).firstOrNull;
   }
 
   /// At the start of a plan: its moves as arrows, to see the idea at once.
-  List<String> get previewPlanArrows => _previewPly == 0 ? (previewPlan?.arrows ?? const []) : const [];
+  List<String> get previewPlanArrows {
+    final plan = previewPlan;
+    if (_previewPly != 0 || plan == null) return const [];
+    return plan.continuations.where((r) => identical(r.line, previewLine)).firstOrNull?.arrows ?? plan.arrows;
+  }
 
   // --------------------------------------------------------------- novelty
 

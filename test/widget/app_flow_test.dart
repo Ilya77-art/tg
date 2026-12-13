@@ -542,6 +542,14 @@ void main() {
     expect(find.text(plans.first.title), findsWidgets);
     await tester.ensureVisible(find.byKey(const Key('plan-0')));
     expect(find.byKey(const Key('plan-show-0')), findsOneWidget);
+    for (final style in ['low', 'medium', 'high']) {
+      final chip = find.byKey(Key('plan-0-$style'));
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(h.controller.selectedRoute(0).style.name, style);
+    }
     expect(tester.takeException(), isNull);
 
     // A branch of the tree opens its plan on the board, with its arrows.

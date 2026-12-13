@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../features/board_ideas.dart';
 import '../cancel_token.dart';
 import '../features/position_features.dart';
 import '../llm/llm_provider.dart';
@@ -60,7 +61,8 @@ class SearchPlan {
 /// first items whatever the query; restating is what they do well.)
 abstract final class SearchPlanner {
   /// Themes the model may choose from (ids of [Intents]).
-  static const themes = <String>[
+  static final themes = <String>[
+    ...BoardIdeas.labels.keys,
     Intents.pawnSacrifice,
     Intents.pieceSacrifice,
     Intents.exchangeSacrifice,
@@ -241,6 +243,30 @@ ${_glossaryWithHints()}
     Intents.mate: 'поставить мат',
     Intents.checks: 'несколько шахов подряд',
     Intents.perpetual: 'бесконечные шахи, ничья',
+    'doubled_rooks': 'обе ладьи на одной вертикали',
+    'seventh': 'вторжение ладьи на предпоследний ряд',
+    'pigs': 'обе ладьи в тылу',
+    'rook_lift': 'вывод ладьи на третий или четвёртый ряд',
+    'open_rook': 'занять ладьёй вертикаль без пешек',
+    'behind_passer': 'поддержать свою или задержать чужую проходную',
+    'blockade': 'занять поле перед проходной соперника',
+    'protected_passer': 'проходная под защитой пешки',
+    'connected_passers': 'две близкие проходные на соседних вертикалях',
+    'passer_push': 'продвинуть уже существующую проходную',
+    'opposition': 'оставить между королями одно поле',
+    'cutoff': 'ладьёй отделить короля от проходной',
+    'luft': 'открыть королю безопасное поле бегства',
+    'fianchetto': 'слон выходит на большую диагональ через b или g',
+    'battery': 'ферзь и слон на одной диагонали',
+    'central_knight': 'конь на одном из четырёх центральных полей',
+    'en_passant': 'особое взятие пешки',
+    'underpromotion': 'превращение в ладью, коня или слона',
+    'interpose': 'закрыться от шаха фигурой',
+    'zwischenzug': 'вставить шах перед ответным взятием',
+    'clearance': 'освободить поле под другую фигуру',
+    'deflection': 'увести защитника и взять его подопечного',
+    'remove_guard': 'взять защитника перед взятием цели',
+    'outside_passer': 'крайняя проходная вдали от других пешек',
     Intents.fork: 'одна фигура нападает на две фигуры соперника',
     Intents.pin: 'фигура соперника не может отойти: за ней король или ферзь',
     Intents.skewer: 'удар по ценной фигуре, за которой стоит другая',

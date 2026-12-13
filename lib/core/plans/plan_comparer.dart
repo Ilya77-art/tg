@@ -5,6 +5,9 @@ import 'package:dartchess/dartchess.dart';
 import '../cancel_token.dart';
 import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
+import '../engine/stockfish_service.dart' show EngineException;
+import '../features/board_ideas.dart';
+import '../features/pawn_structures.dart';
 import '../features/feature_tags.dart';
 import '../features/position_delta.dart';
 import '../features/position_feature_extractor.dart';
@@ -14,11 +17,22 @@ import '../neural/maia.dart' show HumanMoves;
 import '../search/targeted_search.dart' show EngineAnalyse;
 import '../search/why_not.dart' show pawnsText;
 
+part 'plan_strategy.dart';
+
 /// How much can go wrong on the way.
 enum PlanRisk {
   low,
   medium,
   high;
+
+  static PlanRisk? requested(String query) {
+    final q = query.toLowerCase().replaceAll('ё', 'е');
+    if (RegExp(r'три|все|3 (?:степени|уровня)|сравни').hasMatch(q)) return null;
+    if (RegExp(r'без риска|надежн|безопасн|осторожн|спокойн|низк|минимальн|low risk|safe').hasMatch(q)) return low;
+    if (RegExp(r'умеренн|сбалансир|средн|balanced').hasMatch(q)) return medium;
+    if (RegExp(r'высок|агрессивн|рискован|остр|смел|high risk|aggressive').hasMatch(q)) return high;
+    return null;
+  }
 
   String get label => switch (this) {
     low => 'риск низкий',
@@ -45,6 +59,7 @@ class Plan {
     this.counterplay,
     this.also = const [],
     this.practical,
+    this.continuations = const [],
   });
 
   /// «А», «Б», «В», «Г».
@@ -84,7 +99,11 @@ class Plan {
   /// rating, and how deep their right reply hides.
   final Practical? practical;
 
-  Plan withPractical(Practical? p) => Plan(
+  final List<PlanRoute> continuations;
+  List<PlanRoute> get routes => continuations.isEmpty ? _routesFor(this, const [], 0) : continuations;
+
+  Plan withPractical(Practical? p, {List<PlanRoute>? routes}) => Plan(
+    continuations: routes ?? continuations,
     letter: letter,
     kind: kind,
     title: title,
@@ -113,6 +132,7 @@ class Plan {
     'eval': line.score.format(),
     'loss_cp': lossCp,
     'risk': risk.name,
+    'routes': [for (final r in routes) r.toJson()],
     if (counterplay != null) 'counterplay': counterplay,
     if (also.isNotEmpty) 'also': also,
     if (practical != null) 'vs_humans': practical!.toJson(),
@@ -131,6 +151,18 @@ class PlanComparison {
   final Sharpness? sharpness;
 
   bool get white => fen.split(' ')[1] == 'w';
+
+  String get diagnosis => _diagnose(fen, plans);
+  String get recommendation {
+    if (plans.isEmpty) return '';
+    final best = plans.first;
+    final why = sharpness?.onlyMove == true
+        ? 'Другие первые ходы заметно слабее. Начните с точного хода ${best.firstMove}.'
+        : best.risk == PlanRisk.high
+        ? 'Даже сильнейший вариант требует точной игры. Проверьте ответ соперника до начала плана.'
+        : 'Этот план получил лучшую оценку Stockfish.';
+    return 'План ${best.letter} · ${best.title}. $why';
+  }
 
   /// The plan that scores most against people, when it is not the engine's
   /// first (by two points of score or more).
@@ -155,6 +187,8 @@ class PlanComparison {
   }
 
   Map<String, Object?> toJson() => {
+    'position': diagnosis,
+    'recommendation': recommendation,
     'side_to_move': white ? 'white' : 'black',
     'plans': [for (final p in plans) p.toJson()],
     if (sharpness != null) 'sharpness': sharpness!.toJson(),
@@ -219,11 +253,19 @@ class PlanComparer {
       }
       full.add(l);
     }
-    onProgress?.call(0.8, 'Читаю признаки веток');
+    onProgress?.call(0.75, 'Читаю признаки веток');
     final validated = [for (final l in full) LineValidator.validate(startFen: fen, line: l, maxPlies: maxPlies)];
+    validated.removeWhere((l) => l.isEmpty);
+    if (validated.isEmpty) throw StateError('Нет легальных продолжений');
     final profiles = extractor.extractAll(validated);
-    onProgress?.call(0.9, 'Называю планы');
+    onProgress?.call(0.78, 'Называю планы');
     var named = plans(fen, validated, profiles);
+    for (final (i, p) in named.indexed) {
+      if (cancel?.isCancelled ?? false) break;
+      onProgress?.call(0.79 + 0.12 * i / named.length, 'Считаю три уровня риска · план ${p.letter}');
+      final routes = await _branch(p, analyse, cfg, cancel);
+      named[i] = p.withPractical(p.practical, routes: routes);
+    }
     if (human != null) named = await _vsHumans(fen, named, history, cfg, cancel, onProgress);
     return PlanComparison(
       fen: fen,
@@ -330,6 +372,19 @@ class PlanComparer {
     final moves = _moverMoves(fen, line);
     final sign = white ? 1 : -1;
 
+    for (final mark in p.tactics.markers) {
+      final label = BoardIdeas.labels[mark.type];
+      final ply = mark.ply;
+      if (label == null || mark.byWhite != white || ply == null || ply > 6) continue;
+      final move = moves.where((x) => x.ply == ply).firstOrNull;
+      if (move == null) continue;
+      final specific = const {'pigs', 'remove_guard', 'deflection', 'clearance', 'zwischenzug',
+        'cutoff', 'underpromotion', 'connected_passers', 'protected_passer'}.contains(mark.type);
+      ideas.add(_Idea(mark.type, mark.type, '${label[0].toUpperCase()}${label.substring(1)} · ${move.label}',
+          mark.text, score: (specific ? 73 : 56) - 2 * ply,
+          squares: [KeySquare(move.to, 'target', white: white)]));
+    }
+
     // Mate and material.
     final m = line.score.mate;
     if (m != null && (white ? m > 0 : m < 0)) {
@@ -344,7 +399,7 @@ class PlanComparer {
         tags.contains(FeatureTags.queenSacrifice) ||
         tags.contains(FeatureTags.pawnSacrifice);
     if (gain >= 2 && !sacrificed) {
-      final blow = p.tactics.markers.where((t) => t.byWhite == white && t.type != 'exchange').firstOrNull;
+      final blow = p.tactics.markers.where((t) => t.byWhite == white && t.type != 'exchange' && !BoardIdeas.labels.containsKey(t.type)).firstOrNull;
       ideas.add(
         _Idea(
           'material',
@@ -382,7 +437,9 @@ class PlanComparer {
           'king_attack',
           'king_attack',
           storm && pawnMoves.isNotEmpty ? 'Пешечный штурм: ${pawnMoves.take(2).join(', ')}' : 'Атака на короля',
-          'Король ${white ? 'чёрных' : 'белых'} раскрывается: опасность ${theirKing.exposureStart} → ${theirKing.exposure}.',
+          theirKing.exposure > theirKing.exposureStart
+              ? 'Укрытие короля ${white ? 'чёрных' : 'белых'} слабеет. Подключайте фигуры, пока соперник не успел укрепиться.'
+              : 'Подведите фигуры к королю соперника. Перед вскрытием линий проверьте ответные шахи.',
           score: tags.contains(FeatureTags.kingAttack) ? 70 : (storm ? 58 : 52),
         ),
       );
@@ -402,7 +459,7 @@ class PlanComparer {
     }
     if (tags.contains(FeatureTags.queensTraded)) {
       final edge = p.evalForMoverCp >= 30 ? ' с перевесом' : '';
-      ideas.add(_Idea('queen_trade', 'queen_trade', 'Размен ферзей и эндшпиль$edge', null, score: 60));
+      ideas.add(_Idea('queen_trade', 'queen_trade', 'Размен ферзей$edge', 'После размена ферзей проверьте, чей король быстрее подключится к игре.', score: 60));
     }
 
     // The plan is what the side does in its first moves.
@@ -520,7 +577,7 @@ class PlanComparer {
     final castles = early.any((x) => x.castles);
     if (developing >= 3 || (castles && developing >= 1)) {
       ideas.add(
-        _Idea('development', 'development', castles ? 'Развитие и рокировка' : 'Развитие фигур', null, score: 34),
+        _Idea('development', 'development', castles ? 'Развитие и рокировка' : 'Развитие фигур', 'Выведите лёгкие фигуры с начальных полей и свяжите ладьи. Прежде чем двигать пешки, проверьте безопасность короля.', score: 34),
       );
     }
 
@@ -531,7 +588,7 @@ class PlanComparer {
     }
     final flank = count.entries.fold<MapEntry<String, int>?>(null, (a, e) => a == null || e.value > a.value ? e : a);
     if (flank != null) {
-      ideas.add(_Idea('flank', 'flank:${flank.key}', 'Игра ${_flankTitle[flank.key]}', null, score: 10));
+      ideas.add(_Idea('flank', 'flank:${flank.key}', 'Игра ${_flankTitle[flank.key]}', _action(early.firstWhere((m) => _flank(m.to) == flank.key)), score: 10));
     }
     ideas.add(
       _Idea('line', 'line:${line.uci.first}', 'План с ${moves.firstOrNull?.label ?? line.san.first}', null, score: 0),
@@ -743,7 +800,7 @@ class _Draft {
           .where((s) => idea.sentence == null || !s.contains(idea.sentence!))
           .take(idea.sentence == null ? 2 : 1),
     ];
-    if (sentences.isEmpty) sentences.add('Ходы ${white ? 'белых' : 'чёрных'}: ${keyMoves.join(', ')}.');
+    if (sentences.isEmpty) sentences.add(_action(moves.first));
     final tags = profile.tags.toSet();
     final wdl = line.wdl;
     final lossPct = wdl == null ? 0 : (white ? wdl.percent.$3 : wdl.percent.$1);

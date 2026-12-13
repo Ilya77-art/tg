@@ -504,16 +504,14 @@ class PlanTree extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('Планы $side', style: AppTheme.big(20)),
-          if (sharp != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text(
-                sharp.onlyMove
-                    ? 'Позиция требует точности: ${sharp.bestSan ?? 'лучший ход'} заметно сильнее остальных'
-                    : 'Хороших продолжений несколько — выбор плана за вами',
-                style: AppTheme.body(15, color: AppTheme.muted),
-              ),
-            ),
+          const SizedBox(height: 8),
+          Text(result.diagnosis, key: const Key('position-diagnosis'), style: AppTheme.body(15)),
+          const SizedBox(height: 6),
+          Text(result.recommendation, style: AppTheme.body(15, weight: FontWeight.w700,
+              color: sharp?.onlyMove == true ? AppTheme.orange : AppTheme.blue)),
+          const SizedBox(height: 6),
+          Text('Ниже у каждого плана три уровня риска. Выберите продолжение в карточке.',
+              style: AppTheme.body(14, color: AppTheme.muted)),
           const SizedBox(height: 8),
           for (var i = 0; i < plans.length; i++)
             InkWell(
@@ -610,6 +608,7 @@ class PlanCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
     final p = plan;
+    final route = c.selectedRoute(index);
     final fen = p.line.startFen;
     final tag = heroTag(index);
     void open() => _openOnBoard(context, (
@@ -647,9 +646,9 @@ class PlanCard extends StatelessWidget {
             board: Hero(
               tag: tag,
               flightShuttleBuilder: (_, _, _, _, _) => BoardHero.shuttle(fen, null, p.arrows.firstOrNull, c.flipped),
-              child: MiniBoard(fen: fen, arrows: p.arrows, keySquares: p.keySquares, flipped: c.flipped, size: 116),
+              child: MiniBoard(fen: fen, arrows: route.arrows, keySquares: p.keySquares, flipped: c.flipped, size: 116),
             ),
-            overline: [planLossText(p.lossCp), p.risk.label].join(' · ').toUpperCase(),
+            overline: ['Вход', planLossText(p.lossCp), p.risk.label].join(' · ').toUpperCase(),
             overlineColor: switch (p.risk) {
               PlanRisk.low => AppTheme.green,
               PlanRisk.medium => AppTheme.orange,
@@ -659,12 +658,34 @@ class PlanCard extends StatelessWidget {
             eval: AppTheme.eval(p.line.score),
             loss: chances == null ? null : 'шансы $chances\u202F%',
           ),
-          _Body(
-            moves: p.line.formatted(maxPlies: 12),
-            explanation: p.idea,
-            tags: const [],
-            footnote: notes.isEmpty ? null : notes.join(' '),
+          const SizedBox(height: 12),
+          Text(p.idea, style: AppTheme.body(16)),
+          if (notes.isNotEmpty)
+            Text(notes.join(' '), style: AppTheme.body(14.5, color: AppTheme.muted)),
+          const SizedBox(height: 14),
+          Text('Риск внутри плана', style: AppTheme.body(16, weight: FontWeight.w800)),
+          Wrap(
+            spacing: 6,
+            children: [
+              for (final risk in PlanRisk.values)
+                FilterChip(
+                  key: Key('plan-$index-${risk.name}'),
+                  selected: route.style == risk,
+                  showCheckmark: false,
+                  label: Text(const ['Низкий', 'Средний', 'Высокий'][risk.index]),
+                  onSelected: (_) => c.selectPlanRisk(index, risk),
+                ),
+            ],
           ),
+          const SizedBox(height: 6),
+          Text([route.goal, ?route.branchMove].join(' · '),
+              key: Key('plan-aim-$index'), style: AppTheme.body(17, weight: FontWeight.w800, color: AppTheme.blue)),
+          const SizedBox(height: 6),
+          Text(route.steps, style: AppTheme.body(15.5)),
+          const SizedBox(height: 6),
+          Text(route.watch, style: AppTheme.body(15, color: route.conditional ? AppTheme.orange : AppTheme.muted)),
+          const SizedBox(height: 8),
+          Text(route.line.formatted(), style: AppTheme.notation.copyWith(fontSize: 17)),
           if (p.practical case final pr?)
             Padding(
               key: Key('plan-practical-$index'),

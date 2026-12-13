@@ -1,3 +1,4 @@
+import '../features/board_ideas.dart';
 import '../features/feature_tags.dart';
 import '../features/position_features.dart';
 import 'query_intents.dart';
@@ -115,6 +116,11 @@ abstract final class FeatureNarrator {
     final first = p.sanList.isEmpty ? '' : _firstMove(p);
     final mine = p.strategy.of(p.moverWhite), theirs = p.strategy.of(!p.moverWhite);
     bool blow(String type) => p.tactics.ofType(type).any((m) => m.byWhite == p.moverWhite);
+    final label = BoardIdeas.labels[intentId];
+    if (label != null && blow(intentId)) {
+      final ply = p.tactics.ofType(intentId).firstWhere((m) => m.byWhite == p.moverWhite).ply;
+      return '${_capitalize(label)} · ${ply == null ? first : p.sanList[ply]}';
+    }
     return switch (intentId) {
       Intents.smotheredMate when blow('smothered_mate') => 'Спёртый мат: $first',
       Intents.backRankMate when blow('back_rank_mate') => 'Мат по последней горизонтали: $first',
@@ -167,6 +173,8 @@ abstract final class FeatureNarrator {
     final w = p.moverWhite;
     s.add('После ${_firstMoves(p, 4)} оценка ${_ru(p.score.format())} — ${evalVerdict(p)}.');
 
+    final event = p.tactics.markers.where((m) => m.byWhite == w && BoardIdeas.labels.containsKey(m.type)).firstOrNull;
+    if (event != null) s.add(event.text);
     for (final sac in p.material.sacrifices) {
       final what = _kindAcc[sac.kind] ?? 'материал';
       final at = sac.atMove != null ? ' ходом ${sac.atMove}' : '';

@@ -1,0 +1,277 @@
+part of 'plan_comparer.dart';
+
+/// Style is relative to the continuations of one plan. The risk of entering
+/// the plan itself remains separate, including in forced or losing positions.
+class PlanRoute {
+  const PlanRoute(this.style, this.goal, this.steps, this.watch, this.line, this.arrows,
+      {this.pivot, this.cost, this.reply});
+  final PlanRisk style;
+  final String goal, steps, watch;
+  final ValidatedLine line;
+  final List<String> arrows;
+  final String? reply;
+
+  /// Number of common half-moves. Null means conditional coaching only.
+  final int? pivot;
+  final int? cost;
+  bool get conditional => pivot == null;
+  String? get branchMove => pivot == null ? null : _label(line, pivot!);
+  Map<String, Object?> toJson() => {
+    'style': style.name,
+    'goal': goal,
+    'steps': steps,
+    'watch': watch,
+    if (reply != null) 'reply': reply,
+    if (conditional) 'conditional': true,
+    if (!conditional) 'line': line.formatted(),
+    if (cost != null) 'loss_at_branch_cp': cost,
+  };
+}
+
+String _label(ValidatedLine line, int ply) =>
+    '${SanFormatter.moveLabel(line.startFen, ply)} ${line.san[ply]}';
+
+String _diagnose(String fen, List<Plan> plans) {
+  final pos = Chess.fromSetup(Setup.parseFen(fen));
+  final b = pos.board, side = pos.turn, other = side.opposite;
+  final me = side == Side.white ? 'белых' : 'чёрных';
+  final balance = PositionFeatureExtractor.sideMaterial(b, side) - PositionFeatureExtractor.sideMaterial(b, other);
+  final king = b.kingOf(side)!;
+  final structure = PawnStructureClassifier.classify(b);
+  final facts = <String>[];
+  if (pos.isCheck) facts.add('Король на ${king.name} под шахом. Сначала устраните шах.');
+  final targets = b.bySide(side).squares.where((s) => b.roleAt(s) != Role.king &&
+      PositionFeatureExtractor.staticExchange(b, s, other) >= 3).toList();
+  if (targets.isNotEmpty && !pos.isCheck) {
+    facts.add('Проверьте угрозу взятия на ${targets.first.name} перед началом манёвра.');
+  }
+  final runners = b.piecesOf(other, Role.pawn).squares.where((s) =>
+      (side == Side.white ? s.rank <= 3 : s.rank >= 4) && BoardIdeas.passed(b, other, s));
+  if (runners.isNotEmpty) facts.add('У соперника проходная на ${runners.first.name}. Проверьте её продвижение.');
+  if (balance != 0) {
+    facts.add('По материалу у $me ${balance > 0 ? '+' : ''}$balance. ${balance > 0 ? 'Проверьте, выгодно ли менять фигуры.' : 'Ищите активную контригру до разменов.'}');
+  }
+  if (structure != null) {
+    facts.add('${structure.name}. Типичная идея для $me — ${structure.planFor(side)}.');
+  } else if (facts.length < 2) {
+    final back = side == Side.white ? 0 : 7;
+    final home = (b.bySide(side) & (b.knights | b.bishops)).squares.where((s) => s.rank == back);
+    final files = 'abcdefgh'.split('').where((f) => !b.pawns.squares.any((p) => p.file.name == f));
+    if (b.queens.isEmpty && b.occupied.size - b.pawns.size <= 6) {
+      facts.add('Ферзей нет, фигур мало. Сравните пути королей к пешкам с ${king.name} и ${b.kingOf(other)!.name}.');
+    } else if (home.length >= 2) {
+      facts.add('На исходной горизонтали стоят лёгкие фигуры ${home.map((x) => x.name).join(', ')}. Ищите развитие с темпом.');
+    } else if (files.isNotEmpty && b.piecesOf(side, Role.rook).isNotEmpty) {
+      facts.add('На вертикали ${files.first} нет пешек. Проверьте, где ладья может проникнуть в лагерь соперника.');
+    } else {
+      final center = b.pawns.squares.where((p) => const {'d4', 'e4', 'd5', 'e5'}.contains(p.name));
+      facts.add(center.isEmpty ? 'В центре нет пешек на d4, e4, d5 и e5. Проверьте контроль этих полей фигурами.'
+          : 'Пешки в центре на ${center.map((p) => p.name).join(', ')}. Перед игрой на фланге проверьте подрыв центра.');
+    }
+  }
+  return facts.take(3).join(' ');
+}
+
+String _action(_Move m) {
+  final sq = m.to.name;
+  if (m.castles) return 'Уведите короля из центра и подготовьте включение ладьи.';
+  if (m.label.endsWith('#')) return 'Завершите атаку матом на $sq.';
+  if (m.label.endsWith('+')) return 'Дайте шах с $sq и проверьте все способы защиты.';
+  if (m.capture) return 'Возьмите на $sq и пересчитайте материал после возможного ответного взятия.';
+  if (m.contact) return 'Создайте пешечное напряжение на $sq. Сравните размен и сохранение напряжения.';
+  if (m.blocked) return 'Зафиксируйте пешечную цепь ходом на $sq и ищите обход по флангу.';
+  if (m.developing) return 'Введите в игру фигуру с ${m.from.name} через $sq и подготовьте борьбу за центр.';
+  return switch (m.role) {
+    Role.rook => 'Поставьте ладью на $sq и ищите вторжение по вертикали ${m.to.file.name}.',
+    Role.bishop => 'Переведите слона на $sq и проверьте, какие цели доступны по диагонали.',
+    Role.knight => 'Переведите коня на $sq. Проверьте, можно ли прогнать его пешкой.',
+    Role.pawn => 'Продвиньте пешку на $sq и прикройте ослабленные поля рядом с ${m.from.name}.',
+    Role.king => 'Переведите короля на $sq и проверьте путь к ближайшей пешке.',
+    Role.queen => 'Перестройте ферзя через $sq. Убедитесь, что соперник не выиграет темп нападением на него.',
+  };
+}
+
+/// Keep the identity of the plan: first execute the manoeuvre, break,
+/// exchange or other defining event, then branch on our next turn.
+int _pivot(Plan p) {
+  final moves = PlanComparer._moverMoves(p.line.startFen, p.line);
+  final event = p.profile.tactics.markers.where((m) =>
+      m.byWhite == p.profile.moverWhite && m.type == p.kind).firstOrNull;
+  if (event?.ply != null) {
+    final combination = const {'zwischenzug', 'clearance', 'deflection', 'remove_guard'}.contains(p.kind);
+    return event!.ply! + (combination ? 4 : 2);
+  }
+  if (p.kind == 'queen_trade') {
+    for (final (i, fen) in p.line.fens.indexed) {
+      if (Setup.parseFen(fen).board.queens.isEmpty) return 2 * (i ~/ 2 + 1);
+    }
+  }
+  if (p.kind == 'minority') {
+    final pushes = moves.where((m) => m.role == Role.pawn && m.to.file < 3);
+    return (pushes.take(2).lastOrNull?.ply ?? 0) + 2;
+  }
+  if (p.keySquares.isNotEmpty && const {'manoeuvre', 'break', 'outpost', 'closing', 'file'}.contains(p.kind)) {
+    final target = moves.where((m) => m.to == p.keySquares.first.square).firstOrNull;
+    if (target != null) return target.ply + 2;
+  }
+  if (p.kind == 'material' || p.kind == 'sacrifice') {
+    final start = p.profile.material.balanceStart;
+    final sign = p.profile.moverWhite ? 1 : -1;
+    for (final (i, fen) in p.line.fens.indexed) {
+      final diff = sign * (PositionFeatureExtractor.materialBalance(Setup.parseFen(fen).board) - start);
+      if (p.kind == 'material' ? diff >= 2 && i.isEven : diff < 0 && i.isOdd) return 2 * (i ~/ 2 + 1);
+    }
+  }
+  if (p.kind == 'development' || p.kind == 'king_attack' || p.kind == 'king_walk') return 4;
+  return 2;
+}
+
+typedef _Candidate = ({ValidatedLine line, int? cost, int risk, String why});
+
+Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg, CancelToken? cancel) async {
+  final root = p.line;
+  if (p.kind == 'mate') return _routesFor(p, const [], 0);
+  var at = _pivot(p);
+  while (at <= root.fens.length) {
+    final fen = root.fens[at - 1];
+    final pos = Chess.fromSetup(Setup.parseFen(fen));
+    if (pos.isGameOver || (cancel?.isCancelled ?? false)) break;
+    if (pos.legalMoves.values.fold<int>(0, (n, set) => n + set.size) < 2) {
+      at += 2;
+      continue;
+    }
+    try {
+      final r = await analyse(fen, cfg.copyWith(multiPv: 6, depth: math.min(cfg.depth ?? 12, 12)), cancel: cancel);
+      if (r.cancelled || r.fen != fen || (cancel?.isCancelled ?? false)) break;
+      final seen = <String>{};
+      final tails = <ValidatedLine>[];
+      for (final engine in r.lines) {
+        final tail = LineValidator.validate(startFen: fen, line: engine, maxPlies: 6);
+        if (!tail.isEmpty && !tail.truncated && seen.add(tail.uci.first)) tails.add(tail);
+      }
+      if (tails.isEmpty) break;
+      final prefix = ValidatedLine(lineId: root.lineId, startFen: root.startFen,
+          uci: root.uci.take(at).toList(), san: root.san.take(at).toList(),
+          fens: root.fens.take(at).toList(), score: root.score, depth: root.depth, truncated: false);
+      int pov(ValidatedLine t) => t.score.pov(white: p.profile.moverWhite).sortValue;
+      tails.sort((a, b) => pov(b).compareTo(pov(a)));
+      final options = <_Candidate>[];
+      for (final tail in tails) {
+        final mate = tail.score.isMate || tails.first.score.isMate;
+        final loss = pov(tails.first) - pov(tail);
+        // Never manufacture a high-risk plan out of a lost queen or a forced mate.
+        if (loss > 85 || (mate && loss != 0) || (pov(tails.first) >= 0 && pov(tail) < -50)) continue;
+        final signs = <String>[];
+        var risk = mate ? 0 : loss;
+        final first = PlanComparer._moverMoves(fen, tail).first;
+        final king = pos.board.kingOf(pos.turn)!;
+        final checks = tail.san.indexed.where((e) => e.$1.isOdd && e.$2.endsWith('+')).length;
+        if (checks > 0) {
+          risk += checks * 22;
+          signs.add('у соперника есть шах');
+        }
+        final start = PositionFeatureExtractor.materialBalance(pos.board);
+        final sign = p.profile.moverWhite ? 1 : -1;
+        final deficit = tail.fens.indexed.where((e) => e.$1.isOdd).any((e) =>
+            sign * (PositionFeatureExtractor.materialBalance(Setup.parseFen(e.$2).board) - start) < 0);
+        if (deficit) {
+          risk += 35;
+          signs.add('после ответа возможен материальный минус');
+        }
+        if (first.role == Role.pawn && (first.from.file - king.file).abs() <= 1 &&
+            (first.from.rank - king.rank).abs() == 1 && pos.board.queens.isNotEmpty) {
+          risk += 18;
+          signs.add('меняется пешечное прикрытие короля');
+        }
+        if (first.contact) {
+          risk += 10;
+          signs.add('возникает пешечный контакт');
+        }
+        if (first.castles) risk -= 10;
+        if (tail.san.where((s) => s.contains('x')).length >= 3) {
+          risk += 8;
+          signs.add('нужно точно рассчитать серию взятий');
+        }
+        final why = signs.isEmpty ? 'В коротком расчёте нет явных дополнительных угроз.' :
+            'Что учесть — ${signs.take(2).join(', ')}.';
+        options.add((line: prefix.extendedBy(tail), cost: mate ? null : loss, risk: risk, why: why));
+      }
+      return _routesFor(p, options, at);
+    } on EngineException {
+      // The validated root line and its conditional plans remain available.
+      break;
+    }
+  }
+  return _routesFor(p, const [], 0);
+}
+
+List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
+  // Select three distinct lines including the strongest. The middle of
+  // five equally risky lines should not displace Stockfish's top choice.
+  final best = options.firstOrNull;
+  options = [...options]..sort((a, b) {
+    final order = a.risk.compareTo(b.risk);
+    return order != 0 ? order : a.line.uci[at].compareTo(b.line.uci[at]);
+  });
+  final selected = <PlanRisk, _Candidate>{};
+  if (options.length >= 3) {
+    selected[PlanRisk.low] = options.first;
+    selected[PlanRisk.high] = options.last;
+    selected[PlanRisk.medium] = best != options.first && best != options.last ? best! : options[options.length ~/ 2];
+  } else if (options.length == 2) {
+    selected[PlanRisk.low] = options.first;
+    selected[PlanRisk.high] = options.last;
+  } else if (best != null) {
+    selected[PlanRisk.medium] = best;
+  }
+  final tied = options.length > 1 && options.first.risk == options.last.risk;
+  final result = <PlanRoute>[];
+  for (final style in PlanRisk.values) {
+    final candidate = selected[style];
+    final line = candidate?.line ?? p.line;
+    final moves = PlanComparer._moverMoves(line.startFen, line);
+    final conditional = candidate == null;
+    final start = conditional ? 0 : at;
+    final move = moves.firstWhere((m) => m.ply == start);
+    final next = moves.where((m) => m.ply == start + 2).firstOrNull;
+    final reply = line.san.length > start + 1 ? _label(line, start + 1) : null;
+    final goal = switch (style) {
+      PlanRisk.low => 'Закрепить позицию',
+      PlanRisk.medium => 'Улучшить координацию',
+      PlanRisk.high => 'Захватить инициативу',
+    };
+    final square = p.keySquares.firstOrNull?.square.name ?? move.to.name;
+    final watch = switch (style) {
+      PlanRisk.low => 'Сначала прикройте $square. При встречной угрозе рассмотрите размен атакующей фигуры.',
+      PlanRisk.medium => 'Подключите ещё одну фигуру к борьбе за $square. Меняйте структуру, только если успеваете ответить на контригру.',
+      PlanRisk.high => 'Используйте $square как опору для угрозы с темпом. Если соперник успевает дать шах или забрать материал, остановите наступление.',
+    };
+    final mate = p.kind == 'mate' || move.label.endsWith('#');
+    final task = mate ? switch (style) {
+      PlanRisk.low => 'Проверьте все поля отхода короля перед завершающим ударом.',
+      PlanRisk.medium => 'Проверьте, может ли соперник закрыться от шаха или взять атакующую фигуру.',
+      PlanRisk.high => 'Ведите форсированную атаку до мата без лишних подготовительных ходов.',
+    } : watch;
+    final board = Chess.fromSetup(Setup.parseFen(start == 0 ? line.startFen : line.fens[start - 1]));
+    final event = BoardIdeas.after(board, Move.parse(line.uci[start])! as NormalMove,
+        Chess.fromSetup(Setup.parseFen(line.fens[start]))).values.firstOrNull;
+    final steps = [
+      '${move.label} — ${event ?? _action(move)}',
+      if (reply != null) 'Возможный ответ — $reply.',
+      if (next != null) 'Тогда ${next.label}. ${_action(next)}',
+    ].join(' ');
+    final reason = [
+      if (conditional) mate
+          ? 'Матовая линия общая для всех уровней.'
+          : 'Отдельная линия не подтверждена. Показан основной вариант.',
+      if (tied && !conditional) 'По расчёту риск вариантов одинаков.',
+      if (candidate != null) candidate.why,
+      if (candidate?.cost != null && candidate!.cost! > 0) 'Уступает лучшему ходу в развилке на ${pawnsText(candidate.cost!)}.',
+      task,
+    ].join(' ');
+    result.add(PlanRoute(style, mate ? 'Матовая атака' : goal, steps, reason, line,
+        conditional ? p.arrows : [for (final m in moves.where((m) => !m.castles)) line.uci[m.ply]],
+        pivot: conditional ? null : at, cost: candidate?.cost, reply: reply));
+  }
+  return result;
+}

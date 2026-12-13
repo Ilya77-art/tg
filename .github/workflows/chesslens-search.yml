@@ -1,4 +1,4 @@
-name: ChessLens search tests and APK
+name: ChessLens plans tests and APK
 on:
   push:
     branches: [codex/chesslens-search-relevance]
@@ -28,20 +28,25 @@ jobs:
         run: |
           export FLUTTER_ROOT="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
           flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
+      - name: Check plan branches with Stockfish
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y stockfish
+          STOCKFISH_PATH=/usr/games/stockfish flutter test test/e2e/plans_e2e_test.dart --tags e2e --reporter expanded
       - name: Build a separate ARM64 test application
         run: |
-          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".searchtest"' android/app/build.gradle.kts
-          sed -i 's/android:label="ChessLens"/android:label="ChessLens Search"/' android/app/src/main/AndroidManifest.xml
+          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".plans"' android/app/build.gradle.kts
+          sed -i 's/android:label="ChessLens"/android:label="ChessLens Планы"/' android/app/src/main/AndroidManifest.xml
           flutter build apk --release --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Search-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Plans-arm64.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose ChessLens-Search-arm64.apk
-          "$(dirname "$tools")/aapt" dump badging ChessLens-Search-arm64.apk > apk-info.txt
-          grep "package: name='com.chesslens.chess_lens.searchtest'" apk-info.txt
-          sha256sum ChessLens-Search-arm64.apk
+          "$tools" verify --verbose ChessLens-Plans-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging ChessLens-Plans-arm64.apk > apk-info.txt
+          grep "package: name='com.chesslens.chess_lens.plans'" apk-info.txt
+          sha256sum ChessLens-Plans-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessLens-Search-arm64
-          path: ChessLens-Search-arm64.apk
+          name: ChessLens-Plans-arm64
+          path: ChessLens-Plans-arm64.apk
           if-no-files-found: error
           retention-days: 14
