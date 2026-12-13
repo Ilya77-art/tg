@@ -24,9 +24,9 @@ void main() {
   });
 
   final cases = <String, (String, String)>{
-    'doubled_rooks': ('6k1/8/8/8/8/R7/8/4R1K1 w - - 0 1', 'Re3'),
+    'doubled_rooks': ('6k1/8/8/8/8/R7/8/4R1K1 w - - 0 1', 'Rae3'),
     'seventh': ('6k1/8/8/8/8/R7/8/6K1 w - - 0 1', 'Ra7'),
-    'pigs': ('6k1/3R4/8/8/8/R7/8/6K1 w - - 0 1', 'Ra7'),
+    'pigs': ('6k1/3R4/8/8/8/R7/8/6K1 w - - 0 1', 'Raa7'),
     'rook_lift': ('3q2k1/8/8/8/8/8/8/R5K1 w - - 0 1', 'Ra3'),
     'open_rook': ('6k1/8/8/8/8/8/8/R5K1 w - - 0 1', 'Re1'),
     'behind_passer': ('6k1/8/8/4P3/8/8/8/R5K1 w - - 0 1', 'Re1'),
@@ -55,6 +55,24 @@ void main() {
       final profile = const PositionFeatureExtractor().extractAll([line(fen, 1, 0, san)]).single;
       expect(HeuristicRanker.intentScore(intent, profile), 1);
       expect(profile.hasTag(e.key), isTrue);
+    });
+  }
+
+  final combinations = {
+    'deflection': ('7k/1q6/R7/8/1r6/8/8/1R4K1 w - - 0 1', 'Ra8+ Qxa8 Rxb4'),
+    'remove_guard': ('7k/8/5n2/3r2B1/8/8/8/3R2K1 w - - 0 1', 'Bxf6+ Kg8 Rxd5'),
+    'clearance': ('4k3/p7/8/8/8/8/8/1R2N1K1 w - - 0 1', 'Nf3 a6 Re1+'),
+    'zwischenzug': ('4k3/8/8/5n2/8/2P1B3/8/5BK1 w - - 0 1', 'Bd4 Nxd4 Bb5+ Ke7 cxd4'),
+  };
+  for (final e in combinations.entries) {
+    test('${e.key} requires the follow-up, not just the first move', () {
+      final (fen, san) = e.value;
+      final partial = san.substring(0, san.lastIndexOf(' '));
+      final profiles = const PositionFeatureExtractor().extractAll([
+        line(fen, 1, 0, san), line(fen, 2, 0, partial),
+      ]);
+      expect(profiles.first.hasTag(e.key), isTrue);
+      expect(profiles.last.hasTag(e.key), isFalse);
     });
   }
 

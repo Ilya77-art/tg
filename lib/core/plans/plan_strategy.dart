@@ -205,6 +205,48 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
   return _routesFor(p, const [], 0);
 }
 
+/// A decision and a fallback for each family of plans, independent of how
+/// many satisfactory branches the engine found in the current position.
+(String, String) _advice(Plan p, PlanRisk style, _Move move) {
+  final target = p.keySquares.firstOrNull?.square.name ?? move.to.name;
+  final point = move.castles ? 'после рокировки' : 'после хода на ${move.to.name}';
+  final choices = switch (move.label.endsWith('#') ? 'mate' : p.kind) {
+    'mate' => const [
+      ('Ограничить отходы', 'Проверьте все поля отхода короля перед завершающим ударом.'),
+      ('Исключить защиту', 'Проверьте, может ли соперник закрыться от шаха или взять атакующую фигуру.'),
+      ('Форсировать мат', 'Доведите атаку до мата без лишних подготовительных ходов.'),
+    ],
+    'minority' || 'break' || 'closing' || 'passer_push' || 'connected_passers' ||
+    'protected_passer' || 'outside_passer' => [
+      ('Удержать пешечную цепь', 'Проверьте, кто защитит пешку на $target после размена. При нехватке защиты отложите следующий толчок.'),
+      ('Подключить фигуры', 'Поставьте тяжёлую фигуру за продвинутыми пешками, если соперник не успевает подорвать цепь в центре.'),
+      ('Создать вторую слабость', 'При блокаде на $target ищите подрыв на соседней вертикали. Рассчитайте встречное продвижение соперника.'),
+    ],
+    'file' || 'seventh' || 'pigs' || 'open_rook' || 'doubled_rooks' || 'rook_lift' => [
+      ('Закрепиться на линии', 'Не оставляйте ладью без поддержки. При встречном вторжении предложите размен одной пары ладей.'),
+      ('Усилить давление', 'Подключите ещё одну фигуру к борьбе за линию. Если соперник закрыл её, перенесите давление на слабую пешку.'),
+      ('Ворваться в тыл', 'Ищите вторжение с нападением на две цели. До входа проверьте ответный шах по первой горизонтали своего лагеря.'),
+    ],
+    'sacrifice' || 'king_attack' || 'battery' => [
+      ('Сохранить компенсацию', 'Прежде чем вскрывать следующую линию, исключите шахи своему королю. Если атака затухает, проверьте возможность вернуть материал.'),
+      ('Подвести резервы', 'Сравните число атакующих фигур и защитников у короля. Усильте давление, если соперник не успевает разменять ферзей.'),
+      ('Вскрыть укрытие', 'Ищите шах или взятие с темпом. В случае жертвы заранее рассчитайте выход короля из-под атаки.'),
+    ],
+    'material' || 'exchanges' || 'queen_trade' || 'king_walk' || 'opposition' || 'cutoff' ||
+    'behind_passer' || 'blockade' => [
+      ('Ограничить контригру', 'Остановите самую опасную пешку соперника. Перед разменом сравните расстояния королей до пешек.'),
+      ('Улучшить активность', 'Подключите короля, если нет опасных шахов. При вторжении соперника вернитесь к защите пешек.'),
+      ('Открыть второй фронт', 'Создайте угрозу на противоположном фланге, если успеваете вернуться к пешкам. Проверьте гонку до превращения.'),
+    ],
+    _ => [
+      ('Укрепить позицию', 'Проверьте защиту фигур $point. При встречной угрозе рассмотрите размен самой активной фигуры соперника.'),
+      ('Улучшить координацию', 'Подключите ещё одну фигуру к борьбе за $target. При пешечном ударе по этому полю подготовьте отступление.'),
+      ('Захватить инициативу', 'Ищите нападение с темпом $point. Если соперник успевает дать шах или забрать материал, остановите наступление.'),
+    ],
+  };
+  return choices[style.index];
+}
+
 List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
   // Select three distinct lines including the strongest. The middle of
   // five equally risky lines should not displace Stockfish's top choice.
@@ -235,23 +277,8 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
     final move = moves.firstWhere((m) => m.ply == start);
     final next = moves.where((m) => m.ply == start + 2).firstOrNull;
     final reply = line.san.length > start + 1 ? _label(line, start + 1) : null;
-    final goal = switch (style) {
-      PlanRisk.low => 'Закрепить позицию',
-      PlanRisk.medium => 'Улучшить координацию',
-      PlanRisk.high => 'Захватить инициативу',
-    };
-    final square = p.keySquares.firstOrNull?.square.name ?? move.to.name;
-    final watch = switch (style) {
-      PlanRisk.low => 'Сначала прикройте $square. При встречной угрозе рассмотрите размен атакующей фигуры.',
-      PlanRisk.medium => 'Подключите ещё одну фигуру к борьбе за $square. Меняйте структуру, только если успеваете ответить на контригру.',
-      PlanRisk.high => 'Используйте $square как опору для угрозы с темпом. Если соперник успевает дать шах или забрать материал, остановите наступление.',
-    };
     final mate = p.kind == 'mate' || move.label.endsWith('#');
-    final task = mate ? switch (style) {
-      PlanRisk.low => 'Проверьте все поля отхода короля перед завершающим ударом.',
-      PlanRisk.medium => 'Проверьте, может ли соперник закрыться от шаха или взять атакующую фигуру.',
-      PlanRisk.high => 'Ведите форсированную атаку до мата без лишних подготовительных ходов.',
-    } : watch;
+    final (goal, task) = _advice(p, style, move);
     final board = Chess.fromSetup(Setup.parseFen(start == 0 ? line.startFen : line.fens[start - 1]));
     final event = BoardIdeas.after(board, Move.parse(line.uci[start])! as NormalMove,
         Chess.fromSetup(Setup.parseFen(line.fens[start]))).values.firstOrNull;
@@ -269,7 +296,7 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
       if (candidate?.cost != null && candidate!.cost! > 0) 'Уступает лучшему ходу в развилке на ${pawnsText(candidate.cost!)}.',
       task,
     ].join(' ');
-    result.add(PlanRoute(style, mate ? 'Матовая атака' : goal, steps, reason, line,
+    result.add(PlanRoute(style, goal, steps, reason, line,
         conditional ? p.arrows : [for (final m in moves.where((m) => !m.castles)) line.uci[m.ply]],
         pivot: conditional ? null : at, cost: candidate?.cost, reply: reply));
   }

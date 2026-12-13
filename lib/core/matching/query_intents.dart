@@ -237,7 +237,7 @@ abstract final class QueryIntentParser {
     _Rule('rook_lift', r'(?:подъем|подня|лифт|переброс|перевод)\w*\s+лад|ладейн\w*\s+лифт|rook\s+lift'),
     _Rule('open_rook', r'ладь\w*\s+на\s+открыт\w*\s+(?:вертикал|лини)|rook\s+on\s+(?:an?\s+)?open\s+file'),
     _Rule('behind_passer', r'ладь\w*\s+(?:сзади|за|позади)\s+(?:\w+\s+)?проходн|rook\s+behind\s+(?:\w+\s+){0,2}(?:passer|passed)'),
-    _Rule('blockade', r'блокад|(?:заблокир|блокир|останов)\w*\s+(?:\w+\s+)?проходн|blockad'),
+    _Rule('blockade', r'блокад\w*(?:\s+проходн)?|(?:заблокир|блокир|останов)\w*\s+(?:\w+\s+)?проходн|blockad\w*(?:\s+(?:\w+\s+){0,2}(?:passed|passer))?'),
     _Rule('protected_passer', r'(?:защищенн|поддержанн)\w*\s+проходн|protected\s+pass'),
     _Rule('connected_passers', r'связанн\w*\s+проходн|connected\s+pass'),
     _Rule('passer_push', r'(?:продви|продвин|толк|двин|двиг)\w*\s+(?:\w+\s+)?проходн|push\w*\s+(?:\w+\s+){0,2}(?:passer|passed)'),
@@ -536,9 +536,9 @@ abstract final class QueryIntentParser {
     for (final (rule, m) in phrases) {
       // The pawn being blocked belongs to the opponent. Do not also require
       // our own passer, or a check when we were asked to interpose.
-      if ((rule.id == Intents.passedPawn || rule.id == Intents.checks || rule.id == Intents.promotion ||
-              rule.id == 'seventh') &&
-          specialized.any((s) => s.start < m.start && m.start < s.end)) continue;
+      if ((rule.id == Intents.passedPawn || rule.id == Intents.checks ||
+              rule.id == Intents.promotion || rule.id == 'seventh') &&
+          specialized.any((s) => s.start < m.start && m.start < s.end && !s[0]!.startsWith('отдаленн'))) continue;
       if (rule.id == Intents.kingAttack && rule.weight < 0.8 &&
           tacticalSpans.any((t) => t.start <= m.start && m.start < t.end)) {
         continue;
@@ -755,7 +755,7 @@ abstract final class QueryIntentParser {
   /// «рокеровка», «атка»), so that the rules read them.
   static String fixTypos(String q) => q.replaceAllMapped(RegExp(r'[а-я]{4,}'), (m) {
     final w = m.group(0)!;
-    if (_stems.any(w.startsWith)) return w;
+    if (_stems.any(w.startsWith) || w.startsWith('связан') || w == 'проходе') return w;
     for (final stem in _stems) {
       // Short stems only for swapped letters: too many words are one
       // letter away from them.

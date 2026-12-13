@@ -48,10 +48,6 @@ class SearchScreen extends StatefulWidget {
       'вечный шах',
       'какие здесь планы?',
       'найди новинку',
-      'предложи три плана по уровню риска',
-      'блокада проходной',
-      'отвлечение защитника или промежуточный ход',
-      'сдвоить ладьи без жертвы',
     ],
     SearchScope.game: [
       'где я упустил жертву за атаку?',
@@ -287,6 +283,14 @@ class _QueryInput extends StatelessWidget {
                   selection: TextSelection.collapsed(offset: 14),
                 ),
               ),
+              if (scope == SearchScope.engine)
+                for (final example in const [
+                  'предложи три плана по уровню риска',
+                  'блокада проходной',
+                  'отвлечение защитника или промежуточный ход',
+                  'сдвоить ладьи без жертвы',
+                ])
+                  ActionChip(label: Text(example), onPressed: () => onSubmit(example)),
             ],
           ),
         ],
@@ -571,14 +575,13 @@ class _Results extends StatelessWidget {
           ),
         ],
         if (c.plansResult case final plans? when !c.searching) ...[
-          SliverToBoxAdapter(child: PlanTree(result: plans)),
-          if (plans.practicalNote case final note?)
-            SliverToBoxAdapter(
-              child: InfoBanner(key: const Key('plans-practical-note'), color: AppTheme.blue, text: note),
-            ),
-          SliverList.builder(
-            itemCount: plans.plans.length,
-            itemBuilder: (context, i) => PlanCard(plan: plans.plans[i], index: i),
+          SliverToBoxAdapter(
+            child: Column(children: [
+              PlanTree(result: plans),
+              if (plans.practicalNote case final note?)
+                InfoBanner(key: const Key('plans-practical-note'), color: AppTheme.blue, text: note),
+              for (final (i, plan) in plans.plans.indexed) PlanCard(plan: plan, index: i),
+            ]),
           ),
         ],
         if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)

@@ -62,7 +62,7 @@ abstract final class BoardIdeas {
       if (from.file != to.file && old.pieceAt(to) == null) {
         out['en_passant'] = 'При взятии $path пешка соперника уходит с ${to.file.name}${from.name[1]}.';
       }
-      if (row(us) == 1 && row(from) == 2 && (us.file - from.file).abs() <= 1 &&
+      if (row(us) == 1 && (us.file <= 2 || us.file >= 5) && row(from) == 2 && (us.file - from.file).abs() <= 1 &&
           b.attacksTo(from, enemy).isEmpty && !next.isCheckmate) {
         out['luft'] = 'Пешка освобождает королю безопасное поле ${from.name} на случай шаха.';
       }

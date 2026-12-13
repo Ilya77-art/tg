@@ -1,3 +1,4 @@
+import '../features/board_ideas.dart';
 import '../features/position_features.dart';
 
 /// Quick filters over the found scenarios.
@@ -48,7 +49,7 @@ class ResultFilters {
     for (var i = 0; i < p.sanList.length && i < maxPlies; i++) {
       if (_forcingSan.hasMatch(p.sanList[i])) return i;
     }
-    if (p.material.sacrifices.isNotEmpty || p.tactics.markers.isNotEmpty) return 0;
+    if (p.material.sacrifices.isNotEmpty || p.tactics.markers.any((m) => !BoardIdeas.labels.containsKey(m.type))) return 0;
     return null;
   }
 }
