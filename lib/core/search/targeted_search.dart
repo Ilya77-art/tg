@@ -457,6 +457,16 @@ class TargetedSearch {
       ];
       if (provider != null && (rethink ?? !provider.isLocal) && wanted.isNotEmpty) {
         report(TargetedStage.rethink, 0);
+        // Meanwhile Stockfish searches the moves the selector adds whatever
+        // the model picks (it fills the batch up after the model's ones).
+        final sure = CandidateSelector.select(
+          intents: plan.intents,
+          moves: facts,
+          exclude: tried,
+          limit: math.max(0, rootLimit - Rethink.maxMoves),
+          engineSlots: 0,
+        );
+        final ahead = searchAt(fen, const [], sure, TargetedStage.widen, 4, quiet: true)..ignore();
         final clock = Stopwatch()..start();
         final expected = provider.isLocal ? 20000 : 3000;
         final ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
@@ -478,6 +488,14 @@ class TargetedSearch {
           ticker.cancel();
         }
         checkCancel();
+        // Finished, not stopped half way by the next search.
+        try {
+          await ahead;
+        } on SearchCancelled {
+          rethrow;
+        } catch (_) {
+          // Only a head start.
+        }
         final sanOf = {for (final f in facts) f.uci: f.san};
         rethought.addAll([for (final u in picks) sanOf[u]!]);
         report(TargetedStage.rethink, 1);

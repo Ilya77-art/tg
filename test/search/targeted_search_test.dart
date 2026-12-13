@@ -19,10 +19,15 @@ class _Engine {
 
   final Map<String, int> deepScore;
   final calls = <EngineConfig>[];
+  final fens = <String>[];
 
   /// Whether the model had answered, at every call.
   final afterPlan = <bool>[];
   bool planned = false;
+
+  /// Whether the model had answered its second word, at every call.
+  final rethought = <bool>[];
+  bool rethoughtNow = false;
 
   static const _lines = {
     // The best lines: quiet development.
@@ -43,7 +48,9 @@ class _Engine {
     CancelToken? cancel,
   }) async {
     calls.add(config);
+    fens.add(fen);
     afterPlan.add(planned);
+    rethought.add(rethoughtNow);
     await Future<void>.delayed(const Duration(milliseconds: 5));
     final moves = config.searchMoves.isEmpty ? ['e1g1', 'b1c3', 'd2d3'] : config.searchMoves;
     final deep = (config.depth ?? 0) > 10;
@@ -66,6 +73,8 @@ Future<TargetedResult> _run(
   int? screenDepth = 10,
   LlmProvider? provider,
   bool speculate = true,
+  bool rethink = false,
+  int wantExact = 2,
 }) {
   const x = PositionFeatureExtractor();
   const config = EngineConfig(threads: 1, hashMb: 16, multiPv: 3, depth: 18);
@@ -76,7 +85,8 @@ Future<TargetedResult> _run(
     ],
     config: config,
     screenDepth: screenDepth,
-    rethink: false,
+    rethink: rethink,
+    wantExact: wantExact,
     overlapBaseline: true,
     speculate: speculate,
   );
@@ -207,6 +217,28 @@ void main() {
       );
     });
   });
+
+  test('while the model looks at the check, Stockfish searches the moves added whatever it picks', () async {
+    final engine = _Engine();
+    final model = _Rethinker(engine);
+    // Nine moves fit «жертва», eight are searched first; never enough
+    // matches, so the model gets its second word.
+    final r = await _run(engine, 'жертва', provider: model, rethink: true, wantExact: 99);
+    expect(model.rethinkAsked, isTrue, reason: 'the query must reach the second word of the model');
+    bool widen(int i) =>
+        engine.fens[i] == evansFen && engine.calls[i].depth == 14 && engine.calls[i].searchMoves.isNotEmpty;
+    final before = {
+      for (final (i, c) in engine.calls.indexed)
+        if (widen(i) && !engine.rethought[i]) ...c.searchMoves,
+    };
+    final after = {
+      for (final (i, c) in engine.calls.indexed)
+        if (widen(i) && engine.rethought[i]) ...c.searchMoves,
+    };
+    expect(before, isNotEmpty, reason: 'searched while the model thought');
+    expect(after.intersection(before), isEmpty, reason: 'nothing searched twice');
+    expect(r.rethought, isNotEmpty);
+  });
 }
 
 class _SlowModel extends FakeLlmProvider {
@@ -225,5 +257,31 @@ class _SlowModel extends FakeLlmProvider {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     engine.planned = true;
     return super.generateJson(system: system, user: user, schema: schema, maxTokens: maxTokens, cancel: cancel);
+  }
+}
+
+/// Reads the query as the rules do and, shown the check, picks the first
+/// open move.
+class _Rethinker extends FakeLlmProvider {
+  _Rethinker(this.engine);
+
+  final _Engine engine;
+  bool rethinkAsked = false;
+
+  @override
+  Future<String> generateJson({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    int maxTokens = 1200,
+    CancelToken? cancel,
+  }) async {
+    final props = schema['properties']! as Map;
+    if (props.containsKey('meaning')) return '{"meaning":"","avoid":"","file":"","candidate_moves":[]}';
+    rethinkAsked = true;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+    engine.rethoughtNow = true;
+    final open = ((props['candidate_moves']! as Map)['items']! as Map)['enum']! as List;
+    return '{"candidate_moves":["${open.last}"]}';
   }
 }
