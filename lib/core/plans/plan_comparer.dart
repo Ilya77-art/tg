@@ -417,7 +417,9 @@ class PlanComparer {
         tags.contains(FeatureTags.queenSacrifice) ||
         tags.contains(FeatureTags.pawnSacrifice);
     if (gain >= 2 && !sacrificed) {
-      final blow = p.tactics.markers.where((t) => t.byWhite == white && t.type != 'exchange' && !BoardIdeas.labels.containsKey(t.type)).firstOrNull;
+      final blow = p.tactics.markers.where((t) => t.byWhite == white && t.type != 'exchange' &&
+          (!BoardIdeas.labels.containsKey(t.type) ||
+          const {'zwischenzug', 'deflection', 'remove_guard', 'clearance'}.contains(t.type))).firstOrNull;
       ideas.add(
         _Idea(
           'material',
@@ -580,6 +582,7 @@ class PlanComparer {
           'Борьба за линию $file',
           '${_roleNom[x.role]} $me занимает ${opened.contains(file) ? 'вскрывшуюся' : 'открытую'} линию $file: ${x.label}.',
           score: 46,
+          squares: [KeySquare(x.to, 'target', white: white)],
         ),
       );
       break;

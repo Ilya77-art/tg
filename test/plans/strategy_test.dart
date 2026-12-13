@@ -117,6 +117,29 @@ void main() {
     }
   });
 
+  test('a narrow first choice is carried forward to the next decision for the same player', () async {
+    final fen = Chess.initial.fen;
+    final calls = <String>[];
+    final result = await PlanComparer(
+      candidates: 1, minPlies: 2,
+      config: const EngineConfig(threads: 1, hashMb: 16, multiPv: 1, depth: 14),
+      analyse: (f, cfg, {onProgress, cancel}) async {
+        calls.add(f);
+        final choices = calls.length == 1 ? ['Nf3 Nc6'] : ['Bc4 Bc5', 'Bb5 a6', 'd4 exd4'];
+        return AnalysisResult(fen: f, config: cfg, lines: [
+          for (final (i, san) in choices.indexed)
+            EngineLine(multipv: i + 1, depth: 12, score: EngineScore.cp(-10 * i), pvUci: uciOf(f, san)),
+        ]);
+      },
+    ).compare(fen, lines: [
+      const EngineLine(multipv: 1, depth: 14, score: EngineScore.cp(0), pvUci: ['e2e4', 'e7e5']),
+    ]);
+    expect(calls, [fenAfter('e4 e5'), fenAfter('e4 e5 Nf3 Nc6')]);
+    final routes = result.plans.single.routes;
+    expect(routes.map((v) => v.pivot), everyElement(4));
+    expect(routes.map((v) => v.line.san[4]).toSet(), {'Bc4', 'Bb5', 'd4'});
+  });
+
   test('mate has only one line, three instructions and no invented alternatives', () {
     final fen = fenAfter('f3 e5 g4');
     final plan = plansOf(fen, [line(fen, 1, -999, 'Qh4#')]).single;

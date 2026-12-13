@@ -125,25 +125,39 @@ int _pivot(Plan p) {
       if (p.kind == 'material' ? diff >= 2 && i.isEven : diff < 0 && i.isOdd) return 2 * (i ~/ 2 + 1);
     }
   }
-  if (p.kind == 'development' || p.kind == 'king_attack' || p.kind == 'king_walk') return 4;
+  if (p.kind == 'exchanges') return moves.where((m) => m.capturedPiece).take(2).last.ply + 2;
+  if (p.kind == 'development') {
+    final active = moves.take(4).where((m) => m.developing || m.castles);
+    return active.last.ply + 2;
+  }
+  if (p.kind == 'king_walk') {
+    final kings = moves.where((m) => m.role == Role.king && !m.castles);
+    return (kings.take(2).lastOrNull?.ply ?? 0) + 2;
+  }
+  if (p.kind == 'king_attack') return 4;
   return 2;
 }
 
 typedef _Candidate = ({ValidatedLine line, int? cost, int risk, String why});
 
 Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg, CancelToken? cancel) async {
-  final root = p.line;
+  var root = p.line;
   if (p.kind == 'mate') return _routesFor(p, const [], 0);
   var at = _pivot(p);
-  while (at <= root.fens.length) {
+  var probes = 0, bestAt = 0;
+  var widest = <_Candidate>[];
+  final visited = <String>{};
+  while (at <= root.fens.length && probes < 3) {
     final fen = root.fens[at - 1];
     final pos = Chess.fromSetup(Setup.parseFen(fen));
-    if (pos.isGameOver || (cancel?.isCancelled ?? false)) break;
-    if (pos.legalMoves.values.fold<int>(0, (n, set) => n + set.size) < 2) {
+    if (pos.isGameOver || (cancel?.isCancelled ?? false) ||
+        !visited.add(fen.split(' ').take(4).join(' '))) break;
+    if (pos.legalMoves.values.fold<int>(0, (n, set) => n + set.size) < 2 && at + 2 <= root.fens.length) {
       at += 2;
       continue;
     }
     try {
+      probes++;
       final r = await analyse(fen, cfg.copyWith(multiPv: 6, depth: math.min(cfg.depth ?? 12, 12)), cancel: cancel);
       if (r.cancelled || r.fen != fen || (cancel?.isCancelled ?? false)) break;
       final seen = <String>{};
@@ -195,17 +209,25 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
           risk += 8;
           signs.add('нужно точно рассчитать серию взятий');
         }
-        final why = signs.isEmpty ? 'В коротком расчёте нет явных дополнительных угроз.' :
+        final why = signs.isEmpty ? 'В этой ветке нет встречных шахов или временной потери материала после ответа.' :
             'Что учесть — ${signs.take(2).join(', ')}.';
         options.add((line: prefix.extendedBy(tail), cost: mate ? null : loss, risk: risk, why: why));
       }
-      return _routesFor(p, options, at);
+      if (options.length > widest.length) {
+        widest = options;
+        bestAt = at;
+      }
+      if (options.length >= 3 || options.isEmpty || tails.first.score.isMate) break;
+      // A recapture or a defence can be the only sound move. Advance both
+      // sides along the best verified line, keeping the earlier fallback.
+      root = options.first.line;
+      at += 2;
     } on EngineException {
       // The validated root line and its conditional plans remain available.
       break;
     }
   }
-  return _routesFor(p, const [], 0);
+  return _routesFor(p, widest, bestAt);
 }
 
 String? _replyIdea(ValidatedLine line, int ply) {
