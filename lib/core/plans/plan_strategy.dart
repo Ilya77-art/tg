@@ -231,7 +231,7 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
 }
 
 String? _replyIdea(ValidatedLine line, int ply) {
-  final before = Chess.fromSetup(Setup.parseFen(line.fens[ply - 1]));
+  final before = Chess.fromSetup(Setup.parseFen(ply == 0 ? line.startFen : line.fens[ply - 1]));
   final after = Chess.fromSetup(Setup.parseFen(line.fens[ply]));
   final move = Move.parse(line.uci[ply])! as NormalMove;
   if (after.isCheckmate) return 'Это мат.';

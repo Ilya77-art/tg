@@ -18,6 +18,7 @@ import '../search/targeted_search.dart' show EngineAnalyse;
 import '../search/why_not.dart' show pawnsText;
 
 part 'plan_strategy.dart';
+part 'horizon.dart';
 
 /// How much can go wrong on the way.
 enum PlanRisk {

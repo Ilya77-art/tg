@@ -14,6 +14,7 @@ import '../../core/review/training.dart';
 import '../../core/settings/kv_store.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'strategy_screen.dart';
 import '../widgets/board_view.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -53,6 +54,7 @@ class _CoachState extends State<CoachScreen> {
   Future<void> _load() async {
     try {
       await book.read();
+      await c.style.read();
       loaded = true;
     } catch (_) {
       note = 'Не удалось прочитать сохранённые задания. Откройте тренер заново.';
@@ -101,6 +103,10 @@ class _CoachState extends State<CoachScreen> {
       } else {
         final previous = book.deck.length;
         await book.add(result);
+        if (c.review case final review?) {
+          c.style.observe(review, white);
+          await c.style.save();
+        }
         note = result.isEmpty
             ? 'У выбранной стороны нет отмеченных ошибок с проверенным ответом.'
             : 'Позиций с ошибками — ${result.length}. В коллекцию добавлено ${book.deck.length - previous}.';
@@ -133,7 +139,11 @@ class _CoachState extends State<CoachScreen> {
                 if (similar && examples == null) _find();
               }),
         ]),
-        const SizedBox(height: 14),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(key: const Key('open-strategy'), icon: const Icon(Icons.explore_outlined),
+          onPressed: busy ? null : () => StrategyScreen.open(context, c),
+          label: const Text('Стратегия · карта и диалог')),
+        const SizedBox(height: 10),
         if (similar) ..._masters() else ..._training(),
       ],
     )),
@@ -200,6 +210,29 @@ class _CoachState extends State<CoachScreen> {
               child: const Text('Разобрать и добавить задачи')),
       ],
       if (note != null) Text(note!, style: AppTheme.body(15)),
+      if (loaded) ExpansionTile(
+        title: Text('Мой стиль · ${c.style.count} решений', style: AppTheme.body(16, weight: FontWeight.w800)),
+        children: [
+          Text(c.style.summary, style: AppTheme.body(15)),
+          SwitchListTile(title: const Text('Учитывать стиль при выборе плана'), value: c.style.enabled,
+            onChanged: busy ? null : (v) async {
+              setState(() => c.style.enabled = v);
+              await c.style.save();
+            }),
+          if (c.style.count > 0) TextButton(onPressed: busy ? null : () async {
+            final reset = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+              title: const Text('Сбросить профиль стиля?'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Отмена')),
+                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Сбросить')),
+              ]));
+            if (reset == true) {
+              await c.style.clear();
+              if (mounted) setState(() {});
+            }
+          }, child: const Text('Сбросить профиль')),
+        ],
+      ),
       const SizedBox(height: 18),
       Text('Что повторяется', style: AppTheme.big(18)),
       if (repeats.isEmpty)

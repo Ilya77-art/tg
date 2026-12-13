@@ -1,4 +1,4 @@
-name: ChessLens coach tests and APK
+name: ChessLens strategy tests and APK
 on:
   push:
     branches: [codex/chesslens-search-relevance]
@@ -35,18 +35,18 @@ jobs:
           STOCKFISH_PATH=/usr/games/stockfish flutter test test/e2e/plans_e2e_test.dart --tags e2e --reporter expanded
       - name: Build a separate ARM64 test application
         run: |
-          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".coach"' android/app/build.gradle.kts
-          sed -i 's/android:label="ChessLens"/android:label="ChessLens Тренер"/' android/app/src/main/AndroidManifest.xml
+          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".strategy"' android/app/build.gradle.kts
+          sed -i 's/android:label="ChessLens"/android:label="ChessLens Стратегия"/' android/app/src/main/AndroidManifest.xml
           flutter build apk --release --target-platform android-arm64
-          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Coach-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Strategy-arm64.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose ChessLens-Coach-arm64.apk
-          "$(dirname "$tools")/aapt" dump badging ChessLens-Coach-arm64.apk > apk-info.txt
-          grep "package: name='com.chesslens.chess_lens.coach'" apk-info.txt
-          sha256sum ChessLens-Coach-arm64.apk
+          "$tools" verify --verbose ChessLens-Strategy-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging ChessLens-Strategy-arm64.apk > apk-info.txt
+          grep "package: name='com.chesslens.chess_lens.strategy'" apk-info.txt
+          sha256sum ChessLens-Strategy-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessLens-Coach-arm64
-          path: ChessLens-Coach-arm64.apk
+          name: ChessLens-Strategy-arm64
+          path: ChessLens-Strategy-arm64.apk
           if-no-files-found: error
           retention-days: 14

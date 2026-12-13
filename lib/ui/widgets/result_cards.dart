@@ -12,6 +12,7 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../screens/strategy_screen.dart';
 import 'board_view.dart';
 import 'match_detail_sheet.dart';
 
@@ -725,6 +726,11 @@ class PlanCard extends StatelessWidget {
             onPressed: open,
             icon: const Icon(Icons.play_arrow, size: 24),
             label: const Text('Показать на доске'),
+          ),
+          OutlinedButton(
+            key: Key('strategy-plan-$index'),
+            onPressed: () => StrategyScreen.open(context, c, index: index),
+            child: const Text('План на 15 ходов · карта и диалог'),
           ),
         ],
       ),

@@ -14,6 +14,7 @@ import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../theme.dart';
 import 'coach_screen.dart';
+import 'strategy_screen.dart';
 import '../widgets/position_header.dart' show ChancesRow;
 import '../widgets/result_cards.dart';
 
@@ -50,6 +51,9 @@ class SearchScreen extends StatefulWidget {
       'вечный шах',
       'какие здесь планы?',
       'найди новинку',
+      'план на 15 ходов',
+      'что задумал соперник?',
+      'проверь мой план',
     ],
     SearchScope.game: [
       'где я упустил жертву за атаку?',
@@ -92,6 +96,25 @@ class _SearchScreenState extends State<SearchScreen> {
     if (RegExp(r'мои ошибки|повторяющ[а-я]*\s+ошиб|трениров[а-я]*\s+(?:по|из|на)|задач[а-я]*\s+из\s+(?:мо|парти)|^тренер$').hasMatch(lower)) {
       CoachScreen.open(context);
       return;
+    }
+    if (_c.scope == SearchScope.engine) {
+      final own = RegExp(r'^(?:проверь(?:те)? (?:мой )?(?:план|идею)|мой план|check my plan)\s*[:—-]?\s*').firstMatch(lower);
+      if (own != null) {
+        StrategyScreen.open(context, _c, tab: StudyTab.test, query: q.substring(own.end));
+        return;
+      }
+      if (RegExp(r'что (?:задумал|хочет|планирует|готовит) (?:соперник|противник)|чем угрожает|план[ыа]? соперника|угрозы соперника|opponent.s plan').hasMatch(lower)) {
+        StrategyScreen.open(context, _c, tab: StudyTab.replies);
+        return;
+      }
+      if (RegExp(r'карт[ау] (?:полей|позиции|стратег|возможност)|стратегическ[а-я]* карт|план на 1[0-5] ход|долгосрочн[а-я]* план|^диалог').hasMatch(lower)) {
+        StrategyScreen.open(context, _c, tab: lower.startsWith('диалог') ? StudyTab.chat : StudyTab.plan);
+        return;
+      }
+      if (RegExp(r'мой стиль|мой профиль').hasMatch(lower)) {
+        CoachScreen.open(context);
+        return;
+      }
     }
     _query.text = q;
     FocusManager.instance.primaryFocus?.unfocus();

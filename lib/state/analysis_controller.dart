@@ -32,6 +32,8 @@ import '../core/novelty/novelty_hunter.dart';
 import '../core/plans/plan_comparer.dart';
 import '../core/review/game_review.dart';
 import '../core/review/training.dart';
+import '../core/review/playing_style.dart';
+import '../core/plans/strategy_lab.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
@@ -893,6 +895,35 @@ class AnalysisController extends ChangeNotifier {
 
   /// The background review is searching a position now.
   bool get reviewing => _reviewToken != null;
+
+  late final style = PlayingStyle(session ?? PrefsKvStore());
+
+  /// Own the engine only for the duration of a lab request. Never swap
+  /// the game tree or publish lab results to the main board.
+  Future<T> inStrategy<T>(CancelToken token, Future<T> Function(StrategyLab) run) async {
+    if (_practiceToken != null || searching || refining) throw StateError('Дождитесь окончания поиска.');
+    _practiceToken = token;
+    final target = fen;
+    _reviewToken?.cancel();
+    stopAnalysis();
+    try {
+      final result = await run(StrategyLab(
+        analyse: (f, cfg, {onProgress, cancel}) async {
+          if (token.isCancelled || _disposed || fen != target) throw StateError('Позиция изменилась.');
+          final r = await engine.analyse(f, cfg, cancel: token, onProgress: onProgress);
+          if (token.isCancelled || r.cancelled || r.fen != f) throw StateError('Расчёт прерван.');
+          return r;
+        },
+        config: settings.engineConfig, provider: llm.current, cancel: token,
+        extract: (lines, best) => _extractWithBest(_runner, lines, best),
+      ));
+      if (token.isCancelled || _disposed || target != fen) throw StateError('Позиция изменилась.');
+      return result;
+    } finally {
+      _practiceToken = null;
+      if (!_disposed && engineOn && target == fen) unawaited(analyse());
+    }
+  }
 
   CancelToken? _practiceToken;
   void cancelPractice() => _practiceToken?.cancel();
@@ -1870,6 +1901,16 @@ class AnalysisController extends ChangeNotifier {
           : null;
       final src = human;
       final people = src != null && src.enabled ? src : null;
+      var preference = PlanRisk.requested(q);
+      if (preference == null && !RegExp(r'три|все|сравни|3 уровня').hasMatch(q.toLowerCase())) {
+        try {
+          await style.read();
+          preference = style.preference;
+        } catch (_) {
+          // A damaged optional profile must not prevent a search.
+        }
+      }
+      if (token.isCancelled || fen != target) return;
       final r =
           await PlanComparer(
             analyse: (f, c, {onProgress, cancel}) => engine.analyse(f, c, onProgress: onProgress, cancel: cancel),
@@ -1879,7 +1920,7 @@ class AnalysisController extends ChangeNotifier {
           ).compare(
             target,
             lines: live,
-            preference: PlanRisk.requested(q),
+            preference: preference,
             history: historyFens,
             cancel: token,
             onProgress: (at, stage) {
