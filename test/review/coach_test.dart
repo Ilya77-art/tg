@@ -77,6 +77,27 @@ void main() {
     expect(BoardIdeas.labels.keys, contains('connect_rooks'));
   });
 
+  test('nested themes keep the scope of exclusions, choices and square constraints', () {
+    final avoid = QueryIntentParser.parse('без ладейного эндшпиля');
+    expect(avoid, [const QueryIntent('pure_rooks', negated: true)]);
+    final choice = QueryIntentParser.parse('пешечное окончание или слоновый эндшпиль');
+    expect(choice.map((i) => i.id), ['pure_pawns', 'pure_bishops']);
+    expect(choice.first.alternative, isNotNull);
+    expect(choice.last.alternative, choice.first.alternative);
+    final p = const PositionFeatureExtractor().extract(
+      line('6k1/8/8/3p4/3P4/8/8/6K1 w - - 0 1', 1, 0, 'Kf2'),
+    );
+    for (final square in ['d3', 'd4', 'd5']) {
+      final query = QueryIntentParser.parse('изолированная пешка на $square');
+      expect(query.map((i) => i.id), contains(Intents.isolatedPawn));
+      final specific = query.singleWhere((i) => i.id == 'iqp');
+      expect(specific.arg, square);
+      expect(HeuristicRanker.intentScore(specific, p), square == 'd3' ? 0 : 1);
+    }
+    final mate = QueryIntentParser.parse('мат ферзём на первой горизонтали');
+    expect(mate.map((i) => i.id), containsAll(['mate_queen', Intents.backRankMate]));
+  });
+
   final events = <String, (String, String)>{
     'connect_rooks': ('4k3/8/8/8/8/8/4K3/R2B3R w - - 0 1', 'Bc2'),
     'semi_open': ('6k1/8/4p3/8/8/8/8/R5K1 w - - 0 1', 'Re1'),

@@ -242,7 +242,7 @@ abstract final class QueryIntentParser {
     _Rule('hedgehog', r'{L}еж(?:а|ом|е)?{R}|hedgehog'),
     _Rule('scheveningen', r'схевенинг|шевенинг|scheveningen'),
     _Rule('hanging', r'висяч\w*\s+пеш|hanging\s+pawns'),
-    _Rule('iqp', r'изолятор\w*\s+(?:на\s+)?(?:лини\w*\s+)?[dд]|изолированн\w*\s+(?:ферзев\w*\s+пешк|пешк\w*\s+(?:на\s+)?d)|{L}iqp{R}|isolated\s+queen'),
+    _Rule('iqp', r'изолятор\w*\s+(?:на\s+)?(?:лини\w*\s+)?[dд]{R}|изолированн\w*\s+(?:ферзев\w*\s+пешк|пешк\w*\s+(?:на\s+)?[dд]{R})|{L}iqp{R}|isolated\s+queen'),
     _Rule('carlsbad', r'карл[сз]бад|carlsbad|karlsbad'),
     _Rule('slav', r'славянск\w*\s+(?:треугольник|структур)|slav\s+triangle'),
     _Rule('caro', r'каро[ -]*кан|caro[ -]*kann'),
@@ -327,7 +327,7 @@ abstract final class QueryIntentParser {
     _Rule(Intents.mate, r'{L}(за)?мат(ов\w*|у|ом|а|е|ы|ануть)?{R}|checkmat(es?|ing)|{L}mat(e|es|ing){R}'),
     _Rule(
       Intents.backRankMate,
-      r'(мат\w*|слабост\w*|слаб\w*)\s+(по|на)?\s*(последн|первой|восьм|задн)\w*\s+(горизонтал|лини|ряд)|'
+      r'(мат\w*(?:\s+(?:ладьей|ферзем|двумя ладьями))?|слабост\w*|слаб\w*)\s+(по|на)?\s*(последн|первой|восьм|задн)\w*\s+(горизонтал|лини|ряд)|'
       r'(последн|задн)\w*\s+(горизонтал|ряд)\w*|back\s*-?\s*rank',
     ),
     _Rule(Intents.smotheredMate, r'сперт\w*\s+мат|удушен\w*\s+мат|smother'),
@@ -378,7 +378,7 @@ abstract final class QueryIntentParser {
       r'вилк|двойн\w*\s+(удар|угроз|нападен|атак)|fork|double\s+(attack|threat)|'
       r'(напа\w*|атак\w*|удар\w*|угрож\w*|кон[ье]\w*|бить|бьет)(\s+\S+){0,3}?\s+(две|два|обе|оба|двух|двум)\s+(фигур|цел|ладь|слон|кон|пешк)',
     ),
-    _Rule(Intents.skewer, r'линейн\w*\s+удар|сквозн\w*\s+удар|рентген|шампур|skewer|x\s*-?\s*ray'),
+    _Rule(Intents.skewer, r'линейн\w*\s+удар|сквозн\w*\s+удар|(?:удар|атак|шах)\w*\s+по\s+(?:лини|диагонал|вертикал|горизонтал)\w*\s+через\s+(?:корол|ферз|лад|слон|кон)|рентген|шампур|skewer|x\s*-?\s*ray'),
     _Rule(
       Intents.discoveredAttack,
       r'(вскрыт|открыт)\w*\s+(нападени|атак|шах|удар)|discover\w*\s+(attack|check)|открывающ\w*\s+ход',
@@ -415,7 +415,7 @@ abstract final class QueryIntentParser {
     _Rule(Intents.minorityAttack, r'(атак|наступлен)\w*\s+меньшинств|minority[ -]+attack', negatable: false),
     _Rule(
       Intents.kingWalk,
-      r'поход\w*\s+корол|марш\w*\s+корол|(активн|активиз|подключ|централиз)\w*\s+корол|корол\w*\s+(идет|пойдет|вперед|в\s+центр)|king\s+(walk|march)|active\s+king',
+      r'поход\w*\s+корол|марш\w*\s+корол|(активн|активиз|подключ|централиз)\w*\s+корол|корол\w*\s+(?:(?:активно|смело|сам|быстро)\s+)?(идет|пойдет|шагает|марширует|двигается|вперед|в\s+центр)|king\s+(walk|march)|active\s+king',
     ),
     _Rule(
       Intents.fortress,
@@ -581,14 +581,23 @@ abstract final class QueryIntentParser {
         if (rule.id == Intents.fork || rule.id == Intents.discoveredAttack) m,
     ];
     final specialized = [for (final (rule, m) in phrases) if (BoardIdeas.labels.containsKey(rule.id) || PositionThemes.labels.containsKey(rule.id)) m];
+    final hasChoice = RegExp(r' (?:или|либо|or) ').hasMatch(q);
     for (final (rule, m) in phrases) {
       // The pawn being blocked belongs to the opponent. Do not also require
       // our own passer, or a check when we were asked to interpose.
       if (rule.id == 'benoni' && phrases.any((p) => p.$1.id == 'czech_benoni' && p.$2.end == m.end)) continue;
-      if ((rule.id == Intents.kingAttack || rule.id == Intents.pin || rule.id == Intents.bishopPair ||
-           rule.id == Intents.castles || rule.id == Intents.isolatedPawn || rule.id == Intents.centerOpened ||
-           rule.id == Intents.endgame || rule.id == Intents.mate) &&
-          specialized.any((s) => s.start <= m.start && m.start < s.end)) continue;
+      final nested = specialized.any((s) => s.start <= m.start && m.start < s.end);
+      if (nested) {
+        // Preserve the phase/structure for positive searches. An exclusion
+        // or a choice applies only to the named subtype, not its whole family.
+        if (rule.id == Intents.isolatedPawn || rule.id == Intents.endgame) {
+          if (hasChoice || negated(m.start)) continue;
+        } else if (rule.id == Intents.kingAttack || rule.id == Intents.pin ||
+            rule.id == Intents.bishopPair || rule.id == Intents.castles ||
+            rule.id == Intents.centerOpened || rule.id == Intents.mate) {
+          continue;
+        }
+      }
       if ((rule.id == Intents.passedPawn || rule.id == Intents.checks ||
               rule.id == Intents.promotion || rule.id == 'seventh') &&
           specialized.any((s) => s.start < m.start && m.start < s.end && !s[0]!.startsWith('отдаленн'))) continue;
@@ -597,6 +606,8 @@ abstract final class QueryIntentParser {
         continue;
       }
       final arg = switch (rule.id) {
+        'iqp' => RegExp(r'^[dд][2-7](?![0-9а-яa-z])')
+            .firstMatch(q.substring(m.end - 1))?[0]?.replaceAll('д', 'd'),
         Intents.fork => _forkActor(q, m),
         Intents.mate => _mateDistance(q.substring(m.end)),
         Intents.checks => const {'шах', 'шаха', 'шахом', 'check'}.contains(m[0]) ? '1' : null,

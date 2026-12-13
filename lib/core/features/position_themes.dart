@@ -37,6 +37,16 @@ abstract final class PositionThemes {
     final found = <String>{};
     final type = PawnStructureClassifier.classify(b)?.id;
     if (type != null) found.add(type == 'iqp_d5' ? 'iqp' : type);
+    // The strategic template describes one typical IQP formation. A
+    // literal search for an isolated d-pawn also applies in other structures.
+    for (final side in Side.values) {
+      final pawns = b.piecesOf(side, Role.pawn).squares;
+      if (pawns.any((s) => s.file == 2 || s.file == 4)) continue;
+      for (final pawn in pawns.where((s) => s.file == 3)) {
+        found.add('iqp');
+        found.add('iqp_d${pawn.rank + 1}');
+      }
+    }
     final wk = b.kingOf(Side.white)!, bk = b.kingOf(Side.black)!;
     if ((wk.file <= 2 && bk.file >= 5 || wk.file >= 5 && bk.file <= 2) &&
         wk.rank <= 1 && bk.rank >= 6) found.add('opposite_wings');

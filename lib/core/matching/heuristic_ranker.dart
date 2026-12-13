@@ -194,6 +194,7 @@ abstract final class HeuristicRanker {
       return sacs.isNotEmpty ? 0.45 : 0;
     }
 
+    if (i.id == 'iqp' && i.arg != null) return has('iqp_${i.arg}');
     if (PositionThemes.labels.containsKey(i.id)) return has(i.id);
     if (BoardIdeas.labels.containsKey(i.id)) {
       final hit = p.tactics.ofType(i.id).where((m) => m.byWhite == mw).firstOrNull;
@@ -238,7 +239,7 @@ abstract final class HeuristicRanker {
         final t = p.material.totalTrades;
         return t >= 3 ? 1 : (t == 2 ? 0.8 : (t == 1 ? 0.4 : 0));
       case Intents.endgame:
-        if (p.phaseEnd == 'endgame') return 1;
+        if (p.phaseEnd == 'endgame' || p.tags.any((t) => t.startsWith('pure_'))) return 1;
         if (p.material.queensTraded) return 0.6;
         return 0;
       case Intents.extraPawn:
@@ -285,6 +286,7 @@ abstract final class HeuristicRanker {
         if (p.pawns.of(mw).newPassed.isNotEmpty) return 1;
         return p.pawns.of(mw).passed.isNotEmpty ? 0.6 : 0;
       case Intents.isolatedPawn:
+        if (p.hasTag('iqp')) return 1;
         if (p.pawns.of(!mw).isolated.isNotEmpty) return 1;
         return p.pawns.of(mw).isolated.isNotEmpty ? 0.7 : 0;
       case Intents.doubledPawns:
