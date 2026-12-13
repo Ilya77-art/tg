@@ -3,10 +3,12 @@ import 'package:chess_lens/core/chess/line_validator.dart';
 import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/features/position_features.dart';
+import 'package:chess_lens/core/llm/llm_provider.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/search/targeted_search.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../matching/fake_llm_provider.dart';
 import '../matching/matching_fixtures.dart';
 
 /// A scripted Stockfish for the Evans position: every move gets a fixed
@@ -17,6 +19,10 @@ class _Engine {
 
   final Map<String, int> deepScore;
   final calls = <EngineConfig>[];
+
+  /// Whether the model had answered, at every call.
+  final afterPlan = <bool>[];
+  bool planned = false;
 
   static const _lines = {
     // The best lines: quiet development.
@@ -37,6 +43,8 @@ class _Engine {
     CancelToken? cancel,
   }) async {
     calls.add(config);
+    afterPlan.add(planned);
+    await Future<void>.delayed(const Duration(milliseconds: 5));
     final moves = config.searchMoves.isEmpty ? ['e1g1', 'b1c3', 'd2d3'] : config.searchMoves;
     final deep = (config.depth ?? 0) > 10;
     final lines = [
@@ -52,7 +60,13 @@ class _Engine {
   }
 }
 
-Future<TargetedResult> _run(_Engine engine, String query, {int? screenDepth = 10}) {
+Future<TargetedResult> _run(
+  _Engine engine,
+  String query, {
+  int? screenDepth = 10,
+  LlmProvider? provider,
+  bool speculate = true,
+}) {
   const x = PositionFeatureExtractor();
   const config = EngineConfig(threads: 1, hashMb: 16, multiPv: 3, depth: 18);
   final search = TargetedSearch(
@@ -63,11 +77,14 @@ Future<TargetedResult> _run(_Engine engine, String query, {int? screenDepth = 10
     config: config,
     screenDepth: screenDepth,
     rethink: false,
+    overlapBaseline: true,
+    speculate: speculate,
   );
   return search.run(
     query: query,
     fen: evansFen,
     context: x.context(evansFen),
+    provider: provider,
     baseline: (_) async =>
         LineValidator.validateAll(startFen: evansFen, lines: (await engine.analyse(evansFen, config)).lines),
   );
@@ -144,4 +161,69 @@ void main() {
     // A quiet move pays for nothing.
     expect(TargetedSearch.paysForSacrifice(piece, profile('O-O')), isFalse);
   });
+
+  group('while the model reads the query', () {
+    /// A cloud model that takes a while and reads the query as [meaning],
+    /// proposing [moves].
+    FakeLlmProvider model(_Engine engine, {String meaning = '', List<String> moves = const []}) => _SlowModel(
+      engine,
+      '{"meaning":"$meaning","avoid":"","file":"","candidate_moves":${moves.map((m) => '"$m"').toList()}}',
+    );
+
+    test('Stockfish looks at the moves the rules ask for and does not search them again', () async {
+      final engine = _Engine();
+      final r = await _run(engine, 'жертва фигуры', provider: model(engine));
+      expect(_firstSan(r), containsAll(['Bxf7+', 'Nxe5']));
+      final searches = [
+        for (final (i, c) in engine.calls.indexed)
+          if (c.searchMoves.isNotEmpty) (c, engine.afterPlan[i]),
+      ];
+      expect(searches, isNotEmpty);
+      expect(searches.every((s) => !s.$2), isTrue, reason: 'all done before the model answered');
+    });
+
+    test('the moves the model adds are the only ones searched after it answers', () async {
+      final engine = _Engine();
+      await _run(engine, 'жертва фигуры', provider: model(engine, moves: ['Ng5']));
+      final after = [
+        for (final (i, c) in engine.calls.indexed)
+          if (c.searchMoves.isNotEmpty && engine.afterPlan[i]) c.searchMoves,
+      ];
+      for (final moves in after) {
+        expect(moves, isNot(contains('c4f7')), reason: 'Bxf7+ was looked at ahead');
+      }
+    });
+
+    test('the same result as without the head start', () async {
+      final a = _Engine(), b = _Engine();
+      final with_ = await _run(a, 'жертва фигуры', provider: model(a));
+      final without = await _run(b, 'жертва фигуры', provider: model(b), speculate: false);
+      expect(_firstSan(with_), _firstSan(without));
+      expect(with_.examined, without.examined);
+      expect(
+        a.calls.where((c) => c.searchMoves.isNotEmpty).length,
+        b.calls.where((c) => c.searchMoves.isNotEmpty).length,
+        reason: 'nothing searched twice',
+      );
+    });
+  });
+}
+
+class _SlowModel extends FakeLlmProvider {
+  _SlowModel(this.engine, String json) : super(jsonResponse: json);
+
+  final _Engine engine;
+
+  @override
+  Future<String> generateJson({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    int maxTokens = 1200,
+    CancelToken? cancel,
+  }) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    engine.planned = true;
+    return super.generateJson(system: system, user: user, schema: schema, maxTokens: maxTokens, cancel: cancel);
+  }
 }

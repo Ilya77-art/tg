@@ -29,6 +29,18 @@ typedef ProfileExtractor = Future<List<LineProfile>> Function(
   EngineScore best,
 );
 
+typedef _SearchAt =
+    Future<List<ValidatedLine>> Function(
+      String startFen,
+      List<String> prefix,
+      List<Candidate> cands,
+      TargetedStage stage,
+      int depthDrop, {
+      int? fixedDepth,
+      (double, double) span,
+      bool quiet,
+    });
+
 /// Stage of a targeted search, for the progress shown in percent.
 enum TargetedStage {
   plan('Модель составляет задание'),
@@ -89,6 +101,7 @@ class TargetedSearch {
     this.rethink,
     this.overlapBaseline,
     this.screenDepth = 10,
+    this.speculate = true,
   });
 
   final EngineAnalyse analyse;
@@ -128,6 +141,11 @@ class TargetedSearch {
   /// missing (and two more, as a shallow match may not hold). The rest are
   /// searched in full only if the matches do not hold.
   final int? screenDepth;
+
+  /// Whether Stockfish, done with its best lines while the model is still
+  /// reading the query, looks at the root moves the rules ask for. Only
+  /// when the two run side by side at all ([overlapBaseline]).
+  final bool speculate;
 
   /// Whether the baseline overlaps the model's reading for [provider] on
   /// a device with [cores] cores: a cloud model only waits on the network;
@@ -213,6 +231,77 @@ class TargetedSearch {
     // when the baseline is awaited, not as an uncaught one.
     early?.ignore();
 
+    // Lines Stockfish found for single root moves, by position, depth and
+    // move: a move asked about again (the model's plan after the rules')
+    // is not searched twice.
+    final memo = <String, EngineLine>{};
+    String key(String startFen, EngineConfig cfg, String uci) => '$startFen|${cfg.depth}|${cfg.movetimeMs}|$uci';
+    var nextId = 0;
+    // Ids of lines looked at ahead and thrown away.
+    var scratchId = 1000;
+
+    ValidatedLine? validated(EngineLine l, List<String> prefix, int id) {
+      final v = LineValidator.validate(
+        startFen: fen,
+        line: EngineLine(multipv: id, depth: l.depth, score: l.score, pvUci: [...prefix, ...l.pvUci], wdl: l.wdl),
+        maxPlies: 16 + prefix.length,
+      );
+      return v.uci.length > prefix.length ? v : null;
+    }
+
+    Future<List<ValidatedLine>> searchAt(
+      String startFen,
+      List<String> prefix,
+      List<Candidate> cands,
+      TargetedStage stage,
+      int depthDrop, {
+      int? fixedDepth,
+      (double, double) span = (0, 1),
+      bool quiet = false,
+    }) async {
+      if (cands.isEmpty) return const [];
+      final probe = _cfg(multiPv: 1, moves: const [], depthDrop: depthDrop, fixedDepth: fixedDepth);
+      final missing = [
+        for (final c in cands)
+          if (!memo.containsKey(key(startFen, probe, c.uci))) c,
+      ];
+      if (missing.isNotEmpty) {
+        final cfg = _cfg(
+          multiPv: missing.length,
+          moves: [for (final c in missing) c.uci],
+          depthDrop: depthDrop,
+          fixedDepth: fixedDepth,
+        );
+        final r = await analyse(
+          startFen,
+          cfg,
+          cancel: cancel,
+          onProgress: quiet
+              ? null
+              : (p) {
+                  final target = p.targetDepth;
+                  if (target != null && target > 0) {
+                    report(stage, span.$1 + (span.$2 - span.$1) * p.depth / target);
+                  }
+                },
+        );
+        checkCancel();
+        // A search stopped half way is not remembered.
+        if (!r.cancelled) {
+          for (final l in r.lines) {
+            if (l.pvUci.isNotEmpty) memo[key(startFen, probe, l.pvUci.first)] = l;
+          }
+        }
+        if (r.cancelled) {
+          return [for (final l in r.lines) ?validated(l, prefix, quiet ? scratchId++ : nextId++)];
+        }
+      }
+      return [
+        for (final c in cands)
+          if (memo[key(startFen, probe, c.uci)] case final l?) ?validated(l, prefix, quiet ? scratchId++ : nextId++),
+      ];
+    }
+
     // 1. Plan: rules + the model's reading of the query. The model gives no
     // progress of its own, so the percent creeps on towards the end of the
     // stage meanwhile (a local model takes tens of seconds).
@@ -229,6 +318,22 @@ class TargetedSearch {
               0.9 * (1 - math.exp(-planClock.elapsedMilliseconds / expectedMs)),
             );
           });
+
+    // While the model reads the query, Stockfish (done with its best lines)
+    // looks at the root moves the rules ask for: the model's reading mostly
+    // only widens the rules' one, so most of this is not searched again.
+    Future<void>? ahead;
+    if (early != null && provider != null && speculate) {
+      final rules = SearchPlanner.plan(query: query, context: context, moves: facts);
+      ahead = rules.then((rulesPlan) async {
+        if (rulesPlan.hard.isEmpty && rulesPlan.alternatives.isEmpty) return;
+        final base = await early;
+        if (base.isEmpty || planned) return;
+        await _root(fen, rulesPlan, base, facts, moverWhite, searchAt, quiet: true);
+      });
+      ahead.ignore();
+    }
+
     final SearchPlan plan;
     try {
       plan = await SearchPlanner.plan(
@@ -250,109 +355,42 @@ class TargetedSearch {
     final base = await (early ?? baseline(onBase));
     checkCancel();
     if (base.isEmpty) throw const EngineUnavailable();
+    // What Stockfish looked at ahead is finished, not stopped half way.
+    try {
+      await ahead;
+    } on SearchCancelled {
+      rethrow;
+    } catch (_) {
+      // Only a head start: the search below asks again.
+    }
+    checkCancel();
     final best = base.first.score;
     final lines = <ValidatedLine>[...base];
     // Ids continue after the MultiPV indices (the answer schema of the
     // model allows ids up to 64).
-    var nextId = base.map((l) => l.lineId).reduce(math.max) + 1;
+    nextId = base.map((l) => l.lineId).reduce(math.max) + 1;
     final examined = <String>[];
-
-    Future<List<ValidatedLine>> searchAt(
-      String startFen,
-      List<String> prefix,
-      List<Candidate> cands,
-      TargetedStage stage,
-      int depthDrop, {
-      int? fixedDepth,
-      (double, double) span = (0, 1),
-    }) async {
-      if (cands.isEmpty) return const [];
-      final cfg = _cfg(
-        multiPv: cands.length,
-        moves: [for (final c in cands) c.uci],
-        depthDrop: depthDrop,
-        fixedDepth: fixedDepth,
-      );
-      final r = await analyse(
-        startFen,
-        cfg,
-        cancel: cancel,
-        onProgress: (p) {
-          final target = p.targetDepth;
-          if (target != null && target > 0) report(stage, span.$1 + (span.$2 - span.$1) * p.depth / target);
-        },
-      );
-      checkCancel();
-      final out = <ValidatedLine>[];
-      for (final l in r.lines) {
-        final full = EngineLine(
-          multipv: nextId++,
-          depth: l.depth,
-          score: l.score,
-          pvUci: [...prefix, ...l.pvUci],
-          wdl: l.wdl,
-        );
-        final v = LineValidator.validate(
-          startFen: fen,
-          line: full,
-          maxPlies: 16 + prefix.length,
-        );
-        if (v.uci.length > prefix.length) out.add(v);
-      }
-      return out;
-    }
-
     final baseFirst = {for (final l in base) l.uci.first};
 
     // 3. Root moves that fit the query, examined directly.
-    final root = CandidateSelector.select(
-      intents: plan.intents,
-      moves: facts,
-      llmUci: plan.llmMoves,
-      exclude: baseFirst,
-      limit: rootLimit,
-      engineSlots: 0,
+    final (root, found, later) = await _root(
+      fen,
+      plan,
+      base,
+      facts,
+      moverWhite,
+      searchAt,
+      onExamine: (san) {
+        examined.addAll(san);
+        onExamine?.call(san);
+        report(TargetedStage.root, 0);
+      },
     );
-    examined.addAll(root.map((c) => c.san));
-    onExamine?.call([for (final c in root) c.san]);
+    lines.addAll(found);
+    report(TargetedStage.root, 1);
     final hard = plan.hard;
     final anyOf = plan.alternatives;
     final checkable = hard.isNotEmpty || anyOf.isNotEmpty;
-    report(TargetedStage.root, 0);
-    var deep = root;
-    var later = const <Candidate>[];
-    var screened = false;
-    // Matches among the engine's own best lines count towards [wantExact].
-    final baseExact = checkable ? _exact(hard, anyOf, await _profiles(base, best, moverWhite)).length : 0;
-    // One candidate still missing is searched in full at once; the quick
-    // look pays when it can spare some.
-    if (checkable && screenDepth != null && root.isNotEmpty && (root.length > 1 || baseExact >= wantExact)) {
-      // A quick look first: which candidates carry the idea at all.
-      final shallow = await searchAt(
-        fen,
-        const [],
-        root,
-        TargetedStage.root,
-        2,
-        fixedDepth: screenDepth,
-        span: (0, 0.25),
-      );
-      final pick = _screen(
-        hard: hard,
-        anyOf: anyOf,
-        baseline: baseExact,
-        shallow: await _profiles(shallow, best, moverWhite),
-        lineFirst: {for (final l in shallow) l.lineId: l.uci.first},
-        root: root,
-        wantExact: wantExact,
-      );
-      checkCancel();
-      deep = pick.$1;
-      later = pick.$2;
-      screened = true;
-    }
-    lines.addAll(await searchAt(fen, const [], deep, TargetedStage.root, 2, span: (screened ? 0.25 : 0, 1)));
-    report(TargetedStage.root, 1);
 
     // 4. Verify.
     var profiles = await _profiles(lines, best, moverWhite);
@@ -545,6 +583,77 @@ class TargetedSearch {
         for (final p in profiles)
           if (isExact(hard, p, anyOf: anyOf)) p.lineId,
       };
+
+  /// The root moves that fit [plan] (not the first moves of [base]), and
+  /// the lines Stockfish gives for them: with the quick look, only those
+  /// whose shallow line carries the idea get the full depth now, and the
+  /// rest are returned to be searched if the matches do not hold.
+  Future<(List<Candidate>, List<ValidatedLine>, List<Candidate>)> _root(
+    String fen,
+    SearchPlan plan,
+    List<ValidatedLine> base,
+    List<MoveFacts> facts,
+    bool moverWhite,
+    _SearchAt searchAt, {
+    bool quiet = false,
+    void Function(List<String> san)? onExamine,
+  }) async {
+    final best = base.first.score;
+    final root = CandidateSelector.select(
+      intents: plan.intents,
+      moves: facts,
+      llmUci: plan.llmMoves,
+      exclude: {for (final l in base) l.uci.first},
+      limit: rootLimit,
+      engineSlots: 0,
+    );
+    onExamine?.call([for (final c in root) c.san]);
+    final hard = plan.hard;
+    final anyOf = plan.alternatives;
+    final checkable = hard.isNotEmpty || anyOf.isNotEmpty;
+    var deep = root;
+    var later = const <Candidate>[];
+    var screened = false;
+    // Matches among the engine's own best lines count towards [wantExact].
+    final baseExact = checkable ? _exact(hard, anyOf, await _profiles(base, best, moverWhite)).length : 0;
+    // One candidate still missing is searched in full at once; the quick
+    // look pays when it can spare some.
+    if (checkable && screenDepth != null && root.isNotEmpty && (root.length > 1 || baseExact >= wantExact)) {
+      // A quick look first: which candidates carry the idea at all.
+      final shallow = await searchAt(
+        fen,
+        const [],
+        root,
+        TargetedStage.root,
+        2,
+        fixedDepth: screenDepth,
+        span: (0, 0.25),
+        quiet: true,
+      );
+      final pick = _screen(
+        hard: hard,
+        anyOf: anyOf,
+        baseline: baseExact,
+        shallow: await _profiles(shallow, best, moverWhite),
+        lineFirst: {for (final l in shallow) l.lineId: l.uci.first},
+        root: root,
+        wantExact: wantExact,
+      );
+      deep = pick.$1;
+      later = pick.$2;
+      screened = true;
+    }
+    final found = await searchAt(
+      fen,
+      const [],
+      deep,
+      TargetedStage.root,
+      2,
+      span: (screened ? 0.25 : 0, 1),
+      quiet: quiet,
+    );
+    return (root, found, later);
+  }
 
   /// Splits the root candidates after the quick look: those to search at
   /// full depth now and those set aside for when the matches do not hold.

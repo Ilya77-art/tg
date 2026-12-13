@@ -1,7 +1,8 @@
 // Where a search used to wait for nothing, measured with the REAL Stockfish:
 //
 // * the engine's own best lines are computed while the model reads the
-//   query (they do not depend on each other);
+//   query (they do not depend on each other), and then the root moves the
+//   rules ask for;
 // * a search started while the position is being analysed takes that
 //   analysis over instead of starting Stockfish again;
 // * the on-device model loads what it has read of a long system prompt
@@ -64,7 +65,7 @@ class _SlowCloud extends FakeLlmProvider {
   }
 }
 
-Future<int> _targeted({required bool overlap, LlmProvider? provider}) async {
+Future<int> _targeted({required bool overlap, LlmProvider? provider, bool speculate = true, bool cached = false}) async {
   final engine = StockfishService(ProcessUciTransport(_stockfish!));
   const cfg = EngineConfig(threads: 1, hashMb: 64, multiPv: 4, depth: 18);
   const x = PositionFeatureExtractor();
@@ -76,7 +77,10 @@ Future<int> _targeted({required bool overlap, LlmProvider? provider}) async {
     config: cfg,
     rethink: false,
     overlapBaseline: overlap,
+    speculate: speculate,
   );
+  // The position analysed before the query, as usual in the app.
+  final before = cached ? await engine.analyse(evansFen, cfg) : null;
   final sw = Stopwatch()..start();
   final stages = <String>[];
   TargetedStage? last;
@@ -91,7 +95,7 @@ Future<int> _targeted({required bool overlap, LlmProvider? provider}) async {
     context: x.context(evansFen),
     provider: provider ?? _SlowCloud(const Duration(seconds: 3)),
     baseline: (onFraction) async {
-      final a = await engine.analyse(
+      final a = before ?? await engine.analyse(
         evansFen,
         cfg,
         onProgress: (p) {
@@ -103,7 +107,7 @@ Future<int> _targeted({required bool overlap, LlmProvider? provider}) async {
     },
   );
   final ms = sw.elapsedMilliseconds;
-  _log('  overlap=$overlap: ${stages.join(', ')}, done $ms');
+  _log('  overlap=$overlap speculate=$speculate cached=$cached: ${stages.join(', ')}, done $ms');
   expect(r.examined, contains('Bxf7+'));
   await engine.dispose();
   return ms;
@@ -148,6 +152,16 @@ void main() {
     final after = await _targeted(overlap: true);
     _log('model reads the query for 3 s, depth 18: one after the other $before ms, together $after ms');
     expect(after, lessThan(before));
+  }, skip: skip, timeout: timeout);
+
+  test('Stockfish looks at the moves the rules ask for while the model reads the query', () async {
+    for (final cached in [false, true]) {
+      final before = await _targeted(overlap: true, speculate: false, cached: cached);
+      final after = await _targeted(overlap: true, cached: cached);
+      _log('model reads the query for 3 s, depth 18, best lines ${cached ? 'known' : 'computed'}: '
+          'root moves after the model $before ms, while it reads $after ms');
+      expect(after, lessThan(before));
+    }
   }, skip: skip, timeout: timeout);
 
   test('a search during the analysis takes it over', () async {
