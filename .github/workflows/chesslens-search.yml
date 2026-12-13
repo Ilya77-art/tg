@@ -37,6 +37,19 @@ jobs:
         run: |
           sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".strategy"' android/app/build.gradle.kts
           sed -i 's/android:label="ChessLens"/android:label="ChessLens Стратегия"/' android/app/src/main/AndroidManifest.xml
+          # The included Flutter Gradle build otherwise uses only the plugin
+          # portal, which can miss Kotlin artifacts published to Central.
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/chesslens.gradle" <<'GRADLE'
+          beforeSettings { settings ->
+              if (settings.settingsDir.name == "gradle") {
+                  settings.pluginManagement.repositories {
+                      mavenCentral()
+                      gradlePluginPortal()
+                  }
+              }
+          }
+          GRADLE
           flutter build apk --release --target-platform android-arm64
           cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Strategy-arm64.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
