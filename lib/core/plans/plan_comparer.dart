@@ -140,7 +140,9 @@ class Plan {
 }
 
 class PlanComparison {
-  const PlanComparison({required this.fen, required this.plans, this.sharpness});
+  const PlanComparison({required this.fen, required this.plans, this.sharpness, this.preference});
+
+  final PlanRisk? preference;
 
   final String fen;
 
@@ -152,10 +154,24 @@ class PlanComparison {
 
   bool get white => fen.split(' ')[1] == 'w';
 
-  String get diagnosis => _diagnose(fen, plans);
+  String get diagnosis => _diagnose(fen);
+
+  /// Honour a style request only among close, non-forced choices.
+  Plan get recommended {
+    final wanted = preference;
+    if (wanted == null || sharpness?.onlyMove == true || plans.first.line.score.isMate) return plans.first;
+    final options = plans.where((p) => p.lossCp <= 35 && !p.line.score.isMate &&
+        p.risk == wanted && !p.routes[wanted.index].conditional);
+    return options.firstOrNull ?? plans.first;
+  }
+
   String get recommendation {
     if (plans.isEmpty) return '';
-    final best = plans.first;
+    final best = recommended;
+    if (best != plans.first) {
+      final cost = best.lossCp > 0 ? ' Разница с планом А — ${pawnsText(best.lossCp)}.' : '';
+      return 'Под ваш стиль подходит план ${best.letter} · ${best.title}. На входе ${best.risk.label}.$cost';
+    }
     final why = sharpness?.onlyMove == true
         ? 'Другие первые ходы заметно слабее. Начните с точного хода ${best.firstMove}.'
         : best.risk == PlanRisk.high
@@ -231,6 +247,7 @@ class PlanComparer {
     List<String>? history,
     CancelToken? cancel,
     void Function(double fraction, String stage)? onProgress,
+    PlanRisk? preference,
   }) async {
     final cfg = config.copyWith(multiPv: candidates, searchMoves: const [], depth: math.min(config.depth ?? 20, 20));
     var engine = [...?lines]..sort((a, b) => a.multipv.compareTo(b.multipv));
@@ -270,6 +287,7 @@ class PlanComparer {
     return PlanComparison(
       fen: fen,
       plans: named,
+      preference: preference,
       sharpness: Sharpness.fromLines(fen, engine, san: (u) => _san(fen, u)),
     );
   }
@@ -625,12 +643,12 @@ class PlanComparer {
             from: m.from,
             to: m.to,
             role: role,
-            capture: captured != null,
+            capture: !castles && line.san[i].contains('x'),
             castles: castles,
             contact: contact,
             developing: (role == Role.knight || role == Role.bishop) && m.from.rank == homeRank,
             blocked: role == Role.pawn && ahead != null && pos.board.piecesOf(pos.turn.opposite, Role.pawn).has(ahead),
-            capturedPiece: captured != null && captured != Role.pawn,
+            capturedPiece: !castles && captured != null && captured != Role.pawn,
             label: '${SanFormatter.moveLabel(fen, i)} ${line.san[i]}',
           ),
         );

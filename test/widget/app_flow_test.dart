@@ -480,6 +480,8 @@ void main() {
     expect(h.controller.searching, isFalse);
 
     await tester.enterText(find.byKey(const Key('query-field')), 'почему нельзя Сxf7?');
+    await tester.ensureVisible(find.byKey(const Key('search-button')));
+    await settle(tester);
     await tester.tap(find.byKey(const Key('search-button')));
     await pumpUntil(tester, () => h.controller.phase == SearchPhase.done);
     await settle(tester);
@@ -545,15 +547,16 @@ void main() {
     for (final style in ['low', 'medium', 'high']) {
       final chip = find.byKey(Key('plan-0-$style'));
       await tester.ensureVisible(chip);
-      await tester.pumpAndSettle();
+      await settle(tester);
       await tester.tap(chip);
-      await tester.pumpAndSettle();
+      await settle(tester);
       expect(h.controller.selectedRoute(0).style.name, style);
     }
     expect(tester.takeException(), isNull);
 
     // A branch of the tree opens its plan on the board, with its arrows.
     await tester.ensureVisible(find.byKey(const Key('plan-branch-1')));
+    await settle(tester);
     await tester.tap(find.byKey(const Key('plan-branch-1')));
     await settle(tester);
     expect(find.byType(SearchScreen), findsNothing);

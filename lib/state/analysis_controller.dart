@@ -1789,7 +1789,7 @@ class AnalysisController extends ChangeNotifier {
 
   PlanRoute selectedRoute(int index) {
     final routes = _plans!.plans[index].routes;
-    final choice = _planStyles[index] ?? PlanRisk.requested(_query);
+    final choice = _planStyles[index] ?? _plans!.preference;
     if (choice != null) return routes[choice.index];
     return routes.where((r) => r.cost == 0).firstOrNull ?? routes[PlanRisk.medium.index];
   }
@@ -1812,6 +1812,13 @@ class AnalysisController extends ChangeNotifier {
   Future<void> _searchPlans(String q, String target) async {
     final token = _beginPositionSearch(q);
     _steps = planSteps;
+    final terminal = gameOverOf(target);
+    if (terminal != null) {
+      _searchToken = null;
+      _fail(terminal.text);
+      notifyListeners();
+      return;
+    }
     _phase = SearchPhase.analysing;
     _reading = 'сравнить планы ${Setup.parseFen(target).turn == Side.white ? 'белых' : 'чёрных'}';
     _setProgress(0.03, 'Stockfish ищет лучшие ходы');
@@ -1833,6 +1840,7 @@ class AnalysisController extends ChangeNotifier {
           ).compare(
             target,
             lines: live,
+            preference: PlanRisk.requested(q),
             history: historyFens,
             cancel: token,
             onProgress: (at, stage) {

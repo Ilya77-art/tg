@@ -14,6 +14,9 @@ class PlanRoute {
   /// Number of common half-moves. Null means conditional coaching only.
   final int? pivot;
   final int? cost;
+  List<String> get keyMoves => [
+    for (var i = 0; i < line.san.length; i += 2) _label(line, i),
+  ];
   bool get conditional => pivot == null;
   String? get branchMove => pivot == null ? null : _label(line, pivot!);
   Map<String, Object?> toJson() => {
@@ -31,7 +34,7 @@ class PlanRoute {
 String _label(ValidatedLine line, int ply) =>
     '${SanFormatter.moveLabel(line.startFen, ply)} ${line.san[ply]}';
 
-String _diagnose(String fen, List<Plan> plans) {
+String _diagnose(String fen) {
   final pos = Chess.fromSetup(Setup.parseFen(fen));
   final b = pos.board, side = pos.turn, other = side.opposite;
   final me = side == Side.white ? 'белых' : 'чёрных';
@@ -205,6 +208,25 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
   return _routesFor(p, const [], 0);
 }
 
+String? _replyIdea(ValidatedLine line, int ply) {
+  final before = Chess.fromSetup(Setup.parseFen(line.fens[ply - 1]));
+  final after = Chess.fromSetup(Setup.parseFen(line.fens[ply]));
+  final move = Move.parse(line.uci[ply])! as NormalMove;
+  if (after.isCheckmate) return 'Это мат.';
+  if (after.isCheck) return 'Прежде чем продолжать, нужно выйти из шаха.';
+  final targets = <Square>[];
+  for (final s in after.board.bySide(after.turn).squares) {
+    if (after.board.roleAt(s) == Role.king || after.board.roleAt(s) == Role.pawn) continue;
+    if (after.board.attacksTo(s, before.turn).has(move.to) &&
+        !before.board.attacksTo(s, before.turn).has(move.from)) targets.add(s);
+  }
+  if (targets.isNotEmpty) return 'Под ударом ${targets.map((s) => s.name).join(' и ')}.';
+  final ideas = BoardIdeas.after(before, move, after);
+  if (ideas.isNotEmpty) return 'Замысел соперника — ${BoardIdeas.labels[ideas.keys.first]}.';
+  if (line.san[ply].contains('x')) return 'Соперник забирает на ${move.to.name}.';
+  return null;
+}
+
 /// A decision and a fallback for each family of plans, independent of how
 /// many satisfactory branches the engine found in the current position.
 (String, String) _advice(Plan p, PlanRisk style, _Move move) {
@@ -282,9 +304,10 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
     final board = Chess.fromSetup(Setup.parseFen(start == 0 ? line.startFen : line.fens[start - 1]));
     final event = BoardIdeas.after(board, Move.parse(line.uci[start])! as NormalMove,
         Chess.fromSetup(Setup.parseFen(line.fens[start]))).values.firstOrNull;
+    final response = reply == null ? null : _replyIdea(line, start + 1);
     final steps = [
       '${move.label} — ${event ?? _action(move)}',
-      if (reply != null) 'Возможный ответ — $reply.',
+      if (reply != null) 'Возможный ответ — $reply.${response == null ? '' : ' $response'}',
       if (next != null) 'Тогда ${next.label}. ${_action(next)}',
     ].join(' ');
     final reason = [

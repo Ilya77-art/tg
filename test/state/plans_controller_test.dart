@@ -46,6 +46,7 @@ void main() {
       'разбери позицию и предложи план',
       'предложи три плана по уровню риска',
       'план с высоким риском',
+      'план со средним риском',
       'надёжный план',
       'агрессивный план',
       'safe plan',
@@ -84,6 +85,18 @@ void main() {
 
     c.closeResults();
     expect(c.plansResult, isNull);
+    c.dispose();
+  });
+
+  test('risk request selects a route and can be overridden on the board', () async {
+    final (c, _) = await _controller();
+    c.loadFen(breyer);
+    await c.search('агрессивный план');
+    expect(c.selectedRoute(0).style.name, 'high');
+    c.selectPlanRisk(0, c.plansResult!.plans.first.routes.first.style);
+    expect(c.selectedRoute(0).style.name, 'low');
+    c.openPlan(0);
+    expect(c.previewPlanArrows, c.selectedRoute(0).arrows);
     c.dispose();
   });
 

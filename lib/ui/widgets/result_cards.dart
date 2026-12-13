@@ -620,14 +620,14 @@ class PlanCard extends StatelessWidget {
     final wdl = p.line.wdl;
     final white = fen.split(' ')[1] == 'w';
     final chances = wdl == null ? null : (white ? wdl.percent.$1 : wdl.percent.$3);
-    final notes = [?p.counterplay, if (p.also.isNotEmpty) 'Тот же план: ${p.also.join(', ')}.'];
+    final notes = [if (route.conditional && p.counterplay != null) p.counterplay!, if (p.also.isNotEmpty) 'Тот же план: ${p.also.join(', ')}.'];
     final human = c.humanMoves;
     final natural = human == null || human.fen != fen || p.line.uci.isEmpty
         ? null
         : planNaturalness(human, '${SanFormatter.moveLabel(fen, 0)} ${p.line.san.first}', p.line.uci.first);
     return _Frame(
       key: Key('plan-$index'),
-      exact: index == 0,
+      exact: c.plansResult?.recommended == p,
       onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -654,7 +654,7 @@ class PlanCard extends StatelessWidget {
               PlanRisk.medium => AppTheme.orange,
               PlanRisk.high => AppTheme.red,
             },
-            title: p.keyMoves.take(3).join(' '),
+            title: route.keyMoves.take(3).join(' '),
             eval: AppTheme.eval(p.line.score),
             loss: chances == null ? null : 'шансы $chances\u202F%',
           ),
