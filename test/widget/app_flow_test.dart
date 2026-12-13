@@ -224,6 +224,35 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('strategy workspace verifies a move, draws the map and advances a contextual answer', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore(),
+        lines: (_) => ['info depth 16 multipv 1 score cp 55 pv e2e4 e7e5 g1f3 b8c6']);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    final root = h.controller.fen;
+    await openSearch(tester);
+    await tester.enterText(find.byKey(const Key('query-field')), 'проверь мой план e4');
+    await tester.ensureVisible(find.byKey(const Key('search-button')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('search-button')));
+    await settle(tester);
+    expect(find.text('Разбор замысла'), findsOneWidget);
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await settle(tester);
+      await tester.tap(f);
+      await settle(tester);
+    }
+    await tap(find.text('Обсудить результат'));
+    expect(find.byKey(const Key('strategy-map')), findsOneWidget);
+    await tap(find.byKey(const Key('layer-weak')));
+    await tap(find.text('Что дальше?'));
+    expect(find.text('1. e4 e5'), findsOneWidget);
+    expect(h.controller.fen, root);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('coach builds a task, reveals the solution and preserves the user board', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore(),

@@ -60,10 +60,8 @@ class StrategyLab {
     if (candidates.isEmpty) {
       throw FormatException('В проверенных линиях цель «${QueryIntent.describe(r.plan.intents)}» не найдена. Укажите первый ход.');
     }
-    int score(int id) => HeuristicRanker.scoreLine(r.plan.intents,
-        candidates.firstWhere((p) => p.lineId == id)).score;
-    candidates.sort((a, b) => score(b.lineId).compareTo(score(a.lineId)));
-    return r.lines.firstWhere((l) => l.lineId == candidates.first.lineId);
+    final best = HeuristicRanker.rank(r.plan.intents, candidates).first;
+    return r.lines.firstWhere((l) => l.lineId == best.lineId);
   }
 
   /// Own moves only. Every second ply is supplied by Stockfish; if a later

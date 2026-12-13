@@ -5,6 +5,9 @@
 library;
 
 import 'dart:io';
+import 'package:chess_lens/core/cancel_token.dart';
+import 'package:chess_lens/core/features/position_feature_extractor.dart';
+import 'package:chess_lens/core/plans/strategy_lab.dart';
 
 import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/review/game_review.dart';
@@ -52,6 +55,26 @@ void main() {
     expect(lost.answers.first.san.first, isNot('g4'));
     expect(ExerciseBuilder.fromReview(review, false, (f) => evals[f]).any((t) => t.played == 'g4'), isFalse);
   }, skip: skip);
+
+  test('strategy study calculates replies, checks a thematic plan and rejects a mating blunder', () async {
+    final token = CancelToken();
+    final lab = StrategyLab(analyse: comparer.analyse, config: comparer.config.copyWith(depth: 13),
+      cancel: token, extract: (lines, _) async => const PositionFeatureExtractor().extractAll(lines));
+    final result = await lab.check(fenAfter('f3 e5'), moves: ['g4']);
+    expect(result.summary, contains('Qh4#'));
+    expect(result.critical.lossCp, greaterThan(250));
+    final enemy = await CounterPlan.after(result.line.fens.first, lab.analyse, lab.config, token);
+    expect(enemy.first.line.san.first, 'Qh4#');
+    expect(enemy.first.defence, contains('Мат'));
+    final mate = await lab.check(fenAfter('f3 e5 g4'), goal: 'мат ферзём');
+    expect(mate.line.san.first, 'Qh4#');
+    expect(mate.note, contains('признаки цели'));
+    final h = await Horizon.build(line(breyer, 1, 25, 'Nbd2 Bb7'), lab.analyse, lab.config, token);
+    expect(h.turns, inInclusiveRange(10, 15));
+    expect(h.line.truncated, isFalse);
+    expect(h.stages.length, 3);
+    _log('study · ${result.summary} / ${mate.note} / ${h.line.formatted()}');
+  }, skip: skip, timeout: const Timeout(Duration(minutes: 2)));
 
   void show(PlanComparison r) {
     for (final p in r.plans) {
