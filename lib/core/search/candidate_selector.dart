@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:dartchess/dartchess.dart' show Role;
 
+import '../features/motifs.dart';
 import '../matching/query_intents.dart';
 import 'move_facts.dart';
 
@@ -28,6 +29,7 @@ abstract final class CandidateSelector {
   /// (plans: minority attack, king walk…) the first move only prepares and
   /// the line has to be followed further.
   static double moveRelevance(QueryIntent i, MoveFacts f) {
+    if (Motifs.labels.containsKey(i.id)) return f.motifs.contains(i.id) ? 1 : 0;
     if (f.themes.contains(i.id)) return 1;
     if (f.ideas.contains(i.id)) return 1;
     // Preparatory moves are probes, never evidence of a complete combination.

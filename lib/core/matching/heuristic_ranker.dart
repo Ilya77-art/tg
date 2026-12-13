@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../features/motifs.dart';
 import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 
@@ -194,6 +195,7 @@ abstract final class HeuristicRanker {
       return sacs.isNotEmpty ? 0.45 : 0;
     }
 
+    if (Motifs.labels.containsKey(i.id)) return Motifs.inLine(p).contains(i.id) ? 1 : 0;
     if (i.id == 'iqp' && i.arg != null) return has('iqp_${i.arg}');
     if (PositionThemes.labels.containsKey(i.id)) return has(i.id);
     if (BoardIdeas.labels.containsKey(i.id)) {

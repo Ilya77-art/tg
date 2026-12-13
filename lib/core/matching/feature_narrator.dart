@@ -1,4 +1,5 @@
 import '../features/position_themes.dart';
+import '../features/motifs.dart';
 import '../features/board_ideas.dart';
 import '../features/feature_tags.dart';
 import '../features/position_features.dart';
@@ -117,6 +118,9 @@ abstract final class FeatureNarrator {
     final first = p.sanList.isEmpty ? '' : _firstMove(p);
     final mine = p.strategy.of(p.moverWhite), theirs = p.strategy.of(!p.moverWhite);
     bool blow(String type) => p.tactics.ofType(type).any((m) => m.byWhite == p.moverWhite);
+    if (Motifs.labels.containsKey(intentId) && Motifs.inLine(p).contains(intentId)) {
+      return '${_capitalize(Motifs.labels[intentId]!)} · $first';
+    }
     if (PositionThemes.labels.containsKey(intentId) && p.hasTag(intentId)) {
       return '${_capitalize(PositionThemes.labels[intentId]!)} · $first';
     }

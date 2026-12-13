@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:dartchess/dartchess.dart';
 
+import '../features/motifs.dart';
 import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 import '../chess/game_tree.dart';
@@ -33,6 +34,7 @@ class MoveFacts {
     this.pinCreated = false,
     this.ideas = const {},
     this.themes = const {},
+    this.start,
     this.centralBreak = false,
     this.leverFiles = const {},
     this.stormPush = false,
@@ -95,6 +97,18 @@ class MoveFacts {
   final bool pinCreated;
   final Set<String> ideas;
   final Set<String> themes;
+  final Position? start;
+  static final _computed = Expando<Set<String>>();
+  Set<String> get motifs {
+    final p=start;
+    if (p==null) return const {};
+    return _computed[this] ??= _after(p);
+  }
+  Set<String> _after(Position p) {
+    final m=Move.parse(uci)! as NormalMove;
+    final a=p.play(m);
+    return Motifs.read(a,p.turn)..addAll(Motifs.events(p,m,a));
+  }
 
   /// A pawn move that attacks or takes a pawn in the centre (c–f files).
   final bool centralBreak;
@@ -399,6 +413,7 @@ abstract final class MoveFactsAnalyzer {
       pinCreated: pin,
       ideas: BoardIdeas.after(pos, move, after).keys.toSet(),
       themes: PositionThemes.read(a),
+      start: pos,
       centralBreak: centralBreak,
       leverFiles: levers,
       stormPush: storm,

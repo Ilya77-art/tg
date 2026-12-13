@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../features/motifs.dart';
 import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 
@@ -208,6 +209,7 @@ abstract final class Intents {
     trappedPiece: 'ловля фигуры',
     ...BoardIdeas.labels,
     ...PositionThemes.labels,
+    ...Motifs.labels,
   };
 }
 
@@ -491,9 +493,53 @@ abstract final class QueryIntentParser {
     r'(захват\w*|занят\w*|заня\w*|взять)\s+(\S+\s+)?(полу)?открыт\w*\s+(лини|вертикал)',
   );
 
+  // Match whole concepts before generic words such as "шах" or "жертва".
+  // Declension and English synonyms are aliases, never extra catalogue IDs.
+  static const _synonyms = <String,String>{
+    'major_q': r'пешечн\w* (?:перевес|большинств\w*) на ферзев\w* фланг\w*|queenside (?:pawn )?majority',
+    'major_k': r'пешечн\w* (?:перевес|большинств\w*) на королевск\w* фланг\w*|kingside (?:pawn )?majority',
+    'mobile_major': r'пешечн\w* большинств\w*|mobile pawn majority',
+    'enemy_iso': r'изолированн\w* пешк\w* (?:у )?(?:противник\w*|соперник\w*|враг\w*)|(?:у )?соперник\w* изолированн\w* пешк\w*|enemy isolated pawn',
+    'enemy_double': r'сдвоенн\w* пешк\w* у соперник\w*|enemy doubled pawns',
+    'knight_v_bad': r'сильн\w* кон[ьяе]\w* против плох\w* слон\w*|good knight (?:vs\.?|against) (?:a )?bad bishop',
+    'knight_post': r'форпост\w* (?:для )?коня|knight outpost',
+    'overload': r'перегру(?:з|ж)\w*(?: защитник\w*)?|overload\w*',
+    'king_net': r'матов\w* сет\w*|mating net',
+    'overprotect': r'сверхзащит\w*|избыточн\w* защит\w*|overprotection',
+    'domination': r'доминаци\w*|доминировани\w* над фигур\w*|domination',
+    'second_front': r'втор\w* слабост\w*|принцип двух слабост\w*|two weaknesses',
+    'artificial': r'искусственн\w* рокировк\w*|рокировк\w* вручную|artificial castling',
+    'dynamic': r'динамическ\w* компенсаци\w*|dynamic compensation',
+    'positional_sac': r'позиционн\w* жертв\w*|positional sacrifice',
+    'backward': r'отстал\w* пешк\w*|backward pawn',
+    'race': r'гонк\w* пешек|pawn race',
+    'square_rule': r'правил\w* квадрат\w*|вне квадрат\w* пешк\w*|outside the square',
+    'alekhine': r'пушк\w* алехин\w*|alekhine.s gun',
+    'triple': r'утрои\w* тяжел\w* фигур\w*|triple heavy pieces',
+    'wrong_corner': r'неправильн\w* слон\w*|wrong bishop',
+    'triangle': r'триангуляци\w*|triangulation',
+    'color_dark': r'слаб\w* черн\w* пол\w*|dark square weakness',
+    'color_light': r'слаб\w* бел\w* пол\w*|light square weakness',
+    'pawn_fixer': r'подорв\w* основани\w* цеп\w*',
+    'free_bishop': r'освобод\w* слон\w*|free the bishop',
+    'fort_break': r'прорыв\w* крепост\w* корол\w*',
+  };
+
+  static final _extended = [
+    for (final e in Motifs.labels.entries)
+      (e.key, _re('{L}(?:${_inflect(e.value)}${_synonyms.containsKey(e.key) ? '|${_synonyms[e.key]}' : ''}){R}')),
+  ];
+
+  static String _inflect(String label) => label.toLowerCase().replaceAll('ё','е').split(' ').map((word) {
+    if (word.length < 4) return word;
+    if (const {'конь','коня','конем'}.contains(word)) return r'кон(?:ь|я|ем|ю|е)';
+    final stem = word.replaceFirst(RegExp(r'(?:ого|ому|ыми|ая|ый|ий|ое|ую|ые|ой|ых|ом|ами|ями|ья|ьи|ь|а|у|е|ы|и)$'), '');
+    return stem.length >= 3 && stem != word ? '$stem[а-я]*' : word;
+  }).join(' ');
+
   static List<QueryIntent> parse(String query) {
     final normalized = query.toLowerCase().replaceAll('ё', 'е').replaceAll(RegExp(r'\s+'), ' ');
-    final q = fixTypos(normalized)
+    final input = normalized
         // Scope an exclusion over coordinated nouns, never a following verb
         // ("избежать размена ферзей и вскрыть центр").
         .replaceAllMapped(
@@ -504,6 +550,19 @@ abstract final class QueryIntentParser {
           RegExp(r'(?<![а-я])без (жертв[ыа]?|шахов|разменов|рокировки) (и|или) (?=(жертв[ыа]?|шахов|размена|разменов|рокировки)(?![а-я]))'),
           (m) => '${m[0]}без ',
         );
+    final spans = [
+      for (final (id, re) in _extended)
+        for (final m in re.allMatches(input)) (id,m),
+    ]..sort((a,b) => (b.$2.end-b.$2.start).compareTo(a.$2.end-a.$2.start));
+    var masked = input;
+    final specific = <(String,Match)>[];
+    for (final (id,m) in spans) {
+      if (specific.any((s) => s.$2.start<m.end && m.start<s.$2.end)) continue;
+      specific.add((id,m));
+      masked = masked.replaceRange(m.start,m.end,'~'*(m.end-m.start));
+    }
+    // Preserve offsets of AND/OR and exclusions across masked phrases.
+    final q = specific.isEmpty ? fixTypos(masked) : masked;
     final found = <QueryIntent>[];
     final positions = <QueryIntent, int>{};
     final phrases = [
@@ -514,6 +573,7 @@ abstract final class QueryIntentParser {
     // first phrase after it («не меняя ферзей атаковать» avoids the trade,
     // not the attack).
     final anchors = <(int, int)>[
+      for (final (_,m) in specific) (m.start,m.end),
       for (final m in _sacrifice.allMatches(q)) (m.start, m.end),
       for (final (_, m) in phrases) (m.start, m.end),
       for (final m in _trades.allMatches(q)) (m.start, m.end),
@@ -530,6 +590,10 @@ abstract final class QueryIntentParser {
         positions[i] = at;
         found[existing] = i;
       }
+    }
+
+    for (final (id,m) in specific) {
+      add(QueryIntent(id,negated: negated(m.start)),m.start);
     }
 
     // Sacrifices: the kind is the first piece word that follows.
