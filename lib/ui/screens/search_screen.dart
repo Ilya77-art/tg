@@ -12,6 +12,7 @@ import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../theme.dart';
+import 'coach_screen.dart';
 import '../widgets/position_header.dart' show ChancesRow;
 import '../widgets/result_cards.dart';
 
@@ -55,7 +56,7 @@ class SearchScreen extends StatefulWidget {
       'где можно было вскрыть центр',
       'атака меньшинства',
     ],
-    SearchScope.masters: ['атака на короля', 'размен ферзей и лучший эндшпиль', 'жертва качества', 'атака меньшинства'],
+    SearchScope.masters: ['похожие позиции у гроссмейстеров', 'атака на короля', 'размен ферзей и лучший эндшпиль', 'жертва качества', 'атака меньшинства'],
   };
 
   static const hints = {
@@ -81,6 +82,16 @@ class _SearchScreenState extends State<SearchScreen> {
   void _submit([String? text]) {
     final q = (text ?? _query.text).trim();
     if (q.isEmpty) return;
+    final lower = q.toLowerCase().replaceAll('ё', 'е');
+    if (RegExp(r'похож[а-я]*\s+(?:позиц|парти)|аналог[а-я]*\s+(?:у|из|позиц|в\s+парти)|как играли гроссмейстеры|similar (?:positions|games)').hasMatch(lower)) {
+      final topic = QueryIntentParser.parse(q).isEmpty ? '' : q;
+      CoachScreen.open(context, similar: true, query: topic);
+      return;
+    }
+    if (RegExp(r'мои ошибки|повторяющ[а-я]*\s+ошиб|трениров[а-я]*\s+(?:по|из|на)|задач[а-я]*\s+из\s+(?:мо|парти)|^тренер$').hasMatch(lower)) {
+      CoachScreen.open(context);
+      return;
+    }
     _query.text = q;
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _editing = false);
@@ -286,6 +297,8 @@ class _QueryInput extends StatelessWidget {
               if (scope == SearchScope.engine)
                 for (final example in const [
                   'предложи три плана по уровню риска',
+                  'похожие позиции у гроссмейстеров',
+                  'тренировка по моим ошибкам',
                   'блокада проходной',
                   'отвлечение защитника или промежуточный ход',
                   'сдвоить ладьи без жертвы',
@@ -584,6 +597,9 @@ class _Results extends StatelessWidget {
             ]),
           ),
         ],
+        if (outcome != null && outcome.intents.isEmpty && outcome.matches.isNotEmpty && !c.searching)
+          const SliverToBoxAdapter(child: InfoBanner(color: AppTheme.orange,
+            text: 'Тему запроса не удалось подтвердить. Показаны общие варианты. Уточните цель или выберите пример.')),
         if (outcome != null && outcome.exact == false && outcome.matches.isNotEmpty && !c.searching)
           SliverToBoxAdapter(
             child: InfoBanner(

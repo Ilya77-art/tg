@@ -5,6 +5,7 @@ import 'package:dartchess/dartchess.dart';
 import '../chess/line_validator.dart';
 import '../engine/engine_models.dart';
 import 'board_ideas.dart';
+import 'position_themes.dart';
 import 'feature_tags.dart';
 import 'position_delta.dart';
 import 'position_features.dart';
@@ -116,7 +117,15 @@ class PositionFeatureExtractor {
       strategy: strategy,
       delta: PositionDelta.compute(line.startFen, line.endFen),
     );
-    return profile.withTags(_tags(profile));
+    final themes = <String>{};
+    for (final (i, pos) in positions.indexed) {
+      if (i > 0) {
+        final role = positions[i - 1].board.roleAt(moves[i - 1].from);
+        if (role != Role.pawn && role != Role.king && !line.san[i - 1].contains('x')) continue;
+      }
+      themes.addAll(PositionThemes.read(pos.board));
+    }
+    return profile.withTags([..._tags(profile), ...themes]);
   }
 
   // -------------------------------------------------------------- material

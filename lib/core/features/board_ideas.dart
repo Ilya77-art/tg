@@ -4,6 +4,23 @@ import 'package:dartchess/dartchess.dart';
 /// Conditions involving a reply are only confirmed on a replayed sequence.
 abstract final class BoardIdeas {
   static const labels = {
+    'connect_rooks': 'соединение ладей',
+    'semi_open': 'ладья на полуоткрытой линии',
+    'rook_check_side': 'боковой шах ладьёй',
+    'king_center': 'централизация короля',
+    'knight_rim': 'конь на краю',
+    'tempo_queen': 'нападение с темпом на ферзя',
+    'central_duo': 'пешечный дуэт в центре',
+    'edge_push': 'крайняя пешка вперёд',
+    'pawn_wedge': 'пешечный клин',
+    'remove_pair': 'лишить пары слонов',
+    'mate_pawn': 'мат пешкой',
+    'mate_rook': 'мат ладьёй',
+    'mate_knight': 'мат конём',
+    'mate_bishop': 'мат слоном',
+    'mate_queen': 'мат ферзём',
+    'check_capture': 'взятие с шахом',
+    'stalemate': 'пат',
     'doubled_rooks': 'сдвоение ладей',
     'seventh': 'ладья на седьмой',
     'pigs': 'две ладьи на седьмой',
@@ -50,7 +67,56 @@ abstract final class BoardIdeas {
     final path = '${from.name}–${to.name}';
     final pawns = b.piecesOf(side, Role.pawn).squares;
     final theirs = b.piecesOf(enemy, Role.pawn).squares;
-    if (role == Role.king && (from.file - to.file).abs() >= 2) return out;
+    final castle = role == Role.king && (from.file - to.file).abs() >= 2;
+    final destination = castle ? us : to;
+    final actor = b.pieceAt(destination)!;
+    final taken = old.sideAt(to) == enemy || role == Role.pawn && from.file != to.file;
+    if (next.isStalemate) out['stalemate'] = 'После $path у соперника нет ходов и нет шаха. Это пат.';
+    if (next.isCheck && taken) out['check_capture'] = 'Взятие на ${to.name} одновременно даёт шах.';
+    if (next.isCheckmate) {
+      for (final s in next.checkers.squares) {
+        final id = 'mate_${b.roleAt(s)!.name}';
+        if (labels.containsKey(id)) out[id] = '${labels[id]} с поля ${s.name}.';
+      }
+    }
+    bool joined(Board board) {
+      final rooks = board.piecesOf(side, Role.rook).squares.toList();
+      return rooks.length == 2 && rooks.first.rank == rooks.last.rank &&
+          (between(rooks.first, rooks.last) & board.occupied).isEmpty;
+    }
+    if (joined(b) && !joined(old)) out['connect_rooks'] = 'Ладьи теперь защищают друг друга по горизонтали.';
+    if (castle) return out;
+    if (role == Role.rook && from.file != to.file && !pawns.any((s) => s.file == to.file) &&
+        theirs.any((s) => s.file == to.file)) {
+      out['semi_open'] = 'Ладья на ${to.name} занимает линию без своих пешек, где ещё есть пешка соперника.';
+    }
+    if (role == Role.rook && them.rank == to.rank && next.checkers.has(to)) {
+      out['rook_check_side'] = 'Ладья шахует по горизонтали с ${to.name}.';
+    }
+    bool central(Square s) => (s.file == 3 || s.file == 4) && (row(s) == 4 || row(s) == 5);
+    if (role == Role.king && central(to) && !central(from)) out['king_center'] = 'Король входит в центр на ${to.name}.';
+    if (role == Role.knight && (to.file == 0 || to.file == 7)) out['knight_rim'] = 'Конь уходит на крайнее поле ${to.name}.';
+    if (actor.role != Role.queen &&
+        (attacks(actor, to, b.occupied) & b.piecesOf(enemy, Role.queen)).isNotEmpty &&
+        (attacks(old.pieceAt(from)!, from, old.occupied) & old.piecesOf(enemy, Role.queen)).isEmpty) {
+      out['tempo_queen'] = 'С поля ${to.name} возникает нападение на ферзя.';
+    }
+    if (role == Role.pawn && m.promotion == null) {
+      if ((to.file == 3 || to.file == 4) && row(to) == 4 &&
+          pawns.any((s) => s.rank == to.rank && s.file == 7 - to.file)) {
+        out['central_duo'] = 'Две пешки рядом занимают центр.';
+      }
+      if (from.file == to.file && (to.file == 0 || to.file == 7)) {
+        out['edge_push'] = 'Пешка идёт вперёд по краю доски, на ${to.name}.';
+      }
+      if (row(to) >= 5 && (pawnAttacks(enemy, to) & b.piecesOf(side, Role.pawn)).size == 2) {
+        out['pawn_wedge'] = 'Выдвинутую пешку на ${to.name} поддерживают две соседние пешки.';
+      }
+    }
+    if (old.roleAt(to) == Role.bishop && old.piecesOf(enemy, Role.bishop).size == 2 &&
+        old.piecesOf(enemy, Role.bishop).squares.map((s) => (s.file + s.rank) % 2).toSet().length == 2) {
+      out['remove_pair'] = 'После взятия на ${to.name} у соперника остаётся один слон.';
+    }
     if (before.isCheck && role != Role.king && old.pieceAt(to) == null &&
         before.checkers.squares.any((s) => between(us, s).has(to))) {
       out['interpose'] = 'Ход $path закрывает короля на ${us.name} от шаха.';

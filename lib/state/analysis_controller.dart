@@ -31,6 +31,7 @@ import '../core/search/targeted_search.dart';
 import '../core/novelty/novelty_hunter.dart';
 import '../core/plans/plan_comparer.dart';
 import '../core/review/game_review.dart';
+import '../core/review/training.dart';
 import '../core/search/why_not.dart';
 import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
@@ -893,6 +894,44 @@ class AnalysisController extends ChangeNotifier {
   /// The background review is searching a position now.
   bool get reviewing => _reviewToken != null;
 
+  CancelToken? _practiceToken;
+  void cancelPractice() => _practiceToken?.cancel();
+
+  /// Fill only missing evaluations, even when automatic review is off.
+  /// The current game tree and the user's engine settings are not changed.
+  Future<List<Lesson>?> prepareLessons(bool white, void Function(int, int) progress) async {
+    if (_practiceToken != null || searching) throw StateError('Дождитесь окончания поиска.');
+    final tree = _tree;
+    final nodes = tree.mainline();
+    if (nodes.isEmpty) return const [];
+    final token = _practiceToken = CancelToken();
+    _reviewToken?.cancel();
+    stopAnalysis();
+    final config = reviewConfig.copyWith(depth: math.min(14, reviewConfig.depth!));
+    final positions = <String>{tree.rootFen, for (final n in nodes) n.fen}.toList();
+    bool stale() => token.isCancelled || _disposed || tree != _tree;
+    try {
+      for (final (i, f) in positions.indexed) {
+        if (stale()) return null;
+        progress(i, positions.length);
+        if (_reviewEvals.containsKey(GameReview.keyOf(f))) continue;
+        final r = await engine.analyse(f, config, cancel: token);
+        if (stale() || r.cancelled) return null;
+        if (r.terminal == null && r.lines.isEmpty) throw StateError('Движок не закончил оценку позиции.');
+        _recordReview(r, own: true);
+      }
+      if (stale()) return null;
+      progress(positions.length, positions.length);
+      return ExerciseBuilder.fromReview(review!, white, (f) => _reviewEvals[GameReview.keyOf(f)]);
+    } finally {
+      _practiceToken = null;
+      if (!_disposed) {
+        notifyListeners();
+        if (engineOn && tree == _tree) unawaited(analyse());
+      }
+    }
+  }
+
   /// Lines of [fen] from the review, to show at once.
   List<ValidatedLine>? _reviewLinesFor(String fen) {
     final e = _reviewEvals[GameReview.keyOf(fen)];
@@ -941,7 +980,7 @@ class AnalysisController extends ChangeNotifier {
   /// runs. Anything else that needs the engine stops it.
   void _reviewStep() {
     if (_disposed || !engineOn || !settings.gameReview || !hasMoves) return;
-    if (_reviewToken != null || _analysing || searching) return;
+    if (_practiceToken != null || _reviewToken != null || _analysing || searching) return;
     final next = _nextForReview();
     if (next == null) return;
     final token = _reviewToken = CancelToken();
@@ -2445,6 +2484,7 @@ class AnalysisController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    _practiceToken?.cancel();
     _reviewToken?.cancel();
     human?.removeListener(_onHumanSource);
     _humanSeq++;

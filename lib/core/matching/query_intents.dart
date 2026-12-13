@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 
 
@@ -206,6 +207,7 @@ abstract final class Intents {
     hangingPiece: 'незащищённая фигура',
     trappedPiece: 'ловля фигуры',
     ...BoardIdeas.labels,
+    ...PositionThemes.labels,
   };
 }
 
@@ -231,6 +233,49 @@ abstract final class QueryIntentParser {
   static RegExp _re(String p) => RegExp(p.replaceAll('{L}', _l).replaceAll('{R}', _r).replaceAll(r'\w', _w));
 
   static const _rules = <_Rule>[
+    _Rule('french', r'французск\w*\s+(?:пешечн\w*\s+)?(?:цеп|структур)|french\s+(?:chain|structure)'),
+    _Rule('kid_closed', r'староиндийск\w*\s+(?:центр|структур)|закрыт\w*\s+центр\w*\s+староинд|closed\s+king.s\s+indian'),
+    _Rule('benoni', r'(?<!чешская )(?<!закрытая ){L}бенони|{L}benoni'),
+    _Rule('czech_benoni', r'(?:чешск|закрыт)\w*\s+бенони|czech\s+benoni'),
+    _Rule('stonewall', r'каменн\w*\s+стен|стоунвол|stonewall'),
+    _Rule('maroczy', r'мароц|мароци|mar[oó]czy'),
+    _Rule('hedgehog', r'{L}еж(?:а|ом|е)?{R}|hedgehog'),
+    _Rule('scheveningen', r'схевенинг|шевенинг|scheveningen'),
+    _Rule('hanging', r'висяч\w*\s+пеш|hanging\s+pawns'),
+    _Rule('iqp', r'изолятор\w*\s+(?:на\s+)?(?:лини\w*\s+)?[dд]|изолированн\w*\s+(?:ферзев\w*\s+пешк|пешк\w*\s+(?:на\s+)?d)|{L}iqp{R}|isolated\s+queen'),
+    _Rule('carlsbad', r'карл[сз]бад|carlsbad|karlsbad'),
+    _Rule('slav', r'славянск\w*\s+(?:треугольник|структур)|slav\s+triangle'),
+    _Rule('caro', r'каро[ -]*кан|caro[ -]*kann'),
+    _Rule('open_center', r'центр\w*\s+без\s+пеш|пуст\w*\s+центр|pawnless\s+cent'),
+    _Rule('pure_pawns', r'пешечн\w*\s+(?:эндшп|окончан)|только\s+(?:короли\s+и\s+)?пешк|pawn\s+end'),
+    _Rule('pure_rooks', r'ладейн\w*\s+(?:эндшп|окончан)|rook\s+end'),
+    _Rule('pure_knights', r'конев\w*\s+(?:эндшп|окончан)|knight\s+end'),
+    _Rule('pure_bishops', r'слонов\w*\s+(?:эндшп|окончан)|bishop\s+end'),
+    _Rule('pure_queens', r'ферзев\w*\s+(?:эндшп|окончан)|queen\s+end'),
+    _Rule('bishop_knight', r'слон\w*\s+против\s+кон|кон[ьяе]\w*\s+против\s+слон|bishop\s+(?:vs\.?|against)\s+knight'),
+    _Rule('rook_bishop', r'ладь\w*\s+против\s+слон|слон\w*\s+против\s+лад|rook\s+(?:vs\.?|against)\s+bishop'),
+    _Rule('rook_knight', r'ладь\w*\s+против\s+кон|кон[ьяе]\w*\s+против\s+лад|rook\s+(?:vs\.?|against)\s+knight'),
+    _Rule('queen_rook', r'ферз\w*\s+против\s+лад|ладь\w*\s+против\s+ферз|queen\s+(?:vs\.?|against)\s+rook'),
+    _Rule('same_bishops', r'одноцветн\w*\s+слон|слон\w*\s+одного\s+цвет|same[ -]colou?r\w*\s+bishops'),
+    _Rule('opposite_wings', r'разносторонн\w*\s+рокиров|корол\w*\s+на\s+разн\w*\s+фланг|opposite[ -]side\s+castl'),
+    _Rule('locked_center', r'(?:закрыт|заблокирован|заперт)\w*\s+центр|центр\w*\s+(?:закрыт|заблокирован)|closed\s+cent'),
+    _Rule('connect_rooks', r'соедин\w*\s+лад|связать\s+ладьи|connect\w*\s+(?:the\s+)?rooks'),
+    _Rule('semi_open', r'ладь\w*\s+на\s+полуоткрыт\w*\s+(?:лини|вертикал)|rook\s+on\s+(?:a\s+)?semi[ -]open'),
+    _Rule('rook_check_side', r'боков\w*\s+шах\w*\s+лад|шах\w*\s+ладь\w*\s+сбоку|side\s+check\s+with\s+(?:a\s+)?rook'),
+    _Rule('king_center', r'централиз\w*\s+корол|корол\w*\s+в\s+центр\w*\s+в\s+эндшп|centrali[sz]\w*\s+(?:the\s+)?king'),
+    _Rule('knight_rim', r'кон[ьяе]\w*\s+на\s+(?:кра[юяй]|борту)|knight\s+on\s+(?:the\s+)?rim'),
+    _Rule('tempo_queen', r'темп\w*\s+(?:на\s+)?ферз|напад\w*\s+(?:с\s+темпом\s+)?на\s+ферз|атак\w*\s+(?:на\s+)?ферз[яь]|attack\w*\s+(?:the\s+)?queen'),
+    _Rule('central_duo', r'пешечн\w*\s+(?:дуэт|пар)\w*\s+в\s+центр|(?:пешки|пешками)\s+d4\s+и\s+e4|pawn\s+duo'),
+    _Rule('edge_push', r'крайн\w*\s+пешк\w*\s+вперед|(?:двин|толк|продвин)\w*\s+крайн\w*\s+пешк|push\s+(?:an?\s+)?rook\s+pawn'),
+    _Rule('pawn_wedge', r'пешечн\w*\s+клин|pawn\s+wedge'),
+    _Rule('remove_pair', r'лиш\w*\s+(?:соперник\w*\s+)?пар\w*\s+слон|разруш\w*\s+пар\w*\s+слон|eliminate\s+(?:the\s+)?bishop\s+pair'),
+    _Rule('mate_pawn', r'мат\w*\s+пешкой|pawn\s+mate'),
+    _Rule('mate_rook', r'мат\w*\s+ладьей|rook\s+mate'),
+    _Rule('mate_knight', r'мат\w*\s+конем|knight\s+mate'),
+    _Rule('mate_bishop', r'мат\w*\s+слоном|bishop\s+mate'),
+    _Rule('mate_queen', r'мат\w*\s+ферзем|queen\s+mate'),
+    _Rule('check_capture', r'взя\w*\s+с\s+шах|capture\s+with\s+check'),
+    _Rule('stalemate', r'{L}пат(?:а|ом|овая|овую|овый)?{R}|stalemate'),
     _Rule('doubled_rooks', r'(?:сдво|удво)\w*\s+(?:обе\s+)?лад|ладь\w*\s+(?:на\s+одной\s+вертикал|друг\s+за\s+друг)|doubl\w*\s+(?:the\s+)?rooks|rooks\s+doubl'),
     _Rule('seventh', r'ладь\w*\s+(?:на|по)\s+(?:втор|седьм|7|2)|rooks?\s+on\s+(?:the\s+)?(?:seventh|7th|second|2nd)'),
     _Rule('pigs', r'(?:две|обе)\s+ладь\w*\s+на\s+(?:седьм|втор|7|2)|pigs?\s+on\s+the\s+seventh'),
@@ -532,10 +577,15 @@ abstract final class QueryIntentParser {
       for (final (rule, m) in phrases)
         if (rule.id == Intents.fork || rule.id == Intents.discoveredAttack) m,
     ];
-    final specialized = [for (final (rule, m) in phrases) if (BoardIdeas.labels.containsKey(rule.id)) m];
+    final specialized = [for (final (rule, m) in phrases) if (BoardIdeas.labels.containsKey(rule.id) || PositionThemes.labels.containsKey(rule.id)) m];
     for (final (rule, m) in phrases) {
       // The pawn being blocked belongs to the opponent. Do not also require
       // our own passer, or a check when we were asked to interpose.
+      if (rule.id == 'benoni' && phrases.any((p) => p.$1.id == 'czech_benoni' && p.$2.end == m.end)) continue;
+      if ((rule.id == Intents.kingAttack || rule.id == Intents.pin || rule.id == Intents.bishopPair ||
+           rule.id == Intents.castles || rule.id == Intents.isolatedPawn || rule.id == Intents.centerOpened ||
+           rule.id == Intents.endgame || rule.id == Intents.mate) &&
+          specialized.any((s) => s.start <= m.start && m.start < s.end)) continue;
       if ((rule.id == Intents.passedPawn || rule.id == Intents.checks ||
               rule.id == Intents.promotion || rule.id == 'seventh') &&
           specialized.any((s) => s.start < m.start && m.start < s.end && !s[0]!.startsWith('отдаленн'))) continue;
@@ -755,7 +805,7 @@ abstract final class QueryIntentParser {
   /// «рокеровка», «атка»), so that the rules read them.
   static String fixTypos(String q) => q.replaceAllMapped(RegExp(r'[а-я]{4,}'), (m) {
     final w = m.group(0)!;
-    if (_stems.any(w.startsWith) || w.startsWith('связан') || w == 'проходе') return w;
+    if (_stems.any(w.startsWith) || w.startsWith('связан') || w == 'проходе' || w.startsWith('закрыт')) return w;
     for (final stem in _stems) {
       // Short stems only for swapped letters: too many words are one
       // letter away from them.

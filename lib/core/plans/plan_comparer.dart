@@ -393,6 +393,7 @@ class PlanComparer {
     for (final mark in p.tactics.markers) {
       final label = BoardIdeas.labels[mark.type];
       final ply = mark.ply;
+      if (const {'edge_push', 'knight_rim', 'check_capture', 'tempo_queen'}.contains(mark.type)) continue;
       if (label == null || mark.byWhite != white || ply == null || ply > 6) continue;
       final move = moves.where((x) => x.ply == ply).firstOrNull;
       if (move == null) continue;

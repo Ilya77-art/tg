@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 
 
@@ -193,6 +194,7 @@ abstract final class HeuristicRanker {
       return sacs.isNotEmpty ? 0.45 : 0;
     }
 
+    if (PositionThemes.labels.containsKey(i.id)) return has(i.id);
     if (BoardIdeas.labels.containsKey(i.id)) {
       final hit = p.tactics.ofType(i.id).where((m) => m.byWhite == mw).firstOrNull;
       return hit == null ? 0 : math.max(0.75, 1.0 - 0.04 * (hit.ply ?? 0));

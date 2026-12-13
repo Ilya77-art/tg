@@ -28,6 +28,7 @@ abstract final class CandidateSelector {
   /// (plans: minority attack, king walk…) the first move only prepares and
   /// the line has to be followed further.
   static double moveRelevance(QueryIntent i, MoveFacts f) {
+    if (f.themes.contains(i.id)) return 1;
     if (f.ideas.contains(i.id)) return 1;
     // Preparatory moves are probes, never evidence of a complete combination.
     if (i.id == 'zwischenzug') return f.check && !f.capture ? 0.7 : 0;

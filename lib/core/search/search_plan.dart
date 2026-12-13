@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import '../features/position_themes.dart';
 import '../features/board_ideas.dart';
 import '../cancel_token.dart';
 import '../features/position_features.dart';
@@ -63,6 +64,7 @@ abstract final class SearchPlanner {
   /// Themes the model may choose from (ids of [Intents]).
   static final themes = <String>[
     ...BoardIdeas.labels.keys,
+    ...PositionThemes.labels.keys,
     Intents.pawnSacrifice,
     Intents.pieceSacrifice,
     Intents.exchangeSacrifice,
@@ -310,7 +312,7 @@ ${_glossaryWithHints()}
 
   static String _glossaryWithHints() => [
         for (final t in themes)
-          if (t != Intents.openFile) '${labelOf(t)} — ${_hints[t] ?? ''}',
+          if (t != Intents.openFile) _hints[t] == null ? labelOf(t) : '${labelOf(t)} — ${_hints[t]}',
       ].join('\n');
 
   static String meaningUser(String query) {

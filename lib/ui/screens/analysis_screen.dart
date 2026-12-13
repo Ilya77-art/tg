@@ -15,6 +15,7 @@ import '../widgets/position_input_sheet.dart';
 import '../widgets/preview_strip.dart';
 import '../widgets/result_cards.dart';
 import 'search_screen.dart';
+import 'coach_screen.dart';
 import 'settings_screen.dart';
 
 /// The board screen: what the position is about, the board with the
@@ -228,7 +229,12 @@ class _BottomBar extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            IconButton(
+              key: const Key('open-coach'),
+              tooltip: 'Тренер · мои ошибки и гроссмейстеры',
+              icon: const Icon(Icons.school_outlined),
+              onPressed: () => CoachScreen.open(context),
+            ),
             _Square(
               key: const Key('nav-back'),
               icon: Icons.chevron_left,
