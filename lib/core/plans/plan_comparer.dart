@@ -293,6 +293,12 @@ class PlanComparer {
     );
   }
 
+  /// Compare continuations after an independently verified root choice.
+  Future<Plan> withBranches(Plan p, CancelToken token) async {
+    final routes = await _branch(p, analyse, config, token);
+    return p.withPractical(p.practical, routes: routes);
+  }
+
   /// Scores each plan's first move against the replies of people (one
   /// restricted search per plan).
   Future<List<Plan>> _vsHumans(

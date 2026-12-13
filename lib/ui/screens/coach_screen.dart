@@ -15,6 +15,7 @@ import '../../core/settings/kv_store.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import 'strategy_screen.dart';
+import 'compass_screen.dart';
 import '../widgets/board_view.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -234,6 +235,9 @@ class _CoachState extends State<CoachScreen> {
         ],
       ),
       const SizedBox(height: 18),
+      OutlinedButton.icon(key: const Key('open-compass'), icon: const Icon(Icons.explore_outlined),
+          onPressed: busy ? null : () => CompassScreen.open(context,c),
+          label: const Text('Компас · дерево и поиск по цели')),
       Text('Что повторяется', style: AppTheme.big(18)),
       if (repeats.isEmpty)
         Text('Тема появится после двух разных позиций. Повторная загрузка одной партии не увеличивает счётчик.',

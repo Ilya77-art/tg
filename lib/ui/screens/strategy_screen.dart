@@ -10,6 +10,7 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/plans/strategy_lab.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'compass_screen.dart';
 import '../widgets/board_view.dart';
 
 enum StudyTab {
@@ -19,16 +20,17 @@ enum StudyTab {
 }
 
 class StrategyScreen extends StatefulWidget {
-  const StrategyScreen(this.controller, {super.key, this.index, this.initial = StudyTab.plan, this.query = ''});
+  const StrategyScreen(this.controller, {super.key, this.study, this.index, this.initial = StudyTab.plan, this.query = ''});
   final AnalysisController controller;
   final int? index;
+  final ValidatedLine? study;
   final StudyTab initial;
   final String query;
 
   static Future<void> open(BuildContext context, AnalysisController c,
-      {int? index, StudyTab tab = StudyTab.plan, String query = ''}) =>
+      {int? index, ValidatedLine? study, StudyTab tab = StudyTab.plan, String query = ''}) =>
       Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => StrategyScreen(c, index: index, initial: tab, query: query)));
+          builder: (_) => StrategyScreen(c, index: index, study: study, initial: study==null ? tab : StudyTab.chat, query: query)));
 
   @override
   State<StrategyScreen> createState() => _StrategyState();
@@ -71,6 +73,11 @@ class _StrategyState extends State<StrategyScreen> {
   @override
   void initState() {
     super.initState();
+    if(widget.study case final line?) {
+      final task=CounterPlan(line).idea;
+      dialog.select(line,aim:task.idea,risk:task.routes[task.risk.index].watch);
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) { if (mounted) _init(); });
   }
 
@@ -226,8 +233,8 @@ class _StrategyState extends State<StrategyScreen> {
     FocusManager.instance.primaryFocus?.unfocus();
     _run('Проверяю вариант', (lab) async {
       await dialog.ask(text, lab, style: c.style.summary,
-          plan: comparison == null ? check!.summary : aim,
-          watch: comparison == null ? check!.summary : route.watch);
+          plan: comparison == null ? check?.summary ?? dialog.focus ?? '' : aim,
+          watch: comparison == null ? check?.summary ?? dialog.warning ?? '' : route.watch);
       if (!mounted || lab.cancel.isCancelled) return;
       question.clear();
       ply = dialog.cursor;
@@ -406,6 +413,9 @@ class _StrategyState extends State<StrategyScreen> {
               ChoiceChip(key: Key('study-${t.name}'), selected: tab == t, label: Text(t.label),
                 showCheckmark: false, onSelected: busy ? null : (_) => _switch(t)),
           ]),
+          if (tab == StudyTab.plan)
+            OutlinedButton(onPressed: busy?null:()=>CompassScreen.open(context,c),
+                child: const Text('Компас · дерево и поиск по цели')),
           if (busy) ...[
             const LinearProgressIndicator(),
             TextButton(onPressed: token!.cancel, child: Text('$progress · Стоп')),

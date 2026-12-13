@@ -1,0 +1,166 @@
+import 'package:dartchess/dartchess.dart';
+
+import '../chess/line_validator.dart';
+import '../features/motifs.dart';
+import '../features/position_delta.dart';
+import '../features/position_feature_extractor.dart';
+import '../features/position_themes.dart';
+import '../matching/heuristic_ranker.dart';
+import '../matching/query_intents.dart';
+import 'plan_comparer.dart';
+
+/// Separate objectives from optional preferences and constraints that must
+/// hold even when switching to the contingency plan.
+class StrategyGoal {
+  StrategyGoal._(this.text);
+  final String text;
+  List<QueryIntent> requiredIdeas = [], preferred = [], fallback = [];
+  final squares = <(Role,Square)>[];
+  PlanRisk? style;
+  int? limitCp, earliest, latest;
+  bool pressure = false, easy = false, resources = false, profitableFallback = false;
+  bool get prefersPractical => pressure || easy || resources;
+  bool get future => latest != null;
+  bool get hasGoal => requiredIdeas.isNotEmpty || squares.isNotEmpty;
+  static final _time = RegExp(r'(?:через|за|спустя|in|на)\s*(\d{1,2})(?:\s*(?:-|–|—|до|to)\s*(\d{1,2}))?\s*(?:ход|moves?|turns?)');
+  static final _loss = RegExp(r'(?:потер[а-я]*|уступ[а-я]*|хуже|допуск|лимит|цена|loss|не (?:более|больше)|максимум|(?<![а-я])до(?=\s+\d))[^\d.;]{0,30}(\d+(?:[.,]\d+)?)\s*(cp|сантипеш[а-я]*|сот[а-я]*|целых|пеш[а-я]*)?');
+  static final _place = RegExp(r'(конь|коня|ладья|ладью|слон|слона|ферзь|ферзя|король|короля|пешка|пешку|knight|bishop|rook|queen|king|pawn)\s+(?:на|on)\s+([a-h][1-8])');
+  static final _split = RegExp(r'запасн[а-я]* (?:план|вариант)|иначе|с возможностью|в случае (?:отпора|неудачи)|если (?:не (?:выйдет|получится)|атака не получится)|fallback|otherwise');
+  static final _prefer = RegExp(r'желательно|по возможности|лучше всего|предпочтительно|preferably|ideally');
+  static final _pressure = RegExp(r'психологическ[а-я]* давлен|сложн[а-я]* защит[а-я]* (?:для|у) соперник|застав[а-я]* соперник[а-я]* (?:ошиб|искать)|трудно защититься|максимум давления|practical pressure');
+  static final _simple = RegExp(r'практическ[а-я]* сложност|человеческ[а-я]* сложност|прост[а-я]* (?:в исполнении|для меня|план)|легко играть|проще сыграть|easy to play');
+  static final _hidden = RegExp(r'скрыт[а-я]* (?:ресурс|возможност|иде|угроз)|неочевидн[а-я]* (?:ход|ресурс)|hidden resources');
+  static bool routes(String raw) {
+    final s=raw.toLowerCase().replaceAll('ё','е');
+    if(RegExp(r'^план на 1[0-5] ход[а-я]*[?.!]*$').hasMatch(s)) return false;
+    return [_time,_loss,_place,_split,_prefer,_pressure,_simple,_hidden].any((r) => r.hasMatch(s)) ||
+        RegExp(r'дерево (?:решений|планов|вариантов)|будущ[а-я]* позиц|стратегический компас|поиск по цели').hasMatch(s);
+  }
+
+  factory StrategyGoal.parse(String raw) {
+    final g=StrategyGoal._(raw.trim());
+    var q=raw.toLowerCase().replaceAll('ё','е').replaceAll(RegExp(r'\s+'),' ');
+    g.pressure=_pressure.hasMatch(q);
+    g.easy=_simple.hasMatch(q);
+    g.resources=_hidden.hasMatch(q);
+    g.style=PlanRisk.requested(q);
+    for(final re in [_pressure,_simple,_hidden]) { q=q.replaceAll(re,' '); }
+    final time=_time.firstMatch(q);
+    if(time!=null) {
+      final a=int.parse(time[1]!), b=int.parse(time[2]??time[1]!);
+      if(a<1 || a>b || b>15) throw const FormatException('Укажите срок от 1 до 15 своих ходов по возрастанию.');
+      g.earliest=time[0]!.startsWith('за') && time[2]==null ? 1 : a;
+      g.latest=b;
+      q=q.replaceFirst(time[0]!,' ');
+    }
+    final cap=_loss.firstMatch(q);
+    if(cap!=null) {
+      final value=double.parse(cap[1]!.replaceAll(',','.'));
+      final inCp=RegExp(r'^cp|^сантипеш|^сот').hasMatch(cap[2]??'');
+      g.limitCp=(value*(inCp ? 1 : 100)).round();
+      q=q.replaceFirst(cap[0]!,' ');
+    }
+    final split=_split.firstMatch(q);
+    if(split!=null) {
+      final reserve=q.substring(split.end).split(RegExp(r',?\s+если ')).first;
+      g.profitableFallback=RegExp(r'выгодн|лучш|перевес|преимущ|better').hasMatch(reserve);
+      g.fallback=QueryIntentParser.parse(reserve);
+      if(g.fallback.isEmpty) throw const FormatException('Уточните запасной план, например «иначе перейти в эндшпиль».');
+      q=q.substring(0,split.start);
+    }
+    final prefer=_prefer.firstMatch(q);
+    if(prefer!=null) {
+      g.preferred=QueryIntentParser.parse(q.substring(prefer.end));
+      q=q.substring(0,prefer.start);
+    }
+    q=q.replaceAllMapped(_place,(m) {
+      final role=switch(m[1]) {
+        'конь'||'коня'||'knight'=>Role.knight,
+        'ладья'||'ладью'||'rook'=>Role.rook,
+        'слон'||'слона'||'bishop'=>Role.bishop,
+        'ферзь'||'ферзя'||'queen'=>Role.queen,
+        'король'||'короля'||'king'=>Role.king,
+        _=>Role.pawn,
+      };
+      g.squares.add((role,Square.parse(m[2]!)!));
+      return ' ';
+    });
+    final extra=[...g.preferred.where((i) => i.negated)];
+    g.preferred.removeWhere((i) => i.negated);
+    g.requiredIdeas=[...QueryIntentParser.parse(q), ...extra];
+    if(g.future && !g.hasGoal) throw const FormatException('Какую позицию искать? Укажите фигуру и поле или тему из каталога.');
+    return g;
+  }
+
+  static const roles={Role.pawn:'пешка',Role.knight:'конь',Role.bishop:'слон',Role.rook:'ладья',Role.queen:'ферзь',Role.king:'король'};
+  String get description => [
+    if(hasGoal) 'Нужно · ${[if(requiredIdeas.isNotEmpty) QueryIntent.describe(requiredIdeas),for(final (r,s) in squares) "${roles[r]} на ${s.name}"].join(', ')}',
+    if(preferred.isNotEmpty) 'Желательно · ${QueryIntent.describe(preferred)}',
+    if(fallback.isNotEmpty) 'Запасной план · ${QueryIntent.describe(fallback)}${profitableFallback ? ' с перевесом' : ''}',
+    if(future) 'Своих ходов · $earliest${latest==earliest ? '' : '–$latest'}',
+    if(limitCp!=null) 'Допустимая потеря · ${(limitCp!/100).toStringAsFixed(2)} пешки',
+    if(pressure) 'Сложная защита для соперника',
+    if(easy) 'Простота исполнения',
+    if(resources) 'Поиск скрытых ресурсов',
+    if(style!=null) style!.label,
+  ].join('\n');
+
+  /// Evaluate the same checkpoint for all wishes. A transient event can
+  /// count along the way, but a desired structure must still be there.
+  GoalFit evaluate(ValidatedLine line, {required int cost, bool reserve=false}) {
+    final pos=Chess.fromSetup(Setup.parseFen(line.endFen));
+    final b=pos.board, side=Setup.parseFen(line.startFen).turn;
+    final wanted=reserve ? [...fallback,...requiredIdeas.where((q)=>q.negated)] : requiredIdeas;
+    final missed=<String>[], met=<String>[];
+    if (limitCp!=null && cost>limitCp!) missed.add('потеря выше лимита');
+    final turn=(line.uci.length+1)~/2;
+    if(future && (turn<earliest! || turn>latest!)) missed.add('срок не достигнут');
+    if(!reserve) {
+      for(final (r,s) in squares) {
+        (b.sideAt(s)==side && b.roleAt(s)==r ? met : missed).add('${roles[r]} на ${s.name}');
+      }
+    }
+    late final p=const PositionFeatureExtractor().extract(line);
+    late final end=Motifs.replay(line.startFen,line.uci,endpoint:true);
+    late final state=PositionThemes.read(b);
+    double fit(QueryIntent q) {
+      if((future || reserve) && !q.negated) {
+        if(Motifs.labels.containsKey(q.id)) return end.contains(q.id) ? 1 : 0;
+        if(PositionThemes.labels.containsKey(q.id)) return state.contains(q.arg==null?q.id:'${q.id}_${q.arg}') ? 1 : 0;
+        if(q.id==Intents.endgame) return p.phaseEnd=='endgame'||state.any((s)=>s.startsWith('pure_')) ? 1 : 0;
+        if(q.id==Intents.passedPawn) return PawnSnapshot.of(b,side).passed.isNotEmpty ? 1 : 0;
+        if(q.id==Intents.isolatedPawn) return [side,side.opposite].any((s)=>PawnSnapshot.of(b,s).isolated.isNotEmpty) ? 1 : 0;
+        if(q.id==Intents.outpost) return PositionDelta.outpostSquares(b,side).isNotEmpty ? 1 : 0;
+        if(q.id==Intents.mate) return pos.isCheckmate && pos.turn!=side ? 1 : 0;
+        if(q.id=='doubled_rooks') {
+          final rs=b.piecesOf(side,Role.rook).squares;
+          return rs.any((r) => rs.any((z)=>r!=z && r.file==z.file && (between(r,z)&b.occupied).isEmpty)) ? 1 : 0;
+        }
+      }
+      if(q.negated && q.id==Intents.pieceSacrifice) {
+        if([...p.material.sacrifices,...p.material.unsoundSacrifices].any((s)=>s.byWhite==p.moverWhite && s.kind!='pawn')) return 1;
+      }
+      return HeuristicRanker.intentScore(q,p);
+    }
+    bool ok(QueryIntent q)=>q.negated?fit(q)<.5:fit(q)>=.6;
+    for(final q in QueryIntent.bestOf(wanted,fit)) {
+      (ok(q) ? met : missed).add(q.label);
+    }
+    if(reserve && profitableFallback && line.score.pov(white:side==Side.white).sortValue<30) missed.add('нет перевеса');
+    if(reserve && fallback.isEmpty) missed.add('без запасного плана');
+    final bonus=QueryIntent.bestOf(preferred,fit).where(ok).map((q)=>q.label).toList();
+    return GoalFit(met,missed,bonus);
+  }
+}
+
+class GoalFit {
+  const GoalFit(this.met,this.missed,this.bonus);
+  final List<String> met,missed,bonus;
+  bool get exact => missed.isEmpty;
+  int get value => 100*met.length - 200*missed.length + 15*bonus.length;
+  String get detail => [
+    if(met.isNotEmpty) 'Совпало · ${met.join(', ')}',
+    if(missed.isNotEmpty) 'Не выполнено · ${missed.join(', ')}',
+    if(bonus.isNotEmpty) 'Пожелания · ${bonus.join(', ')}',
+  ].join('\n');
+}

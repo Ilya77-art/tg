@@ -5,6 +5,9 @@
 library;
 
 import 'dart:io';
+import 'package:chess_lens/core/plans/compass.dart';
+import 'package:chess_lens/core/plans/strategy_goal.dart';
+import 'package:dartchess/dartchess.dart' show Chess;
 import 'package:chess_lens/core/cancel_token.dart';
 import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/plans/strategy_lab.dart';
@@ -75,6 +78,32 @@ void main() {
     expect(h.stages.length, 3);
     _log('study · ${result.summary} / ${mate.note} / ${h.line.formatted()}');
   }, skip: skip, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('compass compares replies, tests a future board and expands legal branches', () async {
+    final lab=StrategyLab(analyse:comparer.analyse,config:comparer.config.copyWith(depth:11),
+        cancel:CancelToken(),extract:(lines,_) async=>const PositionFeatureExtractor().extractAll(lines));
+    final compass=Compass(lab,(_){});
+    final goal=StrategyGoal.parse('Через 2 хода конь на f3, потеря до 0,45');
+    final r=await compass.run(Chess.initial.fen,goal);
+    expect(r.confirmed,isTrue);
+    final o=r.options.first;
+    expect(o.path.main.exact,isTrue);
+    expect(o.path.line.uci.length,4);
+    expect(o.cost,lessThanOrEqualTo(45));
+    expect(o.replies,hasLength(3));
+    expect(o.myDifficulty,inInclusiveRange(1,10));
+    expect(o.pressure,inInclusiveRange(1,10));
+    expect(o.plan.routes.map((v)=>v.style),PlanRisk.values);
+    for(final n in o.replies) {
+      expect(n.path.line.uci.first,o.plan.line.uci.first);
+      expect(n.path.line.truncated,isFalse);
+      expect(n.path.line.uci[1],n.answer.line.uci.first);
+    }
+    final sub=await compass.expand(o.replies.first,goal);
+    expect(sub.length,3);
+    expect(sub.first.path.line.uci.take(3),o.path.line.uci.take(3));
+    _log('compass · ${r.examined} roots · ${o.path.line.formatted()} · ${o.covered}/${o.replies.length} · pressure ${o.pressure}');
+  }, skip:skip,timeout:const Timeout(Duration(minutes:3)));
 
   void show(PlanComparison r) {
     for (final p in r.plans) {

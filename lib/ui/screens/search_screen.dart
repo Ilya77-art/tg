@@ -15,6 +15,8 @@ import '../../state/llm_registry.dart';
 import '../theme.dart';
 import 'coach_screen.dart';
 import 'strategy_screen.dart';
+import 'compass_screen.dart';
+import '../../core/plans/strategy_goal.dart';
 import '../widgets/position_header.dart' show ChancesRow;
 import '../widgets/result_cards.dart';
 
@@ -95,6 +97,10 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (_c.scope == SearchScope.engine) {
+      if (StrategyGoal.routes(lower)) {
+        CompassScreen.open(context, _c, q);
+        return;
+      }
       final own = RegExp(r'^(?:проверь(?:те)? (?:мой )?(?:план|идею)|мой план|check my plan)\s*[:—-]?\s*').firstMatch(lower);
       if (own != null) {
         StrategyScreen.open(context, _c, tab: StudyTab.test, query: q.substring(own.end));
@@ -366,6 +372,10 @@ class _QueryInput extends StatelessWidget {
               ),
               if (scope == SearchScope.engine)
                 for (final example in const [
+                  'дерево решений',
+                  'скрытые ресурсы',
+                  'через 3 хода конь на f3 без жертвы',
+                  'психологическое давление',
                   'план на 15 ходов',
                   'что задумал соперник?',
                   'проверь мой план',

@@ -224,6 +224,31 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('future search opens compass, fulfils a target and preserves the main board', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session:MemoryKvStore(),
+      lines: (fen) {
+        final n=fen.split(' ');
+        if(fen==Chess.initial.fen) return ['info depth 15 multipv 1 score cp 15 pv g1f3 d7d5'];
+        if(n.first.contains('5N2') && n[1]=='b' && n.last=='1') return ['info depth 13 multipv 1 score cp -15 pv d7d5 d2d4'];
+        if(n.first.contains('5N2') && n[1]=='w' && n.last=='2') return ['info depth 12 multipv 1 score cp 15 pv d2d4 g8f6'];
+        return _engineLines(fen);
+      });
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await openSearch(tester);
+    await tester.enterText(find.byKey(const Key('query-field')), 'Через 1 ход конь на f3');
+    await tester.ensureVisible(find.byKey(const Key('search-button')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('search-button')));
+    await settle(tester);
+    expect(find.byKey(const Key('compass-map')), findsOneWidget);
+    expect(find.text('Цель достигнута'), findsWidgets);
+    expect(find.text('Дерево решений'), findsOneWidget);
+    expect(h.controller.fen,Chess.initial.fen);
+    expect(tester.takeException(),isNull);
+  });
+
   testWidgets('strategy workspace verifies a move, draws the map and advances a contextual answer', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore(),
