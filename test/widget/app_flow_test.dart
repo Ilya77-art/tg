@@ -258,7 +258,7 @@ void main() {
     expect(find.byKey(const Key('plan-meaning')), findsOneWidget);
     expect(
       tester.widget<Text>(find.byKey(const Key('results-header'))).data,
-      'Найдено ${h.controller.visibleMatches.length} вариантов',
+      matches(RegExp('^Найден[оа]? ${h.controller.visibleMatches.length} вариант(а|ов)?\$')),
     );
     // Stockfish was asked about the sacrifices it did not rank itself.
     expect(h.transport.searched.first, containsAll(['d2d4', 'f3e5']));

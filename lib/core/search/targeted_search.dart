@@ -88,6 +88,7 @@ class TargetedSearch {
     this.wantExact = 2,
     this.rethink,
     this.overlapBaseline,
+    this.screenDepth = 10,
   });
 
   final EngineAnalyse analyse;
@@ -115,6 +116,19 @@ class TargetedSearch {
   /// [overlapsWith]).
   final bool? overlapBaseline;
 
+  /// Depth of the quick look at the root candidates before the full one;
+  /// `null` searches every candidate at full depth at once.
+  ///
+  /// Every candidate used to get the full depth, though most searches need
+  /// only two matching lines and the baseline often has some already («быстрее
+  /// развить фигуры»: 2. Nf3, 2. Nc3 are the best moves; 2. Na3 and 2. Nh3
+  /// were searched to depth 16 for nothing). Now Stockfish first looks at
+  /// all of them shallowly; the features of those lines tell which carry
+  /// the idea, and only these get the full depth, as many as are still
+  /// missing (and two more, as a shallow match may not hold). The rest are
+  /// searched in full only if the matches do not hold.
+  final int? screenDepth;
+
   /// Whether the baseline overlaps the model's reading for [provider] on
   /// a device with [cores] cores: a cloud model only waits on the network;
   /// llama.cpp takes up to four cores, and when it has to share them with
@@ -136,19 +150,20 @@ class TargetedSearch {
     required int multiPv,
     required List<String> moves,
     required int depthDrop,
+    int? fixedDepth,
   }) {
     final d = config.depth;
     return EngineConfig(
       threads: config.threads,
       hashMb: config.hashMb,
       multiPv: multiPv,
-      depth: d == null ? null : math.max(10, math.min(18, d - depthDrop)),
-      movetimeMs: d == null
-          ? math.max(
+      depth: fixedDepth ?? (d == null ? null : math.max(10, math.min(18, d - depthDrop))),
+      movetimeMs: fixedDepth != null || d != null
+          ? null
+          : math.max(
               800,
               (config.movetimeMs ?? 2000) ~/ (depthDrop >= 4 ? 2 : 1),
-            )
-          : null,
+            ),
       searchMoves: moves,
     );
   }
@@ -247,13 +262,16 @@ class TargetedSearch {
       List<String> prefix,
       List<Candidate> cands,
       TargetedStage stage,
-      int depthDrop,
-    ) async {
+      int depthDrop, {
+      int? fixedDepth,
+      (double, double) span = (0, 1),
+    }) async {
       if (cands.isEmpty) return const [];
       final cfg = _cfg(
         multiPv: cands.length,
         moves: [for (final c in cands) c.uci],
         depthDrop: depthDrop,
+        fixedDepth: fixedDepth,
       );
       final r = await analyse(
         startFen,
@@ -261,7 +279,7 @@ class TargetedSearch {
         cancel: cancel,
         onProgress: (p) {
           final target = p.targetDepth;
-          if (target != null && target > 0) report(stage, p.depth / target);
+          if (target != null && target > 0) report(stage, span.$1 + (span.$2 - span.$1) * p.depth / target);
         },
       );
       checkCancel();
@@ -297,19 +315,60 @@ class TargetedSearch {
     );
     examined.addAll(root.map((c) => c.san));
     onExamine?.call([for (final c in root) c.san]);
+    final hard = plan.hard;
+    final anyOf = plan.alternatives;
+    final checkable = hard.isNotEmpty || anyOf.isNotEmpty;
     report(TargetedStage.root, 0);
-    lines.addAll(await searchAt(fen, const [], root, TargetedStage.root, 2));
+    var deep = root;
+    var later = const <Candidate>[];
+    var screened = false;
+    // Matches among the engine's own best lines count towards [wantExact].
+    final baseExact = checkable ? _exact(hard, anyOf, await _profiles(base, best, moverWhite)).length : 0;
+    // One candidate still missing is searched in full at once; the quick
+    // look pays when it can spare some.
+    if (checkable && screenDepth != null && root.isNotEmpty && (root.length > 1 || baseExact >= wantExact)) {
+      // A quick look first: which candidates carry the idea at all.
+      final shallow = await searchAt(
+        fen,
+        const [],
+        root,
+        TargetedStage.root,
+        2,
+        fixedDepth: screenDepth,
+        span: (0, 0.25),
+      );
+      final pick = _screen(
+        hard: hard,
+        anyOf: anyOf,
+        baseline: baseExact,
+        shallow: await _profiles(shallow, best, moverWhite),
+        lineFirst: {for (final l in shallow) l.lineId: l.uci.first},
+        root: root,
+        wantExact: wantExact,
+      );
+      checkCancel();
+      deep = pick.$1;
+      later = pick.$2;
+      screened = true;
+    }
+    lines.addAll(await searchAt(fen, const [], deep, TargetedStage.root, 2, span: (screened ? 0.25 : 0, 1)));
     report(TargetedStage.root, 1);
 
     // 4. Verify.
     var profiles = await _profiles(lines, best, moverWhite);
     checkCancel();
     report(TargetedStage.verify, 1);
-    final hard = plan.hard;
-    final anyOf = plan.alternatives;
-    Set<int>? exact = hard.isEmpty && anyOf.isEmpty ? null : _exact(hard, anyOf, profiles);
+    Set<int>? exact = checkable ? _exact(hard, anyOf, profiles) : null;
 
     bool enough() => exact == null || exact.length >= wantExact;
+
+    // The shallow matches did not all hold: the candidates set aside get
+    // the full depth after all, before anything deeper is tried.
+    if (!enough() && later.isNotEmpty) {
+      lines.addAll(await searchAt(fen, const [], later, TargetedStage.verify, 2));
+      profiles = await _profiles(lines, best, moverWhite);
+      exact = _exact(hard, anyOf, profiles);
+    }
 
     // 5. Plans that unfold later: probe positions a few moves deep in the
     // best lines, with candidates for the same themes.
@@ -338,10 +397,13 @@ class TargetedSearch {
         lines.addAll(found);
         done++;
         report(TargetedStage.probe, done / probes.length);
-      }
-      if (probes.isNotEmpty) {
-        profiles = await _profiles(lines, best, moverWhite);
-        exact = _exact(hard, anyOf, profiles);
+        if (found.isNotEmpty) {
+          // Enough already: the remaining probes would only add more of
+          // the same (each is a Stockfish search of its own).
+          profiles = await _profiles(lines, best, moverWhite);
+          exact = _exact(hard, anyOf, profiles);
+          if (enough()) break;
+        }
       }
     }
 
@@ -452,10 +514,66 @@ class TargetedSearch {
     return anyOf.isEmpty || anyOf.any((i) => HeuristicRanker.intentScore(i, p) >= 0.6);
   }
 
+  /// Whether exact line [p] loses no more than the sacrifice the query
+  /// asked for is worth: an unsound piece sacrifice («Некорректная жертва
+  /// фигуры: 4. Bxf7+ … хуже лучшего на 3.0») is what «жертва фигуры» asks
+  /// to see, though the ranker's relevance threshold would drop it; a pawn
+  /// sacrifice that then drops a bishop is not what «жертва пешки» asks.
+  static bool paysForSacrifice(List<QueryIntent> hard, LineProfile p) {
+    const worth = {'pawn': 1, 'exchange': 2, 'piece': 3, 'rook': 5, 'queen': 9};
+    const kinds = {
+      Intents.pawnSacrifice: {'pawn'},
+      Intents.exchangeSacrifice: {'exchange'},
+      Intents.pieceSacrifice: {'piece', 'rook'},
+      Intents.queenSacrifice: {'queen'},
+      Intents.sacrifice: {'pawn', 'exchange', 'piece', 'rook', 'queen'},
+    };
+    var allowed = 0;
+    for (final i in hard) {
+      final want = kinds[i.id];
+      if (want == null || i.negated) continue;
+      for (final s in [...p.material.sacrifices, ...p.material.unsoundSacrifices]) {
+        if (s.byWhite == p.moverWhite && want.contains(s.kind)) {
+          allowed = math.max(allowed, worth[s.kind] ?? 0);
+        }
+      }
+    }
+    return allowed > 0 && p.evalLossCp <= allowed * 100 + 50;
+  }
+
   static Set<int> _exact(List<QueryIntent> hard, List<QueryIntent> anyOf, List<LineProfile> profiles) => {
         for (final p in profiles)
           if (isExact(hard, p, anyOf: anyOf)) p.lineId,
       };
+
+  /// Splits the root candidates after the quick look: those to search at
+  /// full depth now and those set aside for when the matches do not hold.
+  ///
+  /// [baseline] matches already found among the engine's best lines count;
+  /// candidates whose shallow line carries the idea go first, by how much
+  /// they lose, as many as are missing and two more. If the shallow lines
+  /// cannot make up the missing matches, every candidate is searched.
+  static (List<Candidate>, List<Candidate>) _screen({
+    required List<QueryIntent> hard,
+    required List<QueryIntent> anyOf,
+    required int baseline,
+    required List<LineProfile> shallow,
+    required Map<int, String> lineFirst,
+    required List<Candidate> root,
+    required int wantExact,
+  }) {
+    final fit = [
+      for (final p in shallow)
+        if (isExact(hard, p, anyOf: anyOf)) p,
+    ]..sort((a, b) => a.evalLossCp.compareTo(b.evalLossCp));
+    final missing = math.max(0, wantExact - baseline);
+    if (fit.length < missing) return (root, const []);
+    final keep = {for (final p in fit.take(missing + 2)) lineFirst[p.lineId]};
+    return (
+      [for (final c in root) if (keep.contains(c.uci)) c],
+      [for (final c in root) if (!keep.contains(c.uci)) c],
+    );
+  }
 
   /// Positions where the side to move is the searching side again, two and
   /// four plies into the most promising lines.

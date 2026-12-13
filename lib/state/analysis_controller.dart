@@ -1404,11 +1404,29 @@ class AnalysisController extends ChangeNotifier {
         intents: intents,
       );
       if (exact == null || exact.isEmpty) return (await run(all), exact == null ? null : false);
-      final out = await run([
+      final pool = [
         for (final p in all)
           if (exact.contains(p.lineId)) p,
-      ]);
+      ];
+      final out = await run(pool);
       if (out.matches.isNotEmpty || token.isCancelled) return (out, true);
+      // The asked-for sacrifice, however unsound, is still shown when it
+      // loses no more than it gives (and is labelled as unsound).
+      final hard = SearchPlan(intents: intents ?? QueryIntentParser.parse(query)).hard;
+      final paid = [
+        for (final p in pool)
+          if (TargetedSearch.paysForSacrifice(hard, p)) p,
+      ];
+      if (paid.isNotEmpty) {
+        final kept = await ScenarioMatcherService(
+          options: MatcherOptions(
+            maxResults: matcher.options.maxResults,
+            localCandidateLimit: matcher.options.localCandidateLimit,
+            minRelevance: 0,
+          ),
+        ).match(query: query, context: context, profiles: paid, provider: provider, cancel: token, intents: intents);
+        if (kept.matches.isNotEmpty || token.isCancelled) return (kept, true);
+      }
       return (await run(all), false);
     }
 
