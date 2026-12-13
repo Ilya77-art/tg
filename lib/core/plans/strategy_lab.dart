@@ -81,7 +81,9 @@ class StrategyLab {
       final move = WhyNotService.parseMove(current, token);
       if (move == null) {
         if (steps.isEmpty) throw FormatException('Ход «$token» здесь невозможен или неоднозначен.');
-        notes.add('После ${steps.last.line.san[1]} ход «$token» не получается. Проверьте продолжение ${steps.last.line.san.skip(2).take(4).join(' ')}.');
+        final alternative = steps.last.line.san.skip(2).take(4).join(' ');
+        notes.add('После ${steps.last.line.san[1]} ход «$token» не получается.'
+            '${alternative.isEmpty ? '' : ' Проверьте продолжение $alternative.'}');
         break;
       }
       final step = await service.explain(current, move, cancel: cancel);
@@ -130,10 +132,18 @@ class PlanDialogue {
   final history = <(String, String)>[];
   ValidatedLine? branch;
   String lastGoal = '';
+  String? focus, warning, goalFen;
+  bool goalOpponent = false;
   int cursor = 0;
+  int? _lastStep;
   bool opponent = false;
-  void select(ValidatedLine line, {bool theirTurn = false}) {
+  void select(ValidatedLine line, {bool theirTurn = false, String? aim, String? risk}) {
     branch = line;
+    _lastStep = null;
+    focus = aim;
+    warning = risk;
+    goalFen = line.startFen;
+    goalOpponent = theirTurn;
     cursor = 0;
     opponent = theirTurn;
     lastGoal = '';
@@ -149,8 +159,8 @@ class PlanDialogue {
     final line = branch!;
     final lower = q.toLowerCase().replaceAll('ё', 'е');
     final response = <String, String>{
-      'plan': plan,
-      'risk': watch,
+      'plan': focus ?? plan,
+      'risk': warning ?? watch,
       'style': style,
       'line': line.formatted(),
       'fields': strategyMap(line, cursor).where((m) =>
@@ -167,9 +177,13 @@ class PlanDialogue {
     } else {
       response['enemy'] = 'Дальше ответа в этой линии нет.';
     }
-    if (cursor < line.san.length) {
-      final rest = LineValidator.validate(startFen: from, line: EngineLine(multipv: 1,
-          depth: line.depth, score: const EngineScore.cp(0), pvUci: line.uci.sublist(cursor)));
+    // "Why?" after advancing explains the last pair that was just shown.
+    final previous = _lastStep;
+    final explainAt = previous != null && math.min(previous + 2, line.san.length) == cursor ? previous : cursor;
+    if (explainAt < line.san.length) {
+      final rest = LineValidator.validate(startFen: explainAt == 0 ? line.startFen : line.fens[explainAt - 1],
+          line: EngineLine(multipv: 1, depth: line.depth, score: const EngineScore.cp(0),
+              pvUci: line.uci.sublist(explainAt)));
       final why = CounterPlan(rest);
       response['why'] = '${rest.formatted(maxPlies: 4)} · ${why.idea.idea}';
     }
@@ -179,17 +193,20 @@ class PlanDialogue {
     final their = RegExp(r'соперник|противник|он |ответит|сыграют|opponent').hasMatch(lower);
     if (move != null && looksLikeMove(move) && (words.length == 1 ||
         RegExp(r'если|сыгра|проверь|почему не |what if|instead').hasMatch(lower))) {
-      final index = their ? i : cursor;
+      final mine = RegExp(r'(?:^| )я |мой ход|сыграю|пойду|отвечу').hasMatch(lower);
+      final index = their ? i : mine && i == cursor ? cursor + 1 : cursor;
+      if (index > line.san.length) throw const FormatException('До вашего хода нет рассчитанного ответа.');
       if (index >= line.san.length && their) throw const FormatException('В линии нет следующего ответа.');
       final base = index == 0 ? line.startFen : line.fens[index - 1];
       final r = await lab.check(base, moves: [move]);
-      select(r.line, theirTurn: index.isOdd != opponent);
+      select(r.line, theirTurn: index.isOdd != opponent, aim: CounterPlan(r.line).idea.idea, risk: r.summary);
       answer = '${opponent ? 'За соперника' : 'За вас'} · ${r.summary} ${r.line.formatted(maxPlies: 6)}';
     } else if (RegExp(r'дальше|затем|потом|следующ|next').hasMatch(lower)) {
       if (cursor >= line.uci.length) {
         answer = 'Линия закончилась. Вернитесь к началу или выберите другую ветку.';
       } else {
         answer = SanFormatter.format(from, line.san.skip(cursor).take(2).toList());
+        _lastStep = cursor;
         cursor = math.min(cursor + 2, line.san.length);
       }
     } else if (RegExp(r'сначала|к началу|вернись|reset').hasMatch(lower)) {
@@ -200,19 +217,19 @@ class PlanDialogue {
     } else if (RegExp(r'мой стиль|мои сильн|подходит мне|мо[еий] уров|my style').hasMatch(lower)) {
       answer = style;
     } else if (RegExp(r'риск|опасн|когда менять|отказаться|risk').hasMatch(lower)) {
-      answer = watch;
+      answer = warning ?? watch;
     } else if (RegExp(r'слабост|слабые поля|ключев|карта|мишен|weakness').hasMatch(lower)) {
       answer = response['fields']!;
     } else if (RegExp(r'почему|зачем|в чем смысл|why').hasMatch(lower)) {
-      answer = response['why'] ?? plan;
+      answer = response['why'] ?? focus ?? plan;
     } else if (RegExp(r'какой план|что делать|цель|идея плана|what plan').hasMatch(lower)) {
-      answer = plan;
+      answer = focus ?? plan;
     } else if (QueryIntentParser.parse(q).isNotEmpty) {
       final refine = RegExp(r'^(?:а |но )?(?:без |и |также |еще |with|without)').hasMatch(lower);
       final goal = refine && lastGoal.isNotEmpty ? '$lastGoal, $q' : q;
-      final r = await lab.check(refine ? root : from, goal: goal);
-      final asOther = !refine && (cursor.isOdd != opponent);
-      select(r.line, theirTurn: asOther);
+      final r = await lab.check(refine ? goalFen ?? root : from, goal: goal);
+      final asOther = refine ? goalOpponent : cursor.isOdd != opponent;
+      select(r.line, theirTurn: asOther, aim: r.summary, risk: r.summary);
       lastGoal = goal;
       answer = '${r.summary} ${r.line.formatted(maxPlies: 6)}';
     } else {

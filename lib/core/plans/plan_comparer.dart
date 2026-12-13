@@ -162,7 +162,7 @@ class PlanComparison {
     final wanted = preference;
     if (wanted == null || sharpness?.onlyMove == true || plans.first.line.score.isMate) return plans.first;
     final options = plans.where((p) => p.lossCp <= 35 && !p.line.score.isMate &&
-        p.risk == wanted && !p.routes[wanted.index].conditional);
+        p.risk == wanted && !p.routes[wanted.index].conditional && (p.routes[wanted.index].cost ?? 0) <= 35);
     return options.firstOrNull ?? plans.first;
   }
 

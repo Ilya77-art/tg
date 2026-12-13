@@ -64,10 +64,18 @@ class Horizon {
       ].join(' ');
       final reply = [for (var i = start + 1; i < end; i += 2) i];
       final critical = reply.where((i) => _replyIdea(line, i) != null).firstOrNull ?? reply.firstOrNull;
+      final aim = own.last;
+      final pivotBoard = critical == null ? null : Setup.parseFen(line.fens[critical]).board;
+      final target = aim.to;
+      final condition = pivotBoard == null ? '' :
+          pivotBoard.sideAt(target) == Setup.parseFen(before).turn
+            ? 'При нападении на ${target.name} сначала проверьте защиту фигуры.'
+            : aim.contact ? 'Если пешечный контакт на ${target.name} исчезнет, пересмотрите подрыв.'
+            : 'Если соперник перекроет путь на ${target.name}, проверьте другой маршрут.';
       final change = critical == null ? stop :
           'После ${_label(line, critical)} ${_replyIdea(line, critical) ?? 'сравните расстановку фигур.'} '
           '${critical + 1 < line.san.length ? 'Продолжение — ${_label(line, critical + 1)}. ' : ''}'
-          '${critical == line.san.length - 1 && stop != 'Горизонт расчёта' ? stop : 'При другом ответе пересчитайте план с этой позиции.'}';
+          '${critical == line.san.length - 1 && stop != 'Горизонт расчёта' ? stop : condition}';
       result.add((ply: start, title: const ['Подготовка', 'Реализация', 'Итог'][result.length],
           detail: detail, change: change));
     }

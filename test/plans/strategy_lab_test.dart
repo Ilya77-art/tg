@@ -77,13 +77,15 @@ void main() {
     final chat = PlanDialogue(Chess.initial.fen)..select(line(Chess.initial.fen, 1, 0, 'e4 e5 Nf3 Nc6'));
     Future<String> ask(String q) => chat.ask(q, lab, style: 'профиль', plan: 'план', watch: 'осторожно');
     expect(await ask('Что дальше?'), contains('e4 e5'));
+    expect(await ask('Почему?'), contains('e4 e5'));
     expect(await ask('Что дальше?'), contains('Nf3 Nc6'));
     await ask('Сначала');
     expect(await ask('А если он сыграет c5?'), contains('c5'));
     expect(chat.branch!.startFen, fenAfter('e4'));
     expect(chat.opponent, isTrue);
     expect(await ask('Мой стиль'), 'профиль');
-    expect(chat.history, hasLength(5));
+    expect(await ask('Какой риск?'), contains('c5'));
+    expect(chat.history, hasLength(7));
   });
 
   test('map marks a legal lever, a route, replies, passed and isolated pawns', () {

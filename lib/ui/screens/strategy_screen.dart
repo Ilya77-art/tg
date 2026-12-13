@@ -49,6 +49,7 @@ class _StrategyState extends State<StrategyScreen> {
   List<CounterPlan>? replies;
   PlanCheck? check;
   int replyAt = 0;
+  ValidatedLine? replyLine;
   PlanRisk risk = PlanRisk.medium;
   CancelToken? token;
   String? error;
@@ -63,6 +64,7 @@ class _StrategyState extends State<StrategyScreen> {
   ValidatedLine? get display => switch (tab) {
     StudyTab.chat => dialog.branch,
     StudyTab.test => check?.line,
+    StudyTab.replies when replyLine != null => replyLine,
     _ => comparison == null ? null : path,
   };
 
@@ -128,7 +130,8 @@ class _StrategyState extends State<StrategyScreen> {
       if (!mounted || lab.cancel.isCancelled) return;
       comparison = result;
       index = widget.index ?? result.plans.indexOf(result.recommended);
-      final preferred = result.preference ?? c.style.preference;
+      final preferred = result.sharpness?.onlyMove == true || plan.line.score.isMate
+          ? null : result.preference ?? c.style.preference;
       final regular = plan.routes.where((r) => r.cost == 0).firstOrNull?.style ?? PlanRisk.medium;
       risk = widget.index != null ? c.selectedRoute(index).style :
           preferred != null && !plan.routes[preferred.index].conditional &&
@@ -156,6 +159,11 @@ class _StrategyState extends State<StrategyScreen> {
     final r = await CounterPlan.after(path.fens[at], lab.analyse, lab.config, lab.cancel);
     if (!mounted || lab.cancel.isCancelled) return;
     replies = r;
+    replyLine = r.isEmpty ? path : ValidatedLine(
+      lineId: path.lineId, startFen: root, score: r.first.line.score, depth: r.first.line.depth,
+      truncated: false, uci: [...path.uci.take(at + 1), ...r.first.line.uci],
+      san: [...path.san.take(at + 1), ...r.first.line.san],
+      fens: [...path.fens.take(at + 1), ...r.first.line.fens]);
     replyAt = at;
     ply = at + 1;
     layers..clear()..add(MapLayer.reply);
@@ -166,6 +174,7 @@ class _StrategyState extends State<StrategyScreen> {
       index = n;
       risk = level;
       replies = null;
+      replyLine = null;
       replyAt = ply = 0;
       error = null;
       dialog.select(path);
@@ -183,9 +192,11 @@ class _StrategyState extends State<StrategyScreen> {
     setState(() {
       error = null;
       tab = next;
-      layers..clear()..add(next == StudyTab.replies ? MapLayer.reply : MapLayer.route);
+      layers..clear()..add(next == StudyTab.replies || next == StudyTab.chat && dialog.opponent
+          ? MapLayer.reply : MapLayer.route);
       ply = next == StudyTab.chat ? dialog.cursor : next == StudyTab.replies ? replyAt + 1 : 0;
       if (display == null) ply = 0;
+      if (tab == StudyTab.replies && replies == null) ply = 0;
     });
     if (comparison == null && (tab == StudyTab.plan || tab == StudyTab.replies || dialog.branch == null && tab == StudyTab.chat)) {
       _init();
@@ -204,7 +215,7 @@ class _StrategyState extends State<StrategyScreen> {
       final result = await lab.check(root, goal: goal.text.trim(), moves: own);
       if (!mounted || lab.cancel.isCancelled) return;
       check = result;
-      dialog.select(result.line);
+      dialog.select(result.line, aim: result.summary, risk: result.summary);
       dialog.lastGoal = result.goal;
       dialog.history.clear();
     });
@@ -236,7 +247,12 @@ class _StrategyState extends State<StrategyScreen> {
 
   Widget _board(ValidatedLine l) {
     final fen = ply == 0 ? l.startFen : l.fens[ply - 1];
-    final marks = strategyMap(l, ply).where((m) => layers.contains(m.layer)).toList();
+    final reverse = tab == StudyTab.chat && dialog.opponent;
+    final marks = strategyMap(l, ply).map((m) {
+      if (!reverse || (m.layer != MapLayer.route && m.layer != MapLayer.reply)) return m;
+      return (layer: m.layer == MapLayer.reply ? MapLayer.route : MapLayer.reply,
+          from: m.from, to: m.to, note: m.note);
+    }).where((m) => layers.contains(m.layer)).toList();
     final size = math.min(MediaQuery.sizeOf(context).width - 32, 406.0);
     return Column(children: [
       ClipRRect(borderRadius: BorderRadius.circular(14), child: StaticChessboard(
@@ -330,7 +346,7 @@ class _StrategyState extends State<StrategyScreen> {
         Text(r.goal), _hint(r.defence),
         Text(r.line.formatted(maxPlies: 6), style: AppTheme.notation),
         TextButton(onPressed: busy ? null : () {
-          dialog.select(r.line, theirTurn: true);
+          dialog.select(r.line, theirTurn: true, aim: r.goal, risk: r.defence);
           dialog.history.clear();
           _switch(StudyTab.chat);
           _top();
@@ -350,7 +366,7 @@ class _StrategyState extends State<StrategyScreen> {
     if (check case final result?) ...[
       _box('Разбор замысла', [Text(result.summary), _hint(result.line.formatted()),
         TextButton(onPressed: () {
-          dialog.select(result.line);
+          dialog.select(result.line, aim: result.summary, risk: result.summary);
           dialog.lastGoal = result.goal;
           _switch(StudyTab.chat);
           _top();
@@ -367,6 +383,8 @@ class _StrategyState extends State<StrategyScreen> {
 
   List<Widget> _chat() => [
     _hint('Вопрос относится к позиции на доске. При выборе другого плана диалог начнётся заново.'),
+    if (c.llm.current case final model? when !model.isLocal)
+      _hint('Для уточнения свободных вопросов используем ${model.name}. Ему доступны факты этой ветки и до четырёх предыдущих вопросов с ответами.'),
     TextField(key: const Key('study-question'), controller: question, enabled: !busy,
         onSubmitted: _ask, textInputAction: TextInputAction.send,
         decoration: InputDecoration(hintText: 'А если он сыграет c5?', suffixIcon: IconButton(
@@ -381,8 +399,8 @@ class _StrategyState extends State<StrategyScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text('Стратегия', style: AppTheme.big(20))),
-    body: SafeArea(child: ListView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 2, 16, 30),
-        children: [
+    body: SafeArea(child: SingleChildScrollView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 2, 16, 30),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(spacing: 6, children: [
             for (final t in StudyTab.values)
               ChoiceChip(key: Key('study-${t.name}'), selected: tab == t, label: Text(t.label),
@@ -398,11 +416,11 @@ class _StrategyState extends State<StrategyScreen> {
               TextButton(onPressed: comparison == null ? _init : () => _switch(tab), child: const Text('Повторить')),
           ],
           if (comparison != null && (tab == StudyTab.plan || tab == StudyTab.replies)) ..._selectors(),
-          if (tab == StudyTab.test) ..._verifyPanel(),
           if (display case final line?) _board(line),
+          if (tab == StudyTab.test) ..._verifyPanel(),
           if (comparison != null && tab == StudyTab.plan) ..._stages(),
           if (comparison != null && tab == StudyTab.replies) ..._opponent(),
           if (tab == StudyTab.chat && dialog.branch != null) ..._chat(),
-        ])),
+        ]))),
   );
 }
