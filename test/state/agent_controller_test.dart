@@ -97,4 +97,70 @@ void main() {
     expect(c.agentAnswer, isNull);
     c.dispose();
   });
+
+  group('while the fast model picks the tool, the query is read for the search for lines', () {
+    test('picked find_lines: the reading is used, not asked again', () async {
+      final fast = _SlowRouter(const LlmToolCall('find_lines', {}));
+      final (c, _) = await _controller(fast, FakeToolLlm());
+      c.loadFen(breyer);
+      await c.search('вскрыть центр');
+      expect(c.searchError, isNull);
+      expect(c.agentRoute!.tool, AgentTool.findLines);
+      expect(fast.events.take(3), unorderedEquals(['route start', 'plan start', 'route end']));
+      expect(fast.events[2], 'route end', reason: 'both asked before the tool is picked');
+      expect(fast.plans, hasLength(1), reason: 'the query read once');
+      expect(fast.plans.single.isCancelled, isFalse);
+      c.dispose();
+    });
+
+    test('picked another tool: the reading is cancelled', () async {
+      final fast = _SlowRouter(const LlmToolCall('compare_plans', {}));
+      final (c, _) = await _controller(fast, FakeToolLlm());
+      c.loadFen(breyer);
+      await c.search('куда тут направить игру белым?');
+      expect(c.agentRoute!.tool, AgentTool.comparePlans);
+      expect(fast.plans.single.isCancelled, isTrue);
+      c.dispose();
+    });
+  });
+}
+
+/// A router that takes a while to pick [call]; records when it was asked
+/// and the readings of the query for the search (with their tokens).
+class _SlowRouter extends FakeToolLlm {
+  _SlowRouter(LlmToolCall call) : super(calls: [call]);
+
+  final events = <String>[];
+  final plans = <CancelToken>[];
+
+  @override
+  Future<LlmToolCall> callTool({
+    required String system,
+    required String user,
+    required List<LlmTool> tools,
+    List<LlmToolTurn> turns = const [],
+    CancelToken? cancel,
+  }) async {
+    events.add('route start');
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    events.add('route end');
+    return super.callTool(system: system, user: user, tools: tools, turns: turns, cancel: cancel);
+  }
+
+  @override
+  Future<String> generateJson({
+    required String system,
+    required String user,
+    required Map<String, Object?> schema,
+    int maxTokens = 1200,
+    CancelToken? cancel,
+  }) async {
+    final properties = schema['properties'];
+    if (properties is Map && properties.containsKey('meaning')) {
+      events.add('plan start');
+      plans.add(cancel ?? CancelToken());
+      return '{"meaning":"","avoid":"","file":"","candidate_moves":[]}';
+    }
+    return super.generateJson(system: system, user: user, schema: schema, maxTokens: maxTokens, cancel: cancel);
+  }
 }

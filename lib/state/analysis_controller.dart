@@ -26,6 +26,7 @@ import '../core/matching/match_models.dart';
 import '../core/matching/query_intents.dart';
 import '../core/matching/result_filters.dart';
 import '../core/matching/scenario_matcher_service.dart';
+import '../core/search/move_facts.dart';
 import '../core/search/search_plan.dart';
 import '../core/search/targeted_search.dart';
 import '../core/novelty/novelty_hunter.dart';
@@ -1209,12 +1210,23 @@ class AnalysisController extends ChangeNotifier {
       // Stockfish starts on the position while the (cloud) model picks the
       // tool: the search for lines then takes this analysis over.
       unawaited(_analyse());
+      // A cloud model also reads the query for the search for lines at the
+      // same time: that is the tool picked unless the request is about a
+      // move, plans or the databases, and then one wait for the network
+      // is saved. Picked otherwise, the reading is cancelled.
+      final current = llm.current;
+      if (current != null && !current.isLocal) _planAhead(q, target, current);
       try {
         route = await agent.route(q, _agentContext(q, target), cancel: token);
       } on LlmException {
+        _dropPlanAhead();
         return;
       }
-      if (token.isCancelled || fen != target) return;
+      if (token.isCancelled || fen != target) {
+        _dropPlanAhead();
+        return;
+      }
+      if (route.tool != AgentTool.findLines) _dropPlanAhead();
     }
     if (route == null && _scope == SearchScope.engine) route = const AgentRoute(AgentTool.findLines);
     final Future<void> run;
@@ -1456,9 +1468,47 @@ class AnalysisController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The model's reading of a query for the search for lines, asked while
+  /// the fast model picks the tool.
+  ({String query, String fen, Future<SearchPlan> plan, CancelToken token})? _plannedAhead;
+
+  void _planAhead(String q, String target, LlmProvider provider) {
+    _dropPlanAhead();
+    final token = CancelToken();
+    final pos = Chess.fromSetup(Setup.parseFen(target));
+    final plan = SearchPlanner.plan(
+      query: q,
+      context: extractor.context(target),
+      moves: MoveFactsAnalyzer.all(pos),
+      provider: provider,
+      cancel: token,
+    );
+    plan.ignore();
+    _plannedAhead = (query: q, fen: target, plan: plan, token: token);
+  }
+
+  void _dropPlanAhead() {
+    _plannedAhead?.token.cancel();
+    _plannedAhead = null;
+  }
+
+  /// The reading asked ahead for [q] in [target], once.
+  ({Future<SearchPlan> plan, CancelToken token})? _takePlanAhead(String q, String target) {
+    final ahead = _plannedAhead;
+    _plannedAhead = null;
+    if (ahead == null) return null;
+    if (ahead.query != q || ahead.fen != target) {
+      ahead.token.cancel();
+      return null;
+    }
+    return (plan: ahead.plan, token: ahead.token);
+  }
+
   Future<void> _searchEngine(String q) async {
     final token = _beginPositionSearch(q);
     final target = fen;
+    final ahead = _takePlanAhead(q, target);
+    if (ahead != null) token.onCancel(ahead.token.cancel);
     _phase = SearchPhase.analysing;
     notifyListeners();
     bool stale() => token.isCancelled || fen != target;
@@ -1482,6 +1532,7 @@ class AnalysisController extends ChangeNotifier {
         },
         provider: llm.current,
         cancel: token,
+        plannedAhead: ahead?.plan,
         onProgress: (f, stage) {
           if (stale()) return;
           _phase = switch (stage) {

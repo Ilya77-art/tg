@@ -199,6 +199,7 @@ class TargetedSearch {
     void Function(double fraction, TargetedStage stage)? onProgress,
     void Function(SearchPlan plan)? onPlan,
     void Function(List<String> san)? onExamine,
+    Future<SearchPlan>? plannedAhead,
   }) async {
     void report(TargetedStage s, double within) {
       final (a, b) = _weights[s]!;
@@ -336,13 +337,11 @@ class TargetedSearch {
 
     final SearchPlan plan;
     try {
-      plan = await SearchPlanner.plan(
-        query: query,
-        context: context,
-        moves: facts,
-        provider: provider,
-        cancel: cancel,
-      );
+      // The model may have been asked already, while another model picked
+      // this tool.
+      plan =
+          await (plannedAhead ??
+              SearchPlanner.plan(query: query, context: context, moves: facts, provider: provider, cancel: cancel));
     } finally {
       ticker?.cancel();
     }
