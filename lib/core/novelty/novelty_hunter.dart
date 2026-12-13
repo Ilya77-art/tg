@@ -237,6 +237,16 @@ class NoveltyHunt {
   };
 }
 
+/// What was found for one sound move before the game databases answer.
+class _Draft {
+  const _Draft(this.engine, this.line, this.human, this.practical);
+
+  final EngineLine engine;
+  final ValidatedLine line;
+  final HumanMoves? human;
+  final Practical? practical;
+}
+
 /// Looks for opening novelties: moves Stockfish holds sound (within
 /// [maxLossCp] of the best), that are rare in the masters' and lichess
 /// games, and that set problems people of the chosen rating often get
@@ -290,6 +300,12 @@ class NoveltyHunter {
     final depth = math.min(config.depth ?? 18, 18);
     final cfg = config.copyWith(multiPv: candidates, searchMoves: const [], depth: depth);
 
+    // 2. (Asked first.) How often each move was played: the game databases
+    // answer over the network while Stockfish and Maia work.
+    final mastersNotes = <String>[], lichessNotes = <String>[];
+    final mastersLookup = _lookup(masters, fen, 'База мастеров', mastersNotes);
+    final lichessLookup = _lookup(lichess, fen, 'База lichess', lichessNotes);
+
     // 1. Candidates: the engine's best moves, kept while sound.
     var engine = [...?lines]..sort((a, b) => a.multipv.compareTo(b.multipv));
     if (engine.length < math.min(4, candidates)) {
@@ -297,6 +313,7 @@ class NoveltyHunter {
       engine = [...(await analyse(fen, cfg, cancel: cancel)).lines]..sort((a, b) => a.multipv.compareTo(b.multipv));
     }
     if (engine.isEmpty) throw StateError('Движок не дал ходов');
+    if (cancel?.isCancelled ?? false) throw StateError('Отменено');
     int pov(EngineScore s) => (white ? 1 : -1) * s.sortValue.clamp(-10000, 10000);
     final bestCp = pov(engine.first.score);
     final sound = [
@@ -304,29 +321,30 @@ class NoveltyHunter {
         if (l.pvUci.isNotEmpty && bestCp - pov(l.score) <= maxLossCp) l,
     ];
 
-    // 2. How often each was played.
-    final notes = <String>[];
-    onProgress?.call(0.25, 'Смотрю базы партий');
-    final mastersPos = await _lookup(masters, fen, 'База мастеров', notes);
-    if (cancel?.isCancelled ?? false) throw StateError('Отменено');
-    final lichessPos = await _lookup(lichess, fen, 'База lichess', notes);
-
-    // 3. People's replies and what they cost.
+    // 3. People's replies and what they cost. Maia gets every position at
+    // once (it works in its own isolate): while Stockfish measures the
+    // replies to one move, Maia predicts those to the next.
     final pos = Chess.fromSetup(Setup.parseFen(fen));
-    final out = <Novelty>[];
+    final checkedLines = [
+      for (final (i, l) in sound.indexed)
+        LineValidator.validate(startFen: fen, line: l.copyWith(multipv: i + 1), maxPlies: 12),
+    ];
+    final predictions = [
+      for (final line in checkedLines)
+        if (human == null || line.san.isEmpty || line.fens.isEmpty)
+          null
+        else
+          (human!.call([...fens, line.fens.first])..ignore()),
+    ];
+    final drafts = <_Draft>[];
     for (var i = 0; i < sound.length; i++) {
       if (cancel?.isCancelled ?? false) break;
       final l = sound[i];
       onProgress?.call(0.35 + 0.55 * i / sound.length, 'Проверяю ответы людей на ${_label(fen, l.pvUci.first)}');
-      final line = LineValidator.validate(
-        startFen: fen,
-        line: l.copyWith(multipv: i + 1),
-        maxPlies: 12,
-      );
+      final line = checkedLines[i];
       if (line.san.isEmpty || line.fens.isEmpty) continue;
-      final san = line.san.first;
       final after = line.fens.first;
-      final hm = await human?.call([...fens, after]);
+      final hm = await predictions[i];
       final practical = hm == null
           ? null
           : await PracticalScorer(analyse: analyse, replies: replies).score(
@@ -336,6 +354,16 @@ class NoveltyHunter {
               bestReply: line.uci.length > 1 ? line.uci[1] : null,
               cancel: cancel,
             );
+      drafts.add(_Draft(l, line, hm, practical));
+    }
+
+    onProgress?.call(0.92, 'Смотрю базы партий');
+    final mastersPos = await mastersLookup;
+    final lichessPos = await lichessLookup;
+    final notes = [...mastersNotes, ...lichessNotes];
+    final out = <Novelty>[];
+    for (final _Draft(engine: l, :line, human: hm, :practical) in drafts) {
+      final san = line.san.first;
       final checked = [
         for (final r in practical?.replies ?? const <PracticalReply>[])
           HumanReply(uci: r.uci, label: r.label, p: r.p, lossCp: r.lossCp, punish: r.punish),

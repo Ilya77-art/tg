@@ -94,4 +94,41 @@ void main() {
     expect(hunt.novelties.every((n) => n.replies.isEmpty && n.trapText == null), isTrue);
     expect(hunt.novelties.first.rarityText, 'Нет данных баз партий.');
   });
+
+  test('the databases and Maia answer while Stockfish works', () async {
+    final engine = StockfishService(FakeUciTransport(infoLinesFor: noveltyLines));
+    addTearDown(engine.dispose);
+    final events = <String>[];
+    Future<T> slow<T>(String name, Future<T> Function() f) async {
+      events.add('$name start');
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final r = await f();
+      events.add('$name end');
+      return r;
+    }
+
+    final client = LichessMastersClient(
+      token: () async => 'token',
+      client: MockClient((r) async => http.Response(jsonEncode(noveltyMastersJson), 200)),
+    );
+    final hunter = NoveltyHunter(
+      analyse: (f, c, {onProgress, cancel}) {
+        events.add('stockfish');
+        return engine.analyse(f, c, onProgress: onProgress, cancel: cancel);
+      },
+      config: const EngineConfig(threads: 1, hashMb: 16, multiPv: 1, depth: 18),
+      masters: (fen) => slow('masters', () => client.position(fen)),
+      lichess: (fen) => slow('lichess', () => client.position(fen)),
+      human: (fens) => slow('maia', () => noveltyHuman(fens)),
+    );
+    final hunt = await hunter.hunt(evansFen);
+    expect(hunt.novelties.first.label, '4. Nc3', reason: 'the same result as one after the other');
+    // Both databases are asked before Stockfish starts and at once.
+    expect(events.take(3), ['masters start', 'lichess start', 'stockfish']);
+    // Maia is asked about every sound move before Stockfish measures the
+    // replies to the first.
+    final maiaStarts = events.where((e) => e == 'maia start').length;
+    expect(events.indexOf('maia end'), greaterThan(events.lastIndexOf('maia start')));
+    expect(maiaStarts, greaterThan(1));
+  });
 }

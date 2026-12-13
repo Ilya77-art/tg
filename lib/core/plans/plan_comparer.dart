@@ -245,6 +245,12 @@ class PlanComparer {
     final past = [...?history];
     if (past.isEmpty || past.last != fen) past.add(fen);
     final scorer = PracticalScorer(analyse: analyse);
+    // Maia gets every plan's position at once (in its own isolate): it
+    // predicts the replies to the next plan while Stockfish scores this one.
+    final predictions = [
+      for (final p in named)
+        if (p.line.fens.isEmpty) null else (human!([...past, p.line.fens.first])..ignore()),
+    ];
     final out = <Plan>[];
     for (final (i, p) in named.indexed) {
       if ((cancel?.isCancelled ?? false) || p.line.fens.isEmpty) {
@@ -254,7 +260,7 @@ class PlanComparer {
       onProgress?.call(0.92 + 0.07 * i / named.length, 'Считаю очки против людей: план ${p.letter}');
       final after = p.line.fens.first;
       try {
-        final hm = await human!([...past, after]);
+        final hm = await predictions[i];
         final pr = hm == null
             ? null
             : await scorer.score(

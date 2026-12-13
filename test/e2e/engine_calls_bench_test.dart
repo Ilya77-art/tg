@@ -11,10 +11,13 @@ library;
 
 import 'dart:io';
 
+import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/chess/line_validator.dart';
 import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
 import 'package:chess_lens/core/features/position_feature_extractor.dart';
+import 'package:chess_lens/core/matching/game_search.dart';
+import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/search/targeted_search.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -150,4 +153,45 @@ void main() {
     skip: skip,
     timeout: const Timeout(Duration(minutes: 10)),
   );
+
+  test('engine calls of a whole-game search', () async {
+    final engine = StockfishService(ProcessUciTransport(_stockfish!));
+    // A game Stockfish plays against itself at a low depth (one thread:
+    // the same game every time).
+    final tree = GameTree();
+    var node = tree.root;
+    for (var ply = 0; ply < 60; ply++) {
+      final r = await engine.analyse(node.fen, const EngineConfig(threads: 1, hashMb: 16, multiPv: 1, depth: 6));
+      if (r.lines.isEmpty) break;
+      node = tree.addMove(node, Move.parse(r.lines.first.pvUci.first)!)!;
+    }
+    await engine.newGame();
+    const quick = EngineConfig(threads: 2, hashMb: 64, multiPv: 3, depth: 12);
+    for (final q in ['жертва фигуры', 'атака на короля', 'размен ферзей']) {
+      var analyseMs = 0, examineMs = 0, examined = 0;
+      await engine.newGame();
+      final sw = Stopwatch()..start();
+      final found = await const GameSearchService().run(
+        tree: tree,
+        intents: QueryIntentParser.parse(q),
+        side: null,
+        analyse: (f) async {
+          final t = Stopwatch()..start();
+          final r = await engine.analyse(f, quick);
+          analyseMs += t.elapsedMilliseconds;
+          return r;
+        },
+        examine: (f, uci) async {
+          final t = Stopwatch()..start();
+          final r = await engine.analyse(f, quick.copyWith(multiPv: uci.length, searchMoves: uci));
+          examineMs += t.elapsedMilliseconds;
+          examined += uci.length;
+          return r;
+        },
+      );
+      _log('game «$q»: ${sw.elapsedMilliseconds} ms (positions $analyseMs ms, $examined moves examined '
+          '$examineMs ms), ${found.length} moments: ${found.map((m) => m.moveLabel).join(', ')}');
+    }
+    await engine.dispose();
+  }, skip: skip, timeout: const Timeout(Duration(minutes: 10)));
 }
