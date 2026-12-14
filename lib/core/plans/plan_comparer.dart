@@ -359,11 +359,11 @@ class PlanComparer {
   }
 
   /// Names the plan of every line and merges lines with the same idea.
-  static List<Plan> plans(String fen, List<ValidatedLine> lines, List<LineProfile> profiles) {
+  static List<Plan> plans(String fen, List<ValidatedLine> lines, List<LineProfile> profiles, {int initialLoss = 0}) {
     if (lines.isEmpty) return const [];
     final white = fen.split(' ')[1] == 'w';
     int pov(EngineScore s) => (white ? 1 : -1) * s.sortValue.clamp(-10000, 10000);
-    final bestCp = pov(lines.first.score);
+    final bestCp = pov(lines.first.score) + initialLoss;
     final out = <_Draft>[];
     final used = <String>{};
     for (var i = 0; i < lines.length; i++) {

@@ -469,7 +469,7 @@ abstract final class Motifs {
     hit('two_knights_end',foes.size==1 && friends.size==3 && knights.length==2);
     hit('rp_vs_p',count==1 && rooks.length==1 && own.isEmpty && enemy.length==1);
     hit('heavy_end',count<=4 && b.queens.isNotEmpty && b.rooks.isNotEmpty && minors.isEmpty && rivals.isEmpty);
-    hit('minor_end',count<=4 && knights.isNotEmpty && b.bishops.isNotEmpty && b.queens.isEmpty && b.rooks.isEmpty);
+    hit('minor_end',count<=4 && b.knights.isNotEmpty && b.bishops.isNotEmpty && b.queens.isEmpty && b.rooks.isEmpty);
     hit('mixed_end',count==4 && rooks.length==1 && er.length==1 && minors.length==1 && rivals.length==1);
     hit('equal_material',dr==0 && dq==0 && dm==0 && dp==0);
     hit('pure_piece',dr==0 && dq==0 && dm==1 && dp==0);

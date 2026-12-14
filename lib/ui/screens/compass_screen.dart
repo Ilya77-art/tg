@@ -69,6 +69,7 @@ class _CompassState extends State<CompassScreen> {
 
   Future<void> _run(Future<void> Function(Compass) task) async {
     if(busy) return;
+    _top();
     final token=CancelToken();
     setState(() {job=token; progress='Подготовка'; error=null;});
     try {
@@ -93,7 +94,6 @@ class _CompassState extends State<CompassScreen> {
   Future<void> _find() async {
     if(busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    _top();
     setState(() {result=null; shown=null; parsed=null;});
     await _run((engine) async {
       final g=StrategyGoal.parse(field.text);
@@ -119,6 +119,7 @@ class _CompassState extends State<CompassScreen> {
   }
 
   void _show(PathResult path,String title) {
+    alternative=path;
     shown=path.line;
     caption=title;
     ply=goal.future ? path.line.uci.length : 0;
@@ -158,7 +159,7 @@ class _CompassState extends State<CompassScreen> {
       level=null;
       alternative=null;
       trail.add(node);
-      _show(node.path,'После ${node.condition.toLowerCase()}');
+      _show(node.path,node.condition);
       ply=node.index+2;
     });
     _top();
@@ -220,6 +221,13 @@ class _CompassState extends State<CompassScreen> {
       if(l.san.length>n.index+1 && n.answer.line.san.length>1 && l.san[n.index+1]==n.answer.line.san[1])
         _body(n.answer.defence),
       _fit(n.path),
+      if(n.reserveLine case final reserve?) ...[
+        _body('Другой путь после того же ответа · ${reserve.line.formatted()}',color:AppTheme.green),
+        TextButton(onPressed:busy?null:() {
+          setState(() { _show(reserve,'Запасной план'); });
+          _top();
+        },child:const Text('Показать запасной план')),
+      ],
       _body('Ваш выбор · ${n.own.explain}',color:AppTheme.muted),
       if(n.following.examined>0) _body('Следующая защита · ${n.following.explain}',color:AppTheme.muted),
       Wrap(spacing:6,children:[
@@ -248,6 +256,7 @@ class _CompassState extends State<CompassScreen> {
       _card([
         Text(p.title,style:AppTheme.body(18,weight:FontWeight.w800)),
         _body(p.idea),
+        _body('На доске · $caption',color:AppTheme.muted),
         _fit(alternative??o.path),
         if(o.resources.isNotEmpty) _body('Ресурсы основной линии · ${o.resources.join(', ')}',color:AppTheme.blue),
         if(o.resources.isEmpty && goal.resources) _body('Явного скрытого ресурса в этой линии не найдено.'),
@@ -255,6 +264,8 @@ class _CompassState extends State<CompassScreen> {
         _metric('Сложность защиты',o.defenceDifficulty,AppTheme.orange),
         _metric('Давление',o.pressure,AppTheme.red),
         _body(o.opponent?.explain??'',color:AppTheme.muted),
+        if(goal.fallback.isNotEmpty && !o.hasReserve)
+          _body('Запасной план не найден ни в одной проверенной ветке.',color:AppTheme.orange),
         if(goal.hasGoal && o.replies.isNotEmpty)
           _body('Цель или запасной план сохраняется против ${o.covered} из ${o.replies.length} ответов.'),
       ]),
@@ -269,7 +280,7 @@ class _CompassState extends State<CompassScreen> {
         _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
       ]),
       _title('Дерево решений'),
-      _body('Ответы на ${p.line.san.first} · расчёт Stockfish, оценки за белых.'),
+      _body('Ответы на ${trail.isEmpty ? p.line.san.first : trail.last.path.line.san[trail.last.index+1]} · расчёт Stockfish, оценки за белых.'),
       if(trail.isNotEmpty) ...[
         _body(trail.map((n)=>n.condition).join(' → ')),
         TextButton(onPressed:busy?null:() {

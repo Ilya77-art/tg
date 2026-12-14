@@ -61,6 +61,7 @@ class ReplyNode {
   final PathResult path;
   final Decision own, following;
   final children=<ReplyNode>[];
+  PathResult? reserveLine;
   String get condition {
     final l=path.line;
     return 'Если ${answer.line.san.first}${l.san.length>index+1 ? ', то ${l.san[index+1]}' : ''}';
@@ -81,7 +82,8 @@ class StrategyOption {
     final list=ds.where((d)=>d.difficulty!=0).toList();
     return list.isEmpty ? 0 : (list.fold<int>(0,(n,d)=>n+d.difficulty)/list.length).round();
   }
-  int get covered=>replies.where((r)=>r.path.main.exact || r.path.rescued).length;
+  int get covered=>replies.where((r)=>r.path.main.exact || r.path.rescued || r.reserveLine!=null).length;
+  bool get hasReserve=>path.backup?.exact==true || replies.any((n)=>n.reserveLine!=null || n.path.backup?.exact==true);
   int get pressure {
     final first=opponent;
     if(first==null || first.examined<2) return 0;
@@ -91,11 +93,11 @@ class StrategyOption {
   }
   int score(StrategyGoal g,PlanRisk? style) {
     final fit=path.main;
-    final styleBonus=style==plan.risk && cost<=35 ? 16 : 0;
-    return (fit.exact?10000:0)+(path.rescued?2000:0)+fit.value+
+    final styleBonus=style==plan.risk && path.cost<=35 ? 16 : 0;
+    return (fit.exact?10000:0)+(path.rescued?2000:0)+(g.fallback.isNotEmpty && hasReserve ? 600:0)+fit.value+
         (g.hasGoal ? 15*covered:0)+(g.pressure?pressure*11:0)-
         (g.easy?(myDifficulty==0 ? 6:myDifficulty)*10:0)+
-        (g.resources && resources.isNotEmpty?300:0)+styleBonus-cost.clamp(0,10000);
+        (g.resources && resources.isNotEmpty?300:0)+styleBonus-path.cost.clamp(0,10000);
   }
 }
 
@@ -105,7 +107,7 @@ class CompassResult {
   final List<StrategyOption> options;
   final int examined;
   final String diagnosis;
-  bool get confirmed=>options.any((o)=>o.path.main.exact && (!goal.resources || o.resources.isNotEmpty));
+  bool get confirmed=>options.any((o)=>o.path.main.exact && (goal.fallback.isEmpty || o.hasReserve) && (!goal.resources || o.resources.isNotEmpty));
 }
 
 /// One engine pipeline for the catalogue, future-position search, practical
@@ -177,7 +179,7 @@ class Compass {
 
   /// Truncate to a common horizon before measuring. A match at an
   /// earlier or later moment cannot substitute for the requested interval.
-  Future<PathResult> assess(ValidatedLine line,StrategyGoal g,int cost) async {
+  Future<PathResult> assess(ValidatedLine line,StrategyGoal g,int cost,{int minPlies=0}) async {
     var full=line;
     final end=(g.latest??0)*2;
     final visited=<String>{};
@@ -190,8 +192,9 @@ class Compass {
     }
     PathResult? best;
     final length=full.uci.length;
-    final start=g.future ? math.min(length,g.earliest!*2):length;
     final last=g.future ? math.min(length,end):length;
+    if(minPlies>last) throw const FormatException('Ветка выходит за заданный срок.');
+    final start=g.future ? math.min(length,math.max(minPlies+minPlies%2,g.earliest!*2)):length;
     for(var n=start;n<=last;n+=2) {
       final slice=n==length ? full:_replay(line.startFen,full.uci.take(n).toList(),line);
       final fit=g.evaluate(slice,cost:cost);
@@ -217,7 +220,7 @@ class Compass {
         final cost=initial+loss(own.first.score,option.score,Setup.parseFen(at).turn==Side.white);
         if(cost>(g.limitCp??100)) continue;
         final l=_replay(seed.startFen,[...seed.uci.take(n),...option.uci],option);
-        final candidate=await assess(l,g,cost);
+        final candidate=await assess(l,g,cost,minPlies:n+1);
         if(candidate.value>best.value) best=candidate;
       }
     }
@@ -234,15 +237,30 @@ class Compass {
       final merged=_replay(prefix.startFen,[...prefix.uci,...response.uci],response);
       final base=prefix.uci.length+1;
       final myChoices=await _search(response.fens.first,4,12);
-      var chosen=await assess(merged,g,cost);
+      var chosen=await assess(merged,g,cost,minPlies:base);
       if(!chosen.main.exact && (g.hasGoal || g.fallback.isNotEmpty)) {
         chosen=await _improve(chosen,g,minPrefix:base);
       }
       final next=chosen.line.uci.length>base ?
           await _search(chosen.line.fens[base],3,11):<ValidatedLine>[];
-      nodes.add(ReplyNode(CounterPlan(response),chosen,
+      final node=ReplyNode(CounterPlan(response),chosen,
           Decision.measure(response.fens.first,myChoices),
-          next.isEmpty?const Decision('',0,0,0,0,0):Decision.measure(chosen.line.fens[base],next),base-1));
+          next.isEmpty?const Decision('',0,0,0,0,0):Decision.measure(chosen.line.fens[base],next),base-1);
+      // A fallback can be a different decision in the same position.
+      // Test it after the same reply, carrying over the original exclusions.
+      if(g.fallback.isNotEmpty && chosen.backup?.exact!=true && chosen.line.uci.length>base) {
+        for(final alt in myChoices) {
+          if(alt.uci.first==chosen.line.uci[base]) continue;
+          final extra=loss(myChoices.first.score,alt.score,Setup.parseFen(response.fens.first).turn==Side.white);
+          if(cost+extra>(g.limitCp??100)) continue;
+          final trial=await assess(_replay(prefix.startFen,[...merged.uci.take(base),...alt.uci],alt),g,cost+extra,minPlies:base+1);
+          if(trial.backup?.exact==true) {
+            node.reserveLine=trial;
+            break;
+          }
+        }
+      }
+      nodes.add(node);
     }
     return nodes;
   }
@@ -289,7 +307,7 @@ class Compass {
       if(cost>(g.limitCp??120)) continue;
       final test=await assess(l,g,cost);
       final p=extractor.extract(test.line,bestScore:top);
-      final plans=PlanComparer.plans(fen,[test.line],[p]);
+      final plans=PlanComparer.plans(fen,[test.line],[p],initialLoss:cost);
       final resourcesFound=resources(test.line,initial);
       choices.add(StrategyOption(plans.first,cost,resourcesFound,test));
     }
@@ -309,7 +327,7 @@ class Compass {
         o.resources..clear()..addAll(resources(o.path.line,initial));
       }
       final updated=o.path.line.copyWith(score:o.plan.line.score);
-      final classified=PlanComparer.plans(fen,[updated],[extractor.extract(updated,bestScore:top)]).first;
+      final classified=PlanComparer.plans(fen,[updated],[extractor.extract(updated,bestScore:top)],initialLoss:o.path.cost).first;
       o.plan=await brancher.withBranches(classified,lab.cancel);
     }
     finalists.sort(orderBy);

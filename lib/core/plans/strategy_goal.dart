@@ -16,15 +16,17 @@ class StrategyGoal {
   final String text;
   List<QueryIntent> requiredIdeas = [], preferred = [], fallback = [];
   final squares = <(Role,Square)>[];
+  final opposing = <(Role,Square)>[];
+  final forbidden = <(Role,Square)>[];
   PlanRisk? style;
   int? limitCp, earliest, latest;
   bool pressure = false, easy = false, resources = false, profitableFallback = false;
   bool get prefersPractical => pressure || easy || resources;
   bool get future => latest != null;
-  bool get hasGoal => requiredIdeas.isNotEmpty || squares.isNotEmpty;
+  bool get hasGoal => requiredIdeas.isNotEmpty || squares.isNotEmpty || opposing.isNotEmpty || forbidden.isNotEmpty;
   static final _time = RegExp(r'(?:через|за|спустя|in|на)\s*(\d{1,2})(?:\s*(?:-|–|—|до|to)\s*(\d{1,2}))?\s*(?:ход|moves?|turns?)');
   static final _loss = RegExp(r'(?:потер[а-я]*|уступ[а-я]*|хуже|допуск|лимит|цена|loss|не (?:более|больше)|максимум|(?<![а-я])до(?=\s+\d))[^\d.;]{0,30}(\d+(?:[.,]\d+)?)\s*(cp|сантипеш[а-я]*|сот[а-я]*|целых|пеш[а-я]*)?');
-  static final _place = RegExp(r'(конь|коня|ладья|ладью|слон|слона|ферзь|ферзя|король|короля|пешка|пешку|knight|bishop|rook|queen|king|pawn)\s+(?:на|on)\s+([a-h][1-8])');
+  static final _place = RegExp(r'(конь|коня|ладья|ладью|ладьи|слон|слона|ферзь|ферзя|король|короля|пешка|пешку|пешки|knight|bishop|rook|queen|king|pawn)\s+(?:на|on)\s+([a-h][1-8])');
   static final _split = RegExp(r'запасн[а-я]* (?:план|вариант)|иначе|с возможностью|в случае (?:отпора|неудачи)|если (?:не (?:выйдет|получится)|атака не получится)|fallback|otherwise');
   static final _prefer = RegExp(r'желательно|по возможности|лучше всего|предпочтительно|preferably|ideally');
   static final _pressure = RegExp(r'психологическ[а-я]* давлен|сложн[а-я]* защит[а-я]* (?:для|у) соперник|застав[а-я]* соперник[а-я]* (?:ошиб|искать)|трудно защититься|максимум давления|practical pressure');
@@ -78,13 +80,20 @@ class StrategyGoal {
     q=q.replaceAllMapped(_place,(m) {
       final role=switch(m[1]) {
         'конь'||'коня'||'knight'=>Role.knight,
-        'ладья'||'ладью'||'rook'=>Role.rook,
+        'ладья'||'ладью'||'ладьи'||'rook'=>Role.rook,
         'слон'||'слона'||'bishop'=>Role.bishop,
         'ферзь'||'ферзя'||'queen'=>Role.queen,
         'король'||'короля'||'king'=>Role.king,
         _=>Role.pawn,
       };
-      g.squares.add((role,Square.parse(m[2]!)!));
+      final before=q.substring(0,m.start);
+      final after=q.substring(m.end);
+      final theirs=RegExp(r'(?:соперник[а-я]*|противник[а-я]*|чуж[а-я]*|вражеск[а-я]*|enemy) $').hasMatch(before) ||
+          RegExp(r'^ (?:у )?(соперник|противник)').hasMatch(after);
+      final negative=RegExp(r'(?:^| )(?:без|не|кроме|without|no) $').hasMatch(before);
+      if(negative && theirs) throw const FormatException('Уточните условие для чужой фигуры на поле.');
+      (theirs ? g.opposing : negative ? g.forbidden : g.squares).add((role,Square.parse(m[2]!)!));
+      if(role==Role.pawn && RegExp(r'изолированн[а-я]* $').hasMatch(before)) return 'пешка';
       return ' ';
     });
     final extra=[...g.preferred.where((i) => i.negated)];
@@ -96,7 +105,12 @@ class StrategyGoal {
 
   static const roles={Role.pawn:'пешка',Role.knight:'конь',Role.bishop:'слон',Role.rook:'ладья',Role.queen:'ферзь',Role.king:'король'};
   String get description => [
-    if(hasGoal) 'Нужно · ${[if(requiredIdeas.isNotEmpty) QueryIntent.describe(requiredIdeas),for(final (r,s) in squares) "${roles[r]} на ${s.name}"].join(', ')}',
+    if(hasGoal) 'Нужно · ${[
+      if(requiredIdeas.isNotEmpty) QueryIntent.describe(requiredIdeas),
+      for(final (r,s) in squares) "${roles[r]} на ${s.name}",
+      for(final (r,s) in opposing) "у соперника ${roles[r]} на ${s.name}",
+      for(final (r,s) in forbidden) "исключить · ${roles[r]} на ${s.name}",
+    ].join(', ')}',
     if(preferred.isNotEmpty) 'Желательно · ${QueryIntent.describe(preferred)}',
     if(fallback.isNotEmpty) 'Запасной план · ${QueryIntent.describe(fallback)}${profitableFallback ? ' с перевесом' : ''}',
     if(future) 'Своих ходов · $earliest${latest==earliest ? '' : '–$latest'}',
@@ -118,7 +132,13 @@ class StrategyGoal {
     if (limitCp!=null && cost>limitCp!) missed.add('потеря выше лимита');
     final turn=(line.uci.length+1)~/2;
     if(future && (turn<earliest! || turn>latest!)) missed.add('срок не достигнут');
+    for(final (r,s) in forbidden) {
+      (b.sideAt(s)==side && b.roleAt(s)==r ? missed : met).add('исключить · ${roles[r]} на ${s.name}');
+    }
     if(!reserve) {
+      for(final (r,s) in opposing) {
+        (b.sideAt(s)==side.opposite && b.roleAt(s)==r ? met : missed).add('у соперника ${roles[r]} на ${s.name}');
+      }
       for(final (r,s) in squares) {
         (b.sideAt(s)==side && b.roleAt(s)==r ? met : missed).add('${roles[r]} на ${s.name}');
       }

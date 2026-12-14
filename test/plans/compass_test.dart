@@ -36,6 +36,9 @@ void main() {
     expect(g.evaluate(short,cost:0).exact,isFalse);
     expect(g.evaluate(ok,cost:40).exact,isTrue);
     expect(g.evaluate(ok,cost:41).exact,isFalse);
+    expect(StrategyGoal.parse('через 2 хода конь на f6 у соперника').evaluate(ok,cost:0).exact,isTrue);
+    expect(StrategyGoal.parse('через 2 хода без коня на f3').evaluate(ok,cost:0).exact,isFalse);
+    expect(StrategyGoal.parse('через 2 хода без коня на f3').evaluate(back,cost:0).exact,isTrue);
     expect(g.evaluate(back,cost:0).exact,isFalse);
     expect(StrategyGoal.parse('через 2 хода конь на f6').evaluate(ok,cost:0).exact,isFalse);
     expect(StrategyGoal.parse('через 2 хода полный контроль малого центра').evaluate(back,cost:0).exact,isFalse);
@@ -50,6 +53,28 @@ void main() {
     expect(g.evaluate(l,cost:0).exact,isFalse);
     expect(g.evaluate(l,cost:0,reserve:true).exact,isTrue);
     expect(g.evaluate(l.copyWith(score:const EngineScore.cp(50)),cost:0,reserve:true).exact,isFalse);
+  });
+
+  test('a second plan after the same reply respects the cumulative cost limit', () async {
+    final engine=Compass(StrategyLab(cancel:CancelToken(),
+      config:const EngineConfig(threads:1,hashMb:16,multiPv:3,depth:12),
+      analyse:(f,c,{onProgress,cancel}) async {
+        final variations=f==fenAfter('Nf3') ? ['d5 Nc3 Nf6'] :
+            f==fenAfter('Nf3 d5') ? ['Nc3 Nf6','d4 Nf6'] : ['Nf6'];
+        return AnalysisResult(fen:f,config:c,lines:[
+          for(final (i,san) in variations.indexed)
+            EngineLine(multipv:i+1,depth:12,score:EngineScore.cp(20-20*i),pvUci:uciOf(f,san)),
+        ]);
+      },
+      extract:(l,b) async=>const PositionFeatureExtractor().extractAll(l)),(_){});
+    final first=line(Chess.initial.fen,1,20,'Nf3');
+    final g=StrategyGoal.parse('через 2 хода конь на c3, иначе продвижение центральной пешки, потеря до 0,30');
+    final node=(await engine.branches(first,g,10)).single;
+    expect(node.path.main.exact,isTrue);
+    expect(node.path.backup!.exact,isFalse);
+    expect(node.reserveLine!.line.san,['Nf3','d5','d4','Nf6']);
+    expect(node.reserveLine!.cost,30);
+    expect((await engine.branches(first,g,11)).single.reserveLine,isNull);
   });
 
   test('geometric resources require a real cause and the correct player', () {
@@ -91,6 +116,11 @@ void main() {
     final path=await engine.assess(l,StrategyGoal.parse('через 1 ход конь на f3'),0);
     expect(path.main.exact,isFalse);
     expect(path.line.san,['e4','e5']);
+    final interval=StrategyGoal.parse('через 1–2 хода конь на g1');
+    expect((await engine.assess(l,interval,0)).main.exact,isTrue);
+    final afterReply=await engine.assess(l,interval,0,minPlies:4);
+    expect(afterReply.line.san,['e4','e5','Nf3','Nc6']);
+    expect(afterReply.main.exact,isFalse);
     token.cancel();
     await expectLater(engine.assess(l,StrategyGoal.parse('через 4 хода конь на f3'),0),throwsStateError);
   });
