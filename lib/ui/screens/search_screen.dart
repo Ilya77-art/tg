@@ -23,7 +23,19 @@ import '../widgets/result_cards.dart';
 /// «Поиск по описанию»: where to look, the typed query, the
 /// progress of a running search in big figures and the found results.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.edit = false});
+  const SearchScreen({super.key, this.edit = false, this.initial});
+  final String? initial;
+
+  /// A catalogue selection from the board starts a fresh, editable query.
+  static Future<void> catalogue(BuildContext context) async {
+    final term = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const _IdeaCatalogue()),
+    );
+    if (term == null || !context.mounted) return;
+    final c = context.read<AnalysisController>();
+    if (!c.searching) c.setScope(SearchScope.engine);
+    await push(Navigator.of(context), c, edit: true, initial: term);
+  }
 
   /// Show the query field even if there are results.
   final bool edit;
@@ -32,12 +44,12 @@ class SearchScreen extends StatefulWidget {
       push(Navigator.of(context), context.read<AnalysisController>(), edit: edit);
 
   /// [open] from a context that is going away (a closing sheet).
-  static Future<void> push(NavigatorState navigator, AnalysisController c, {bool edit = false}) {
+  static Future<void> push(NavigatorState navigator, AnalysisController c, {bool edit = false, String? initial}) {
     return navigator.push(
       MaterialPageRoute<void>(
         builder: (_) => ChangeNotifierProvider.value(
           value: c,
-          child: SearchScreen(edit: edit),
+          child: SearchScreen(edit: edit, initial: initial),
         ),
       ),
     );
@@ -46,13 +58,14 @@ class SearchScreen extends StatefulWidget {
   static const examples = {
     SearchScope.engine: [
       'жертва пешки за атаку на короля',
+      'какие здесь планы?',
+      'найди новинку',
       'сухой эндшпиль с лишней пешкой',
       'избежать размена ферзей и вскрыть центр',
       'форпост для коня',
       'тактика: вилка или связка',
       'вечный шах',
-      'какие здесь планы?',
-      'найди новинку',
+      'через 3 хода конь на f3 без жертвы',
     ],
     SearchScope.game: [
       'где я упустил жертву за атаку?',
@@ -75,7 +88,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   late final AnalysisController _c = context.read<AnalysisController>();
-  late final TextEditingController _query = TextEditingController(text: _c.showsResults ? _c.query : '');
+  late final TextEditingController _query = TextEditingController(text: widget.initial ?? (_c.showsResults ? _c.query : ''));
   late bool _editing = widget.edit || !_c.showsResults;
   @override
   void dispose() {
@@ -370,23 +383,6 @@ class _QueryInput extends StatelessWidget {
                   selection: TextSelection.collapsed(offset: 14),
                 ),
               ),
-              if (scope == SearchScope.engine)
-                for (final example in const [
-                  'дерево решений',
-                  'скрытые ресурсы',
-                  'через 3 хода конь на f3 без жертвы',
-                  'психологическое давление',
-                  'план на 15 ходов',
-                  'что задумал соперник?',
-                  'проверь мой план',
-                  'предложи три плана по уровню риска',
-                  'похожие позиции у гроссмейстеров',
-                  'тренировка по моим ошибкам',
-                  'блокада проходной',
-                  'отвлечение защитника или промежуточный ход',
-                  'сдвоить ладьи без жертвы',
-                ])
-                  ActionChip(label: Text(example), onPressed: () => onSubmit(example)),
             ],
           ),
         ],

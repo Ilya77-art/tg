@@ -26,7 +26,10 @@ class CompassScreen extends StatefulWidget {
   State<CompassScreen> createState()=>_CompassState();
 }
 
+enum _Section { plan, tree, compare }
+
 class _CompassState extends State<CompassScreen> {
+  _Section section = _Section.plan;
   late final c=widget.controller;
   late final fen=c.fen;
   late final field=TextEditingController(text:widget.initial);
@@ -45,12 +48,11 @@ class _CompassState extends State<CompassScreen> {
   bool get busy=>job!=null;
   StrategyOption get option=>result!.options[selected];
   StrategyGoal get goal=>result!.goal;
-  static const examples=[
-    'Скрытые ресурсы',
-    'Психологическое давление',
-    'Простой в исполнении план',
-    'Через 3 хода конь на f3 без жертвы, потеря до 0,40',
-    'Атака на короля без жертвы фигуры, желательно форпост, иначе выгодный эндшпиль',
+  static const shortcuts = [
+    ('tree', Icons.account_tree_outlined, 'Дерево решений', 'Проверить ответы соперника', 'Дерево решений'),
+    ('hidden', Icons.lightbulb_outline, 'Скрытые ресурсы', 'Найти неочевидные возможности', 'Скрытые ресурсы'),
+    ('easy', Icons.check_circle_outline, 'Простой план', 'Легче найти следующие ходы', 'Простой в исполнении план'),
+    ('pressure', Icons.bolt_outlined, 'Давление', 'Сложнее защищаться сопернику', 'Психологическое давление'),
   ];
 
   @override
@@ -106,7 +108,11 @@ class _CompassState extends State<CompassScreen> {
       final data=await engine.run(fen,g,preference:c.style.preference);
       if(!mounted || engine.lab.cancel.isCancelled) return;
       result=data;
-      if(data.options.isNotEmpty) _choose(0);
+      if(data.options.isNotEmpty) {
+        _choose(0);
+        if(g.text.toLowerCase().startsWith('дерево')) section=_Section.tree;
+        if(g.pressure || g.easy) section=_Section.compare;
+      }
     });
   }
 
@@ -119,6 +125,7 @@ class _CompassState extends State<CompassScreen> {
   }
 
   void _show(PathResult path,String title) {
+    section=_Section.plan;
     alternative=path;
     shown=path.line;
     caption=title;
@@ -160,6 +167,7 @@ class _CompassState extends State<CompassScreen> {
       alternative=null;
       trail.add(node);
       _show(node.path,node.condition);
+      section=_Section.tree;
       ply=node.index+2;
     });
     _top();
@@ -252,6 +260,41 @@ class _CompassState extends State<CompassScreen> {
             label:Text('${choice.plan.line.san.first} · ${choice.plan.line.score.format()}'),
             onSelected:busy?null:(_)=>setState(()=>_choose(i))),
       ]),
+      const SizedBox(height:8),
+      Row(children:[
+        for(final tab in _Section.values)
+          Expanded(flex:tab==_Section.tree ? 5 : tab==_Section.compare ? 4 : 3,
+            child:Padding(padding:const EdgeInsets.symmetric(horizontal:2),child:Material(
+              color:section==tab ? AppTheme.blue : AppTheme.grey,
+              borderRadius:BorderRadius.circular(12),
+              child:InkWell(
+                key:Key('compass-tab-${tab.name}'),
+                borderRadius:BorderRadius.circular(12),
+                onTap:busy ? null : ()=>setState(()=>section=tab),
+                child:Semantics(selected:section==tab,button:true,
+                  child:SizedBox(height:48,child:Center(child:Padding(
+                    padding:const EdgeInsets.symmetric(horizontal:6),
+                    child:FittedBox(fit:BoxFit.scaleDown,child:Text(
+                      const ['План','Дерево решений','Сравнить'][tab.index],
+                      style:AppTheme.body(14,weight:FontWeight.w800,color:section==tab ? Colors.white:AppTheme.ink),
+                    )),
+                  ))),
+                ),
+              ),
+            )),
+          ),
+      ]),
+      if(section==_Section.plan) ...[
+      _title('Три уровня риска'),
+      Wrap(spacing:6,children:[
+        for(final risk in PlanRisk.values)
+          ChoiceChip(key:Key('risk-${risk.name}'),selected:level==risk,showCheckmark:false,
+            label:Text(const ['Низкий','Средний','Высокий'][risk.index]),
+            onSelected:busy?null:(_)=>_selectLevel(risk)),
+      ]),
+      if(level case final risk?) _card([
+        _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
+      ]),
       if(shown case final line?) _replay(line),
       _card([
         Text(p.title,style:AppTheme.body(18,weight:FontWeight.w800)),
@@ -269,17 +312,8 @@ class _CompassState extends State<CompassScreen> {
         if(goal.hasGoal && o.replies.isNotEmpty)
           _body('Цель или запасной план сохраняется против ${o.covered} из ${o.replies.length} ответов.'),
       ]),
-      _title('Три уровня риска'),
-      Wrap(spacing:6,children:[
-        for(final risk in PlanRisk.values)
-          ChoiceChip(selected:level==risk,showCheckmark:false,
-            label:Text(const ['Низкий','Средний','Высокий'][risk.index]),
-            onSelected:busy?null:(_)=>_selectLevel(risk)),
-      ]),
-      if(level case final risk?) _card([
-        _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
-      ]),
-      _title('Дерево решений'),
+      ],
+      if(section==_Section.tree) ...[
       _body('Ответы на ${trail.isEmpty ? p.line.san.first : trail.last.path.line.san[trail.last.index+1]} · расчёт Stockfish, оценки за белых.'),
       if(trail.isNotEmpty) ...[
         _body(trail.map((n)=>n.condition).join(' → ')),
@@ -287,41 +321,93 @@ class _CompassState extends State<CompassScreen> {
           setState(() {
             trail.removeLast();
             _show(trail.isEmpty?o.path:trail.last.path,'Возврат к развилке');
+            section=_Section.tree;
+            _top();
           });
         },child:const Text('Назад к развилке')),
       ],
       if(branches.isEmpty) _body('Ветка завершена.'),
       for(final n in branches) _reply(n),
+      ],
+      if(section==_Section.compare) ...[
       _title('Сравнение вариантов'),
       for(final (i,v) in r.options.indexed)
         _card([
           Text('${v.plan.firstMove} · ${v.plan.line.score.format()} · ${v.plan.risk.label}',style:AppTheme.body(16,weight:FontWeight.w800)),
+          _body(v.plan.title),
           _metric('Исполнение',v.myDifficulty,AppTheme.blue),
           _metric('Защита',v.defenceDifficulty,AppTheme.orange),
           _metric('Давление',v.pressure,AppTheme.red),
           TextButton(onPressed:busy?null:(){setState(()=>_choose(i));_top();},child:const Text('Открыть вариант')),
         ]),
+      ],
       _body('${r.diagnosis}\nПроверено первых ходов · ${r.examined}. Сложность учитывает выбор ходов, разрыв оценок и заметность ответа. Давление учитывает повторные точные защиты и двойные угрозы. Прочерк означает нехватку вариантов. Баллы приблизительны.',color:AppTheme.muted),
     ];
   }
 
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(title:Text('Компас',style:AppTheme.big(20))),
-    body:SafeArea(child:SingleChildScrollView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,4,16,32),
+    appBar:AppBar(
+      title:Text('Планы · Компас',style:AppTheme.big(18)),
+      actions:[
+        if(result!=null)
+          TextButton.icon(
+            key:const Key('compass-reset'),
+            onPressed:busy ? null : () {
+              setState(() {
+                result=null;
+                parsed=null;
+                error=null;
+                field.clear();
+              });
+              _top();
+            },
+            icon:const Icon(Icons.refresh),
+            label:const Text('Заново'),
+          ),
+      ],
+    ),
+    body:SafeArea(child:SingleChildScrollView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,6,16,32),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
-          decoration:const InputDecoration(labelText:'Желаемая позиция или план',hintText:'Через 4 хода конь на e5')),
-        const SizedBox(height:8),
+        if(result==null) ...[
+          _body('Оставьте поле пустым для разбора позиции или укажите цель на 1–15 своих ходов.'),
+          const SizedBox(height:12),
+          TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
+            textInputAction:TextInputAction.search,onSubmitted:(_)=>_find(),
+            decoration:InputDecoration(labelText:'Ваша цель',hintText:'Через 4 хода конь на e5',
+              suffixIcon:ValueListenableBuilder<TextEditingValue>(
+                valueListenable:field,
+                builder:(_,value,_)=>value.text.isEmpty ? const SizedBox.shrink() : IconButton(
+                    tooltip:'Очистить',icon:const Icon(Icons.close),onPressed:busy ? null : field.clear),
+              ))),
+          const SizedBox(height:10),
+          if(!busy) FilledButton.icon(key:const Key('compass-go'),onPressed:_find,
+              icon:const Icon(Icons.explore_outlined),label:const Text('Подобрать планы')),
+        ] else if(field.text.isNotEmpty)
+          TextButton.icon(key:const Key('compass-edit'),icon:const Icon(Icons.edit_outlined),
+            onPressed:busy ? null : ()=>setState(() {result=null;parsed=null;error=null;}),
+            label:Text(field.text,maxLines:2,overflow:TextOverflow.ellipsis)),
         if(busy) ...[
           const LinearProgressIndicator(),
           TextButton(onPressed:job!.cancel,child:Text('$progress · Стоп')),
-        ] else FilledButton(key:const Key('compass-go'),onPressed:_find,child:const Text('Рассчитать варианты')),
+        ],
         if(error!=null) _body(error!,color:AppTheme.red),
         if(parsed!=null && parsed!.description.isNotEmpty) _body(parsed!.description,color:AppTheme.muted),
         if(result==null && !busy) ...[
-          _body('Опишите, что хотите получить через 1–15 своих ходов. Можно оставить поле пустым для общего сравнения.'),
-          for(final e in examples) OutlinedButton(onPressed:(){field.text=e;_find();},child:Text(e)),
+          _title('Быстрый анализ'),
+          for(final (id,icon,label,detail,query) in shortcuts)
+            Padding(padding:const EdgeInsets.only(top:6),child:Material(
+              color:AppTheme.surface,borderRadius:BorderRadius.circular(14),
+              child:ListTile(
+                key:Key('compass-start-$id'),
+                shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(14)),
+                leading:Icon(icon,color:AppTheme.blue),
+                title:Text(label,style:AppTheme.body(16,weight:FontWeight.w800)),
+                subtitle:Text(detail,style:AppTheme.body(14,color:AppTheme.muted)),
+                trailing:const Icon(Icons.chevron_right),
+                onTap:(){field.text=query;_find();},
+              ),
+            )),
         ],
         if(result case final r?) ..._analysis(r),
       ]),

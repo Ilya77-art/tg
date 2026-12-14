@@ -16,11 +16,13 @@ import '../widgets/preview_strip.dart';
 import '../widgets/result_cards.dart';
 import 'search_screen.dart';
 import 'coach_screen.dart';
+import 'compass_screen.dart';
+import 'strategy_screen.dart';
 import 'settings_screen.dart';
 
 /// The board screen: what the position is about, the board with the
 /// evaluation bar, Stockfish's lines and the game in two separate panels,
-/// «Найти идею» and the arrows.
+/// labelled shortcuts and move navigation.
 class AnalysisScreen extends StatefulWidget {
   const AnalysisScreen({super.key});
 
@@ -195,7 +197,7 @@ class _BoardWithEval extends StatelessWidget {
   }
 }
 
-/// Найти идею · ‹ ›
+/// Keep the same board area, including on short phones.
 class _BottomBar extends StatelessWidget {
   const _BottomBar({required this.onSearch});
   final VoidCallback onSearch;
@@ -209,49 +211,69 @@ class _BottomBar extends StatelessWidget {
     final preview = line != null;
     final canBack = preview ? c.previewPly > 0 : c.canBack;
     final canForward = preview ? c.previewPly < line.san.length : c.canForward;
-    return SizedBox(
-      height: height,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('open-search'),
-                onPressed: onSearch,
-                icon: const Icon(Icons.search, size: 22),
-                label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Найти идею')),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(48),
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  textStyle: AppTheme.big(15, color: Colors.white),
-                ),
+    Widget shortcut(String id, String label, IconData icon, VoidCallback action, {bool primary = false}) {
+      final color = primary ? Colors.white : AppTheme.ink;
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: Material(
+            color: primary ? AppTheme.blue : Colors.transparent,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              key: Key(id),
+              borderRadius: BorderRadius.circular(14),
+              onTap: action,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 23, color: color),
+                  const SizedBox(height: 2),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label, style: AppTheme.body(13, color: color, weight: FontWeight.w800)),
+                    ),
+                  ),
+                ],
               ),
             ),
-            IconButton(
-              key: const Key('open-coach'),
-              tooltip: 'Тренер · мои ошибки и гроссмейстеры',
-              icon: const Icon(Icons.school_outlined),
-              onPressed: () => CoachScreen.open(context),
-            ),
-            _Square(
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: height,
+      decoration: const BoxDecoration(
+        color: AppTheme.surface,
+        border: Border(top: BorderSide(color: AppTheme.line)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+      child: Row(
+        children: [
+          shortcut('open-search', 'Поиск', Icons.search, onSearch),
+          shortcut('open-compass', 'Планы', Icons.explore_outlined,
+              () => CompassScreen.open(context, c), primary: true),
+          shortcut('open-coach', 'Тренер', Icons.school_outlined, () => CoachScreen.open(context)),
+          shortcut('open-tools', 'Ещё', Icons.grid_view_outlined, () => _MenuSheet.show(context)),
+          const SizedBox(width: 4),
+          _Square(
               key: const Key('nav-back'),
               icon: Icons.chevron_left,
               tooltip: 'Назад',
               onTap: canBack ? () => preview ? c.previewStep(-1) : c.back() : null,
               onLongPress: canBack ? () => preview ? c.previewGoTo(0) : c.toStart() : null,
             ),
-            const SizedBox(width: 8),
-            _Square(
+          const SizedBox(width: 4),
+          _Square(
               key: const Key('nav-forward'),
               icon: Icons.chevron_right,
               tooltip: 'Вперёд',
               onTap: canForward ? () => preview ? c.previewStep(1) : c.forward() : null,
               onLongPress: canForward ? () => preview ? c.previewGoTo(line.san.length) : c.toEnd() : null,
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -278,62 +300,122 @@ class _Square extends StatelessWidget {
           customBorder: shape,
           onTap: onTap,
           onLongPress: onLongPress,
-          child: SizedBox(width: 56, height: 48, child: Icon(icon, size: 28, color: c)),
+          child: SizedBox(width: 48, height: 48, child: Icon(icon, size: 28, color: c)),
         ),
       ),
     );
   }
 }
 
+/// The overflow button and the bottom shortcut lead to the same tools.
 class _MenuSheet extends StatelessWidget {
   const _MenuSheet();
 
-  static Future<void> show(BuildContext context) {
+  static Future<void> show(BuildContext context) async {
     final c = context.read<AnalysisController>();
-    return showModalBottomSheet<void>(
+    final id = await showModalBottomSheet<String>(
       context: context,
-      builder: (_) => ChangeNotifierProvider.value(value: c, child: const _MenuSheet()),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: AppTheme.background,
+      builder: (_) => const _MenuSheet(),
     );
+    if (!context.mounted || id == null) return;
+    if (id.startsWith('study-')) {
+      final tab = StudyTab.values.byName(id.substring('study-'.length));
+      return StrategyScreen.open(context, c, tab: tab);
+    }
+    switch (id) {
+      case 'catalogue':
+        await SearchScreen.catalogue(context);
+      case 'plans':
+        c.comparePlans();
+        await SearchScreen.open(context);
+      case 'novelty':
+        c.huntNovelty();
+        await SearchScreen.open(context);
+      case 'game':
+        if (!c.searching) c.setScope(SearchScope.game);
+        await SearchScreen.open(context, edit: !c.searching);
+      case 'load-position':
+        PositionInputSheet.show(context);
+      case 'flip':
+        c.flip();
+      case 'engine':
+        EngineSettingsSheet.show(context);
+      case 'settings':
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()));
+    }
   }
+
+  static const groups = {
+    'Стратегия': [
+      ('study-plan', Icons.map_outlined, 'План на 15 ходов'),
+      ('study-replies', Icons.swap_horiz, 'Ответы соперника'),
+      ('study-test', Icons.fact_check_outlined, 'Проверить план'),
+      ('study-chat', Icons.chat_bubble_outline, 'Диалог'),
+    ],
+    'Анализ': [
+      ('plans', Icons.account_tree_outlined, 'Сравнить планы'),
+      ('catalogue', Icons.menu_book_outlined, 'Каталог идей'),
+      ('novelty', Icons.lightbulb_outline, 'Найти новинку'),
+      ('game', Icons.search, 'Поиск в партии'),
+    ],
+    'Доска и настройки': [
+      ('load-position', Icons.edit_note, 'Открыть FEN / PGN'),
+      ('flip', Icons.swap_vert, 'Перевернуть доску'),
+      ('engine', Icons.tune, 'Stockfish'),
+      ('settings', Icons.settings_outlined, 'Настройки'),
+    ],
+  };
 
   @override
   Widget build(BuildContext context) {
-    final c = context.read<AnalysisController>();
-    final nav = Navigator.of(context);
-    void then(void Function() action) {
-      nav.pop();
-      action();
-    }
-
-    final host = nav.context;
     return SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            key: const Key('load-position-menu'),
-            leading: const Icon(Icons.edit_note),
-            title: const Text('FEN / PGN'),
-            onTap: () => then(() => PositionInputSheet.show(host)),
-          ),
-          ListTile(
-            key: const Key('flip-menu'),
-            leading: const Icon(Icons.swap_vert),
-            title: const Text('Перевернуть доску'),
-            onTap: () => then(c.flip),
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune),
-            title: const Text('Stockfish'),
-            onTap: () => then(() => EngineSettingsSheet.show(host)),
-          ),
-          ListTile(
-            key: const Key('settings-menu'),
-            leading: const Icon(Icons.settings_outlined),
-            title: const Text('Настройки'),
-            onTap: () => then(() => nav.push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen()))),
-          ),
-        ],
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Expanded(child: Text('Все инструменты', style: AppTheme.big(18))),
+            IconButton(tooltip: 'Закрыть', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
+          ]),
+          for (final group in groups.entries) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 10, bottom: 6),
+              child: Text(group.key, style: AppTheme.body(15, weight: FontWeight.w800, color: AppTheme.muted)),
+            ),
+            LayoutBuilder(builder: (_, box) {
+              final columns = box.maxWidth >= 560 ? 4 : box.maxWidth < 270 ? 1 : 2;
+              return Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final (id, icon, title) in group.value)
+                  SizedBox(
+                    width: (box.maxWidth - 8 * (columns - 1)) / columns,
+                    child: Material(
+                      color: AppTheme.surface,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
+                        key: Key('$id-menu'),
+                        onTap: () => Navigator.pop(context, id),
+                        borderRadius: BorderRadius.circular(14),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 58),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            child: Row(children: [
+                              Icon(icon, size: 21, color: AppTheme.blue),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(title, style: AppTheme.body(14, weight: FontWeight.w700, height: 1.2))),
+                            ]),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]);
+            }),
+          ],
+        ]),
       ),
     );
   }

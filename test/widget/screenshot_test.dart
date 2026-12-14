@@ -353,6 +353,17 @@ void main() {
       });
     }
 
+    final navDir = Platform.environment['NAVIGATION_DIR'];
+    if (navDir != null) {
+      await _capture(tester, boundary, navDir, 'board');
+      for (final (button, page) in [('open-tools', 'tools'), ('open-compass', 'plans')]) {
+        await tester.tap(find.byKey(Key(button)));
+        await frames(12);
+        await _capture(tester, boundary, navDir, page);
+        await tester.binding.handlePopRoute();
+        await frames(12);
+      }
+    }
     await shot('main');
     if (maia != null) {
       await tester.ensureVisible(find.byKey(const Key('human-moves')));

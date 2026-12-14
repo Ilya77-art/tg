@@ -180,7 +180,7 @@ Future<void> pumpUntil(WidgetTester tester, bool Function() cond, {int maxFrames
   expect(cond(), isTrue, reason: 'condition not reached');
 }
 
-/// Opens the search screen with the big blue button at the bottom.
+/// Opens the search screen using the labelled board shortcut.
 Future<void> openSearch(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('open-search')));
   await settle(tester);
@@ -224,6 +224,85 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('quick access runs a plan in two taps, switches views and keeps the board', (tester) async {
+    phone(tester);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final original = h.controller.fen;
+    Future<void> tap(String id) async {
+      final item = find.byKey(Key(id));
+      expect(item.hitTestable(), findsOneWidget, reason: id);
+      await tester.tap(item);
+      await settle(tester);
+    }
+
+    for (final label in ['Поиск', 'Планы', 'Тренер', 'Ещё']) {
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
+    await tap('open-compass');
+    for (final mode in ['hidden', 'easy', 'pressure']) {
+      expect(find.byKey(Key('compass-start-$mode')).hitTestable(), findsOneWidget);
+    }
+    await tap('compass-start-tree');
+    expect(find.textContaining('Ответы на '), findsWidgets);
+    await tap('compass-tab-compare');
+    expect(find.text('Сравнение вариантов'), findsOneWidget);
+    await tap('compass-tab-plan');
+    expect(find.byKey(const Key('compass-map')), findsOneWidget);
+    for (final risk in ['low', 'medium', 'high']) {
+      expect(find.byKey(Key('risk-$risk')).hitTestable(), findsOneWidget);
+    }
+    await tap('compass-reset');
+    expect(tester.widget<TextField>(find.byKey(const Key('compass-query'))).controller!.text, isEmpty);
+    await tester.pageBack();
+    await settle(tester);
+    expect(h.controller.fen, original);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tools open a ready plan form, catalogue and game search directly', (tester) async {
+    tester.view.physicalSize = const Size(720, 1480);
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+
+    Future<void> tool(String id) async {
+      await tester.tap(find.byKey(const Key('open-tools')));
+      await settle(tester);
+      for (final name in ['study-plan', 'study-chat', 'study-test', 'study-replies', 'plans',
+          'catalogue', 'game', 'novelty', 'load-position', 'flip', 'engine', 'settings']) {
+        expect(find.byKey(Key('$name-menu')).hitTestable(), findsOneWidget, reason: name);
+      }
+      await tester.tap(find.byKey(Key('$id-menu')));
+      await settle(tester);
+      expect(find.byKey(const Key('open-tools')), findsNothing);
+    }
+
+    await tool('study-test');
+    expect(tester.widget<TextField>(find.byKey(const Key('own-moves'))).enabled, isTrue);
+    await tester.pageBack();
+    await settle(tester);
+    await tool('catalogue');
+    await tester.enterText(find.byKey(const Key('idea-filter')), 'ладейный эндшпиль');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('idea-pure_rooks')));
+    await settle(tester);
+    expect(tester.widget<TextField>(find.byKey(const Key('query-field'))).controller!.text, 'ладейный эндшпиль');
+    expect(h.controller.searching, isFalse);
+    await tester.tap(find.byKey(const Key('close-search')));
+    await settle(tester);
+    await tool('game');
+    expect(h.controller.scope, SearchScope.game);
+    expect(find.byKey(const Key('query-field')), findsOneWidget);
+    expect(h.controller.fen, Chess.initial.fen);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('future search opens compass, fulfils a target and preserves the main board', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session:MemoryKvStore(),

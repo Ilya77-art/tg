@@ -119,7 +119,8 @@ class _StrategyState extends State<StrategyScreen> {
 
   Future<void> _init() async {
     final q = widget.query.trim();
-    if (tab == StudyTab.test && q.isNotEmpty) {
+    if (tab == StudyTab.test) {
+      if (q.isEmpty) return;
       final list = PlanDialogue.tokens(q);
       if (list.every(PlanDialogue.looksLikeMove)) {
         moves.text = q;
@@ -389,7 +390,7 @@ class _StrategyState extends State<StrategyScreen> {
   ];
 
   List<Widget> _chat() => [
-    _hint('Вопрос относится к позиции на доске. При выборе другого плана диалог начнётся заново.'),
+    _hint('Задайте вопрос о позиции на доске.'),
     if (c.llm.current case final model? when !model.isLocal)
       _hint('Для уточнения свободных вопросов используем ${model.name}. Ему доступны факты этой ветки и до четырёх предыдущих вопросов с ответами.'),
     TextField(key: const Key('study-question'), controller: question, enabled: !busy,
@@ -400,7 +401,7 @@ class _StrategyState extends State<StrategyScreen> {
       for (final prompt in ['Что дальше?', 'Почему?', 'Чем угрожает соперник?', 'Где слабости?', 'Какой риск?', 'Мой стиль'])
         ActionChip(label: Text(prompt), onPressed: busy ? null : () => _ask(prompt)),
     ]),
-    for (final turn in dialog.history.reversed) _box(turn.$1, [Text(turn.$2)]),
+    if (dialog.history.isNotEmpty) _box(dialog.history.last.$1, [Text(dialog.history.last.$2)]),
   ];
 
   @override
@@ -426,11 +427,13 @@ class _StrategyState extends State<StrategyScreen> {
               TextButton(onPressed: comparison == null ? _init : () => _switch(tab), child: const Text('Повторить')),
           ],
           if (comparison != null && (tab == StudyTab.plan || tab == StudyTab.replies)) ..._selectors(),
+          if (tab == StudyTab.chat && dialog.branch != null) ..._chat(),
           if (display case final line?) _board(line),
+          if (tab == StudyTab.chat)
+            for (final turn in dialog.history.reversed.skip(1)) _box(turn.$1, [Text(turn.$2)]),
           if (tab == StudyTab.test) ..._verifyPanel(),
           if (comparison != null && tab == StudyTab.plan) ..._stages(),
           if (comparison != null && tab == StudyTab.replies) ..._opponent(),
-          if (tab == StudyTab.chat && dialog.branch != null) ..._chat(),
         ]))),
   );
 }

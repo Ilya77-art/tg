@@ -14,8 +14,6 @@ import '../../core/review/training.dart';
 import '../../core/settings/kv_store.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
-import 'strategy_screen.dart';
-import 'compass_screen.dart';
 import '../widgets/board_view.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -140,11 +138,7 @@ class _CoachState extends State<CoachScreen> {
                 if (similar && examples == null) _find();
               }),
         ]),
-        const SizedBox(height: 6),
-        OutlinedButton.icon(key: const Key('open-strategy'), icon: const Icon(Icons.explore_outlined),
-          onPressed: busy ? null : () => StrategyScreen.open(context, c),
-          label: const Text('Стратегия · карта и диалог')),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (similar) ..._masters() else ..._training(),
       ],
     )),
@@ -192,6 +186,15 @@ class _CoachState extends State<CoachScreen> {
       ..sort((a, b) => b.value.compareTo(a.value));
     final queue = deck.where((l) => theme == null || theme == l.theme).toList();
     return [
+      if (queue.isNotEmpty) ...[
+        Text('Решено ${queue.where((x) => x.solved > 0).length} из ${queue.length}', style: AppTheme.body(16)),
+        FilledButton.icon(key: const Key('practice-start'), icon: const Icon(Icons.play_arrow),
+          onPressed: busy ? null : () async {
+            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Practice(queue, book)));
+            if (mounted) setState(() {});
+          }, label: const Text('Начать тренировку')),
+        const SizedBox(height: 12),
+      ],
       Text('Разбор своей партии', style: AppTheme.big(18)),
       const SizedBox(height: 6),
       Text(c.hasMoves ? 'Выберите свой цвет. Stockfish проверит основную линию и сохранит задания на этом устройстве.'
@@ -212,6 +215,7 @@ class _CoachState extends State<CoachScreen> {
       ],
       if (note != null) Text(note!, style: AppTheme.body(15)),
       if (loaded) ExpansionTile(
+        key: const Key('coach-style'),
         title: Text('Мой стиль · ${c.style.count} решений', style: AppTheme.body(16, weight: FontWeight.w800)),
         children: [
           Text(c.style.summary, style: AppTheme.body(15)),
@@ -235,9 +239,6 @@ class _CoachState extends State<CoachScreen> {
         ],
       ),
       const SizedBox(height: 18),
-      OutlinedButton.icon(key: const Key('open-compass'), icon: const Icon(Icons.explore_outlined),
-          onPressed: busy ? null : () => CompassScreen.open(context,c),
-          label: const Text('Компас · дерево и поиск по цели')),
       Text('Что повторяется', style: AppTheme.big(18)),
       if (repeats.isEmpty)
         Text('Тема появится после двух разных позиций. Повторная загрузка одной партии не увеличивает счётчик.',
@@ -249,13 +250,6 @@ class _CoachState extends State<CoachScreen> {
       ]),
       const SizedBox(height: 14),
       if (queue.isNotEmpty) ...[
-        Text('Решено ${queue.where((x) => x.solved > 0).length} из ${queue.length}', style: AppTheme.body(16)),
-        FilledButton.icon(key: const Key('practice-start'), icon: const Icon(Icons.play_arrow),
-          onPressed: busy ? null : () async {
-            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Practice(queue, book)));
-            if (mounted) setState(() {});
-          }, label: const Text('Начать тренировку')),
-        const SizedBox(height: 12),
         Text('Сначала идут нерешённые позиции и частые темы. Сохраняются последние 200 позиций за оба цвета.',
             style: AppTheme.body(14, color: AppTheme.muted)),
         if (confirm) ...[
