@@ -42,6 +42,7 @@ class QueryIntent {
     final parts = <String>[];
     final seen = <int>{};
     for (final intent in intents) {
+      if (intent.weight == .25 && (intent.id==Intents.mate || intent.id==Intents.doubledPawns)) continue;
       final group = intent.alternative;
       if (group == null) {
         parts.add(intent.label);
@@ -502,7 +503,7 @@ abstract final class QueryIntentParser {
     'enemy_iso': r'изолированн\w* пешк\w* (?:у )?(?:противник\w*|соперник\w*|враг\w*)|(?:у )?соперник\w* изолированн\w* пешк\w*|enemy isolated pawn',
     'enemy_double': r'сдвоенн\w* пешк\w* у соперник\w*|enemy doubled pawns',
     'knight_v_bad': r'сильн\w* кон[ьяе]\w* против плох\w* слон\w*|good knight (?:vs\.?|against) (?:a )?bad bishop',
-    'knight_post': r'форпост\w* (?:для )?коня|knight outpost',
+    'knight_post': r'форпост\w* коня|knight outpost',
     'overload': r'перегру(?:з|ж)\w*(?: защитник\w*)?|overload\w*',
     'king_net': r'матов\w* сет\w*|mating net',
     'overprotect': r'сверхзащит\w*|избыточн\w* защит\w*|overprotection',
@@ -593,7 +594,14 @@ abstract final class QueryIntentParser {
     }
 
     for (final (id,m) in specific) {
-      add(QueryIntent(id,negated: negated(m.start)),m.start);
+      final avoid = negated(m.start);
+      add(QueryIntent(id,negated: avoid),m.start);
+      // A mating net may be a precursor to mate. A generic hint is
+      // optional and must not break negations or disjunctive searches.
+      if (!avoid && !RegExp(r' (?:или|либо|or) ').hasMatch(q)) {
+        if (id == 'king_net') add(const QueryIntent(Intents.mate,weight:.25),m.start);
+        if (id == 'enemy_double') add(const QueryIntent(Intents.doubledPawns,weight:.25),m.start);
+      }
     }
 
     // Sacrifices: the kind is the first piece word that follows.

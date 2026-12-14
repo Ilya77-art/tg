@@ -92,7 +92,7 @@ abstract final class Analogues {
   static List<Analogue> find(String fen, {String query = '', int limit = 6}) {
     final ref = _Signature(Chess.fromSetup(Setup.parseFen(fen)));
     if (ref.pos.isGameOver) return const [];
-    final intents = QueryIntentParser.parse(query);
+    final intents = QueryIntentParser.parse(query).where((i)=>i.weight>=.5).toList();
     if (intents.any((i) => _unscored.contains(i.id))) {
       throw const FormatException('Для фильтра по оценке нужен анализ движка. Выберите тему или структуру позиции.');
     }

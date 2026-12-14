@@ -33,7 +33,9 @@ class StrategyGoal {
   static bool routes(String raw) {
     final s=raw.toLowerCase().replaceAll('ё','е');
     if(RegExp(r'^план на 1[0-5] ход[а-я]*[?.!]*$').hasMatch(s)) return false;
-    return [_time,_loss,_place,_split,_prefer,_pressure,_simple,_hidden].any((r) => r.hasMatch(s)) ||
+    final placement=_place.hasMatch(s) && !RegExp(
+        r'сразу|сработает ли|почему|можно ли|если сейчас|зачем|что будет|проверь мой план|почему не').hasMatch(s);
+    return placement || [_time,_loss,_split,_prefer,_pressure,_simple,_hidden].any((r) => r.hasMatch(s)) ||
         RegExp(r'дерево (?:решений|планов|вариантов)|будущ[а-я]* позиц|стратегический компас|поиск по цели').hasMatch(s);
   }
 
@@ -87,7 +89,7 @@ class StrategyGoal {
     });
     final extra=[...g.preferred.where((i) => i.negated)];
     g.preferred.removeWhere((i) => i.negated);
-    g.requiredIdeas=[...QueryIntentParser.parse(q), ...extra];
+    g.requiredIdeas=[...QueryIntentParser.parse(q).where((i)=>i.weight>=.5), ...extra];
     if(g.future && !g.hasGoal) throw const FormatException('Какую позицию искать? Укажите фигуру и поле или тему из каталога.');
     return g;
   }
@@ -110,7 +112,8 @@ class StrategyGoal {
   GoalFit evaluate(ValidatedLine line, {required int cost, bool reserve=false}) {
     final pos=Chess.fromSetup(Setup.parseFen(line.endFen));
     final b=pos.board, side=Setup.parseFen(line.startFen).turn;
-    final wanted=reserve ? [...fallback,...requiredIdeas.where((q)=>q.negated)] : requiredIdeas;
+    final wanted=(reserve ? [...fallback,...requiredIdeas.where((q)=>q.negated)] : requiredIdeas)
+        .where((q)=>q.weight>=.5).toList();
     final missed=<String>[], met=<String>[];
     if (limitCp!=null && cost>limitCp!) missed.add('потеря выше лимита');
     final turn=(line.uci.length+1)~/2;
