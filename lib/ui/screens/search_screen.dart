@@ -13,6 +13,7 @@ import '../../core/matching/result_filters.dart';
 import '../../state/analysis_controller.dart';
 import '../../state/llm_registry.dart';
 import '../theme.dart';
+import '../widgets/desktop_host.dart';
 import 'coach_screen.dart';
 import 'strategy_screen.dart';
 import 'compass_screen.dart';
@@ -34,14 +35,25 @@ class SearchScreen extends StatefulWidget {
     if (term == null || !context.mounted) return;
     final c = context.read<AnalysisController>();
     if (!c.searching) c.setScope(SearchScope.engine);
+    final desk = DesktopHost.read(context);
+    if (desk != null) {
+      desk.present(DeskTool.search, SearchScreen(edit:true,initial:term));
+      return;
+    }
     await push(Navigator.of(context), c, edit: true, initial: term);
   }
 
   /// Show the query field even if there are results.
   final bool edit;
 
-  static Future<void> open(BuildContext context, {bool edit = false}) =>
-      push(Navigator.of(context), context.read<AnalysisController>(), edit: edit);
+  static Future<void> open(BuildContext context, {bool edit = false}) async {
+    final desk = DesktopHost.read(context);
+    if (desk != null) {
+      desk.present(DeskTool.search, SearchScreen(edit:edit));
+      return;
+    }
+    await push(Navigator.of(context), context.read<AnalysisController>(), edit: edit);
+  }
 
   /// [open] from a context that is going away (a closing sheet).
   static Future<void> push(NavigatorState navigator, AnalysisController c, {bool edit = false, String? initial}) {
@@ -142,13 +154,14 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AnalysisController>();
+    final desktop = DesktopHost.of(context) != null;
     final editing = _editing || (!c.showsResults && !c.searching);
     return Scaffold(
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
+            if (!desktop) Padding(
               padding: const EdgeInsets.fromLTRB(4, 4, 16, 4),
               child: Row(
                 children: [
@@ -172,7 +185,7 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
             // The chances stay in sight while searching and reading results.
-            if (c.engineOn || c.gameOver != null)
+            if (!desktop && (c.engineOn || c.gameOver != null))
               const Padding(
                 padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
                 child: ChancesRow(key: Key('search-chances'), compact: true),

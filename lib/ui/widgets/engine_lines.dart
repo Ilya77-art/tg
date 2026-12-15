@@ -27,7 +27,8 @@ import 'position_header.dart';
 /// long press freezes the lines so they can be read; a tap on the pause
 /// mark (or another long press) lets them move again.
 class EngineLines extends StatefulWidget {
-  const EngineLines({super.key});
+  const EngineLines({super.key, this.docked = false});
+  final bool docked;
 
   static const rowHeight = 46.0;
 
@@ -321,11 +322,11 @@ class _EngineLinesState extends State<EngineLines> {
 
     return Container(
       key: const Key('engine-panel'),
-      margin: const EdgeInsets.symmetric(horizontal: 12),
+      margin: widget.docked ? EdgeInsets.zero : const EdgeInsets.symmetric(horizontal: 12),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(color: EngineLines.tray, borderRadius: BorderRadius.circular(16)),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
+        mainAxisSize: widget.docked ? MainAxisSize.max : MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           header,

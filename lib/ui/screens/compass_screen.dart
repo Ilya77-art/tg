@@ -10,6 +10,7 @@ import '../../core/plans/strategy_goal.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
 import 'strategy_screen.dart';
 
@@ -20,7 +21,7 @@ class CompassScreen extends StatefulWidget {
   final String initial;
 
   static Future<void> open(BuildContext context, AnalysisController controller, [String query='']) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CompassScreen(controller,query)));
+      DesktopHost.open(context, DeskTool.plans, CompassScreen(controller,query));
 
   @override
   State<CompassScreen> createState()=>_CompassState();
@@ -130,6 +131,13 @@ class _CompassState extends State<CompassScreen> {
     shown=path.line;
     caption=title;
     ply=goal.future ? path.line.uci.length : 0;
+    if (DesktopHost.read(context)?.active == DeskTool.plans) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && shown==path.line && result!=null && DesktopHost.read(context)?.active==DeskTool.plans) {
+          c.previewStudy(path.line,ply);
+        }
+      });
+    }
   }
 
   void _selectLevel(PlanRisk risk) {
@@ -184,6 +192,24 @@ class _CompassState extends State<CompassScreen> {
   );
 
   Widget _replay(ValidatedLine line) {
+    if (DesktopHost.of(context)!=null) {
+      return ListenableBuilder(listenable:c, builder:(_,_) => Wrap(spacing:4,runSpacing:4,children:[
+        for (final (i,san) in line.san.indexed)
+          TextButton(
+            key:Key('plan-ply-$i'),
+            onPressed:() => c.previewStudy(line,i+1),
+            style:TextButton.styleFrom(
+              backgroundColor:identical(c.previewLine,line) && c.previewPly==i+1 ? AppTheme.blue:AppTheme.grey,
+              foregroundColor:identical(c.previewLine,line) && c.previewPly==i+1 ? Colors.white:AppTheme.ink,
+              minimumSize:const Size(32,32),tapTargetSize:MaterialTapTargetSize.shrinkWrap,
+              padding:const EdgeInsets.symmetric(horizontal:7),
+            ),
+            child:Text('${i==0 || !SanFormatter.moveLabel(line.startFen,i).endsWith("...") ? SanFormatter.moveLabel(line.startFen,i) : ""}$san',style:const TextStyle(fontSize:14)),
+          ),
+        TextButton.icon(onPressed:busy?null:()=>StrategyScreen.open(context,c,study:line),
+            icon:const Icon(Icons.map_outlined,size:16), label:const Text('На карту')),
+      ]));
+    }
     final size=math.min(394.0,MediaQuery.sizeOf(context).width-32);
     return Column(children:[
       _body('$caption · ${ply==0 ? "начало" : "${SanFormatter.moveLabel(fen,ply-1)} ${line.san[ply-1]}"}'),
@@ -347,13 +373,15 @@ class _CompassState extends State<CompassScreen> {
 
   @override
   Widget build(BuildContext context)=>Scaffold(
-    appBar:AppBar(
-      title:Text('Планы · Компас',style:AppTheme.big(18)),
+    appBar:DesktopHost.of(context)!=null && result==null ? null : AppBar(
+      toolbarHeight:DesktopHost.of(context)==null ? null : 42,
+      title:Text(DesktopHost.of(context)==null ? 'Планы · Компас' : 'Варианты',style:AppTheme.big(16)),
       actions:[
         if(result!=null)
           TextButton.icon(
             key:const Key('compass-reset'),
             onPressed:busy ? null : () {
+              if (identical(c.previewLine,shown)) c.closePreview();
               setState(() {
                 result=null;
                 parsed=null;
@@ -370,7 +398,7 @@ class _CompassState extends State<CompassScreen> {
     body:SafeArea(child:SingleChildScrollView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,6,16,32),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if(result==null) ...[
-          _body('Оставьте поле пустым для разбора позиции или укажите цель на 1–15 своих ходов.'),
+          _body('Укажите цель на 1–15 ходов или сразу подберите планы для позиции.'),
           const SizedBox(height:12),
           TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
             textInputAction:TextInputAction.search,onSubmitted:(_)=>_find(),
@@ -385,7 +413,10 @@ class _CompassState extends State<CompassScreen> {
               icon:const Icon(Icons.explore_outlined),label:const Text('Подобрать планы')),
         ] else if(field.text.isNotEmpty)
           TextButton.icon(key:const Key('compass-edit'),icon:const Icon(Icons.edit_outlined),
-            onPressed:busy ? null : ()=>setState(() {result=null;parsed=null;error=null;}),
+            onPressed:busy ? null : () {
+              if (identical(c.previewLine,shown)) c.closePreview();
+              setState(() {result=null;parsed=null;error=null;});
+            },
             label:Text(field.text,maxLines:2,overflow:TextOverflow.ellipsis)),
         if(busy) ...[
           const LinearProgressIndicator(),

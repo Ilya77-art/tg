@@ -14,6 +14,7 @@ import '../../core/review/training.dart';
 import '../../core/settings/kv_store.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
 
 class CoachScreen extends StatefulWidget {
@@ -24,8 +25,7 @@ class CoachScreen extends StatefulWidget {
 
   static Future<void> open(BuildContext context, {bool similar = false, String query = ''}) {
     final c = context.read<AnalysisController>();
-    return Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => CoachScreen(controller: c, similar: similar, query: query)));
+    return DesktopHost.open(context, DeskTool.coach, CoachScreen(controller:c, similar:similar, query:query));
   }
 
   @override
@@ -126,7 +126,7 @@ class _CoachState extends State<CoachScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Тренер', style: AppTheme.big(21))),
+    appBar: DesktopHost.of(context)!=null ? null : AppBar(title: Text('Тренер', style: AppTheme.big(21))),
     body: SafeArea(child: ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [

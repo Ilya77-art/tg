@@ -1,0 +1,590 @@
+part of 'analysis_screen.dart';
+
+/// Each document owns its move tree. A tab switch only changes the active
+/// cursor, so analysis never overwrites another game's variations.
+class _Document {
+  _Document(this.tree, this.cursor, this.name, [this.source]);
+  final GameTree tree;
+  MoveNode cursor;
+  final String name;
+  final BookGame? source;
+}
+
+class _DesktopWorkspace extends StatefulWidget {
+  const _DesktopWorkspace(this.controller);
+  final AnalysisController controller;
+
+  @override
+  State<_DesktopWorkspace> createState() => _DesktopWorkspaceState();
+}
+
+class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
+  late final c = widget.controller;
+  final docs = <_Document>[];
+  late _Document doc;
+  final pages = <DeskTool,Widget>{};
+  final keys = <DeskTool,Key>{};
+  final tabs = ScrollController();
+  final boardFocus = FocusNode();
+  DeskTool? active;
+  bool initialized = false, focusOnly = false, importing = false;
+  double boardRatio = .44, toolRatio = .295, engineRatio = .44;
+  DesktopBook? imported;
+  String? source;
+  int number = 1;
+
+  static const labels = {
+    DeskTool.plans:'Планы', DeskTool.search:'Поиск', DeskTool.book:'База',
+    DeskTool.study:'Стратегия', DeskTool.coach:'Тренер',
+  };
+  static const icons = {
+    DeskTool.plans:Icons.explore_outlined, DeskTool.search:Icons.search,
+    DeskTool.book:Icons.storage_outlined, DeskTool.study:Icons.map_outlined,
+    DeskTool.coach:Icons.school_outlined,
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    doc = _Document(c.tree,c.current,c.gameLabel ?? 'Партия 1');
+    docs.add(doc);
+    c.addListener(_changed);
+    _restoreLayout();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!initialized) {
+      initialized = true;
+      if (MediaQuery.sizeOf(context).width >= 1090) active = DeskTool.plans;
+    }
+  }
+
+  @override
+  void dispose() {
+    c.removeListener(_changed);
+    tabs.dispose();
+    boardFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _restoreLayout() async {
+    final store = c.session;
+    if (store == null) return;
+    try {
+      final values = (await store.getString('desktop.layout.v1'))?.split(',').map(int.parse).toList();
+      if (mounted && values!=null && values.length==3) {
+        setState(() {
+          boardRatio = values[0]/1000;
+          toolRatio = values[1]/1000;
+          engineRatio = values[2]/1000;
+        });
+      }
+    } catch (_) { /* use initial layout */ }
+  }
+
+  void _saveLayout() {
+    final data = [boardRatio,toolRatio,engineRatio].map((v)=>(v*1000).round()).join(',');
+    c.session?.setString('desktop.layout.v1',data).catchError((Object _) {});
+  }
+
+  void _changed() {
+    if (identical(doc.cursor,c.current) && identical(doc.tree,c.tree)) return;
+    if (!identical(doc.tree,c.tree)) {
+      doc = docs.where((d)=>identical(d.tree,c.tree)).firstOrNull ??
+          _Document(c.tree,c.current,c.gameLabel ?? 'Партия ${++number}');
+      if (!docs.contains(doc)) docs.add(doc);
+      _revealTab();
+    }
+    doc.cursor=c.current;
+    // Calculations belong to one board. Discard old tasks on any move.
+    for (final tool in [DeskTool.plans,DeskTool.study,DeskTool.coach]) {
+      pages.remove(tool);
+      keys.remove(tool);
+    }
+    if (active == DeskTool.study) active = DeskTool.plans;
+    setState(() {});
+  }
+
+  void _revealTab() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !tabs.hasClients) return;
+      final left = 188.0 * docs.indexOf(doc);
+      final pos = tabs.position;
+      final x = left < pos.pixels ? left :
+          math.max(pos.pixels, left + 188 - pos.viewportDimension);
+      tabs.jumpTo(x.clamp(0.0,pos.maxScrollExtent));
+    });
+  }
+
+  void _select(_Document d) {
+    boardFocus.requestFocus();
+    if (doc!=d) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      c.activateGame(d.tree,d.cursor);
+    }
+  }
+
+  Future<void> _closeTab(_Document d) async {
+    if (d.tree.root.children.isNotEmpty || d.tree.rootFen!=GameTree().rootFen) {
+      final ok=await showDialog<bool>(context:context,builder:(ctx)=>AlertDialog(
+        title:const Text('Закрыть партию?'),
+        content:Text('«${d.name}»\nНесохранённые изменения будут потеряны.'),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx,false),child:const Text('Отмена')),
+          TextButton(onPressed:()=>Navigator.pop(ctx,true),child:const Text('Закрыть')),
+        ],
+      ));
+      if(!mounted || ok!=true) return;
+    }
+    if(doc==d) {
+      if(docs.length==1) {
+        _new();
+      } else {
+        _select(docs[docs.indexOf(d)==0 ? 1 : docs.indexOf(d)-1]);
+      }
+    }
+    setState(()=>docs.remove(d));
+  }
+
+  void _new() {
+    final game=GameTree();
+    _select(_Document(game,game.root,'Партия ${number+1}'));
+  }
+
+  void _openHit(BookHit hit) {
+    final g=hit.game;
+    var target=docs.where((d)=>identical(d.source,g)).firstOrNull;
+    if(target==null) {
+      final tree=GameTree.fromPgn(g.tree.toPgn());
+      target=_Document(tree,tree.root,g.title,g);
+      docs.add(target);
+    }
+    // A promoted side variation may have changed the main line in this tab.
+    final node=target.tree.addLine(target.tree.root,g.moves.take(hit.ply).map((m)=>m.uci));
+    if (target==doc) {
+      if(c.previewLine!=null) c.closePreview();
+      c.goTo(node);
+    } else {
+      target.cursor=node;
+      _select(target);
+    }
+  }
+
+  static Future<DesktopBook> _parse(String text) => Isolate.run(()=>DesktopBook.parse(text));
+
+  Future<void> _openFile({bool asBook=false}) async {
+    if(importing) return;
+    setState(()=>importing=true);
+    try {
+      final file=await picker.openFile(acceptedTypeGroups:const [
+        picker.XTypeGroup(label:'Шахматные партии и позиции',extensions:['pgn','fen','txt']),
+      ]);
+      if(!mounted || file==null) return;
+      if(await file.length()>16*1024*1024) throw const FormatException('Для этого окна выберите файл до 16 МБ.');
+      final input=utf8.decode(await file.readAsBytes()).trim();
+      if(!mounted) return;
+      if(AnalysisController.looksLikeFen(input)) {
+        final error=c.loadFen(input.split('\n').first.trim());
+        if(error!=null) throw FormatException(error);
+        return;
+      }
+      final data=await _parse(input);
+      if(!mounted) return;
+      if(data.games.length==1 && !asBook && data.skipped==0) {
+        final g=data.games.single;
+        _openHit((game:g,ply:g.moves.length));
+      } else {
+        imported=data;
+        source=file.name;
+        _present(DeskTool.book,_book());
+      }
+    } catch(e) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(
+        e is FormatException ? e.message : 'Не удалось прочитать файл. Выберите PGN или FEN в UTF-8.')));
+    } finally {
+      if(mounted) setState(()=>importing=false);
+    }
+  }
+
+  DesktopBookPanel _book()=>DesktopBookPanel(
+    imported:imported,source:source,onImport:()=>_openFile(asBook:true),open:_openHit,
+  );
+
+  Widget _page(DeskTool tool)=>switch(tool) {
+    DeskTool.search=>const SearchScreen(),
+    DeskTool.plans=>CompassScreen(c,''),
+    DeskTool.book=>_book(),
+    DeskTool.study=>StrategyScreen(c),
+    DeskTool.coach=>CoachScreen(controller:c),
+  };
+
+  void _present(DeskTool tool,Widget panel) {
+    boardFocus.requestFocus();
+    setState(() {
+      focusOnly=false;
+      active=tool;
+      pages[tool]=panel;
+      keys[tool]=UniqueKey();
+    });
+  }
+
+  void _show(DeskTool? tool) {
+    boardFocus.requestFocus();
+    setState(() {
+      focusOnly=false;
+      active=tool;
+      if(tool!=null) pages.putIfAbsent(tool,()=>_page(tool));
+    });
+  }
+
+  void _step(int delta) {
+    boardFocus.requestFocus();
+    if(c.previewLine!=null) {
+      c.previewStep(delta);
+    } else if(delta<0) {
+      c.back();
+    } else {
+      c.forward();
+    }
+  }
+
+  void _end(bool last) {
+    final pv=c.previewLine;
+    if(pv!=null) {
+      c.previewGoTo(last?pv.san.length:0);
+    } else if(last) {
+      c.toEnd();
+    } else {
+      c.toStart();
+    }
+  }
+
+  void _escape() {
+    if(c.previewLine!=null) {
+      c.closePreview();
+    } else if(focusOnly) {
+      setState(()=>focusOnly=false);
+    } else {
+      _show(null);
+    }
+  }
+
+  void _help() => showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
+    title:const Text('Управление с клавиатуры'),
+    content:const SingleChildScrollView(child:Text(
+      '←  →   и колесо над доской     Ходы\nHome / End     Начало и конец\nEsc     Выйти из просмотра\n'
+      'F11     Развернуть доску\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
+      'Ctrl + O / S     Открыть / сохранить\nCtrl + F     Поиск\nCtrl + P     Планы\n'
+      'Ctrl + D     База партий\nCtrl + T     Тренер\nCtrl + B     Перевернуть доску\n\n'
+      'Правая кнопка на ходе открывает комментарий.\nПравая кнопка на доске рисует стрелку или круг.')),
+    actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Закрыть'))],
+  ));
+
+  Map<ShortcutActivator,VoidCallback> get _bindings => {
+    const SingleActivator(LogicalKeyboardKey.arrowLeft):()=>_step(-1),
+    const SingleActivator(LogicalKeyboardKey.arrowRight):()=>_step(1),
+    const SingleActivator(LogicalKeyboardKey.home):()=>_end(false),
+    const SingleActivator(LogicalKeyboardKey.end):()=>_end(true),
+    const SingleActivator(LogicalKeyboardKey.escape):_escape,
+    const SingleActivator(LogicalKeyboardKey.f11):()=>setState(()=>focusOnly=!focusOnly),
+    const SingleActivator(LogicalKeyboardKey.tab,control:true):()=>_select(docs[(docs.indexOf(doc)+1)%docs.length]),
+    const SingleActivator(LogicalKeyboardKey.keyN,control:true):_new,
+    const SingleActivator(LogicalKeyboardKey.keyO,control:true):_openFile,
+    const SingleActivator(LogicalKeyboardKey.keyS,control:true):()=>PositionInputSheet.saveFile(context),
+    const SingleActivator(LogicalKeyboardKey.keyF,control:true):()=>_present(DeskTool.search,const SearchScreen(edit:true)),
+    const SingleActivator(LogicalKeyboardKey.keyP,control:true):()=>_show(DeskTool.plans),
+    const SingleActivator(LogicalKeyboardKey.keyD,control:true):()=>_show(DeskTool.book),
+    const SingleActivator(LogicalKeyboardKey.keyT,control:true):()=>_show(DeskTool.coach),
+    const SingleActivator(LogicalKeyboardKey.keyB,control:true):c.flip,
+  };
+
+  Widget _action(String id,IconData icon,String hint,VoidCallback? run,
+      {String? label,bool selected=false,double size=34}) {
+    final color=selected?Colors.white:run==null?AppTheme.faint:AppTheme.ink;
+    return Tooltip(message:hint,waitDuration:const Duration(milliseconds:400),child:Material(
+      color:selected?AppTheme.blue:Colors.transparent,borderRadius:BorderRadius.circular(9),
+      child:InkWell(key:Key(id),onTap:run,borderRadius:BorderRadius.circular(9),
+        child:Container(height:size,padding:EdgeInsets.symmetric(horizontal:label==null?7:10),
+          child:Row(mainAxisSize:MainAxisSize.min,children:[
+            Icon(icon,color:color,size:18),
+            if(label!=null) ...[
+              const SizedBox(width:6),
+              Text(label,style:AppTheme.body(13,weight:FontWeight.w800,color:color)),
+            ],
+          ]))),
+    ));
+  }
+
+  Widget _toolbar(BuildContext host,double width) {
+    final labelsOn=width>=1050;
+    final large=width>=1300;
+    final moves=context.select<AnalysisController,bool>((a)=>a.hasMoves);
+    return Container(height:54,color:Colors.white,padding:const EdgeInsets.symmetric(horizontal:12),
+      child:Row(children:[
+        Container(width:32,height:32,alignment:Alignment.center,
+          decoration:BoxDecoration(color:AppTheme.blue,borderRadius:BorderRadius.circular(10)),
+          child:const Icon(Icons.explore_outlined,color:Colors.white,size:24)),
+        if(width>=910) ...[const SizedBox(width:8),Text('ChessLens',style:AppTheme.big(17))],
+        _divider(),
+        _action('desktop-open',Icons.folder_open,'Открыть файл · Ctrl+O',importing?null:_openFile,
+          label:large?'Открыть':null),
+        _action('desktop-save',Icons.save_outlined,'Сохранить · Ctrl+S',()=>PositionInputSheet.saveFile(host),
+          label:width>=1100 ? (moves?'Сохранить PGN':'Сохранить FEN'):null),
+        _action('desktop-paste',Icons.content_paste,'Вставить FEN или PGN',()=>PositionInputSheet.show(host)),
+        _divider(),
+        for(final tool in [DeskTool.book,DeskTool.search,DeskTool.plans,DeskTool.study,DeskTool.coach])
+          _action('desk-${tool.name}',icons[tool]!,labels[tool]!,
+            ()=>_show(active==tool && !focusOnly ? null : tool),
+            label:labelsOn || tool==DeskTool.plans || tool==DeskTool.search ? labels[tool]:null,
+            selected:active==tool && !focusOnly,size:36),
+        const Spacer(),
+        _action('open-tools',Icons.grid_view_outlined,'Все инструменты',()=>_MenuSheet.show(host)),
+        _action('desktop-keys',Icons.keyboard_outlined,'Горячие клавиши',_help),
+        _action('desktop-settings',Icons.settings_outlined,'Настройки',
+          ()=>Navigator.of(host).push(MaterialPageRoute<void>(builder:(_)=>const SettingsScreen()))),
+      ]));
+  }
+
+  Widget _divider()=>const SizedBox(height:24,child:VerticalDivider(width:20,color:AppTheme.line));
+
+  Widget _documents()=>Container(height:40,padding:const EdgeInsets.fromLTRB(12,4,10,0),
+    child:Row(children:[
+      Flexible(child:ListView.builder(
+        key:const Key('document-tabs'),controller:tabs,scrollDirection:Axis.horizontal,
+        shrinkWrap:true,itemCount:docs.length,itemExtent:188,
+        itemBuilder:(_,i) {
+          final d=docs[i], chosen=d==doc;
+          return Padding(padding:const EdgeInsets.only(right:4),
+            child:Material(color:chosen?AppTheme.surface:AppTheme.grey,borderRadius:BorderRadius.circular(9),
+              child:InkWell(key:Key('game-tab-$i'),onTap:()=>_select(d),borderRadius:BorderRadius.circular(9),
+                child:Row(children:[
+                  const SizedBox(width:10),Icon(Icons.article_outlined,size:16,color:chosen?AppTheme.blue:AppTheme.muted),
+                  const SizedBox(width:7),
+                  Expanded(child:Tooltip(message:d.name,child:Text(d.name,overflow:TextOverflow.ellipsis,
+                    style:AppTheme.body(13,weight:FontWeight.w800,color:chosen?AppTheme.blue:AppTheme.muted)))),
+                  _action('close-game-$i',Icons.close,'Закрыть партию',()=>_closeTab(d),size:30),
+                ]))));
+        })),
+      _action('new-game',Icons.add,'Новая партия · Ctrl+N',_new),
+      const SizedBox(width:8),
+      if(MediaQuery.sizeOf(context).width>=1000)
+        Expanded(child:Text(c.gameLabel ?? '',style:AppTheme.body(12,color:AppTheme.muted),
+          overflow:TextOverflow.ellipsis,textAlign:TextAlign.end)),
+      _action('reset-layout',Icons.dashboard_outlined,'Вернуть исходную раскладку',(){
+        setState(() {
+          boardRatio=.44; toolRatio=.295; engineRatio=.44; focusOnly=false;
+        });
+        _show(MediaQuery.sizeOf(context).width>=1090 ? DeskTool.plans : null);
+        _saveLayout();
+      }),
+    ]));
+
+  Widget _grip(String id,bool vertical,ValueChanged<double> move) => MouseRegion(
+    cursor:vertical?SystemMouseCursors.resizeColumn:SystemMouseCursors.resizeRow,
+    child:GestureDetector(
+      key:Key(id),behavior:HitTestBehavior.opaque,
+      onHorizontalDragUpdate:vertical?(e)=>move(e.delta.dx):null,
+      onHorizontalDragEnd:vertical?(_)=>_saveLayout():null,
+      onVerticalDragUpdate:vertical?null:(e)=>move(e.delta.dy),
+      onVerticalDragEnd:vertical?null:(_)=>_saveLayout(),
+      child:SizedBox(width:vertical?12:null,height:vertical?null:12,
+        child:Center(child:Container(
+          width:vertical?3:34,height:vertical?34:3,
+          decoration:BoxDecoration(color:const Color(0xFFC9CEDC),borderRadius:BorderRadius.circular(4)),
+        ))),
+    ),
+  );
+
+  Widget _board() => Consumer<AnalysisController>(builder:(context,a,_) {
+    final pv=a.previewLine;
+    final back=pv==null?a.canBack:a.previewPly>0;
+    final forward=pv==null?a.canForward:a.previewPly<pv.san.length;
+    final opening=a.opening;
+    final turn=a.boardFen.split(' ')[1]=='w';
+    final last=a.current;
+    final title=pv!=null?'Просмотр варианта':opening?.title ?? (last.isRoot?'Исходная позиция':'Разбор партии');
+    final caption=pv!=null?'${a.previewPly} / ${pv.san.length}' :
+        last.isRoot?'Начало':'${SanFormatter.moveLabel(a.rootFen,last.ply-1)} ${last.san}';
+    return Material(color:Colors.white,borderRadius:BorderRadius.circular(16),clipBehavior:Clip.antiAlias,
+      child:LayoutBuilder(builder:(_,box) {
+        final short=box.maxHeight<500;
+        final room=box.maxHeight-(short?86:104)-(pv==null?0:80);
+        final length=math.max(100.0,math.min(box.maxWidth-54,room));
+        return Column(children:[
+          SizedBox(height:short?38:46,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12),
+            child:Row(children:[
+              if(pv==null && opening!=null) ...[
+                Text(opening.eco,style:AppTheme.big(13,color:AppTheme.blue)),const SizedBox(width:6),
+              ],
+              Expanded(child:Text(title,maxLines:1,overflow:TextOverflow.ellipsis,style:AppTheme.big(14))),
+              if(pv!=null)
+                _action('desk-return',Icons.close,'Вернуться в партию · Esc',a.closePreview)
+              else _action('flip-board',Icons.swap_vert,'Перевернуть · Ctrl+B',a.flip),
+              _action('board-focus',focusOnly?Icons.fullscreen_exit:Icons.fullscreen,'Только доска · F11',
+                ()=>setState(()=>focusOnly=!focusOnly)),
+            ]))),
+          Expanded(child:Center(child:Listener(
+            onPointerDown:(_)=>boardFocus.requestFocus(),
+            onPointerSignal:(e) {
+              if(e is PointerScrollEvent && e.scrollDelta.dy!=0) _step(e.scrollDelta.dy.sign.toInt());
+            },
+            child:Padding(padding:const EdgeInsets.only(left:12),child:_BoardWithEval(size:length)),
+          ))),
+          if(pv!=null) const PreviewStrip(),
+          SizedBox(height:short?44:54,child:Padding(padding:const EdgeInsets.symmetric(horizontal:7),
+            child:Row(children:[
+              _action('nav-start',Icons.first_page,'К началу · Home',back ? ()=>_end(false):null),
+              _action('nav-back',Icons.chevron_left,'Назад · ←',back ? ()=>_step(-1):null),
+              Expanded(child:Center(child:FittedBox(fit:BoxFit.scaleDown,child:Row(children:[
+                Container(width:13,height:13,decoration:BoxDecoration(shape:BoxShape.circle,
+                  border:Border.all(width:1.5,color:AppTheme.ink),color:turn?Colors.white:AppTheme.ink)),
+                const SizedBox(width:7),
+                Text(a.gameOver?.text ?? (turn?'Ход белых':'Ход чёрных'),style:AppTheme.body(13,weight:FontWeight.w800)),
+                const SizedBox(width:10),
+                Text(caption,style:AppTheme.body(13,color:AppTheme.blue,weight:FontWeight.w800)),
+              ])))),
+              _action('nav-forward',Icons.chevron_right,'Вперёд · →',forward ? ()=>_step(1):null),
+              _action('nav-end',Icons.last_page,'В конец · End',forward ? ()=>_end(true):null),
+            ]))),
+        ]);
+      }));
+  });
+
+  Widget _notation()=>Consumer<AnalysisController>(builder:(context,a,_) {
+    final node=a.current;
+    final count=a.tree.mainline().length;
+    final review=a.review;
+    final accuracy=review?.accuracy;
+    final status=review!=null && review.complete && accuracy!=null && accuracy.$1!=null && accuracy.$2!=null
+        ? 'Точность ${accuracy.$1!.round()} / ${accuracy.$2!.round()} %'
+        : '${(count+1)~/2} ход.';
+    return Material(key:const Key('game-panel'),color:Colors.white,borderRadius:BorderRadius.circular(16),
+      clipBehavior:Clip.antiAlias,child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        SizedBox(height:40,child:Padding(padding:const EdgeInsets.symmetric(horizontal:12),
+          child:Row(children:[
+            const Icon(Icons.format_list_numbered,size:18,color:AppTheme.blue),const SizedBox(width:7),
+            Text('Партия',style:AppTheme.big(14)),const Spacer(),
+            Flexible(flex:5,child:Text(status,maxLines:1,overflow:TextOverflow.ellipsis,
+              style:AppTheme.body(12,color:AppTheme.muted,weight:FontWeight.w700))),
+            if(a.undoLabel!=null) _action('undo-game',Icons.undo,'Отменить действие',a.undo),
+          ]))),
+        if(a.engineOn || (review?.done ?? 0)>0) const EvalGraph(height:38),
+        Expanded(child:a.hasMoves
+            ? const SingleChildScrollView(key:Key('notation'),child:MoveTreeView())
+            : Center(child:Padding(padding:const EdgeInsets.symmetric(horizontal:18),
+              child:Text('Сделайте ход или откройте партию',textAlign:TextAlign.center,
+                style:AppTheme.body(14,color:AppTheme.muted))))),
+        const Divider(height:1),
+        Padding(padding:const EdgeInsets.fromLTRB(7,3,7,3),child:Row(children:[
+          for(final nag in Nag.all)
+            Expanded(child:Tooltip(message:const {1:'Хороший ход',2:'Ошибка',3:'Отличный ход',4:'Зевок',5:'Интересный ход',6:'Сомнительный ход'}[nag]!,
+              child:InkWell(key:Key('desk-nag-$nag'),onTap:node.isRoot?null:()=>a.setNag(node,node.assessment==nag?null:nag),
+                child:Container(height:32,alignment:Alignment.center,decoration:BoxDecoration(
+                  color:node.assessment==nag?AppTheme.grey:null,borderRadius:BorderRadius.circular(7)),
+                  child:Text(Nag.symbol(nag),style:AppTheme.body(16,color:node.isRoot?AppTheme.faint:AppTheme.nagColor(nag),
+                    weight:FontWeight.w800)))))),
+          _divider(),
+          _action('desk-comment',Icons.edit_note,'Комментарий и варианты',
+            node.isRoot?null:()=>NodeActionsSheet.show(context,node)),
+          _action('desk-promote',Icons.vertical_align_top,'Сделать главным',
+            node.isMainline?null:()=>a.promote(node)),
+        ])),
+      ]));
+  });
+
+  Widget _analysis() => LayoutBuilder(builder:(_,box) {
+    final h=box.maxHeight;
+    final engine=(h*engineRatio).clamp(114.0,h-166.0);
+    return Column(children:[
+      Expanded(child:_notation()),
+      _grip('resize-engine',false,(d)=>setState(()=>engineRatio=((engine-d)/h).clamp(.22,.68))),
+      SizedBox(height:engine,child:Column(children:[
+        if(engine>=146) ...[const ChancesRow(compact:true),const SizedBox(height:6)],
+        const Expanded(child:EngineLines(docked:true)),
+      ])),
+    ]);
+  });
+
+  Widget _dock()=>LayoutBuilder(builder:(host,box) {
+    final current=active ?? DeskTool.plans;
+    if(active!=null) pages.putIfAbsent(current,()=>_page(current));
+    return Material(color:Colors.white,clipBehavior:Clip.antiAlias,borderRadius:BorderRadius.circular(16),
+      child:Column(children:[
+        Padding(padding:const EdgeInsets.fromLTRB(13,4,6,4),child:Row(children:[
+          Icon(icons[current],color:AppTheme.blue,size:19),const SizedBox(width:8),
+          Expanded(child:Text(switch (current) {
+            DeskTool.plans=>'Планы · Компас',
+            DeskTool.book=>'База партий',
+            DeskTool.search=>'Поиск идей',
+            _=>labels[current]!,
+          },maxLines:1,overflow:TextOverflow.ellipsis,style:AppTheme.big(15))),
+          _action('desk-close',Icons.close,'Скрыть панель',()=>_show(null)),
+        ])),
+        const Divider(height:1),
+        Expanded(child:MediaQuery(
+          data:MediaQuery.of(host).copyWith(size:Size(box.maxWidth,box.maxHeight-43)),
+          child:Theme(data:Theme.of(host).copyWith(
+            visualDensity:VisualDensity.compact,
+            scaffoldBackgroundColor:const Color(0xFFFAFBFE),
+            inputDecorationTheme:Theme.of(host).inputDecorationTheme.copyWith(
+              contentPadding:const EdgeInsets.symmetric(horizontal:14,vertical:14),
+              enabledBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:AppTheme.line)),
+              focusedBorder:OutlineInputBorder(borderRadius:BorderRadius.circular(12),borderSide:const BorderSide(color:AppTheme.blue,width:1.5)),
+            ),
+          ),child:HeroMode(enabled:false,child:Stack(fit:StackFit.expand,children:[
+            for(final e in pages.entries)
+              Offstage(key:ValueKey(e.key),offstage:e.key!=active,
+                child:TickerMode(enabled:e.key==active,child:ExcludeFocus(excluding:e.key!=active,
+                  child:PrimaryScrollController.none(child:KeyedSubtree(key:keys[e.key],child:e.value))))),
+          ]))),
+        )),
+      ]));
+  });
+
+  Widget _layout(BuildContext host,BoxConstraints box) {
+    final w=box.maxWidth;
+    final triple=w>=1060;
+    final dock=active!=null && !focusOnly;
+    final analysis=!focusOnly && (!dock || triple);
+    final toolsWidth=triple && dock?(w*toolRatio).clamp(340.0,w*.37):0.0;
+    final maxBoard=w-(triple && dock ? toolsWidth+330 : dock?352:320);
+    final board=(w*(dock && triple?boardRatio:boardRatio+.065)).clamp(300.0,maxBoard);
+    // Keep all panes mounted while resizing and hiding so text, selected
+    // lines, scroll positions and the user's draft survive layout changes.
+    return Row(children:[
+      SizedBox(width:focusOnly?w:board,child:_board()),
+      if(!focusOnly)
+        _grip('resize-board',true,(dx)=>setState((){
+          boardRatio=((board+dx)/w-(dock && triple?0:.065)).clamp(.27,.65);
+        })),
+      Expanded(child:Stack(fit:StackFit.expand,children:[
+        if(analysis) Positioned.fill(right:triple && dock?toolsWidth+12:0,child:_analysis()),
+        if(triple && dock) Positioned(right:toolsWidth,width:12,top:0,bottom:0,
+          child:_grip('resize-tools',true,(dx)=>setState(()=>toolRatio=((toolsWidth-dx)/w).clamp(.22,.37)))),
+        Positioned.fill(key:const Key('fixed-panel'),left:triple && dock?w-board-12-toolsWidth:0,
+          child:Offstage(offstage:!dock,child:OverflowBox(
+            alignment:Alignment.topLeft,
+            minWidth:dock?null:360,maxWidth:dock?null:360,
+            child:_dock(),
+          ))),
+      ])),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final width=MediaQuery.sizeOf(context).width;
+    return DesktopHost(present:_present,active:focusOnly?null:active,close:()=>_show(null),
+      child:CallbackShortcuts(bindings:_bindings,child:Focus(focusNode:boardFocus,autofocus:true,
+        child:Scaffold(resizeToAvoidBottomInset:false,body:SafeArea(child:Builder(builder:(host)=>
+          Column(children:[
+            if(!focusOnly) _toolbar(host,width),
+            if(importing) const LinearProgressIndicator(minHeight:2),
+            if(!focusOnly) _documents(),
+            Expanded(key:const Key('work-area'),child:Padding(padding:const EdgeInsets.fromLTRB(12,9,12,12),
+              child:LayoutBuilder(builder:_layout))),
+          ])))))));
+  }
+}

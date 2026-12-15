@@ -276,11 +276,11 @@ void main() {
     );
   });
 
-  testWidgets('screens', (tester) async {
+  Future<void> screens(WidgetTester tester, {bool desktop = false}) async {
     await tester.runAsync(_loadFonts);
     final view = tester.view;
-    view.physicalSize = const Size(412 * 2, 915 * 2);
-    view.devicePixelRatio = 2;
+    view.physicalSize = desktop ? const Size(1440,860) : const Size(412 * 2, 915 * 2);
+    view.devicePixelRatio = desktop ? 1 : 2;
     addTearDown(view.reset);
 
     final settings = AppSettings(store: MemoryKvStore(), cores: 4);
@@ -354,6 +354,22 @@ void main() {
     }
 
     final navDir = Platform.environment['NAVIGATION_DIR'];
+    if (desktop) {
+      expect(find.byKey(const Key('resize-tools')),findsOneWidget);
+      await _capture(tester,boundary,navDir,'desktop');
+      await tester.tap(find.byKey(const Key('desk-book')));
+      await frames(6);
+      await tester.tap(find.byKey(const Key('book-exact')));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(seconds:2)));
+      await frames(8);
+      await _capture(tester,boundary,navDir,'games');
+      await tester.tap(find.byKey(const Key('desk-search')));
+      await frames(8);
+      await _capture(tester,boundary,navDir,'workspace-search');
+      expect(tester.takeException(),isNull);
+      controller.dispose();
+      return;
+    }
     if (navDir != null) {
       await _capture(tester, boundary, navDir, 'board');
       for (final (button, page) in [('open-tools', 'tools'), ('open-compass', 'plans')]) {
@@ -510,5 +526,9 @@ void main() {
     await shot('plan_board');
     expect(tester.takeException(), isNull);
     controller.dispose();
-  });
+  }
+
+  testWidgets('screens',(tester)=>screens(tester));
+  testWidgets('Windows workspace',(tester)=>screens(tester,desktop:true),
+      variant:TargetPlatformVariant.only(TargetPlatform.windows));
 }

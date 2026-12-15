@@ -330,7 +330,11 @@ class _MoveTokenState extends State<_MoveToken> {
     final number = widget.number;
     final move = InkWell(
       borderRadius: BorderRadius.circular(9),
-      onTap: () => c.goTo(n),
+      onTap: () {
+        if (c.previewLine!=null) c.closePreview();
+        c.goTo(n);
+      },
+      onSecondaryTap: () => NodeActionsSheet.show(context,n),
       onLongPress: () => NodeActionsSheet.show(context, n),
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: current ? 7 : 3, vertical: 2),

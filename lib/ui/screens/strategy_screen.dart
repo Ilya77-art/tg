@@ -10,6 +10,7 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/plans/strategy_lab.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/desktop_host.dart';
 import 'compass_screen.dart';
 import '../widgets/board_view.dart';
 
@@ -29,8 +30,8 @@ class StrategyScreen extends StatefulWidget {
 
   static Future<void> open(BuildContext context, AnalysisController c,
       {int? index, ValidatedLine? study, StudyTab tab = StudyTab.plan, String query = ''}) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => StrategyScreen(c, index: index, study: study, initial: study==null ? tab : StudyTab.chat, query: query)));
+      DesktopHost.open(context, DeskTool.study,
+          StrategyScreen(c, index: index, study: study, initial: study==null ? tab : StudyTab.chat, query: query));
 
   @override
   State<StrategyScreen> createState() => _StrategyState();
@@ -406,7 +407,7 @@ class _StrategyState extends State<StrategyScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text('Стратегия', style: AppTheme.big(20))),
+    appBar: DesktopHost.of(context)!=null ? null : AppBar(title: Text('Стратегия', style: AppTheme.big(20))),
     body: SafeArea(child: SingleChildScrollView(controller: scroll, padding: const EdgeInsets.fromLTRB(16, 2, 16, 30),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Wrap(spacing: 6, children: [
@@ -414,7 +415,7 @@ class _StrategyState extends State<StrategyScreen> {
               ChoiceChip(key: Key('study-${t.name}'), selected: tab == t, label: Text(t.label),
                 showCheckmark: false, onSelected: busy ? null : (_) => _switch(t)),
           ]),
-          if (tab == StudyTab.plan)
+          if (tab == StudyTab.plan && DesktopHost.of(context)==null)
             OutlinedButton(onPressed: busy?null:()=>CompassScreen.open(context,c),
                 child: const Text('Компас · дерево и поиск по цели')),
           if (busy) ...[

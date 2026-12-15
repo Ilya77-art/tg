@@ -256,6 +256,61 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('Windows shortcuts keep the board docked and preserve annotated game tabs', (tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final c=h.controller;
+    expect(c.loadPgn('1. e4 e5 2. Nf3 *'),isNull);
+    c.back();
+    await settle(tester);
+    Future<void> tap(String id) async {
+      final item=find.byKey(Key(id));
+      expect(item.hitTestable(),findsOneWidget,reason:id);
+      await tester.tap(item);
+      await settle(tester);
+    }
+    await tap('desk-nag-3');
+    expect(c.current.assessment,3);
+    await tap('new-game');
+    expect(c.hasMoves,isFalse);
+    await tap('game-tab-1');
+    expect(c.current.san,'e5');
+    expect(c.current.assessment,3);
+    await tap('desk-search');
+    expect(find.byKey(const Key('query-field')),findsOneWidget);
+    expect(find.byKey(const Key('main-board')),findsOneWidget);
+    await tester.enterText(find.byKey(const Key('query-field')),'форпост');
+    await tap('desk-plans');
+    await tap('desk-search');
+    expect(find.text('форпост'),findsOneWidget);
+    final game=find.byKey(const Key('game-panel'));
+    final w=tester.getSize(game).width;
+    await tester.drag(find.byKey(const Key('resize-tools')),const Offset(-70,0));
+    await settle(tester);
+    expect(tester.getSize(game).width,lessThan(w));
+    await tap('desk-close');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f11);
+    await settle(tester);
+    expect(game,findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(game,findsOneWidget);
+    for(final size in [const Size(754,520),const Size(1024,640),const Size(1100,660),const Size(1920,1080)]) {
+      tester.view.physicalSize=size;
+      await settle(tester);
+      await tap('desk-plans');
+      expect(find.byKey(const Key('compass-query')),findsOneWidget);
+      await tap('desk-close');
+      expect(tester.takeException(),isNull,reason:'$size');
+    }
+    expect(c.current.san,'e5');
+  }, variant:TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('quick access runs a plan in two taps, switches views and keeps the board', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());

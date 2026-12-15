@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -156,6 +157,14 @@ class _BoardViewState extends State<BoardView> {
     final sq = _downSquare;
     _swipeAllowed = sq != null && !_movableAt(sq);
     _longPress?.cancel();
+    if (sq != null && e.buttons == kSecondaryMouseButton) {
+      setState(() {
+        _drawing = true;
+        _drawDest = sq;
+      });
+      _sync();
+      return;
+    }
     if (sq != null) {
       _longPress = Timer(const Duration(milliseconds: 380), () {
         if (!mounted || _down == null) return;

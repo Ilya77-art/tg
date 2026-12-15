@@ -12,6 +12,7 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'desktop_host.dart';
 import '../screens/strategy_screen.dart';
 import 'board_view.dart';
 import 'match_detail_sheet.dart';
@@ -177,6 +178,10 @@ void _openOnBoard(
   ({String tag, String fen, String? lastMove, String? arrow}) hero,
   void Function() open,
 ) {
+  if (DesktopHost.read(context)!=null) {
+    open();
+    return;
+  }
   BoardHero.current.value = hero;
   open();
   final nav = Navigator.of(context);

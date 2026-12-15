@@ -6,6 +6,7 @@ import '../../core/chess/line_validator.dart';
 import '../../state/analysis_controller.dart';
 import '../screens/search_screen.dart';
 import '../theme.dart';
+import 'desktop_host.dart';
 
 /// Long-press menu of a move in the tree: glyph, comment, promote, delete.
 class NodeActionsSheet extends StatefulWidget {
@@ -15,6 +16,15 @@ class NodeActionsSheet extends StatefulWidget {
 
   static Future<void> show(BuildContext context, MoveNode node) {
     final c = context.read<AnalysisController>();
+    if (DesktopHost.read(context)!=null) {
+      return showDialog<void>(
+        context:context,
+        builder:(_) => Dialog(child:SizedBox(width:434,child:SingleChildScrollView(
+          padding:const EdgeInsets.only(top:16),
+          child:ChangeNotifierProvider.value(value:c,child:NodeActionsSheet(node:node)),
+        ))),
+      );
+    }
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,

@@ -1,4 +1,9 @@
 import 'dart:math' as math;
+import 'dart:isolate';
+import 'dart:convert';
+
+import 'package:file_selector/file_selector.dart' as picker;
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
@@ -6,6 +11,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/analysis_controller.dart';
+import '../../core/chess/desktop_book.dart';
+import '../../core/chess/game_tree.dart';
+import '../../core/chess/line_validator.dart';
+import '../widgets/desktop_host.dart';
+import '../widgets/desktop_book_panel.dart';
+import '../widgets/eval_graph.dart';
+import '../widgets/node_actions_sheet.dart';
 import '../theme.dart';
 import '../widgets/board_view.dart';
 import '../widgets/engine_lines.dart';
@@ -21,6 +33,8 @@ import 'coach_screen.dart';
 import 'compass_screen.dart';
 import 'strategy_screen.dart';
 import 'settings_screen.dart';
+
+part 'desktop_workspace.dart';
 
 /// The board screen: what the position is about, the board with the
 /// evaluation bar, Stockfish's lines and the game in two separate panels,
@@ -73,8 +87,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.read<AnalysisController>();
+    if (defaultTargetPlatform == TargetPlatform.windows) return _DesktopWorkspace(c);
     final previewing = context.select<AnalysisController, bool>((c) => c.previewLine != null);
-    final screen = PopScope(
+    return PopScope(
       canPop: !previewing,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && c.previewLine != null) c.closePreview();
@@ -98,8 +113,6 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                       child: Column(
                         children: [
                           const SizedBox(height: 8),
-                          if (defaultTargetPlatform == TargetPlatform.windows && box.maxHeight >= 490)
-                            const _DesktopFiles(),
                           PositionHeader(compact: box.maxHeight < 520, onMenu: () => _MenuSheet.show(context)),
                           const PreviewStrip(),
                           Expanded(child: _content()),
@@ -116,14 +129,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               final headerHeight = compact ? 92.0 : 100.0;
               final size = math.min(
                 box.maxWidth - _BoardWithEval.chrome,
-                math.max(120.0, box.maxHeight - headerHeight - _BottomBar.height - _minContent -
-                    (defaultTargetPlatform == TargetPlatform.windows && box.maxHeight >= 610 ? 48 : 0)),
+                math.max(120.0, box.maxHeight - headerHeight - _BottomBar.height - _minContent),
               );
               return Column(
                 children: [
                   const SizedBox(height: 4),
-                  if (defaultTargetPlatform == TargetPlatform.windows && box.maxHeight >= 610)
-                    const _DesktopFiles(),
                   PositionHeader(compact: compact, onMenu: () => _MenuSheet.show(context)),
                   _BoardWithEval(size: size),
                   const PreviewStrip(),
@@ -135,24 +145,6 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           ),
         ),
       ),
-    );
-    if (defaultTargetPlatform != TargetPlatform.windows) return screen;
-    final line = c.previewLine;
-    return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.arrowLeft): () => line == null ? c.back() : c.previewStep(-1),
-        const SingleActivator(LogicalKeyboardKey.arrowRight): () => line == null ? c.forward() : c.previewStep(1),
-        const SingleActivator(LogicalKeyboardKey.home): () => line == null ? c.toStart() : c.previewGoTo(0),
-        const SingleActivator(LogicalKeyboardKey.end): () => line == null ? c.toEnd() : c.previewGoTo(line.san.length),
-        const SingleActivator(LogicalKeyboardKey.keyO, control: true): () => PositionInputSheet.openFile(context),
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): () => PositionInputSheet.saveFile(context),
-        const SingleActivator(LogicalKeyboardKey.keyF, control: true): () => SearchScreen.open(context, edit: true),
-        const SingleActivator(LogicalKeyboardKey.keyP, control: true): () => CompassScreen.open(context, c),
-        const SingleActivator(LogicalKeyboardKey.keyT, control: true): () => CoachScreen.open(context),
-        const SingleActivator(LogicalKeyboardKey.keyB, control: true): c.flip,
-        if (line != null) const SingleActivator(LogicalKeyboardKey.escape): () => c.closePreview(),
-      },
-      child: Focus(autofocus: true, child: screen),
     );
   }
 
@@ -181,48 +173,6 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         );
       },
     );
-  }
-}
-
-class _DesktopFiles extends StatelessWidget {
-  const _DesktopFiles();
-
-  @override
-  Widget build(BuildContext context) {
-    final hasMoves = context.select<AnalysisController, bool>((c) => c.hasMoves);
-    return SizedBox(height: 48, child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(children: [
-        Expanded(child: TextButton.icon(
-          key: const Key('desktop-open'),
-          onPressed: () => PositionInputSheet.openFile(context),
-          icon: const Icon(Icons.folder_open, size: 19),
-          label: const FittedBox(fit: BoxFit.scaleDown, child: Text('Открыть файл')),
-        )),
-        Expanded(child: TextButton.icon(
-          key: const Key('desktop-save'),
-          onPressed: () => PositionInputSheet.saveFile(context),
-          icon: const Icon(Icons.save_outlined, size: 19),
-          label: FittedBox(fit: BoxFit.scaleDown, child: Text(hasMoves ? 'Сохранить PGN' : 'Сохранить FEN')),
-        )),
-        IconButton(
-          tooltip: 'Горячие клавиши',
-          icon: const Icon(Icons.keyboard_outlined),
-          onPressed: () => showDialog<void>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Горячие клавиши'),
-              content: const SingleChildScrollView(child: Text(
-                '←  →     Листать ходы\nHome / End     Начало и конец линии\nEsc     Закрыть просмотр\n\n'
-                'Ctrl + O     Открыть PGN или FEN\nCtrl + S     Сохранить партию или позицию\n'
-                'Ctrl + F     Поиск\nCtrl + P     Планы\nCtrl + T     Тренер\nCtrl + B     Перевернуть доску',
-              )),
-              actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Закрыть'))],
-            ),
-          ),
-        ),
-      ]),
-    ));
   }
 }
 
@@ -380,7 +330,7 @@ class _MenuSheet extends StatelessWidget {
 
   static Future<void> show(BuildContext context) async {
     final c = context.read<AnalysisController>();
-    final id = await showModalBottomSheet<String>(
+    final id = DesktopHost.read(context)!=null ? await showDialog<String>(context:context, builder:(_)=> const Dialog(child:SizedBox(width:600,child:_MenuSheet()))) : await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,

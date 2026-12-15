@@ -607,6 +607,20 @@ class AnalysisController extends ChangeNotifier {
     _onPositionChanged();
   }
 
+  /// Switch between in-memory desktop documents without flattening the
+  /// variation path, comments, or changes made in other tabs.
+  void activateGame(GameTree game, MoveNode cursor) {
+    assert(identical(game.pathTo(cursor).firstOrNull?.parent ?? cursor, game.root));
+    _scanToken?.cancel();
+    _undo = null;
+    _played = null;
+    _moments = null;
+    _gameQuery = null;
+    _tree = game;
+    _node = cursor;
+    _onPositionChanged();
+  }
+
   /// The whole game with variations and comments.
   String get pgn => _tree.toPgn();
 
@@ -614,6 +628,7 @@ class AnalysisController extends ChangeNotifier {
   String get mainlineMoves => SanFormatter.format(rootFen, [for (final n in _tree.mainline()) n.san]);
 
   void _onPositionChanged() {
+    _practiceToken?.cancel();
     _searchToken?.cancel();
     _searchToken = null;
     if (_scope != SearchScope.game || _moments == null) {
@@ -2319,6 +2334,14 @@ class AnalysisController extends ChangeNotifier {
     final line = _findLine(lineId);
     if (line == null) return;
     _preview = (lineId: lineId, line: line);
+    _previewPly = ply.clamp(0, line.san.length);
+    notifyListeners();
+  }
+
+  void previewStudy(ValidatedLine line, int ply) {
+    if (line.startFen != fen || line.san.isEmpty) return;
+    _stopAutoplay();
+    _preview = (lineId: null, line: line);
     _previewPly = ply.clamp(0, line.san.length);
     notifyListeners();
   }

@@ -29,6 +29,7 @@ jobs:
           export FLUTTER_ROOT="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
           NAVIGATION_DIR=build/navigation flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: ChessLens-navigation
           path: build/navigation/*.png
