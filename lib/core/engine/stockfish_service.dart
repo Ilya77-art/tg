@@ -75,6 +75,12 @@ class StockfishService {
     }
     _sub ??= _transport.output.listen(
       _onLine,
+      onError: (Object error) {
+        _handshakeDone = false;
+        final failure = EngineException('Прервалась связь со Stockfish. $error');
+        _active?.fail(failure);
+        if (!_lines.isClosed && _waiting) _lines.addError(failure);
+      },
       onDone: () {
         _handshakeDone = false;
         _active?.fail(const EngineException('Stockfish неожиданно завершился'));
@@ -98,11 +104,17 @@ class StockfishService {
     _active?.handle(line);
   }
 
-  Future<String> _waitFor(bool Function(String) test, Duration timeout) {
-    return _lines.stream.firstWhere(test).timeout(
-          timeout,
-          onTimeout: () => throw const EngineException('Stockfish не отвечает'),
-        );
+  bool _waiting = false;
+  Future<String> _waitFor(bool Function(String) test, Duration timeout) async {
+    _waiting = true;
+    try {
+      return await _lines.stream.firstWhere(test).timeout(
+        timeout,
+        onTimeout: () => throw const EngineException('Stockfish не отвечает'),
+      );
+    } finally {
+      _waiting = false;
+    }
   }
 
   Future<void> _isReady() async {

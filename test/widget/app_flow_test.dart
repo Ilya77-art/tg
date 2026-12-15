@@ -25,6 +25,7 @@ import 'package:chess_lens/ui/screens/settings_screen.dart';
 import 'package:chess_lens/ui/widgets/board_view.dart';
 import 'package:chessground/chessground.dart';
 import 'package:dartchess/dartchess.dart' hide File;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -224,6 +225,37 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('Windows shortcuts follow the game and leave other routes alone', (tester) async {
+    tester.view.physicalSize = const Size(1120, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    expect(find.byKey(const Key('desktop-open')).hitTestable(), findsOneWidget);
+    expect(find.text('Сохранить FEN'), findsOneWidget);
+    expect(h.controller.loadPgn('1. e4 e5 2. Nf3 *'), isNull);
+    await settle(tester);
+    expect(find.text('Сохранить PGN'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pump();
+    expect(h.controller.current.san, 'e5');
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    expect(h.controller.current.isRoot, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.end);
+    expect(h.controller.current.san, 'Nf3');
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    expect(find.byKey(const Key('compass-query')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('compass-query')), 'конь на f3');
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    expect(h.controller.current.san, 'Nf3');
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('quick access runs a plan in two taps, switches views and keeps the board', (tester) async {
     phone(tester);
     final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());

@@ -43,6 +43,7 @@ dependencies:
   shared_preferences: ^2.5.6
   http: ^1.7.0
   path_provider: ^2.1.6
+  file_selector: ^1.1.0
   provider: ^6.1.6
   crypto: ^3.0.8
   llamadart_llama_cpp_flutter: ^0.27.1
@@ -108,3 +109,4 @@ hooks:
         platforms:
           android-arm64: [cpu]
           android-x64: [cpu]
+          windows-x64: [cpu]

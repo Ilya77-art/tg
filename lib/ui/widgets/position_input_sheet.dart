@@ -1,4 +1,8 @@
+import 'dart:convert';
+import 'dart:io' show File;
+
 import 'package:dartchess/dartchess.dart';
+import 'package:file_selector/file_selector.dart' as picker;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +12,51 @@ import '../../state/analysis_controller.dart';
 /// FEN / PGN import & export.
 class PositionInputSheet extends StatefulWidget {
   const PositionInputSheet({super.key});
+
+  static Future<void> openFile(BuildContext context) async {
+    final c = context.read<AnalysisController>();
+    final position = c.current;
+    try {
+      final file = await picker.openFile(acceptedTypeGroups: const [
+        picker.XTypeGroup(label: 'Шахматная партия или позиция', extensions: ['pgn', 'fen', 'txt']),
+      ]);
+      if (file == null || !context.mounted) return;
+      if (await file.length() > 5 * 1024 * 1024) {
+        throw const FormatException('Выберите файл с одной партией до 5 МБ.');
+      }
+      final input = utf8.decode(await file.readAsBytes());
+      if (!context.mounted) return;
+      if (c.current != position) throw const FormatException('Позиция изменилась. Откройте файл заново.');
+      final error = c.startNewAnalysis(input);
+      if (error != null) throw FormatException(error);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+        e is FormatException ? e.message : 'Не удалось прочитать файл. Выберите PGN или FEN в UTF-8.',
+      )));
+    }
+  }
+
+  static Future<void> saveFile(BuildContext context) async {
+    final c = context.read<AnalysisController>();
+    final ext = c.hasMoves ? 'pgn' : 'fen';
+    final data = c.hasMoves ? c.pgn : c.fen;
+    try {
+      final location = await picker.getSaveLocation(
+        suggestedName: 'ChessLens.$ext',
+        acceptedTypeGroups: [picker.XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
+      );
+      if (location == null) return;
+      await File(location.path).writeAsString(data, flush: true);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Сохранено в ${location.path}')));
+      }
+    } catch (_) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Не удалось сохранить файл.')));
+      }
+    }
+  }
 
   static Future<void> show(BuildContext context) {
     final c = context.read<AnalysisController>();
@@ -20,7 +69,7 @@ class PositionInputSheet extends StatefulWidget {
         child: Builder(
           builder: (ctx) => Padding(
             padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
-            child: const PositionInputSheet(),
+            child: const SingleChildScrollView(child: PositionInputSheet()),
           ),
         ),
       ),

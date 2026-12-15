@@ -1,0 +1,72 @@
+name: ChessLens for Windows x64
+on:
+  push:
+    branches: [codex/chesslens-search-relevance]
+permissions:
+  contents: read
+concurrency:
+  group: chesslens-pc
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Build Windows runner and package Stockfish 19
+        run: |
+          flutter config --enable-windows-desktop
+          python tool/build_windows.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-lock
+          path: pubspec.lock
+          retention-days: 7
+      - name: Check Windows controls and real engine
+        run: |
+          $env:STOCKFISH_PATH = (Resolve-Path 'build\portable\ChessLens\engine\stockfish.exe').Path
+          flutter test test/widget/app_flow_test.dart --plain-name 'Windows shortcuts' --reporter expanded
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          flutter test test/e2e/plans_e2e_test.dart --tags e2e --plain-name 'compass compares replies' --reporter expanded
+      - name: Launch the release window and confirm its engine
+        run: |
+          $root = (Resolve-Path 'build\portable\ChessLens').Path
+          $app = Start-Process -FilePath "$root\ChessLens.exe" -WorkingDirectory $env:RUNNER_TEMP -PassThru
+          try {
+            for ($n=0; $n -lt 60; $n++) {
+              Start-Sleep -Seconds 1
+              $app.Refresh()
+              if ($app.HasExited) { throw "ChessLens quit with code $($app.ExitCode)" }
+              $sf = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($app.Id) AND Name = 'stockfish.exe'"
+              if ($sf -and $app.MainWindowHandle -ne 0) { break }
+            }
+            if (!$sf -or $app.MainWindowHandle -eq 0) { throw 'Expected a window and a Stockfish child process' }
+            Start-Sleep -Seconds 5
+            $app.Refresh()
+            if (!$app.Responding -or $app.HasExited) { throw 'Application is not responding' }
+            $child = Get-Process -Id $sf.ProcessId -ErrorAction Stop
+            Write-Host "Window $($app.MainWindowTitle) running; Stockfish CPU $($child.CPU)"
+            if (!$app.CloseMainWindow() -or !$app.WaitForExit(15000)) { throw 'Window did not close' }
+            if (!$child.WaitForExit(10000)) { throw 'Stockfish did not close' }
+          } finally {
+            if (!$app.HasExited) { $app.Kill($true) }
+          }
+      - name: Compress portable application
+        run: |
+          python -m zipfile -c build/ChessLens-Windows-x64.zip build/portable/ChessLens
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Get-FileHash build/ChessLens-Windows-x64.zip | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChessLens-Windows-x64
+          path: build/ChessLens-Windows-x64.zip
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14

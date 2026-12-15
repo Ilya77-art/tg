@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'app.dart';
 import 'core/chess/openings.dart';
 import 'core/engine/position_cache.dart';
+import 'core/engine/process_uci_transport.dart';
 import 'core/engine/stockfish_ffi_transport.dart';
 import 'core/engine/stockfish_service.dart';
 import 'core/lichess/lichess_services.dart';
@@ -47,7 +48,10 @@ Future<void> main() async {
     file: () async => File('${(await getApplicationSupportDirectory()).path}/position_cache.json'),
   );
   await cache.load();
-  final engine = StockfishService(StockfishFfiTransport(), cache: cache);
+  final engine = StockfishService(
+    Platform.isWindows ? ProcessUciTransport.bundled() : StockfishFfiTransport(),
+    cache: cache,
+  );
   final controller = AnalysisController(
     engine: engine,
     settings: settings,
