@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io' show Platform;
+import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
@@ -40,6 +42,18 @@ class ChessLensApp extends StatefulWidget {
 
 class _ChessLensAppState extends State<ChessLensApp> {
   late final AppLifecycleListener _lifecycle;
+  Future<void>? _closing;
+  bool _resumeAnalysis = false;
+
+  Future<void> _closeDesktop() async {
+    widget.controller.stopAnalysis();
+    try {
+      await widget.controller.saveSession();
+      await widget.controller.engine.cache?.flush();
+    } finally {
+      await widget.onDispose?.call();
+    }
+  }
 
   @override
   void initState() {
@@ -47,10 +61,25 @@ class _ChessLensAppState extends State<ChessLensApp> {
     _lifecycle = AppLifecycleListener(
       // Do not burn battery in the background.
       onHide: () {
+        _resumeAnalysis = Platform.isWindows && widget.controller.analysing;
         widget.controller.stopAnalysis();
         unawaited(widget.controller.engine.cache?.flush().catchError((Object _) {}));
       },
-      onDetach: () => widget.onDispose?.call(),
+      onShow: () {
+        if (_resumeAnalysis && _closing == null) widget.controller.restartAnalysis();
+        _resumeAnalysis = false;
+      },
+      onExitRequested: !Platform.isWindows ? null : () async {
+        try {
+          await (_closing ??= _closeDesktop()).timeout(const Duration(seconds: 6));
+        } catch (_) {
+          // A storage failure must not trap the user in a closing window.
+        }
+        return AppExitResponse.exit;
+      },
+      onDetach: () {
+        if (_closing == null) widget.onDispose?.call();
+      },
     );
   }
 

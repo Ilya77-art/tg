@@ -1,5 +1,5 @@
 import 'dart:convert';
-import 'dart:io' show File;
+import 'dart:io' as io;
 
 import 'package:dartchess/dartchess.dart';
 import 'package:file_selector/file_selector.dart' as picker;
@@ -47,7 +47,7 @@ class PositionInputSheet extends StatefulWidget {
         acceptedTypeGroups: [picker.XTypeGroup(label: ext.toUpperCase(), extensions: [ext])],
       );
       if (location == null) return;
-      await File(location.path).writeAsString(data, flush: true);
+      await io.File(location.path).writeAsString(data, flush: true);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Сохранено в ${location.path}')));
       }
