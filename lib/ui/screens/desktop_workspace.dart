@@ -155,14 +155,29 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   void _openHit(BookHit hit) {
     final g=hit.game;
-    var target=docs.where((d)=>identical(d.source,g)).firstOrNull;
+    _Document? target;
+    MoveNode? matched;
+    // Reuse a tab only if the matching line still exists. Do not silently
+    // recreate a continuation that the player deleted while editing.
+    for (final tab in docs.where((d) => identical(d.source,g))) {
+      MoveNode? cursor = tab.tree.root;
+      for (final move in g.moves.take(hit.ply)) {
+        cursor = cursor?.children.where((n) => n.uci == move.uci).firstOrNull;
+        if (cursor == null) break;
+      }
+      if (cursor != null) {
+        target = tab;
+        matched = cursor;
+        break;
+      }
+    }
     if(target==null) {
       final tree=GameTree.fromPgn(g.tree.toPgn());
       target=_Document(tree,tree.root,g.title,g);
       docs.add(target);
+      matched = hit.ply == 0 ? tree.root : tree.mainline()[hit.ply-1];
     }
-    // A promoted side variation may have changed the main line in this tab.
-    final node=target.tree.addLine(target.tree.root,g.moves.take(hit.ply).map((m)=>m.uci));
+    final node = matched!;
     if (target==doc) {
       if(c.previewLine!=null) c.closePreview();
       c.goTo(node);
@@ -282,6 +297,22 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     actions:[TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('Закрыть'))],
   ));
 
+  KeyEventResult _onKey(FocusNode _, KeyEvent event) {
+    final current = FocusManager.instance.primaryFocus?.context;
+    if (current?.findAncestorWidgetOfExactType<EditableText>() != null &&
+        event.logicalKey != LogicalKeyboardKey.escape &&
+        event.logicalKey != LogicalKeyboardKey.f11) {
+      return KeyEventResult.ignored;
+    }
+    for (final entry in _bindings.entries) {
+      if (entry.key.accepts(event, HardwareKeyboard.instance)) {
+        entry.value();
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
   Map<ShortcutActivator,VoidCallback> get _bindings => {
     const SingleActivator(LogicalKeyboardKey.arrowLeft):()=>_step(-1),
     const SingleActivator(LogicalKeyboardKey.arrowRight):()=>_step(1),
@@ -323,6 +354,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     final moves=host.select<AnalysisController,bool>((a)=>a.hasMoves);
     return Container(height:54,color:Colors.white,padding:const EdgeInsets.symmetric(horizontal:12),
       child:Row(children:[
+        Expanded(child:Align(alignment:Alignment.centerLeft,child:FittedBox(fit:BoxFit.scaleDown,
+          child:Row(mainAxisSize:MainAxisSize.min,children:[
         Container(width:32,height:32,alignment:Alignment.center,
           decoration:BoxDecoration(color:AppTheme.blue,borderRadius:BorderRadius.circular(10)),
           child:const Icon(Icons.explore_outlined,color:Colors.white,size:24)),
@@ -339,7 +372,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
             ()=>_show(active==tool && !focusOnly ? null : tool),
             label:labelsOn || tool==DeskTool.plans || tool==DeskTool.search ? labels[tool]:null,
             selected:active==tool && !focusOnly,size:36),
-        const Spacer(),
+        ])))),
         _action('open-tools',Icons.grid_view_outlined,'Все инструменты',()=>_MenuSheet.show(host)),
         _action('desktop-keys',Icons.keyboard_outlined,'Горячие клавиши',_help),
         _action('desktop-settings',Icons.settings_outlined,'Настройки',
@@ -351,7 +384,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   Widget _documents()=>Container(height:40,padding:const EdgeInsets.fromLTRB(12,4,10,0),
     child:Row(children:[
-      Flexible(child:ListView.builder(
+      ConstrainedBox(constraints:BoxConstraints(maxWidth:MediaQuery.sizeOf(context).width*.65),child:ListView.builder(
         key:const Key('document-tabs'),controller:tabs,scrollDirection:Axis.horizontal,
         shrinkWrap:true,itemCount:docs.length,itemExtent:188,
         itemBuilder:(_,i) {
@@ -372,6 +405,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       if(MediaQuery.sizeOf(context).width>=1000)
         Expanded(child:Text(c.gameLabel ?? '',style:AppTheme.body(12,color:AppTheme.muted),
           overflow:TextOverflow.ellipsis,textAlign:TextAlign.end)),
+      if(MediaQuery.sizeOf(context).width<1000) const Spacer(),
       _action('reset-layout',Icons.dashboard_outlined,'Вернуть исходную раскладку',(){
         setState(() {
           boardRatio=.44; toolRatio=.295; engineRatio=.44; focusOnly=false;
@@ -577,7 +611,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   Widget build(BuildContext context) {
     final width=MediaQuery.sizeOf(context).width;
     return DesktopHost(present:_present,active:focusOnly?null:active,close:()=>_show(null),
-      child:CallbackShortcuts(bindings:_bindings,child:Focus(focusNode:boardFocus,autofocus:true,
+      child:FocusScope(autofocus:true,onKeyEvent:_onKey,child:Focus(focusNode:boardFocus,autofocus:true,
         child:Scaffold(resizeToAvoidBottomInset:false,body:SafeArea(child:Builder(builder:(host)=>
           Column(children:[
             if(!focusOnly) _toolbar(host,width),

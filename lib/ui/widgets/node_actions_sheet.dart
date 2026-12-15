@@ -10,18 +10,20 @@ import 'desktop_host.dart';
 
 /// Long-press menu of a move in the tree: glyph, comment, promote, delete.
 class NodeActionsSheet extends StatefulWidget {
-  const NodeActionsSheet({super.key, required this.node});
+  const NodeActionsSheet({super.key, required this.node, this.desktop});
 
   final MoveNode node;
+  final DesktopHost? desktop;
 
   static Future<void> show(BuildContext context, MoveNode node) {
     final c = context.read<AnalysisController>();
-    if (DesktopHost.read(context)!=null) {
+    final desktop = DesktopHost.read(context);
+    if (desktop != null) {
       return showDialog<void>(
         context:context,
         builder:(_) => Dialog(child:SizedBox(width:434,child:SingleChildScrollView(
           padding:const EdgeInsets.only(top:16),
-          child:ChangeNotifierProvider.value(value:c,child:NodeActionsSheet(node:node)),
+          child:ChangeNotifierProvider.value(value:c,child:NodeActionsSheet(node:node, desktop:desktop)),
         ))),
       );
     }
@@ -108,7 +110,11 @@ class _NodeActionsSheetState extends State<NodeActionsSheet> {
                   final nav = Navigator.of(context);
                   nav.pop();
                   c.whyNotNode(n);
-                  SearchScreen.push(nav, c);
+                  if (widget.desktop case final host?) {
+                    host.present(DeskTool.search, const SearchScreen());
+                  } else {
+                    SearchScreen.push(nav, c);
+                  }
                 },
                 icon: const Icon(Icons.help_outline),
                 label: const Text('Почему этот ход плохой?'),

@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart' show PointerScrollEvent;
 
 import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show EditableText;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 

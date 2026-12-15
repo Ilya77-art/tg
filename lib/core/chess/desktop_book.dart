@@ -11,7 +11,7 @@ class BookGame {
       : moves = tree.mainline(),
         title = _caption(tree),
         details = ['Event', 'Date', 'ECO', 'Opening', 'Round']
-            .map((k) => tree.headers[k] ?? '').where((s) => s.isNotEmpty && !s.startsWith('?')).join(' · ');
+            .map((k) => (tree.headers[k] ?? '').replaceFirst('.??.??','')).where((s) => s.isNotEmpty && !s.startsWith('?')).join(' · ');
   final int id;
   final GameTree tree;
   final List<MoveNode> moves;
@@ -51,6 +51,7 @@ class DesktopBook {
     final Iterable<BookHit> hits = fen == null
         ? games.map((g) => (game:g, ply:0))
         : positions[positionKey(fen)] ?? const <BookHit>[];
+    if (text.trim().isEmpty) return hits.toList();
     return hits.where((h) => words.every(h.game.terms.contains)).toList();
   }
 

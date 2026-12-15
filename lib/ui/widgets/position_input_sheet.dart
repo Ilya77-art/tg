@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:dartchess/dartchess.dart';
@@ -8,34 +7,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/analysis_controller.dart';
+import 'desktop_host.dart';
 
 /// FEN / PGN import & export.
 class PositionInputSheet extends StatefulWidget {
   const PositionInputSheet({super.key});
-
-  static Future<void> openFile(BuildContext context) async {
-    final c = context.read<AnalysisController>();
-    final position = c.current;
-    try {
-      final file = await picker.openFile(acceptedTypeGroups: const [
-        picker.XTypeGroup(label: 'Шахматная партия или позиция', extensions: ['pgn', 'fen', 'txt']),
-      ]);
-      if (file == null || !context.mounted) return;
-      if (await file.length() > 5 * 1024 * 1024) {
-        throw const FormatException('Выберите файл с одной партией до 5 МБ.');
-      }
-      final input = utf8.decode(await file.readAsBytes());
-      if (!context.mounted) return;
-      if (c.current != position) throw const FormatException('Позиция изменилась. Откройте файл заново.');
-      final error = c.startNewAnalysis(input);
-      if (error != null) throw FormatException(error);
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-        e is FormatException ? e.message : 'Не удалось прочитать файл. Выберите PGN или FEN в UTF-8.',
-      )));
-    }
-  }
 
   static Future<void> saveFile(BuildContext context) async {
     final c = context.read<AnalysisController>();
@@ -60,6 +36,22 @@ class PositionInputSheet extends StatefulWidget {
 
   static Future<void> show(BuildContext context) {
     final c = context.read<AnalysisController>();
+    if (DesktopHost.read(context) != null) {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          child: SizedBox(width: 560, child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Padding(padding: const EdgeInsets.fromLTRB(18, 8, 8, 8), child: Row(children: [
+                const Expanded(child: Text('Позиция FEN или партия PGN', style: TextStyle(fontWeight: FontWeight.w700))),
+                IconButton(tooltip: 'Закрыть', onPressed: () => Navigator.pop(ctx), icon: const Icon(Icons.close)),
+              ])),
+              ChangeNotifierProvider.value(value: c, child: const PositionInputSheet()),
+            ]),
+          )),
+        ),
+      );
+    }
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -122,6 +114,7 @@ class _PositionInputSheetState extends State<PositionInputSheet> {
         children: [
           TextField(
             key: const Key('fen-field'),
+            autofocus: context.findAncestorWidgetOfExactType<Dialog>() != null,
             controller: _text,
             minLines: 2,
             maxLines: 6,
