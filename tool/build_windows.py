@@ -35,6 +35,10 @@ def runner():
         text = text.replace('"chess_lens"', '"ChessLens"').replace('"chess_lens.exe"', '"ChessLens.exe"')
         text = text.replace('size(1280, 720)', 'size(1120, 680)')
         path.write_text(text, encoding='utf-8')
+    frame = win / 'runner/win32_window.cpp'
+    text = frame.read_text(encoding='utf-8')
+    frame.write_text(text.replace('ShowWindow(window_handle_, SW_SHOWNORMAL)',
+                                  'ShowWindow(window_handle_, SW_SHOWMAXIMIZED)'), encoding='utf-8')
     path = win / 'runner/flutter_window.cpp'
     text = path.read_text(encoding='utf-8')
     if 'WM_GETMINMAXINFO' not in text:

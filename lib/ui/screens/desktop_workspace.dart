@@ -101,7 +101,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     // Calculations belong to one board. Discard old tasks on any move.
     for (final tool in [DeskTool.plans,DeskTool.study,DeskTool.coach]) {
       pages.remove(tool);
-      keys.remove(tool);
+      keys[tool]=UniqueKey();
     }
     if (active == DeskTool.study) active = DeskTool.plans;
     setState(() {});
@@ -320,7 +320,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   Widget _toolbar(BuildContext host,double width) {
     final labelsOn=width>=1050;
     final large=width>=1300;
-    final moves=context.select<AnalysisController,bool>((a)=>a.hasMoves);
+    final moves=host.select<AnalysisController,bool>((a)=>a.hasMoves);
     return Container(height:54,color:Colors.white,padding:const EdgeInsets.symmetric(horizontal:12),
       child:Row(children:[
         Container(width:32,height:32,alignment:Alignment.center,

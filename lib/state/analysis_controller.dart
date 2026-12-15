@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart';
 
 import '../core/agent/chess_agent.dart';
 import '../core/agent/rule_router.dart';
+import '../core/chess/desktop_book.dart';
 import '../core/chess/game_tree.dart';
 import '../core/chess/line_validator.dart';
 import '../core/chess/openings.dart';
@@ -117,6 +118,8 @@ class AnalysisController extends ChangeNotifier {
   final LlmRegistry llm;
   final PositionFeatureExtractor extractor;
   final BackgroundRunner _runner;
+
+  Future<DesktopBook> loadMasterGames() => _runner(DesktopBook.masters);
   OpeningBook _openings;
 
   /// Opening names by position (loaded from an asset after start-up).

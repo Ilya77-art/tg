@@ -1,5 +1,3 @@
-import 'dart:isolate';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -37,7 +35,7 @@ class _DesktopBookPanelState extends State<DesktopBookPanel> {
 
   Future<void> _load() async {
     try {
-      final result = await Isolate.run(DesktopBook.masters);
+      final result = await context.read<AnalysisController>().loadMasterGames();
       if (mounted) setState(() => masters = result);
     } catch (_) {
       if (mounted) setState(() => error = 'Не удалось прочитать встроенную базу.');

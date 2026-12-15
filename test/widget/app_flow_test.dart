@@ -225,6 +225,37 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('Windows shortcuts preview plans on the main board and discard stale results', (tester) async {
+    tester.view.physicalSize = const Size(1440, 860);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{"matches":[]}'), session: MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final c = h.controller;
+    final original = c.fen;
+    await tester.tap(find.byKey(const Key('compass-start-tree')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('compass-tab-plan')));
+    await settle(tester);
+    final first = find.byKey(const Key('plan-ply-0')).first;
+    await tester.ensureVisible(first);
+    await tester.tap(first);
+    await settle(tester);
+    expect(c.previewPly, 1);
+    expect(c.fen, original);
+    expect(find.byKey(const Key('desk-return')).hitTestable(), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle(tester);
+    expect(c.previewLine, isNull);
+    expect(c.loadPgn('1. e4 e5 *'), isNull);
+    await settle(tester);
+    expect(find.byKey(const Key('compass-query')), findsOneWidget);
+    expect(find.byKey(const Key('plan-ply-0')), findsNothing);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Windows shortcuts follow the game and leave other routes alone', (tester) async {
     tester.view.physicalSize = const Size(1120, 680);
     tester.view.devicePixelRatio = 1;
