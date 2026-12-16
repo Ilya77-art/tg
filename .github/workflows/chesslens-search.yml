@@ -43,8 +43,8 @@ jobs:
       - name: Build a separate ARM64 test application
         run: |
           flutter config --jdk-dir="$JAVA_HOME"
-          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".preview32a"' android/app/build.gradle.kts
-          sed -i 's/android:label="ChessLens"/android:label="ChessLens 3.2 Preview 1"/' android/app/src/main/AndroidManifest.xml
+          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".preview32b"' android/app/build.gradle.kts
+          sed -i 's/android:label="ChessLens"/android:label="ChessLens 3.2 Preview 2"/' android/app/src/main/AndroidManifest.xml
           # The included Flutter Gradle build otherwise uses only the plugin
           # portal, which can miss Kotlin artifacts published to Central.
           mkdir -p "$HOME/.gradle/init.d"
@@ -60,7 +60,7 @@ jobs:
           GRADLE
           set -o pipefail
           build_apk() {
-            flutter build apk --release --target-platform android-arm64 --build-name=3.2.0 --build-number=9
+            flutter build apk --release --target-platform android-arm64 --build-name=3.2.0 --build-number=10
           }
           if ! build_apk 2>&1 | tee "$RUNNER_TEMP/build.log"; then
             # Only retry this specific Plugin Portal outage. Compile Flutter's
@@ -77,15 +77,15 @@ jobs:
           KOTLIN
             build_apk
           fi
-          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-3.2-Preview1-arm64.apk
+          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-3.2-Preview2-arm64.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose ChessLens-3.2-Preview1-arm64.apk
-          "$(dirname "$tools")/aapt" dump badging ChessLens-3.2-Preview1-arm64.apk > apk-info.txt
-          grep "package: name='com.chesslens.chess_lens.preview32a'" apk-info.txt
-          sha256sum ChessLens-3.2-Preview1-arm64.apk
+          "$tools" verify --verbose ChessLens-3.2-Preview2-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging ChessLens-3.2-Preview2-arm64.apk > apk-info.txt
+          grep "package: name='com.chesslens.chess_lens.preview32b'" apk-info.txt
+          sha256sum ChessLens-3.2-Preview2-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessLens-3.2-Preview1-arm64
-          path: ChessLens-3.2-Preview1-arm64.apk
+          name: ChessLens-3.2-Preview2-arm64
+          path: ChessLens-3.2-Preview2-arm64.apk
           if-no-files-found: error
           retention-days: 14

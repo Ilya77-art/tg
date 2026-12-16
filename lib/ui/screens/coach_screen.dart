@@ -94,24 +94,14 @@ class _CoachState extends State<CoachScreen> {
       progress = 0;
     });
     try {
-      final result = await c.prepareLessons(white, (i, n) {
+      final previous = book.deck.length;
+      final result = await c.trainGame(c.tree, white, book, (i, n) {
         if (mounted) setState(() => progress = i / n);
       });
       if (!mounted) return;
       if (result == null) {
         note = 'Разбор остановлен. Сохранённые задачи остались в тренере.';
       } else {
-        final previous = book.deck.length;
-        final review = c.review;
-        if (review != null && review.complete && review.moves.any((m) => m.white == white)) {
-          final game = CoachGame.review(c.tree, white, c.gameLabel, review, result);
-          await book.add(result, game: game);
-          c.style.observe(review, white);
-          await c.style.save();
-        } else {
-          note = 'Не удалось получить полный разбор за выбранный цвет.';
-          return;
-        }
         note = result.isEmpty
             ? 'У выбранной стороны нет отмеченных ошибок с проверенным ответом.'
             : 'Позиций с ошибками — ${result.length}. В коллекцию добавлено ${book.deck.length - previous}.';

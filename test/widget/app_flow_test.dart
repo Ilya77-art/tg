@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/review/training.dart';
+import 'package:chess_lens/ui/screens/quick_start.dart';
 import 'package:chess_lens/state/study_log.dart';
 import 'package:chess_lens/ui/widgets/chess_text.dart';
 import 'package:chess_lens/core/agent/chess_agent.dart';
@@ -70,6 +72,7 @@ class _Harness {
     LichessMastersClient? masters,
     LlmProvider? writer,
     KvStore? session,
+    bool quickStart = false,
   }) {
     settings = AppSettings(store: MemoryKvStore(), cores: 4);
     // Without a writer, no answer over the cards.
@@ -99,6 +102,7 @@ class _Harness {
       masters: masters,
     );
     app = ChessLensApp(
+      quickStart: quickStart,
       settings: settings,
       keyStore: keys,
       models: models,
@@ -717,6 +721,79 @@ void main() {
     await tap(find.text('Что дальше?'));
     expect(find.text('1. e4 e5'), findsOneWidget);
     expect(h.controller.fen, root);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Windows shortcuts return to a single playable example without grading it', (tester) async {
+    tester.view.physicalSize = const Size(1280, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final store = MemoryKvStore();
+    final h = _Harness(fakeLlm: FakeLlmProvider(jsonResponse: '{}'), session: store, quickStart: true);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    expect(find.text('Мат в один ход'), findsOneWidget);
+    expect(find.byKey(const Key('unified-query')), findsNothing);
+    final rect = tester.getRect(find.byKey(const Key('quick-board')));
+    Future<void> square(int file, int rank) async {
+      await tester.tapAt(rect.topLeft + Offset((file - .5) * rect.width / 8, (8.5 - rank) * rect.height / 8));
+      await settle(tester);
+    }
+    await square(8, 5);
+    await square(6, 7);
+    expect(find.text('Мат на f7'), findsOneWidget);
+    expect(find.text('Верно!'), findsOneWidget);
+    expect(h.controller.hasMoves, isFalse);
+    final book = TrainingBook(store);
+    await book.read();
+    expect(book.deck, isEmpty);
+    await tester.tap(find.byKey(const Key('quick-full')));
+    await settle(tester);
+    expect(await QuickStart.preferred(store), isFalse);
+    await tester.tap(find.byKey(const Key('quick-home')));
+    await settle(tester);
+    expect(await QuickStart.preferred(store), isTrue);
+    expect(find.byKey(const Key('quick-board')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('quick start imports one game, grades one task and preserves the editor', (tester) async {
+    phone(tester);
+    final store = MemoryKvStore();
+    final h = _Harness(quickStart: true, fakeLlm: FakeLlmProvider(jsonResponse: '{}'), session: store,
+      lines: (fen) => [
+        if (fen.split(' ')[1] == 'w') 'info depth 16 multipv 1 score cp 55 pv e2e4 e7e5'
+        else 'info depth 16 multipv 1 score cp 90 pv e7e5',
+      ]);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final original = h.controller.pgn;
+    Future<void> click(String key) async {
+      final item = find.byKey(Key(key));
+      await tester.ensureVisible(item);
+      await settle(tester);
+      await tester.tap(item);
+      await settle(tester);
+    }
+    await click('quick-hint');
+    expect(find.textContaining('атакуют f7'), findsOneWidget);
+    await click('quick-import');
+    await click('quick-use');
+    expect(find.byKey(const Key('quick-pgn')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('quick-pgn')), '1. a3 *');
+    await click('quick-use');
+    expect(find.byKey(const Key('quick-false')), findsNothing);
+    await click('quick-true');
+    await pumpUntil(tester, () => find.byKey(const Key('quick-reveal')).evaluate().isNotEmpty);
+    await click('quick-reveal');
+    expect(find.textContaining('Сильнее — e4'), findsOneWidget);
+    final book = TrainingBook(store);
+    await book.read();
+    expect(book.games, hasLength(1));
+    expect(book.deck.single.attempts, 1);
+    expect(h.controller.pgn, original);
     expect(tester.takeException(), isNull);
   });
 

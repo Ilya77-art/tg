@@ -13,6 +13,7 @@ import 'state/maia_manager.dart';
 import 'state/model_manager.dart';
 import 'ui/screens/analysis_screen.dart';
 import 'ui/theme.dart';
+import 'ui/screens/quick_start.dart';
 
 class ChessLensApp extends StatefulWidget {
   const ChessLensApp({
@@ -24,8 +25,10 @@ class ChessLensApp extends StatefulWidget {
     required this.controller,
     this.maia,
     this.onDispose,
+    this.quickStart = true,
   });
 
+  final bool quickStart;
   final AppSettings settings;
   final ApiKeyStore keyStore;
   final ModelManager models;
@@ -105,6 +108,8 @@ class _ChessLensAppState extends State<ChessLensApp> {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         home: const AnalysisScreen(),
+        initialRoute: widget.quickStart ? QuickStart.route : '/',
+        routes: {QuickStart.route: (_) => const QuickStart()},
       ),
     );
   }

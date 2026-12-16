@@ -248,7 +248,7 @@ void main() {
     await tester.pumpWidget(
       RepaintBoundary(
         key: boundary,
-        child: ChessLensApp(settings: settings, keyStore: keys, models: models, llm: llm, controller: controller),
+        child: ChessLensApp(quickStart: false, settings: settings, keyStore: keys, models: models, llm: llm, controller: controller),
       ),
     );
     expect(controller.loadPgn('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *'), isNull);
@@ -364,6 +364,17 @@ void main() {
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    final initialDir = Platform.environment['NAVIGATION_DIR'];
+    if (initialDir != null) {
+      final name = desktop ? 'ChessLens-Start' : 'ChessLens-Mobile';
+      await _capture(tester, boundary, initialDir, name);
+      await tester.tap(find.byKey(const Key('quick-reveal')));
+      await tester.pumpAndSettle();
+      await _capture(tester, boundary, initialDir, '$name-Answer');
+    }
+    await tester.tap(find.byKey(const Key('quick-full')));
+    await tester.pumpAndSettle();
     expect(controller.loadPgn(_twoKnights), isNull);
     controller.goTo(controller.tree.mainline()[9]);
     Future<void> frames(int n, [int ms = 50]) async {

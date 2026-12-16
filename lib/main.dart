@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
+import 'ui/screens/quick_start.dart';
 import 'core/chess/openings.dart';
 import 'core/engine/position_cache.dart';
 import 'core/engine/process_uci_transport.dart';
@@ -63,6 +64,7 @@ Future<void> main() async {
   );
   // The game of the previous launch comes back before the first analysis.
   await controller.restoreSession();
+  final quick = await QuickStart.preferred(controller.session);
   controller.start();
   // Opening names are not needed for the first frame.
   rootBundle.loadString('assets/openings.tsv').then(
@@ -71,6 +73,7 @@ Future<void> main() async {
   );
 
   runApp(ChessLensApp(
+    quickStart: quick,
     settings: settings,
     keyStore: keyStore,
     models: models,

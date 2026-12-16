@@ -591,11 +591,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       child:Row(children:[
         Expanded(child:Align(alignment:Alignment.centerLeft,child:FittedBox(fit:BoxFit.scaleDown,
           child:Row(mainAxisSize:MainAxisSize.min,children:[
-        Container(width:32,height:32,alignment:Alignment.center,
-          decoration:BoxDecoration(color:AppTheme.blue,borderRadius:BorderRadius.circular(10)),
-          child:const Icon(Icons.explore_outlined,color:Colors.white,size:24)),
-        if(width>=910) ...[const SizedBox(width:8),Text('ChessLens',style:AppTheme.big(17)),
-          const SizedBox(width:8),Text('3.2 Preview 1',style:AppTheme.body(11,color:AppTheme.blue,weight:FontWeight.w800))],
+        _action('quick-home', Icons.home_outlined, 'Простой режим',
+            () => QuickStart.open(host), label: 'Простой режим', selected: true),
         _divider(),
         _action('desktop-open',Icons.folder_open,'Открыть файл · Ctrl+O',importing?null:_openFile,
           label:large?'Открыть':null),

@@ -42,6 +42,7 @@ import '../widgets/preview_strip.dart';
 import '../widgets/result_cards.dart';
 import 'search_screen.dart';
 import 'coach_screen.dart';
+import 'quick_start.dart';
 import 'compass_screen.dart';
 import 'strategy_screen.dart';
 import 'settings_screen.dart';
@@ -357,6 +358,8 @@ class _MenuSheet extends StatelessWidget {
       return StrategyScreen.open(context, c, tab: tab);
     }
     switch (id) {
+      case 'quick':
+        QuickStart.open(context);
       case 'position':
         await PositionScreen.open(context,c);
       case 'catalogue':
@@ -413,6 +416,8 @@ class _MenuSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
+            IconButton(key: const Key('quick-menu'), tooltip: 'Простой режим',
+                icon: const Icon(Icons.home_outlined), onPressed: () => Navigator.pop(context, 'quick')),
             Expanded(child: Text('Все инструменты', style: AppTheme.big(16),maxLines:2,overflow:TextOverflow.ellipsis)),
             TextButton(key:const Key('position-menu'),onPressed:()=>Navigator.pop(context,'position'),
                 child:const Text('Позиция')),

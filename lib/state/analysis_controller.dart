@@ -949,17 +949,37 @@ class AnalysisController extends ChangeNotifier {
 
   /// Fill only missing evaluations, even when automatic review is off.
   /// The current game tree and the user's engine settings are not changed.
-  Future<List<Lesson>?> prepareLessons(bool white, void Function(int, int) progress) async {
+  Future<List<Lesson>?> prepareLessons(bool white, void Function(int, int) progress) async =>
+      (await _prepareTraining(_tree, white, progress))?.tasks;
+
+  // Imported training games must never replace a document in the editor.
+  Future<List<Lesson>?> trainGame(GameTree game, bool white, TrainingBook book,
+      void Function(int, int) progress) async {
+    final result = await _prepareTraining(game, white, progress);
+    if (result == null) return null;
+    final report = result.review;
+    if (!report.complete || !report.moves.any((m) => m.white == white)) {
+      throw StateError('Нет полного разбора за этот цвет.');
+    }
+    final title = identical(game, _tree) ? gameLabel : null;
+    await book.add(result.tasks, game: CoachGame.review(game, white, title, report, result.tasks));
+    style.observe(report, white);
+    await style.save();
+    return result.tasks;
+  }
+
+  Future<({GameReview review, List<Lesson> tasks})?> _prepareTraining(
+      GameTree tree, bool white, void Function(int, int) progress) async {
     if (_practiceToken != null || searching) throw StateError('Дождитесь окончания поиска.');
-    final tree = _tree;
+    final document = _tree;
     final nodes = tree.mainline();
-    if (nodes.isEmpty) return const [];
+    if (nodes.isEmpty) return null;
     final token = _practiceToken = CancelToken();
     _reviewToken?.cancel();
     stopAnalysis();
     final config = reviewConfig.copyWith(depth: math.min(14, reviewConfig.depth!));
     final positions = <String>{tree.rootFen, for (final n in nodes) n.fen}.toList();
-    bool stale() => token.isCancelled || _disposed || tree != _tree;
+    bool stale() => token.isCancelled || _disposed || document != _tree;
     try {
       for (final (i, f) in positions.indexed) {
         if (stale()) return null;
@@ -972,12 +992,14 @@ class AnalysisController extends ChangeNotifier {
       }
       if (stale()) return null;
       progress(positions.length, positions.length);
-      return ExerciseBuilder.fromReview(review!, white, (f) => _reviewEvals[GameReview.keyOf(f)]);
+      ReviewEval? at(String fen) => _reviewEvals[GameReview.keyOf(fen)];
+      final report = GameReview.build(rootFen: tree.rootFen, mainline: nodes, evalOf: at);
+      return (review: report, tasks: ExerciseBuilder.fromReview(report, white, at));
     } finally {
       _practiceToken = null;
       if (!_disposed) {
         notifyListeners();
-        if (engineOn && tree == _tree) unawaited(analyse());
+        if (engineOn && document == _tree) unawaited(analyse());
       }
     }
   }
