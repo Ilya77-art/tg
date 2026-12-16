@@ -8,7 +8,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/cancel_token.dart';
 import '../../core/chess/line_validator.dart';
 import '../../core/plans/compass.dart';
-import '../../core/plans/plan_comparer.dart';
 import '../../core/plans/strategy_goal.dart';
 import '../../core/plans/strategy_lab.dart';
 import '../../core/plans/study_session.dart';
@@ -293,11 +292,11 @@ class _LineStudyState extends State<LineStudyScreen> {
       for(final prompt in ['Что изменилось?', 'Что задумал соперник?', 'Сделай надёжнее', 'А без размена ферзей?', 'Что дальше?'])
         ActionChip(label:_text(prompt,size:13,bold:true),onPressed:busy?null:()=>_ask(prompt)),
     ]),
-    for(final h in s.history.reversed) ...[
+    for(final (index,h) in s.history.reversed.indexed) ...[
       const SizedBox(height:12),
       Align(alignment:Alignment.centerRight,child:_card(_text(h.$1,bold:true),color:pale,padding:10)),
       const SizedBox(height:8),
-      SelectableText(h.$2,style:AppTheme.body(14)),
+      SelectableText(h.$2,key:Key('study-answer-$index'),style:AppTheme.body(14)),
       const Divider(height:18),
     ],
     if(c.llm.current case final model? when !model.isLocal)
@@ -387,7 +386,7 @@ class _LineStudyState extends State<LineStudyScreen> {
         Expanded(child:_side()),
       ]);
     }
-    final plan=CounterPlan(s.line).idea;
+    final plan=s.idea;
     return Row(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       Expanded(child:Column(children:[
         _card(Column(mainAxisSize:MainAxisSize.min,children:[
@@ -410,11 +409,20 @@ class _LineStudyState extends State<LineStudyScreen> {
   }
 
   @override
-  Widget build(BuildContext context)=>Scaffold(
+  Widget build(BuildContext context)=>Focus(
+    autofocus:true,
+    onKeyEvent:(_,event){
+      if(data==null || busy || inputFocus.hasFocus || event is KeyUpEvent) return KeyEventResult.ignored;
+      final key=event.logicalKey;
+      if(key!=LogicalKeyboardKey.arrowLeft && key!=LogicalKeyboardKey.arrowRight) return KeyEventResult.ignored;
+      _seek(s.ply+(key==LogicalKeyboardKey.arrowLeft ? -1 : 1));
+      return KeyEventResult.handled;
+    },
+    child:Scaffold(
     backgroundColor:AppTheme.background,
     body:SafeArea(child:LayoutBuilder(builder:(_,box)=>Column(children:[
       if(box.maxHeight>340) _head(box.maxWidth),
       Expanded(child:Padding(padding:EdgeInsets.all(box.maxWidth>900?12:6),
         child:LayoutBuilder(builder:(_,area)=>_content(area)))),
-    ]))));
+    ])))));
 }

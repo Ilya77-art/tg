@@ -84,6 +84,15 @@ class StudySession {
   bool get canUndo=>_undo.isNotEmpty;
   String fenAt(int n)=> n==0 ? root : line.fens[n-1];
   String label(int n)=>n==0 ? 'Начало' : '${SanFormatter.moveLabel(root,n-1)} ${line.san[n-1]}';
+  ValidatedLine? _seen;
+  Plan? _idea;
+  Plan get idea {
+    if(!identical(line,_seen)) {
+      _idea=CounterPlan(line).idea;
+      _seen=line;
+    }
+    return _idea!;
+  }
   BoardComparison get comparison => BoardComparison(fenAt(pin),fenAt(ply));
   String get anchorLabel => label(anchor+1);
   String get turn => root.split(' ')[1]=='w' ? 'белых' : 'чёрных';
@@ -180,7 +189,9 @@ class StudySession {
     final combined=answers.isEmpty ? head : head.extendedBy(answers.first);
     final full=_splice(anchor+1,combined);
     final checked=await _checkpoint(engine,full,goal,cost,anchor+2);
-    return ReplyStudy(CounterPlan(combined),checked,own,continuity,_fit(checked,goal,cost));
+    // A checkpoint can precede the defence. Keep that defence navigable.
+    return ReplyStudy(CounterPlan(combined),checked.uci.length<full.uci.length ? full : checked,
+        own,continuity,_fit(checked,goal,cost));
   }
 
   Future<ValidatedLine> _checkpoint(Compass engine,ValidatedLine full,StrategyGoal target,int spent,int min) async {
@@ -206,7 +217,7 @@ class StudySession {
     if(pin>anchor+1) pin=0;
     ply=math.min(anchor+3,line.uci.length);
     advice=item.summary;
-    replies=const [];
+    // The numbered alternatives still refer to the same decision.
   }
 
   Future<String> _fork(StrategyLab lab,String move,bool theirs) async {
@@ -255,7 +266,8 @@ class StudySession {
       final full=await _checkpoint(engine,_splice(anchor,v),next,spent,anchor+1);
       final fit=next.evaluate(full,cost:spent);
       if(!fit.exact) continue;
-      final p=CounterPlan(v).idea;
+      final p=PlanComparer.plans(v.startFen,[v],[Compass.extractor.extract(v)],initialLoss:loss).first;
+      if(next.style==PlanRisk.low && (p.risk!=PlanRisk.low || loss>35)) continue;
       final value=fit.value-loss+(p.risk==next.style ? 45 : 0);
       if(value>bestValue){
         bestValue=value;
@@ -266,6 +278,7 @@ class StudySession {
     }
     _check(lab);
     if(best==null || idea==null) return 'Среди ${variants.length} вариантов цель не подтверждена. Исходная ветка сохранена.';
+    final kept=line.uci[anchor]==best.uci[anchor];
     _save();
     goal=next;
     line=best;
@@ -274,7 +287,19 @@ class StudySession {
     ply=math.min(anchor+4,line.uci.length);
     replies=const [];
     advice='${idea.title}. ${idea.idea} Оценка риска продолжения · ${idea.risk.label}.';
-    return '$advice ${best.formatted(maxPlies:anchor+6)}';
+    final status=kept ? 'Первый ход остаётся тем же.' : 'Другой ход · $anchorLabel.';
+    return '$status $advice ${best.formatted(maxPlies:anchor+6)}';
+  }
+
+  String _explainReply() {
+    final at=anchor+2;
+    if(line.san.length<=at) {
+      return advice ?? 'После $anchorLabel в этой линии нет рассчитанной защиты.';
+    }
+    final tail=LineValidator.validate(startFen:fenAt(at),maxPlies:line.uci.length-at,
+        line:EngineLine(multipv:1,depth:line.depth,score:line.score,pvUci:line.uci.sublist(at)));
+    final plan=CounterPlan(tail).idea;
+    return 'После ${label(at)} · ${tail.formatted(maxPlies:4)}. ${plan.title}. ${plan.idea}';
   }
 
   void record(String question,String answer) {
@@ -310,8 +335,9 @@ class StudySession {
       }
     } else if(RegExp(r'изменил|поменял|разниц|сравни позиц|what changed').hasMatch(lower)) {
       answer=comparison.summary;
-    } else if(RegExp(r'как ответить|чем ответить|что мне делать|почему|зачем|в чем смысл|why').hasMatch(lower) && advice!=null) {
-      answer=advice!;
+    } else if(RegExp(r'как ответить|чем ответить|что (?:мне )?ответить|какой (?:мой )?ответ|как защититься|что мне делать').hasMatch(lower) ||
+        (advice!=null && RegExp(r'^(?:а )?(?:почему|зачем|в чем смысл|why)[?!. ]*$').hasMatch(lower))) {
+      answer=_explainReply();
     } else if(RegExp(r'что задумал|угрож|угроз|что хочет|замысел|план соперника|его план|контригр|ответы соперника|threat|opponent').hasMatch(lower)) {
       if(replies.isEmpty) await investigate(lab);
       answer=replies.isEmpty ? 'После $anchorLabel партия завершена.' :
@@ -329,7 +355,7 @@ class StudySession {
         && (StrategyGoal.parse(q).hasGoal || PlanRisk.requested(q)!=null)) {
       answer=await _refine(q,lab);
     } else {
-      final plan=CounterPlan(line).idea;
+      final plan=idea;
       final agent=PlanDialogue(root)..select(line,aim:plan.idea,risk:plan.risk.label)
           ..cursor=math.min(anchor,line.san.length)..history.addAll(history);
       answer=await agent.ask(q,lab,style:style,plan:plan.idea,watch:plan.risk.label,

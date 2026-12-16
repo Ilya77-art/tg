@@ -4,6 +4,9 @@ import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/plans/plan_comparer.dart';
 import 'package:chess_lens/core/plans/strategy_lab.dart';
+import 'package:chess_lens/core/plans/study_session.dart';
+import 'package:chess_lens/core/plans/strategy_goal.dart';
+import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/review/game_review.dart';
 import 'package:chess_lens/core/review/playing_style.dart';
 import 'package:chess_lens/core/settings/kv_store.dart';
@@ -29,6 +32,64 @@ StrategyLab _lab() => StrategyLab(config: _cfg, cancel: CancelToken(),
     });
 
 void main() {
+  test('two boards keep the original prefix, player, goal and undo point for Black', () async {
+    final f=fenAfter('e4');
+    final study=StudySession(line(f,1,0,'e5 Nf3 Nc6 Bb5'),request:StrategyGoal.parse('Без жертвы фигуры'));
+    final lab=StrategyLab(config:_cfg,cancel:CancelToken(),
+      extract:(lines,_) async=>const PositionFeatureExtractor().extractAll(lines),
+      analyse:(fen,config,{cancel,onProgress}) async {
+        if(fen==fenAfter('e4 e5')) return _result(fen,'Bc4 Nc6');
+        if(fen==fenAfter('e4 e5 Bc4')) return _result(fen,'Nc6 Nf3');
+        throw StateError('Wrong side or position');
+      });
+    expect(study.turn,'чёрных');
+    await study.ask('А если он сыграет …Сc4?',lab);
+    expect(study.line.san,['e5','Bc4','Nc6','Nf3']);
+    expect(study.line.startFen,f);
+    expect(study.ply,3);
+    expect(study.comparison.after,fenAfter('e4 e5 Bc4 Nc6'));
+    final why=await study.ask('Почему?',lab);
+    expect(why,contains('Nc6'));
+    expect(study.goal.requiredIdeas.any((i)=>i.negated),isTrue);
+    await expectLater(study.ask('А если он сыграет e6?',lab),throwsFormatException);
+    expect(study.history.length,2);
+    study.undo();
+    expect(study.line.san,['e5','Nf3','Nc6','Bb5']);
+    expect(study.canUndo,isFalse);
+  });
+
+  test('adding a constraint retains squares, limits and contingency without mutating the old goal',(){
+    final start=StrategyGoal.parse('Через три хода конь на f3, потеря до 0,40, иначе эндшпиль');
+    final next=start.refine('А без размена ферзей?');
+    expect(next.requiredIdeas.map((q)=>q.id),contains(Intents.queensKept));
+    expect(start.requiredIdeas,isEmpty);
+    expect(next.squares,start.squares);
+    expect(next.limitCp,40);
+    expect(next.latest,3);
+    expect(next.fallback.first.id,Intents.endgame);
+    expect(()=>next.refine('без коня на f3'),throwsFormatException);
+  });
+
+  test('a cancelled dialogue does not replace the game or append history',() async {
+    final lab=_lab()..cancel.cancel();
+    final study=StudySession(line(Chess.initial.fen,1,0,'e4 e5'));
+    await expectLater(study.ask('Что дальше?',lab),throwsStateError);
+    expect(study.history,isEmpty);
+    expect(study.line.san,['e4','e5']);
+  });
+
+  test('pinning an intermediate ply changes the material comparison and clamps backward navigation',(){
+    final study=StudySession(line(Chess.initial.fen,1,0,'e4 d5 exd5 Qxd5'));
+    study.pin=2;
+    study.seek(3);
+    expect(study.comparison.delta.materialBefore,0);
+    expect(study.comparison.delta.materialAfter,1);
+    study.seek(0);
+    expect(study.ply,2);
+    study.seek(4);
+    expect(study.comparison.delta.materialAfter,0);
+  });
+
   test('builds three stages over 15 turns, keeping root score and legal moves', () async {
     final seed = line(Chess.initial.fen, 1, 52, 'e4 e5');
     final h = await Horizon.build(seed, (fen, cfg, {onProgress, cancel}) async {

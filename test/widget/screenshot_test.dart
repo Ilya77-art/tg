@@ -55,6 +55,28 @@ var _goes = 0;
 var _holdAfter = -1;
 late FakeUciTransport _transport;
 
+// Script legal branching replies for the desktop interaction screenshots.
+List<String> _desktopLines(String fen) {
+  final pos=Chess.fromSetup(Setup.parseFen(_afterNxd5)).play(Move.parse('d2d4')!);
+  String board(String f)=>f.split(' ').first;
+  if(board(fen)==board(pos.fen)) return const [
+    'info depth 15 multipv 1 score cp -71 pv e5d4 e1g1 f8e7 g5f7 e8f7 d1h5 g7g6',
+    'info depth 15 multipv 2 score cp -84 pv f8e7 e1g1 e5d4',
+    'info depth 15 multipv 3 score cp -110 pv c6d4 e1g1 f8d6',
+  ];
+  const answers={
+    'e5d4':'e1g1 f8e7 g5f7 e8f7 d1h5 g7g6',
+    'f8e7':'e1g1 e5d4',
+    'c6d4':'e1g1 f8d6',
+  };
+  for(final entry in answers.entries) {
+    if(board(fen)==board(pos.play(Move.parse(entry.key)!).fen)) {
+      return ['info depth 15 multipv 1 score cp 71 pv ${entry.value}'];
+    }
+  }
+  return _lines(fen);
+}
+
 List<String> _lines(String fen) {
   _goes++;
   if (_holdAfter > 0 && _goes >= _holdAfter) _transport.holdSearch = true;
@@ -296,10 +318,11 @@ void main() {
     );
     final maia = _maia(settings);
     final controller = AnalysisController(
+      session: MemoryKvStore(),
       human: maia,
       engine: StockfishService(
         _transport = FakeUciTransport(
-          infoLinesFor: _lines,
+          infoLinesFor: desktop ? _desktopLines : _lines,
           // 6. Bb5? Qxg5: the knight on g5 falls (Stockfish, depth 18).
           searchLinesFor: (fen, moves) => fen.startsWith(_afterNxd5.substring(0, 40)) && moves.first == 'c4b5'
               ? const [
@@ -362,10 +385,16 @@ void main() {
       expect(find.byKey(const Key('after-board')),findsOneWidget);
       await tester.tap(find.text('Что изменилось?'));
       await frames(15);
+      final response=tester.widget<SelectableText>(find.byKey(const Key('study-answer-0')));
+      expect(response.data,contains('Материал'));
       await _capture(tester,boundary,navDir,'boards');
       await tester.tap(find.byKey(const Key('room-changes')));
       await frames(8);
       await _capture(tester,boundary,navDir,'changes');
+      await tester.tap(find.byKey(const Key('room-opponent')));
+      await frames(30);
+      expect(find.byKey(const Key('explore-reply-0')),findsOneWidget);
+      await _capture(tester,boundary,navDir,'threats');
       await tester.tap(find.byKey(const Key('study-close')));
       await frames(12);
       await tester.enterText(find.byKey(const Key('compass-query')),
