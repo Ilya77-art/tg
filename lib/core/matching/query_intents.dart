@@ -268,7 +268,7 @@ abstract final class QueryIntentParser {
     _Rule('king_center', r'централиз\w*\s+корол|(?:вывест|привест|подвест|перевест)\w*\s+корол\w*\s+(?:в|к)\s+центр|корол\w*\s+в\s+центр\w*\s+в\s+эндшп|centrali[sz]\w*\s+(?:the\s+)?king'),
     _Rule('knight_rim', r'кон[ьяе]\w*\s+на\s+(?:кра[юяй]|борту)|knight\s+on\s+(?:the\s+)?rim'),
     _Rule('tempo_queen', r'темп\w*\s+(?:на\s+)?ферз|напад\w*\s+(?:с\s+темпом\s+)?на\s+ферз|атак\w*\s+(?:на\s+)?ферз[яь]|attack\w*\s+(?:the\s+)?queen'),
-    _Rule('central_duo', r'(?:постро|заня|захват|созда|создате|сформир)\w* (?:сильн\w* )?пешечн\w* центр|пешечн\w*\s+(?:дуэт|пар)\w*\s+в\s+центр|(?:пешки|пешками)\s+d4\s+и\s+e4|pawn\s+duo'),
+    _Rule('central_duo', r'(?:постро|заня|захват|созда|сформир)\w* (?:сильн\w* )?пешечн\w* центр|пешечн\w*\s+(?:дуэт|пар)\w*\s+в\s+центр|(?:пешки|пешками)\s+d4\s+и\s+e4|pawn\s+duo'),
     _Rule('edge_push', r'крайн\w*\s+пешк\w*\s+вперед|продвижен\w*\s+крайн\w*\s+пешк|(?:двин|толк|продвин)\w*\s+крайн\w*\s+пешк|push\s+(?:an?\s+)?rook\s+pawn'),
     _Rule('pawn_wedge', r'пешечн\w*\s+клин|pawn\s+wedge'),
     _Rule('remove_pair', r'лиш\w*\s+(?:соперник\w*\s+)?пар\w*\s+слон|разруш\w*\s+пар\w*\s+слон|eliminate\s+(?:the\s+)?bishop\s+pair'),

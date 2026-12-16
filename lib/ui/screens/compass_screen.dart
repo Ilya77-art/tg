@@ -157,9 +157,7 @@ class _CompassState extends State<CompassScreen> {
     final r=option.plan.routes[risk.index];
     if(!_withinGoal(r)) {
       setState(() {
-        level=risk;
         trail=[];
-        alternative=null;
         _show(option.path,'Общая линия',style:risk);
       });
       return;
@@ -167,8 +165,6 @@ class _CompassState extends State<CompassScreen> {
     _run((engine) async {
       final path=await engine.assess(r.line,goal,option.path.cost+(r.cost??0),minPlies:r.pivot!+1);
       if(!mounted || engine.lab.cancel.isCancelled) return;
-      level=risk;
-      alternative=path;
       trail=[];
       _show(path,r.evidence?.risk?.label ?? 'Вариант продолжения',style:risk);
       _top();
@@ -425,7 +421,7 @@ class _CompassState extends State<CompassScreen> {
           _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
         ] else _body('Оставил основную линию, чтобы сохранить условия поиска.'),
       ]) else
-        _body('Отдельных продолжений в рамках запроса · ${p.routes.where(_withinGoal).length} из 3. '
+        _body('Продолжений в пределах срока и оценки · ${p.routes.where(_withinGoal).length} из 3. '
           'Риск оценивается по потерям, шахам, взятиям и прикрытию короля.',color:AppTheme.muted),
       if(shown case final line?) _replay(line),
       _card([

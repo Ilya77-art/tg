@@ -91,6 +91,10 @@ void main() {
     expect(o.path.line.uci.length,4);
     expect(o.cost,lessThanOrEqualTo(45));
     expect(o.replies,hasLength(3));
+    expect(o.direct, o.replies.where((n)=>goal.evaluate(n.path.line,cost:n.path.cost).exact).length);
+    expect(o.withFallback,0);
+    expect(o.covered,o.direct);
+    expect(o.plan.routes.where((r)=>!r.conditional).every((r)=>r.evidence!=null),isTrue);
     expect(o.myDifficulty,inInclusiveRange(1,10));
     expect(o.pressure,inInclusiveRange(1,10));
     expect(o.plan.routes.map((v)=>v.style),PlanRisk.values);

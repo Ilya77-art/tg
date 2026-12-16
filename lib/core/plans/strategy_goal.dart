@@ -82,6 +82,7 @@ class StrategyGoal {
     if(cap!=null) {
       final value=double.parse(cap[1]!.replaceAll(',','.'));
       final inCp=RegExp(r'^cp|^сантипеш|^сот').hasMatch(cap[2]??'');
+      if (!value.isFinite || value > 10000) throw const FormatException('Уточните допустимую потерю оценки.');
       g.limitCp=(value*(inCp ? 1 : 100)).round();
       q=q.replaceFirst(cap[0]!,' ');
     }
@@ -174,7 +175,7 @@ class StrategyGoal {
         if(q.id==Intents.isolatedPawn) return [side,side.opposite].any((s)=>PawnSnapshot.of(b,s).isolated.isNotEmpty) ? 1 : 0;
         if(q.id=='central_duo') {
           final pawns=b.piecesOf(side,Role.pawn);
-          return (side==Side.white ? ['d4','e4'] : ['d5','e5']).every((s)=>pawns.has(Square.parse(s))) ? 1 : 0;
+          return (side==Side.white ? ['d4','e4'] : ['d5','e5']).every((s)=>pawns.has(Square.parse(s)!)) ? 1 : 0;
         }
         if(q.id==Intents.outpost) return PositionDelta.outpostSquares(b,side).isNotEmpty ? 1 : 0;
         if(q.id==Intents.mate) return pos.isCheckmate && pos.turn!=side ? 1 : 0;
