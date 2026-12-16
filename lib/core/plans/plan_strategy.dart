@@ -4,8 +4,17 @@ part of 'plan_comparer.dart';
 /// the plan itself remains separate, including in forced or losing positions.
 class PlanRoute {
   const PlanRoute(this.style, this.goal, this.steps, this.watch, this.line, this.arrows,
-      {this.pivot, this.cost, this.reply});
+      {this.pivot, this.cost, this.reply, this.evidence});
   final PlanRisk style;
+  final BranchEvidence? evidence;
+  bool get matchesStyle => !conditional && evidence?.risk == style;
+  String get status {
+    if (conditional) return 'Общая линия · отдельный вариант не найден';
+    final risk = evidence?.risk;
+    if (risk == null) return 'Недостаточно данных для оценки риска';
+    return matchesStyle ? 'Отдельный вариант · ${risk.label}' :
+        'Ближайший вариант · ${risk.label}';
+  }
   final String goal, steps, watch;
   final ValidatedLine line;
   final List<String> arrows;
@@ -21,6 +30,7 @@ class PlanRoute {
   String? get branchMove => pivot == null ? null : _label(line, pivot!);
   Map<String, Object?> toJson() => {
     'style': style.name,
+    if (evidence case final e?) 'evidence': e.toJson(),
     'goal': goal,
     'steps': steps,
     'watch': watch,
@@ -138,7 +148,42 @@ int _pivot(Plan p) {
   return 2;
 }
 
-typedef _Candidate = ({ValidatedLine line, int? cost, int risk, String why});
+/// An absolute, explainable estimate for a continuation, independent of
+/// how many other candidates happened to be returned by MultiPV.
+class BranchEvidence {
+  const BranchEvidence({required this.loss, required this.checks,
+    required this.materialDip, required this.shield, required this.exchanges,
+    required this.depth, required this.hasReply, required this.mate});
+  final int loss, checks, depth;
+  final bool materialDip, shield, exchanges, hasReply, mate;
+
+  PlanRisk? get risk {
+    if (!hasReply || mate) return null;
+    if (loss > 55 || (materialDip && (checks > 0 || shield)) ||
+        (checks >= 2 && shield)) return PlanRisk.high;
+    if (loss > 20 || checks > 0 || shield || materialDip || exchanges) return PlanRisk.medium;
+    return PlanRisk.low;
+  }
+
+  String get summary => [
+    if (!mate) loss == 0 ? 'Лучший по оценке в развилке' : 'Потеря в развилке · ${pawnsText(loss)}',
+    if (checks > 0) 'шахов соперника · $checks',
+    if (materialDip) 'возможна временная потеря материала',
+    if (shield) 'меняется прикрытие короля',
+    if (exchanges) 'серия взятий',
+    if (mate) 'матовая оценка',
+    if (!hasReply && !mate) 'ответ не рассчитан',
+    'глубина $depth',
+  ].join(' · ');
+
+  Map<String,Object?> toJson() => {
+    'estimated_risk':risk?.name, 'checks':checks, 'material_dip':materialDip,
+    'king_shield_change':shield, 'exchanges':exchanges, 'depth':depth,
+    'has_reply':hasReply, 'mate':mate,
+  };
+}
+
+typedef _Candidate = ({ValidatedLine line, int? cost, int risk, BranchEvidence evidence});
 
 Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg, CancelToken? cancel) async {
   var root = p.line;
@@ -178,14 +223,13 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
         final loss = pov(tails.first) - pov(tail);
         // Never manufacture a high-risk plan out of a lost queen or a forced mate.
         if (loss > 85 || (mate && loss != 0) || (pov(tails.first) >= 0 && pov(tail) < -50)) continue;
-        final signs = <String>[];
+        var shield = false;
         var risk = mate ? 0 : loss;
         final first = PlanComparer._moverMoves(fen, tail).first;
         final king = pos.board.kingOf(pos.turn)!;
         final checks = tail.san.indexed.where((e) => e.$1.isOdd && e.$2.endsWith('+')).length;
         if (checks > 0) {
           risk += checks * 22;
-          signs.add('у соперника есть шах');
         }
         final start = PositionFeatureExtractor.materialBalance(pos.board);
         final sign = p.profile.moverWhite ? 1 : -1;
@@ -193,25 +237,22 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
             sign * (PositionFeatureExtractor.materialBalance(Setup.parseFen(e.$2).board) - start) < 0);
         if (deficit) {
           risk += 35;
-          signs.add('после ответа возможен материальный минус');
         }
         if (first.role == Role.pawn && (first.from.file - king.file).abs() <= 1 &&
             (first.from.rank - king.rank).abs() == 1 && pos.board.queens.isNotEmpty) {
           risk += 18;
-          signs.add('меняется пешечное прикрытие короля');
+          shield = true;
         }
         if (first.contact) {
           risk += 10;
-          signs.add('возникает пешечный контакт');
         }
         if (first.castles) risk -= 10;
-        if (tail.san.where((s) => s.contains('x')).length >= 3) {
-          risk += 8;
-          signs.add('нужно точно рассчитать серию взятий');
-        }
-        final why = signs.isEmpty ? 'В этой ветке нет встречных шахов или временной потери материала после ответа.' :
-            'Что учесть — ${signs.take(2).join(', ')}.';
-        options.add((line: prefix.extendedBy(tail), cost: mate ? null : loss, risk: risk, why: why));
+        final exchanges = tail.san.where((s) => s.contains('x')).length >= 3;
+        if (exchanges) risk += 8;
+        final evidence = BranchEvidence(loss:loss, checks:checks, materialDip:deficit,
+            shield:shield, exchanges:exchanges, depth:tail.depth,
+            hasReply:tail.san.length >= 2, mate:mate);
+        options.add((line: prefix.extendedBy(tail), cost: mate ? null : loss, risk:risk, evidence:evidence));
       }
       if (options.length > widest.length) {
         widest = options;
@@ -296,6 +337,8 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
   // five equally risky lines should not displace Stockfish's top choice.
   final best = options.firstOrNull;
   options = [...options]..sort((a, b) {
+    final group = (a.evidence.risk?.index ?? 1).compareTo(b.evidence.risk?.index ?? 1);
+    if (group != 0) return group;
     final order = a.risk.compareTo(b.risk);
     return order != 0 ? order : a.line.uci[at].compareTo(b.line.uci[at]);
   });
@@ -303,14 +346,18 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
   if (options.length >= 3) {
     selected[PlanRisk.low] = options.first;
     selected[PlanRisk.high] = options.last;
-    selected[PlanRisk.medium] = best != options.first && best != options.last ? best! : options[options.length ~/ 2];
+    final middle = options.skip(1).take(options.length-2);
+    selected[PlanRisk.medium] = best != options.first && best != options.last ? best! :
+        middle.where((o) => o.evidence.risk == PlanRisk.medium).firstOrNull ?? options[options.length ~/ 2];
   } else if (options.length == 2) {
-    selected[PlanRisk.low] = options.first;
-    selected[PlanRisk.high] = options.last;
+    final a = options.first.evidence.risk ?? PlanRisk.low;
+    final b = options.last.evidence.risk ?? PlanRisk.high;
+    selected[a == PlanRisk.high ? PlanRisk.medium : a] = options.first;
+    selected[b == PlanRisk.low ? PlanRisk.medium : a == b ? PlanRisk.high : b] = options.last;
   } else if (best != null) {
-    selected[PlanRisk.medium] = best;
+    selected[best.evidence.risk ?? PlanRisk.medium] = best;
   }
-  final tied = options.length > 1 && options.first.risk == options.last.risk;
+  final tied = options.length > 1 && options.first.evidence.risk != null && options.every((o) => o.evidence.risk == options.first.evidence.risk);
   final result = <PlanRoute>[];
   for (final style in PlanRisk.values) {
     final candidate = selected[style];
@@ -337,13 +384,12 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
           ? 'Матовая линия общая для всех уровней.'
           : 'Отдельная линия не подтверждена. Показан основной вариант.',
       if (tied && !conditional) 'По расчёту риск вариантов одинаков.',
-      if (candidate != null) candidate.why,
-      if (candidate?.cost != null && candidate!.cost! > 0) 'Уступает лучшему ходу в развилке на ${pawnsText(candidate.cost!)}.',
+      if (candidate != null) candidate.evidence.summary,
       task,
     ].join(' ');
     result.add(PlanRoute(style, goal, steps, reason, line,
         conditional ? p.arrows : [for (final m in moves.where((m) => !m.castles)) line.uci[m.ply]],
-        pivot: conditional ? null : at, cost: candidate?.cost, reply: reply));
+        pivot: conditional ? null : at, cost: candidate?.cost, reply: reply, evidence:candidate?.evidence));
   }
   return result;
 }

@@ -235,6 +235,16 @@ void main() {
     await settle(tester);
     final c = h.controller;
     final original = c.fen;
+    expect(find.byKey(const Key('position-brief')), findsOneWidget);
+    final input = find.byKey(const Key('compass-query'));
+    await tester.enterText(input,'Найди спокойный план за три хода');
+    await settle(tester);
+    final parsed = tester.widget<Text>(find.descendant(
+      of:find.byKey(const Key('goal-reading')),matching:find.byType(Text)));
+    expect(parsed.data,contains('1–3'));
+    expect(parsed.data,contains('риск низкий'));
+    await tester.enterText(input,'');
+    await settle(tester);
     await tester.tap(find.byKey(const Key('compass-start-tree')));
     await settle(tester);
     await tester.tap(find.byKey(const Key('compass-tab-plan')));

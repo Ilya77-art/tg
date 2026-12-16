@@ -1881,7 +1881,7 @@ class AnalysisController extends ChangeNotifier {
     if (choice != null) {
       final proposed = routes[choice.index];
       final explicit = _planStyles.containsKey(index) || PlanRisk.requested(_query) != null;
-      if (explicit || (!proposed.conditional && (proposed.cost ?? 0) <= 35 &&
+      if (explicit || (proposed.matchesStyle && (proposed.cost ?? 0) <= 35 &&
           _plans!.sharpness?.onlyMove != true && !_plans!.plans[index].line.score.isMate)) return proposed;
     }
     return routes.where((r) => r.cost == 0).firstOrNull ?? routes[PlanRisk.medium.index];

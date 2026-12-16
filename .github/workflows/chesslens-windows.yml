@@ -1,11 +1,11 @@
 name: ChessLens for Windows x64
 on:
   push:
-    branches: [codex/chesslens-search-relevance]
+    branches: [codex/chesslens-search-relevance, codex/chesslens-2-preview]
 permissions:
   contents: read
 concurrency:
-  group: chesslens-pc
+  group: chesslens-pc-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   windows:

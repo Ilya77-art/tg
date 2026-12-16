@@ -687,6 +687,7 @@ class PlanCard extends StatelessWidget {
           Text([route.goal, ?route.branchMove].join(' · '),
               key: Key('plan-aim-$index'), style: AppTheme.body(17, weight: FontWeight.w800, color: AppTheme.blue)),
           const SizedBox(height: 6),
+          Text(route.status, style: AppTheme.body(14, color:route.matchesStyle ? AppTheme.muted : AppTheme.orange)),
           Text(route.steps, style: AppTheme.body(15.5)),
           const SizedBox(height: 6),
           Text(route.watch, style: AppTheme.body(15, color: route.conditional ? AppTheme.orange : AppTheme.muted)),

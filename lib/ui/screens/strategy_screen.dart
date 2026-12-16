@@ -143,7 +143,7 @@ class _StrategyState extends State<StrategyScreen> {
           ? null : result.preference ?? c.style.preference;
       final regular = plan.routes.where((r) => r.cost == 0).firstOrNull?.style ?? PlanRisk.medium;
       risk = widget.index != null ? c.selectedRoute(index).style :
-          preferred != null && !plan.routes[preferred.index].conditional &&
+          preferred != null && plan.routes[preferred.index].matchesStyle &&
           (plan.routes[preferred.index].cost ?? 0) <= 35 ? preferred : regular;
       dialog.select(route.line);
       if (tab == StudyTab.replies) {
@@ -320,7 +320,7 @@ class _StrategyState extends State<StrategyScreen> {
             showCheckmark: false, onSelected: busy ? null : (_) => _choose(index, r)),
     ]),
     _hint('Риск на входе · ${plan.risk.label}. Выше выбирается риск продолжения.'),
-    if (route.conditional) _hint('Отдельная линия не подтверждена. Показан общий вариант с условной целью.'),
+    _hint(route.status),
   ];
 
   List<Widget> _stages() => [

@@ -82,7 +82,16 @@ class StrategyOption {
     final list=ds.where((d)=>d.difficulty!=0).toList();
     return list.isEmpty ? 0 : (list.fold<int>(0,(n,d)=>n+d.difficulty)/list.length).round();
   }
-  int get covered=>replies.where((r)=>r.path.main.exact || r.path.rescued || r.reserveLine!=null).length;
+  int get direct => replies.where((r) => r.path.main.exact).length;
+  int get withFallback => replies.where((r) => !r.path.main.exact &&
+      (r.path.rescued || r.reserveLine?.backup?.exact == true)).length;
+  int get covered => direct + withFallback;
+  bool meets(StrategyGoal g) => path.main.exact &&
+      (g.fallback.isEmpty || hasReserve) && (!g.resources || resources.isNotEmpty) &&
+      (g.style == null || plan.risk == g.style);
+  String get coverage => replies.isEmpty ? 'Ответы не проверены' :
+      'Основная цель · $direct из ${replies.length} ответов'
+      '${withFallback > 0 ? "   Запасной план · $withFallback" : ""}';
   bool get hasReserve=>path.backup?.exact==true || replies.any((n)=>n.reserveLine!=null || n.path.backup?.exact==true);
   int get pressure {
     final first=opponent;
@@ -93,9 +102,12 @@ class StrategyOption {
   }
   int score(StrategyGoal g,PlanRisk? style) {
     final fit=path.main;
-    final styleBonus=style==plan.risk && path.cost<=35 ? 16 : 0;
+    final styleBonus=style==plan.risk && path.cost<=35 ? (g.style == null ? 16 : 60) : 0;
+    // Do not reward an option just for having more replies available.
+    final resilience = replies.isEmpty ? 0 :
+        ((direct*50 + withFallback*20)/replies.length).round();
     return (fit.exact?10000:0)+(path.rescued?2000:0)+(g.fallback.isNotEmpty && hasReserve ? 600:0)+fit.value+
-        (g.hasGoal ? 15*covered:0)+(g.pressure?pressure*11:0)-
+        (g.hasGoal ? resilience:0)+(g.pressure?pressure*11:0)-
         (g.easy?(myDifficulty==0 ? 6:myDifficulty)*10:0)+
         (g.resources && resources.isNotEmpty?300:0)+styleBonus-path.cost.clamp(0,10000);
   }
@@ -107,7 +119,7 @@ class CompassResult {
   final List<StrategyOption> options;
   final int examined;
   final String diagnosis;
-  bool get confirmed=>options.any((o)=>o.path.main.exact && (goal.fallback.isEmpty || o.hasReserve) && (!goal.resources || o.resources.isNotEmpty));
+  bool get confirmed=>options.any((o)=>o.meets(goal));
 }
 
 /// One engine pipeline for the catalogue, future-position search, practical
@@ -330,7 +342,16 @@ class Compass {
       final classified=PlanComparer.plans(fen,[updated],[extractor.extract(updated,bestScore:top)],initialLoss:o.path.cost).first;
       o.plan=await brancher.withBranches(classified,lab.cancel);
     }
-    finalists.sort(orderBy);
+    _guard();
+    finalists.sort((a,b) {
+      // Prefer exact matches, but never reward a dangerous downgrade just
+      // for matching a style when the user gave no explicit loss budget.
+      bool suitable(StrategyOption o) => o.meets(g) && o.path.cost <= (g.limitCp ?? 35);
+      if (suitable(a) != suitable(b)) {
+        return suitable(a) ? -1 : 1;
+      }
+      return orderBy(a,b);
+    });
     final diagnosis=PlanComparison(fen:fen,plans:finalists.map((o)=>o.plan).toList()).diagnosis;
     return CompassResult(g,finalists,all.length,diagnosis);
   }

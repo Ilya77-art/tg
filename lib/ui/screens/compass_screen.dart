@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/cancel_token.dart';
 import '../../core/chess/line_validator.dart';
 import '../../core/plans/compass.dart';
+import '../../core/features/position_feature_extractor.dart';
 import '../../core/plans/plan_comparer.dart';
 import '../../core/plans/strategy_goal.dart';
 import '../../core/search/why_not.dart';
@@ -125,8 +126,9 @@ class _CompassState extends State<CompassScreen> {
     _show(option.path, 'Основная защита');
   }
 
-  void _show(PathResult path,String title) {
+  void _show(PathResult path,String title,{PlanRisk? style}) {
     section=_Section.plan;
+    level=style;
     alternative=path;
     shown=path.line;
     caption=title;
@@ -140,24 +142,35 @@ class _CompassState extends State<CompassScreen> {
     }
   }
 
+  bool _withinGoal(PlanRoute route) => route.pivot != null &&
+      (goal.latest == null || route.pivot! < goal.latest! * 2) &&
+      (goal.limitCp == null || option.path.cost + (route.cost ?? 0) <= goal.limitCp!);
+
+  String _status(PlanRoute route) {
+    if (route.conditional) return route.status;
+    if (goal.latest != null && route.pivot! >= goal.latest!*2) return 'Развилка позже указанного срока';
+    if (!_withinGoal(route)) return 'Превышает допустимую потерю оценки';
+    return route.status;
+  }
+
   void _selectLevel(PlanRisk risk) {
     final r=option.plan.routes[risk.index];
-    if(r.conditional) {
+    if(!_withinGoal(r)) {
       setState(() {
         level=risk;
         trail=[];
         alternative=null;
-        _show(option.path,'Общая линия');
+        _show(option.path,'Общая линия',style:risk);
       });
       return;
     }
     _run((engine) async {
-      final path=await engine.assess(r.line,goal,option.cost+(r.cost??0));
+      final path=await engine.assess(r.line,goal,option.path.cost+(r.cost??0),minPlies:r.pivot!+1);
       if(!mounted || engine.lab.cancel.isCancelled) return;
       level=risk;
       alternative=path;
       trail=[];
-      _show(path,risk.label);
+      _show(path,r.evidence?.risk?.label ?? 'Вариант продолжения',style:risk);
       _top();
     });
   }
@@ -274,6 +287,90 @@ class _CompassState extends State<CompassScreen> {
     ]);
   }
 
+  late final diagnosis = AnalysisController.gameOverOf(fen)?.text ?? PlanComparison.describePosition(fen);
+  ValidatedLine? inspected;
+  Plan? suggestion;
+
+  Widget _brief() => ListenableBuilder(listenable:c, builder:(_,_) {
+    final preview = c.previewLine != null;
+    final line = c.engineOn && !c.analysing && c.fen==fen ? c.engineLines.firstOrNull : null;
+    if (!identical(line,inspected)) {
+      inspected = line;
+      suggestion = null;
+      if (line != null && line.startFen==fen && !line.isEmpty && !line.truncated) {
+        final facts = const PositionFeatureExtractor().extract(line);
+        suggestion = PlanComparer.plans(fen,[line],[facts]).firstOrNull;
+      }
+    }
+    return Container(
+      key:const Key('position-brief'),
+      margin:const EdgeInsets.only(top:6,bottom:12),
+      padding:const EdgeInsets.fromLTRB(13,11,13,10),
+      decoration:BoxDecoration(color:const Color(0xFFEDF0FF),borderRadius:BorderRadius.circular(13)),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text(preview?'Исходная позиция':'О позиции',style:AppTheme.big(14,color:AppTheme.blue)),
+        const SizedBox(height:5),
+        Text(diagnosis,style:AppTheme.body(14)),
+        if (suggestion case final plan?) ...[
+          const Divider(height:16),
+          Text(plan.title,style:AppTheme.body(14,weight:FontWeight.w800)),
+          const SizedBox(height:4),
+          Text(plan.idea,style:AppTheme.body(13,color:AppTheme.muted)),
+          Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+            key:const Key('brief-play'),
+            onPressed:()=>c.previewStudy(plan.line,1),
+            icon:const Icon(Icons.play_arrow,size:17),
+            label:Text('На доску · ${plan.line.san.take(3).join(" ")}',overflow:TextOverflow.ellipsis),
+          )),
+        ],
+      ]),
+    );
+  });
+
+  Widget _reading() => ValueListenableBuilder<TextEditingValue>(
+    valueListenable:field,
+    builder:(_,value,_) {
+      if (value.text.trim().isEmpty || busy) return const SizedBox.shrink();
+      String label;
+      try {
+        label = StrategyGoal.parse(value.text).description;
+        if (label.isEmpty) return const SizedBox.shrink();
+      } on FormatException catch (e) {
+        label = e.message;
+      }
+      return Padding(key:const Key('goal-reading'),padding:const EdgeInsets.only(top:8),
+        child:Text(label,style:AppTheme.body(13,color:AppTheme.blue,weight:FontWeight.w700)));
+    },
+  );
+
+  Widget _defences(StrategyOption o) => _card([
+    Text('Проверка ответов',style:AppTheme.body(16,weight:FontWeight.w800)),
+    if(goal.hasGoal) _body(o.coverage),
+    for(final n in o.replies)
+      ListTile(
+        dense:true,contentPadding:EdgeInsets.zero,
+        key:Key('defence-${n.answer.line.uci.first}'),
+        leading:Icon(Icons.call_split,color:AppTheme.blue,size:19),
+        title:Text(n.condition,style:AppTheme.body(14,weight:FontWeight.w800)),
+        subtitle:Text(goal.hasGoal
+            ? n.path.main.exact ? 'Цель сохраняется'
+              : n.path.rescued || n.reserveLine!=null ? 'Есть запасной план'
+              : 'Цель не подтверждена'
+            : n.answer.goal,style:AppTheme.body(13,color:AppTheme.muted)),
+        trailing:const Icon(Icons.chevron_right,size:18),
+        onTap:busy ? null : () {
+          setState(() {
+            final back = !n.path.main.exact && !n.path.rescued ? n.reserveLine : null;
+            final path = back ?? n.path;
+            _show(path,back==null ? n.condition : 'Запасной план');
+            if (!goal.future) ply=math.min(n.index+2,path.line.uci.length);
+          });
+          _top();
+        },
+      ),
+    Text('Проверены выбранные ответы Stockfish. Другие защиты возможны.',style:AppTheme.body(12,color:AppTheme.muted)),
+  ]);
+
   List<Widget> _analysis(CompassResult r) {
     if(r.options.isEmpty) return [_body('Подходящего продолжения не найдено.')];
     final o=option, p=o.plan;
@@ -311,7 +408,11 @@ class _CompassState extends State<CompassScreen> {
           ),
       ]),
       if(section==_Section.plan) ...[
-      _title('Три уровня риска'),
+      const SizedBox(height:10),
+      Text(p.title,style:AppTheme.body(17,weight:FontWeight.w800)),
+      _body(p.idea),
+      Text('На входе · ${p.risk.label}',style:AppTheme.body(13,color:AppTheme.muted)),
+      _title('Риск продолжения'),
       Wrap(spacing:6,children:[
         for(final risk in PlanRisk.values)
           ChoiceChip(key:Key('risk-${risk.name}'),selected:level==risk,showCheckmark:false,
@@ -319,12 +420,17 @@ class _CompassState extends State<CompassScreen> {
             onSelected:busy?null:(_)=>_selectLevel(risk)),
       ]),
       if(level case final risk?) _card([
-        _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
-      ]),
+        Text(_status(p.routes[risk.index]),style:AppTheme.body(14,weight:FontWeight.w800,color:AppTheme.blue)),
+        if (_withinGoal(p.routes[risk.index]) || p.routes[risk.index].conditional) ...[
+          _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
+        ] else _body('Оставил основную линию, чтобы сохранить условия поиска.'),
+      ]) else
+        _body('Отдельных продолжений в рамках запроса · ${p.routes.where(_withinGoal).length} из 3. '
+          'Риск оценивается по потерям, шахам, взятиям и прикрытию короля.',color:AppTheme.muted),
       if(shown case final line?) _replay(line),
       _card([
-        Text(p.title,style:AppTheme.body(18,weight:FontWeight.w800)),
-        _body(p.idea),
+        if(goal.style != null && goal.style != p.risk)
+          _body('На входе риск отличается от запрошенного.',color:AppTheme.orange),
         _body('На доске · $caption',color:AppTheme.muted),
         _fit(alternative??o.path),
         if(o.resources.isNotEmpty) _body('Ресурсы основной линии · ${o.resources.join(', ')}',color:AppTheme.blue),
@@ -335,9 +441,8 @@ class _CompassState extends State<CompassScreen> {
         _body(o.opponent?.explain??'',color:AppTheme.muted),
         if(goal.fallback.isNotEmpty && !o.hasReserve)
           _body('Запасной план не найден ни в одной проверенной ветке.',color:AppTheme.orange),
-        if(goal.hasGoal && o.replies.isNotEmpty)
-          _body('Цель или запасной план сохраняется против ${o.covered} из ${o.replies.length} ответов.'),
       ]),
+      if(o.replies.isNotEmpty) _defences(o),
       ],
       if(section==_Section.tree) ...[
       _body('Ответы на ${trail.isEmpty ? p.line.san.first : trail.last.path.line.san[trail.last.index+1]} · расчёт Stockfish, оценки за белых.'),
@@ -361,6 +466,7 @@ class _CompassState extends State<CompassScreen> {
         _card([
           Text('${v.plan.firstMove} · ${v.plan.line.score.format()} · ${v.plan.risk.label}',style:AppTheme.body(16,weight:FontWeight.w800)),
           _body(v.plan.title),
+          if(goal.hasGoal) _body(v.coverage),
           _metric('Исполнение',v.myDifficulty,AppTheme.blue),
           _metric('Защита',v.defenceDifficulty,AppTheme.orange),
           _metric('Давление',v.pressure,AppTheme.red),
@@ -398,8 +504,10 @@ class _CompassState extends State<CompassScreen> {
     body:SafeArea(child:SingleChildScrollView(controller:scroll,padding:const EdgeInsets.fromLTRB(16,6,16,32),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
         if(result==null) ...[
-          _body('Укажите цель на 1–15 ходов или сразу подберите планы для позиции.'),
-          const SizedBox(height:12),
+          if(DesktopHost.of(context)!=null) _brief() else ...[
+            _body('Укажите цель на 1–15 ходов или сразу подберите планы для позиции.'),
+            const SizedBox(height:12),
+          ],
           TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
             textInputAction:TextInputAction.search,onSubmitted:(_)=>_find(),
             decoration:InputDecoration(labelText:'Ваша цель',hintText:'Через 4 хода конь на e5',
@@ -411,6 +519,7 @@ class _CompassState extends State<CompassScreen> {
           const SizedBox(height:10),
           if(!busy) FilledButton.icon(key:const Key('compass-go'),onPressed:_find,
               icon:const Icon(Icons.explore_outlined),label:const Text('Подобрать планы')),
+          _reading(),
         ] else if(field.text.isNotEmpty)
           TextButton.icon(key:const Key('compass-edit'),icon:const Icon(Icons.edit_outlined),
             onPressed:busy ? null : () {

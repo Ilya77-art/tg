@@ -26,13 +26,24 @@ enum PlanRisk {
   medium,
   high;
 
+  // Match whole words. Dart's \b is ASCII-only, so "построить" used to
+  // match "остр", and "три хода" used to suppress an explicit preference.
+  static RegExp _words(String s) => RegExp('(?<![а-яa-z0-9])(?:$s)(?![а-яa-z0-9])');
+  static final _all = _words(r'(?:все|три|3)(?: три| 3)? (?:уровн[а-я]*|степен[а-я]*|риск[аи]?|стил[яи])|all risks');
+  static final _avoid = _words(r'без (?:лишнего |особого )?риска|не (?:хочу |будем |надо |стоит |нужно )?рисковать|не рискуя|рисковать не хочу|не рискуй|не (?:хочу |надо )?(?:агрессивн|остр|рискованн)[а-я]*|никакого риска|no risk|without risk');
+  static final _low = _words(r'(?:надежн|безопасн|осторожн|спокойн|аккуратн)[а-я]*|(?:низк|минимальн|меньш)[а-я]* (?:(?:уров[а-я]*|степен[а-я]*) )?риск[а-я]*|low risk|safe|solid');
+  static final _medium = _words(r'(?:умеренн|сбалансир)[а-я]*|средн[а-я]* риск[а-я]*|средн[а-я]* (?:уров[а-я]*|степен[а-я]*) риска|balanced|medium risk');
+  static final _high = _words(r'(?:высок|максимальн|больш)[а-я]* риск[а-я]*|(?:высок|максимальн)[а-я]* (?:уров[а-я]*|степен[а-я]*) риска|(?:агрессивн|рискован|смел)[а-я]*|остр(?:ый|о|ая|ой|ую|ое|ее|ые|ых|ым|ыми|ого|ому|ом)|(?:готов|хочу|можно) риск(?:овать|нуть)|high risk|aggressive');
+
   static PlanRisk? requested(String query) {
-    final q = query.toLowerCase().replaceAll('ё', 'е');
-    if (RegExp(r'три|все|3 (?:степени|уровня)|сравни').hasMatch(q)) return null;
-    if (RegExp(r'без риска|надежн|безопасн|осторожн|спокойн|низк|минимальн|low risk|safe').hasMatch(q)) return low;
-    if (RegExp(r'умеренн|сбалансир|средн|balanced').hasMatch(q)) return medium;
-    if (RegExp(r'высок|агрессивн|рискован|остр|смел|high risk|aggressive').hasMatch(q)) return high;
-    return null;
+    final q = query.toLowerCase().replaceAll('ё', 'е').replaceAll(RegExp(r'\s+'), ' ');
+    if (_all.hasMatch(q)) return null;
+    final preferences = <PlanRisk>{
+      if (_avoid.hasMatch(q) || _low.hasMatch(q)) low,
+      if (_medium.hasMatch(q)) medium,
+      if (_high.hasMatch(q.replaceAll(_avoid,' '))) high,
+    };
+    return preferences.length == 1 ? preferences.single : null;
   }
 
   String get label => switch (this) {
@@ -155,14 +166,15 @@ class PlanComparison {
 
   bool get white => fen.split(' ')[1] == 'w';
 
-  String get diagnosis => _diagnose(fen);
+  static String describePosition(String fen) => _diagnose(fen);
+  String get diagnosis => describePosition(fen);
 
   /// Honour a style request only among close, non-forced choices.
   Plan get recommended {
     final wanted = preference;
     if (wanted == null || sharpness?.onlyMove == true || plans.first.line.score.isMate) return plans.first;
     final options = plans.where((p) => p.lossCp <= 35 && !p.line.score.isMate &&
-        p.risk == wanted && !p.routes[wanted.index].conditional && (p.routes[wanted.index].cost ?? 0) <= 35);
+        p.risk == wanted && p.routes[wanted.index].matchesStyle && (p.routes[wanted.index].cost ?? 0) <= 35);
     return options.firstOrNull ?? plans.first;
   }
 
@@ -831,19 +843,16 @@ class _Draft {
     ];
     if (sentences.isEmpty) sentences.add(_action(moves.first));
     final tags = profile.tags.toSet();
-    final wdl = line.wdl;
-    final lossPct = wdl == null ? 0 : (white ? wdl.percent.$3 : wdl.percent.$1);
-    final risk =
-        lossCp > 100 ||
-            lossPct >= 25 ||
-            tags.contains(FeatureTags.ownKingExposed) ||
-            tags.contains(FeatureTags.pieceSacrifice) ||
-            tags.contains(FeatureTags.exchangeSacrifice) ||
-            tags.contains(FeatureTags.queenSacrifice)
-        ? PlanRisk.high
-        : lossCp > 40 || lossPct >= 12 || tags.contains(FeatureTags.sharp) || tags.contains(FeatureTags.pawnSacrifice)
-        ? PlanRisk.medium
-        : PlanRisk.low;
+    // A bad starting position and a forced winning sacrifice are not
+    // evidence that the first move is inferior or difficult to play.
+    final exposed = tags.contains(FeatureTags.ownKingExposed);
+    final sacrifice = tags.contains(FeatureTags.pieceSacrifice) ||
+        tags.contains(FeatureTags.exchangeSacrifice) || tags.contains(FeatureTags.queenSacrifice);
+    final forcingMate = line.score.isMate && line.score.pov(white:white).sortValue > 0;
+    final risk = forcingMate ? PlanRisk.low
+        : lossCp > 75 || (exposed && sacrifice) ? PlanRisk.high
+        : lossCp > 25 || exposed || sacrifice || tags.contains(FeatureTags.sharp) ||
+            tags.contains(FeatureTags.pawnSacrifice) ? PlanRisk.medium : PlanRisk.low;
     final squares = <KeySquare>[
       ...idea.squares,
       ...?profile.delta?.keySquares.where((k) => !idea.squares.any((s) => s.square == k.square)).take(2),

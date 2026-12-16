@@ -1,11 +1,11 @@
 name: ChessLens quick navigation, tests and APK
 on:
   push:
-    branches: [codex/chesslens-search-relevance]
+    branches: [codex/chesslens-search-relevance, codex/chesslens-2-preview]
 permissions:
   contents: read
 concurrency:
-  group: chesslens-search-branch
+  group: chesslens-search-branch-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   verify:

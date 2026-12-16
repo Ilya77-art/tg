@@ -357,6 +357,10 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      await tester.enterText(find.byKey(const Key('compass-query')),
+          'Хочу зажать соперника за три хода, без риска, желательно без размена ферзей, иначе перейти в эндшпиль');
+      await frames(5);
+      await _capture(tester,boundary,navDir,'reading');
       await tester.tap(find.byKey(const Key('desk-book')));
       await frames(6);
       await tester.tap(find.byKey(const Key('book-exact')));

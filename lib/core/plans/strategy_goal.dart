@@ -24,7 +24,25 @@ class StrategyGoal {
   bool get prefersPractical => pressure || easy || resources;
   bool get future => latest != null;
   bool get hasGoal => requiredIdeas.isNotEmpty || squares.isNotEmpty || opposing.isNotEmpty || forbidden.isNotEmpty;
-  static final _time = RegExp(r'(?:через|за|спустя|in|на)\s*(\d{1,2})(?:\s*(?:-|–|—|до|to)\s*(\d{1,2}))?\s*(?:ход|moves?|turns?)');
+  static const _numbers = {
+    'один':1, 'два':2, 'три':3, 'четыре':4, 'пять':5, 'шесть':6, 'семь':7,
+    'восемь':8, 'девять':9, 'десять':10, 'одиннадцать':11, 'двенадцать':12,
+    'тринадцать':13, 'четырнадцать':14, 'пятнадцать':15, 'шестнадцать':16,
+    'семнадцать':17, 'восемнадцать':18, 'девятнадцать':19, 'двадцать':20,
+    'пару':2,
+  };
+  static final _count = RegExp('(?<![а-я])(${_numbers.keys.join("|")})(?= *(?:ход|своих ход|[-–—]))');
+
+  static String normalize(String text) => text.toLowerCase().replaceAll('ё','е')
+      .replaceAll(RegExp(r'\s+'),' ').trim()
+      .replaceAllMapped(_count,(m)=>_numbers[m[1]].toString())
+      .replaceAllMapped(RegExp(r'(\d+) своих ход'),(m) => '${m[1]} ход')
+      .replaceAllMapped(RegExp(r'(?<![а-я])(?:в течение|не более чем за|максимум за) (\d+) ход'),(m)=>'за ${m[1]} ход')
+      .replaceAll(RegExp(r'(?<![а-я])(?:если не выйдет|если не получится|если атака не получится)[, ]+(?:то )?'),'иначе ')
+      .replaceAll(RegExp(r'(?<![а-я])(?:не хочу|не будем|не надо) (?:менять|разменивать) ферзей'),'без размена ферзей')
+      .replaceAll(RegExp(r'(?<![а-я])(?:не хочу|не будем|не надо) жертвовать'),'без жертвы');
+
+  static final _time = RegExp(r'(?<![а-яa-z])(?:через|за|спустя|in|на)\s*(\d+)(?:\s*(?:-|–|—|до|to)\s*(\d{1,2}))?\s*(?:ход|moves?|turns?)');
   static final _loss = RegExp(r'(?:потер[а-я]*|уступ[а-я]*|хуже|допуск|лимит|цена|loss|не (?:более|больше)|максимум|(?<![а-я])до(?=\s+\d))[^\d.;]{0,30}(\d+(?:[.,]\d+)?)\s*(cp|сантипеш[а-я]*|сот[а-я]*|целых|пеш[а-я]*)?');
   static final _place = RegExp(r'(конь|коня|ладья|ладью|ладьи|слон|слона|ферзь|ферзя|король|короля|пешка|пешку|пешки|knight|bishop|rook|queen|king|pawn)\s+(?:на|on)\s+([a-h][1-8])');
   static final _split = RegExp(r'запасн[а-я]* (?:план|вариант)|иначе|с возможностью|в случае (?:отпора|неудачи)|если (?:не (?:выйдет|получится)|атака не получится)|fallback|otherwise');
@@ -33,21 +51,24 @@ class StrategyGoal {
   static final _simple = RegExp(r'практическ[а-я]* сложност|человеческ[а-я]* сложност|прост[а-я]* (?:в исполнении|для меня|план)|легко играть|проще сыграть|easy to play');
   static final _hidden = RegExp(r'скрыт[а-я]* (?:ресурс|возможност|иде|угроз)|неочевидн[а-я]* (?:ход|ресурс)|hidden resources');
   static bool routes(String raw) {
-    final s=raw.toLowerCase().replaceAll('ё','е');
+    final s=normalize(raw);
     if(RegExp(r'^план на 1[0-5] ход[а-я]*[?.!]*$').hasMatch(s)) return false;
     final placement=_place.hasMatch(s) && !RegExp(
         r'сразу|сработает ли|почему|можно ли|если сейчас|зачем|что будет|проверь мой план|почему не').hasMatch(s);
-    return placement || [_time,_loss,_split,_prefer,_pressure,_simple,_hidden].any((r) => r.hasMatch(s)) ||
+    final style = PlanRisk.requested(s);
+    final wantsPlan = style != null && (RegExp(r'(?<![а-я])(?:план|игра|играть|сыграть|рисковать|сыграем|рискну|рискнуть)').hasMatch(s) ||
+        QueryIntentParser.parse(s).isEmpty);
+    return wantsPlan || placement || [_time,_loss,_split,_prefer,_pressure,_simple,_hidden].any((r) => r.hasMatch(s)) ||
         RegExp(r'дерево (?:решений|планов|вариантов)|будущ[а-я]* позиц|стратегический компас|поиск по цели').hasMatch(s);
   }
 
   factory StrategyGoal.parse(String raw) {
     final g=StrategyGoal._(raw.trim());
-    var q=raw.toLowerCase().replaceAll('ё','е').replaceAll(RegExp(r'\s+'),' ');
+    var q=normalize(raw);
     g.pressure=_pressure.hasMatch(q);
     g.easy=_simple.hasMatch(q);
     g.resources=_hidden.hasMatch(q);
-    g.style=PlanRisk.requested(q);
+    g.style=PlanRisk.requested(q.split(_split).first);
     for(final re in [_pressure,_simple,_hidden]) { q=q.replaceAll(re,' '); }
     final time=_time.firstMatch(q);
     if(time!=null) {
@@ -96,10 +117,8 @@ class StrategyGoal {
       if(role==Role.pawn && RegExp(r'изолированн[а-я]* $').hasMatch(before)) return 'пешка';
       return ' ';
     });
-    final extra=[...g.preferred.where((i) => i.negated)];
-    g.preferred.removeWhere((i) => i.negated);
-    g.requiredIdeas=[...QueryIntentParser.parse(q).where((i)=>i.weight>=.5), ...extra];
-    if(g.future && !g.hasGoal) throw const FormatException('Какую позицию искать? Укажите фигуру и поле или тему из каталога.');
+    g.requiredIdeas=QueryIntentParser.parse(q).where((i)=>i.weight>=.5).toList();
+    if(g.future && !g.hasGoal && g.style==null && !g.prefersPractical && g.preferred.isEmpty) throw const FormatException('Какую позицию искать? Укажите фигуру и поле или тему из каталога.');
     return g;
   }
 
@@ -113,7 +132,7 @@ class StrategyGoal {
     ].join(', ')}',
     if(preferred.isNotEmpty) 'Желательно · ${QueryIntent.describe(preferred)}',
     if(fallback.isNotEmpty) 'Запасной план · ${QueryIntent.describe(fallback)}${profitableFallback ? ' с перевесом' : ''}',
-    if(future) 'Своих ходов · $earliest${latest==earliest ? '' : '–$latest'}',
+    if(future) earliest==latest ? 'Своих ходов · $latest' : 'Своих ходов · $earliest–$latest',
     if(limitCp!=null) 'Допустимая потеря · ${(limitCp!/100).toStringAsFixed(2)} пешки',
     if(pressure) 'Сложная защита для соперника',
     if(easy) 'Простота исполнения',
@@ -126,7 +145,7 @@ class StrategyGoal {
   GoalFit evaluate(ValidatedLine line, {required int cost, bool reserve=false}) {
     final pos=Chess.fromSetup(Setup.parseFen(line.endFen));
     final b=pos.board, side=Setup.parseFen(line.startFen).turn;
-    final wanted=(reserve ? [...fallback,...requiredIdeas.where((q)=>q.negated)] : requiredIdeas)
+    final wanted=(reserve ? [...fallback,...requiredIdeas.where((q)=>q.negated || q.id==Intents.queensKept)] : requiredIdeas)
         .where((q)=>q.weight>=.5).toList();
     final missed=<String>[], met=<String>[];
     if (limitCp!=null && cost>limitCp!) missed.add('потеря выше лимита');
@@ -153,6 +172,10 @@ class StrategyGoal {
         if(q.id==Intents.endgame) return p.phaseEnd=='endgame'||state.any((s)=>s.startsWith('pure_')) ? 1 : 0;
         if(q.id==Intents.passedPawn) return PawnSnapshot.of(b,side).passed.isNotEmpty ? 1 : 0;
         if(q.id==Intents.isolatedPawn) return [side,side.opposite].any((s)=>PawnSnapshot.of(b,s).isolated.isNotEmpty) ? 1 : 0;
+        if(q.id=='central_duo') {
+          final pawns=b.piecesOf(side,Role.pawn);
+          return (side==Side.white ? ['d4','e4'] : ['d5','e5']).every((s)=>pawns.has(Square.parse(s))) ? 1 : 0;
+        }
         if(q.id==Intents.outpost) return PositionDelta.outpostSquares(b,side).isNotEmpty ? 1 : 0;
         if(q.id==Intents.mate) return pos.isCheckmate && pos.turn!=side ? 1 : 0;
         if(q.id=='doubled_rooks') {

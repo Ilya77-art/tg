@@ -4,6 +4,7 @@ import 'package:chess_lens/core/features/position_feature_extractor.dart';
 import 'package:chess_lens/core/matching/heuristic_ranker.dart';
 import 'package:chess_lens/core/matching/query_intents.dart';
 import 'package:chess_lens/core/plans/compass.dart';
+import 'package:chess_lens/core/plans/plan_comparer.dart';
 import 'package:chess_lens/core/plans/strategy_goal.dart';
 import 'package:chess_lens/core/plans/strategy_lab.dart';
 import 'package:chess_lens/core/engine/engine_models.dart';
@@ -13,6 +14,48 @@ import 'package:flutter_test/flutter_test.dart';
 import 'plan_fixtures.dart';
 
 void main() {
+  test('style words, word boundaries and deadlines are independent', () {
+    for(final s in ['Хочу построить пешечный центр','Как построить батарею на линии e?',
+      'сравни три степени риска','высокая активность','средняя игра','атака в центре']) {
+      expect(PlanRisk.requested(s), isNull, reason:s);
+    }
+    for(final s in ['Не хочу рисковать','надёжно','без лишнего риска','не хочу острой игры']) {
+      expect(PlanRisk.requested(s),PlanRisk.low,reason:s);
+    }
+    expect(PlanRisk.requested('сравни варианты с умеренным риском'),PlanRisk.medium);
+    expect(PlanRisk.requested('я готов рискнуть'),PlanRisk.high);
+    expect(StrategyGoal.routes('Не хочу рисковать'),isTrue);
+    final g=StrategyGoal.parse('Найди спокойный план за три хода');
+    expect((g.style,g.earliest,g.latest),(PlanRisk.low,1,3));
+    final exact=StrategyGoal.parse('через пять своих ходов конь на e5');
+    expect((exact.earliest,exact.latest),(5,5));
+    expect(()=>StrategyGoal.parse('за шестнадцать ходов конь на d5'),throwsFormatException);
+    final combined=StrategyGoal.parse('Хочу зажать соперника за три хода, без риска, желательно без размена ферзей, иначе перейти в эндшпиль');
+    expect(combined.requiredIdeas.map((q)=>q.id),contains('space_control'));
+    expect(combined.preferred.map((q)=>q.id),contains(Intents.queensKept));
+    expect(combined.fallback.map((q)=>q.id),contains(Intents.endgame));
+    expect(combined.style,PlanRisk.low);
+    expect(combined.limitCp,isNull);
+  });
+
+  test('a pawn centre must survive the reply at the requested turn', () {
+    final g=StrategyGoal.parse('Хочу построить пешечный центр через два хода');
+    expect(g.requiredIdeas.map((q)=>q.id),contains('central_duo'));
+    expect(g.evaluate(line(Chess.initial.fen,1,0,'d4 Nf6 e4 e6'),cost:0).exact,isTrue);
+    expect(g.evaluate(line(Chess.initial.fen,1,0,'d4 Nf6 e4 Nxe4'),cost:0).exact,isFalse);
+  });
+
+  test('risk follows the continuation, even when every move is quiet', () {
+    BranchEvidence sample({int loss=0,int checks=0,bool dip=false,bool reply=true}) =>
+        BranchEvidence(loss:loss,checks:checks,materialDip:dip,shield:false,exchanges:false,
+          depth:12,hasReply:reply,mate:false);
+    expect(sample(loss:5).risk,PlanRisk.low);
+    expect(sample(loss:30).risk,PlanRisk.medium);
+    expect(sample(checks:1,dip:true).risk,PlanRisk.high);
+    expect(sample(reply:false).risk,isNull);
+    expect(sample(loss:70).risk,PlanRisk.high);
+  });
+
   test('compound request preserves exclusions, secondary goals and decimal cap', () {
     final g=StrategyGoal.parse('Атака на короля без жертвы фигуры, желательно форпост, с возможностью перейти в выгодный эндшпиль, если атака не получится. Допустимая потеря оценки — 0,4 пешки.');
     expect(g.limitCp,40);
