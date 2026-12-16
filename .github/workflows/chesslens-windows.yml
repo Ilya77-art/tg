@@ -1,7 +1,7 @@
 name: ChessLens for Windows x64
 on:
   push:
-    branches: [codex/chesslens-search-relevance, codex/chesslens-2-preview]
+    branches: [codex/chesslens-search-relevance, codex/chesslens-2-preview, codex/chesslens-3-preview]
 permissions:
   contents: read
 concurrency:

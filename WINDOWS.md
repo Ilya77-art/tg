@@ -1,4 +1,4 @@
-# ChessLens Desktop 2.0 Preview 2 для Windows 10 и 11 x64
+# ChessLens Desktop 3.0 Preview 1 для Windows 10 и 11 x64
 
 1. Распакуйте архив целиком в обычную папку, например «Документы».
 2. Откройте ChessLens.exe в папке ChessLens. Оставьте рядом папки data и engine, а также все файлы DLL.
