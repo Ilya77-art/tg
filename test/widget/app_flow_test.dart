@@ -351,8 +351,9 @@ void main() {
     await tester.enterText(find.byKey(const Key('room-question')),'А почему?');
     await tap('room-send');
     expect(find.text('А почему?'),findsOneWidget);
-    final answer=tester.widget<SelectableText>(find.byKey(const Key('study-answer-0')));
-    expect(answer.data,contains('Nf3'));
+    expect(find.descendant(of:find.byKey(const Key('study-answer-0')),
+      matching:find.textContaining('Nf3',findRichText:true)),findsWidgets);
+    expect(find.byKey(const Key('unified-query')),findsOneWidget);
     await tap('study-undo');
     await tap('room-changes');
     expect(find.text('Контроль центра'),findsOneWidget);

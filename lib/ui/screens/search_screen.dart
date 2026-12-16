@@ -24,8 +24,9 @@ import '../widgets/result_cards.dart';
 /// «Поиск по описанию»: where to look, the typed query, the
 /// progress of a running search in big figures and the found results.
 class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key, this.edit = false, this.initial});
+  const SearchScreen({super.key, this.edit = false, this.initial, this.submit=false});
   final String? initial;
+  final bool submit;
 
   /// A catalogue selection from the board starts a fresh, editable query.
   static Future<void> catalogue(BuildContext context) async {
@@ -106,6 +107,14 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _query.dispose();
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if(widget.submit && widget.initial!=null) WidgetsBinding.instance.addPostFrameCallback((_){
+      if(mounted) _submit(widget.initial);
+    });
   }
 
   void _submit([String? text]) {
@@ -190,7 +199,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
                 child: ChancesRow(key: Key('search-chances'), compact: true),
               ),
-            Padding(
+            if(!widget.submit || editing) Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
               child: ScopeSegments(
                 value: c.scope,

@@ -11,6 +11,8 @@ import '../../core/plans/strategy_goal.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/chess_text.dart';
+import '../../state/study_log.dart';
 import 'line_study_screen.dart';
 import 'position_screen.dart';
 import 'strategy_desk.dart';
@@ -107,6 +109,7 @@ class _CompassState extends State<CompassScreen> {
       await PositionScreen.open(context,c,tab:tab);
       return;
     }
+    final note=c.remember(field.text.trim().isEmpty?'Подобрать планы':field.text.trim());
     setState(() {result=null; shown=null; parsed=null;});
     await _run((engine) async {
       final g=StrategyGoal.parse(field.text);
@@ -119,6 +122,9 @@ class _CompassState extends State<CompassScreen> {
       final data=await engine.run(fen,g,preference:c.style.preference);
       if(!mounted || engine.lab.cancel.isCancelled) return;
       result=data;
+      note.answer=[data.diagnosis,for(final o in data.options) '${o.plan.title} · ${o.plan.idea}'].join('\n');
+      note.lines=[for(final o in data.options) o.path.line];
+      c.journal.save();
       if(data.options.isNotEmpty) {
         _choose(0);
         if(g.text.toLowerCase().startsWith('дерево')) section=_Section.tree;
@@ -146,6 +152,9 @@ class _CompassState extends State<CompassScreen> {
     alternative=path;
     shown=path.line;
     caption=title;
+    if(style!=null || title!='Основная защита') {
+      c.remember('${option.plan.title} · ${style?.label??title}',answer:option.plan.idea,lines:[path.line]);
+    }
     ply=goal.future ? path.line.uci.length : 0;
     if (DesktopHost.read(context)?.active == DeskTool.plans) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -209,7 +218,7 @@ class _CompassState extends State<CompassScreen> {
   }
 
   Widget _body(String s,{Color? color}) => Padding(padding:const EdgeInsets.symmetric(vertical:4),
-      child:Text(s,style:AppTheme.body(15,color:color??AppTheme.ink)));
+      child:ChessText(s,c,line:shown,fen:fen,style:AppTheme.body(15,color:color??AppTheme.ink)));
   Widget _title(String s)=>Padding(padding:const EdgeInsets.only(top:14,bottom:6),
       child:Text(s,style:AppTheme.big(16)));
   Widget _card(List<Widget> children)=>Container(
@@ -337,13 +346,15 @@ class _CompassState extends State<CompassScreen> {
             const Icon(Icons.chevron_right,color:AppTheme.blue),
           ])),
         const SizedBox(height:5),
-        Text(diagnosis,style:AppTheme.body(14)),
+        ChessText(diagnosis,c,fen:fen,style:AppTheme.body(14)),
         if (suggestion case final plan?) ...[
           const Divider(height:16),
           Text('Идея Stockfish · глубина ${plan.line.depth}',style:AppTheme.body(12,color:AppTheme.muted)),
           Text(plan.title,style:AppTheme.body(14,weight:FontWeight.w800)),
           const SizedBox(height:4),
-          Text(plan.idea,style:AppTheme.body(13,color:AppTheme.muted)),
+          if(c.journal.detail!=Detail.brief) ChessText(plan.idea,c,line:plan.line,style:AppTheme.body(13,color:AppTheme.muted)),
+          if(c.journal.detail==Detail.expert) for(final l in c.engineLines.take(3))
+            ChessText('${l.score.format()} · ${l.formatted(maxPlies:8)}',c,line:l,style:AppTheme.body(13)),
           Align(alignment:Alignment.centerLeft,child:TextButton.icon(
             key:const Key('brief-play'),
             onPressed:()=>_preview(plan.line,1),
@@ -438,7 +449,7 @@ class _CompassState extends State<CompassScreen> {
       if(section==_Section.plan) ...[
       const SizedBox(height:10),
       Text(p.title,style:AppTheme.body(17,weight:FontWeight.w800)),
-      _body(p.idea),
+      LineExplanation(c,shown??p.line,p.idea),
       Text('На входе · ${p.risk.label}',style:AppTheme.body(13,color:AppTheme.muted)),
       _title('Риск продолжения'),
       Wrap(spacing:6,children:[
@@ -450,7 +461,8 @@ class _CompassState extends State<CompassScreen> {
       if(level case final risk?) _card([
         Text(_status(p.routes[risk.index]),style:AppTheme.body(14,weight:FontWeight.w800,color:AppTheme.blue)),
         if (_withinGoal(p.routes[risk.index]) || p.routes[risk.index].conditional) ...[
-          _body(p.routes[risk.index].goal),_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch),
+          _body(p.routes[risk.index].goal),
+          if(c.journal.detail!=Detail.brief)...[_body(p.routes[risk.index].steps),_body(p.routes[risk.index].watch)],
         ] else _body('Оставил основную линию, чтобы сохранить условия поиска.'),
       ]) else
         _body('Продолжений в пределах срока и оценки · ${p.routes.where(_withinGoal).length} из 3. '

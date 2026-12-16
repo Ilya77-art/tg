@@ -12,6 +12,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import '../../state/analysis_controller.dart';
+import '../../state/study_log.dart';
+import '../../core/review/game_review.dart';
+import '../../core/plans/position_lens.dart';
+import '../../core/agent/rule_router.dart';
+import '../../core/search/move_facts.dart';
+import '../../core/search/why_not.dart';
+import 'package:dartchess/dartchess.dart' show Chess,Setup;
+import '../widgets/chess_text.dart';
 import '../../core/chess/desktop_book.dart';
 import '../../core/chess/game_tree.dart';
 import '../../core/chess/line_validator.dart';
@@ -39,6 +47,7 @@ import 'strategy_screen.dart';
 import 'settings_screen.dart';
 
 part 'desktop_workspace.dart';
+part 'research.dart';
 
 /// The board screen: what the position is about, the board with the
 /// evaluation bar, Stockfish's lines and the game in two separate panels,
@@ -361,6 +370,8 @@ class _MenuSheet extends StatelessWidget {
       case 'game':
         if (!c.searching) c.setScope(SearchScope.game);
         await SearchScreen.open(context, edit: !c.searching);
+      case 'research':
+        await _research(context,c);
       case 'load-position':
         PositionInputSheet.show(context);
       case 'flip':
@@ -389,6 +400,7 @@ class _MenuSheet extends StatelessWidget {
       ('load-position', Icons.edit_note, 'Открыть FEN / PGN'),
       ('flip', Icons.swap_vert, 'Перевернуть доску'),
       ('engine', Icons.tune, 'Stockfish'),
+      ('research', Icons.history, 'Исследования'),
       ('settings', Icons.settings_outlined, 'Настройки'),
     ],
   };

@@ -40,6 +40,7 @@ import '../core/settings/app_settings.dart';
 import '../core/settings/kv_store.dart';
 import '../core/neural/maia.dart';
 import 'llm_registry.dart';
+import 'study_log.dart';
 import 'maia_manager.dart';
 
 /// Runs CPU-heavy work off the UI isolate (default: [Isolate.run]).
@@ -1279,7 +1280,62 @@ class AnalysisController extends ChangeNotifier {
     if (engineOn) unawaited(analyse());
   }
 
-  Future<void> search(String query, {SearchScope? scope}) async {
+  late final journal=StudyLog(session);
+  void setDetail(Detail value) {
+    journal.detail=value;
+    unawaited(journal.save());
+    notifyListeners();
+  }
+
+  StudyNote remember(String title,{String answer='',List<ValidatedLine> lines=const [],int ply=0,bool pinned=false}) =>
+    journal.record(tree,current,title,answer:answer,lines:lines,ply:ply,pinned:pinned);
+
+  void resumeNote(StudyNote note,{ValidatedLine? line}) {
+    final game=GameTree.fromPgn(note.pgn,strict:true);
+    final node=_follow(game,note.path);
+    if(node.fen!=note.fen) throw const FormatException('Позиция не совпадает с записью.');
+    final selected=line??note.lines.firstOrNull;
+    final target=selected?.startFen;
+    final cursor=target==null || target==node.fen ? node :
+        [game.root,...game.mainline()].where((m)=>m.fen==target).firstOrNull;
+    if(cursor==null) throw const FormatException('Не удалось восстановить начало варианта.');
+    activateGame(game,cursor);
+    if(selected!=null) previewStudy(selected,note.ply.clamp(0,selected.uci.length));
+    unawaited(saveSession());
+  }
+
+  int _requestNumber=0;
+  Future<void> search(String query, {SearchScope? scope,String? forcedMove}) async {
+    if(query.trim().isEmpty) return;
+    final note=remember(query.trim());
+    final number=++_requestNumber;
+    try {
+      await _searchRequest(query,scope:scope,forcedMove:forcedMove);
+    } finally {
+      if(number==_requestNumber && fen==note.fen && !_disposed) {
+        final w=_whyNot, plans=_plans, matches=_outcome?.matches;
+        note.answer=[
+          if(_searchError!=null) _searchError!,
+          if(_answer?.text case final text?) text,
+          if(w!=null) ...[w.headline,for(final r in w.reasons) r.text],
+          if(plans!=null) ...[plans.recommendation,for(final p in plans.plans) '${p.title} · ${p.idea}'],
+          if(matches!=null) for(final m in matches) '${m.title} · ${m.explanation}',
+          if(_novelty!=null) for(final n in _novelty!.novelties) n.title,
+          if(_moments!=null) for(final m in _moments!) m.title,
+        ].join('\n');
+        note.lines=[
+          if(w!=null) ...[w.line,if(!w.isBest)w.best],
+          if(plans!=null) for(final p in plans.plans) p.line,
+          if(matches!=null) for(final m in matches) if(lineFor(m.lineId) case final l?) l,
+          if(_novelty!=null) for(final n in _novelty!.novelties) n.line,
+          if(_moments!=null) for(final m in _moments!) m.line,
+        ];
+        unawaited(journal.save());
+      }
+    }
+  }
+
+  Future<void> _searchRequest(String query, {SearchScope? scope,String? forcedMove}) async {
     final q = query.trim();
     if (q.isEmpty) return;
     if (scope != null) _scope = scope;
@@ -1288,7 +1344,7 @@ class AnalysisController extends ChangeNotifier {
     final agent = ChessAgent(router: llm.router, writer: llm.writer);
     // «Почему нельзя Nxe5?», «какие здесь планы?», «найди новинку»: the
     // rules know at once; otherwise the fast model picks the tool.
-    var route = ChessAgent.byRules(q, target);
+    var route = forcedMove==null ? ChessAgent.byRules(q, target) : AgentRoute(AgentTool.whyNot,move:forcedMove);
     if (route == null && _scope == SearchScope.engine && agent.router != null) {
       final token = _beginPositionSearch(q);
       _steps = const ['Инструмент'];
@@ -2514,6 +2570,7 @@ class AnalysisController extends ChangeNotifier {
 
   /// Restores the game, position and results of the previous launch.
   Future<void> restoreSession() async {
+    await journal.ready;
     final store = session;
     if (store == null) return;
     try {

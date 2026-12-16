@@ -26,6 +26,19 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   final keys = <DeskTool,Key>{};
   final tabs = ScrollController();
   final boardFocus = FocusNode();
+  final question=TextEditingController();
+  final queryFocus=FocusNode();
+  Widget? comparison;
+  void _compare(Widget? view) {
+    setState((){
+      focusOnly=false;
+      comparison=view==null?null:KeyedSubtree(key:UniqueKey(),child:view);
+    });
+    if(view==null) boardFocus.requestFocus();
+  }
+
+  void _boards() => LineStudyScreen.open(boardFocus.context!,c);
+
   DeskTool? active;
   bool initialized = false, focusOnly = false, importing = false;
   double boardRatio = .44, toolRatio = .295, engineRatio = .44;
@@ -68,6 +81,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     c.removeListener(_changed);
     tabs.dispose();
     boardFocus.dispose();
+    question.dispose();
+    queryFocus.dispose();
     super.dispose();
   }
 
@@ -106,6 +121,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       _revealTab();
     }
     doc.cursor=c.current;
+    comparison=null;
     // Calculations belong to one board. Discard old tasks on any move.
     for (final tool in [DeskTool.plans,DeskTool.study,DeskTool.coach]) {
       pages.remove(tool);
@@ -247,6 +263,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     boardFocus.requestFocus();
     setState(() {
       focusOnly=false;
+      comparison=null;
       active=tool;
       pages[tool]=panel;
       keys[tool]=UniqueKey();
@@ -258,6 +275,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     boardFocus.requestFocus();
     setState(() {
       focusOnly=false;
+      comparison=null;
       active=tool;
       if(tool!=null) pages.putIfAbsent(tool,()=>_page(tool));
     });
@@ -287,7 +305,9 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   }
 
   void _escape() {
-    if(c.previewLine!=null) {
+    if(comparison!=null) {
+      _compare(null);
+    } else if(c.previewLine!=null) {
       c.closePreview();
     } else if(focusOnly) {
       setState(()=>focusOnly=false);
@@ -353,7 +373,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       'Тренер · Мои партии и ошибки    Ctrl+T':()=>_show(DeskTool.coach),
       'Стратегии и сравнение    Ctrl+3':()=>StrategyDesk.open(context,c),
       'Позиция    Ctrl+1':()=>PositionScreen.open(context,c),
-      'Две доски и диалог    Ctrl+2':()=>LineStudyScreen.open(context,c),
+      'Две доски и диалог    Ctrl+2':_boards,
       'Следующая ошибка    F8':()=>_mistake(1),
       'Предыдущая ошибка    Shift+F8':()=>_mistake(-1),
       'Рабочее место · панели    Ctrl+L':_layoutMenu,
@@ -394,7 +414,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   void _help() => showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
     title:const Text('Управление с клавиатуры'),
     content:const SingleChildScrollView(child:Text(
-      'Ctrl + K     Найти команду\nCtrl + L     Настроить панели\nF8 / Shift + F8     Следующая / предыдущая ошибка\n'
+      'Ctrl + /     Вопрос по позиции\nCtrl + J     Исследования\nCtrl + K     Найти команду\nCtrl + L     Настроить панели\nF8 / Shift + F8     Следующая / предыдущая ошибка\n'
       '←  →   и колесо над доской     Ходы\nHome / End     Начало и конец\nEsc     Выйти из просмотра\n'
       'Ctrl + 1     Разбор позиции\nCtrl + 2     Две доски и диалог\nCtrl + 3     Стратегии и сравнение\nF11     Доска без подсказок\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
       'Ctrl + O / S     Открыть / сохранить\nCtrl + F     Поиск\nCtrl + P     Планы\n'
@@ -427,6 +447,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     const SingleActivator(LogicalKeyboardKey.escape):_escape,
     const SingleActivator(LogicalKeyboardKey.f11):_focus,
     const SingleActivator(LogicalKeyboardKey.keyK,control:true):_commands,
+    const SingleActivator(LogicalKeyboardKey.keyJ,control:true):()=>_research(context,c),
+    const SingleActivator(LogicalKeyboardKey.slash,control:true):()=>queryFocus.requestFocus(),
     const SingleActivator(LogicalKeyboardKey.keyL,control:true):_layoutMenu,
     const SingleActivator(LogicalKeyboardKey.f8):()=>_mistake(1),
     const SingleActivator(LogicalKeyboardKey.f8,shift:true):()=>_mistake(-1),
@@ -434,7 +456,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     const SingleActivator(LogicalKeyboardKey.keyN,control:true):_new,
     const SingleActivator(LogicalKeyboardKey.digit3,control:true):()=>StrategyDesk.open(context,c),
     const SingleActivator(LogicalKeyboardKey.digit1,control:true):()=>PositionScreen.open(context,c),
-    const SingleActivator(LogicalKeyboardKey.digit2,control:true):()=>LineStudyScreen.open(context,c),
+    const SingleActivator(LogicalKeyboardKey.digit2,control:true):_boards,
     const SingleActivator(LogicalKeyboardKey.keyO,control:true):_openFile,
     const SingleActivator(LogicalKeyboardKey.keyS,control:true):()=>PositionInputSheet.saveFile(context),
     const SingleActivator(LogicalKeyboardKey.keyF,control:true):()=>_present(DeskTool.search,const SearchScreen(edit:true)),
@@ -460,6 +482,97 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
           ]))),
     ));
   }
+
+  Future<void> _submit(BuildContext host,String raw) async {
+    final q=raw.trim();
+    if(q.isEmpty) return;
+    boardFocus.requestFocus();
+    final lower=q.toLowerCase().replaceAll('ё','е');
+    if(RegExp(r'^(журнал|история|исследования)').hasMatch(lower)) {
+      await _research(host,c);
+      return;
+    }
+    if(RegExp(r'^(две доски|сравни позиции|диалог)').hasMatch(lower)) {
+      _boards();
+      return;
+    }
+    if(RegExp(r'^(база партий|каталог партий)$').hasMatch(lower)) {
+      _show(DeskTool.book);
+      return;
+    }
+    if(RegExp(r'^стратегии[?!.]*$').hasMatch(lower)){
+      StrategyDesk.open(host,c);
+      return;
+    }
+    final topic=PositionLens.topic(q);
+    if(topic!=null) {
+      c.remember(q);
+      await PositionScreen.open(host,c,tab:LensTab.values.byName(topic));
+      return;
+    }
+    if(RegExp(r'^(?:кто (?:контролирует|атакует|защищает)|слабость поля|поле) ').hasMatch(lower)){
+      final sq=RegExp('[a-h][1-8]').firstMatch(lower);
+      if(sq!=null){
+        c.remember(q);
+        await inspectChess(host,c,c.fen,sq[0]!);
+        return;
+      }
+    }
+    final target=c.fen;
+    final match=RegExp(r'(?:почему нельзя|можно ли|стоит ли|что если|проверь).*?(кон[ьяею]|ладь[яюе]|ферз[ьяе]|слон[ау]?|пешк[ауи]|корол[ьяю]) +(?:на +)?([a-hасе][1-8])').firstMatch(lower);
+    if(match!=null){
+      final square=match[2]!.replaceAll('е','e').replaceAll('с','c').replaceAll('а','a');
+      final role=const {'кон':'knight','лад':'rook','фер':'queen','сло':'bishop','пеш':'pawn','кор':'king'}[match[1]!.substring(0,3)];
+      final choices=MoveFactsAnalyzer.all(Chess.fromSetup(Setup.parseFen(target)))
+          .where((m)=>m.role.name==role && m.to.name==square).toList();
+      if(choices.isEmpty) {
+        final reason='Такой ход на $square сейчас невозможен. Проверьте очередь хода, препятствия и шах.';
+        c.remember(q,answer:reason);
+        ScaffoldMessenger.of(host).showSnackBar(SnackBar(content:Text(reason)));
+        await inspectChess(host,c,target,square);
+        return;
+      }
+      final choice=choices.length==1?choices.first:await showDialog<MoveFacts>(context:host,builder:(ctx)=>SimpleDialog(
+        title:const Text('Какой ход проверить?'),children:[
+          for(final m in choices) ListTile(title:Text('${m.from.name} → ${m.to.name} · ${m.san}'),onTap:()=>Navigator.pop(ctx,m))
+        ]));
+      if(choice==null || !mounted || c.fen!=target) return;
+      _present(DeskTool.search,const SearchScreen(submit:true));
+      c.search(q,scope:SearchScope.engine,forcedMove:choice.uci);
+      return;
+    }
+    if(!c.searching) c.setScope(SearchScope.engine);
+    if(RuleRouter.whyNotMove(q,target)!=null || WhyNotService.parseMove(target,q)!=null) {
+      _present(DeskTool.search,const SearchScreen(submit:true));
+      c.search(q,scope:SearchScope.engine,forcedMove:RuleRouter.whyNotMove(q,target)??WhyNotService.parseMove(target,q));
+      return;
+    }
+    _present(DeskTool.search,SearchScreen(initial:q,submit:true));
+  }
+
+  Widget _queryBar(BuildContext host,double width)=>Container(
+    height:48,color:Colors.white,padding:const EdgeInsets.fromLTRB(12,0,12,6),
+    child:Row(children:[
+      Expanded(child:TextField(key:const Key('unified-query'),controller:question,focusNode:queryFocus,
+        textInputAction:TextInputAction.search,onSubmitted:(q)=>_submit(host,q),
+        style:AppTheme.body(15),decoration:InputDecoration(isDense:true,filled:true,
+          fillColor:AppTheme.background,contentPadding:const EdgeInsets.symmetric(vertical:10),
+          hintText:'Спросите о позиции, ходе или плане…',prefixIcon:const Icon(Icons.search,size:20),
+          suffixIcon:IconButton(key:const Key('unified-submit'),tooltip:'Проверить',icon:const Icon(Icons.arrow_forward),
+            onPressed:()=>_submit(host,question.text))))),
+      const SizedBox(width:8),
+      for(final d in Detail.values)
+        _action('detail-${d.name}',[Icons.short_text,Icons.school_outlined,Icons.analytics_outlined][d.index],
+          d.label,()=>setState(()=>c.setDetail(d)),selected:d==c.journal.detail,label:width>=970?d.label:null),
+      _divider(),
+      _action('pin-here',Icons.push_pin_outlined,'Закрепить позицию',()async{
+        _bookmark(c);
+        await c.journal.save();
+        if(host.mounted) ScaffoldMessenger.of(host).showSnackBar(SnackBar(content:Text(
+          c.journal.failed?'Не удалось сохранить позицию':'Позиция закреплена в журнале')));
+      }),
+      _action('journal',Icons.history,'История исследований · Ctrl+J',()=>_research(host,c),label:width>=1100?'Журнал':null),
+    ]));
 
   Widget _toolbar(BuildContext host,double width) {
     final labelsOn=width>=1050;
@@ -646,8 +759,9 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   Widget _analysis() => LayoutBuilder(builder:(_,box) {
     final h=box.maxHeight;
-    if(pane=='moves') return _notation();
+    if(pane=='moves' || (pane=='both' && _bottom)) return _notation();
     if(pane=='engine') return const EngineLines(docked:true);
+    if(h<280) return _notation();
     final engine=(h*engineRatio).clamp(114.0,h-166.0);
     return Column(children:[
       Expanded(child:_notation()),
@@ -667,9 +781,9 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
         Padding(padding:const EdgeInsets.fromLTRB(13,4,6,4),child:Row(children:[
           Icon(icons[current],color:AppTheme.blue,size:19),const SizedBox(width:8),
           Expanded(child:Text(switch (current) {
-            DeskTool.plans=>'Планы · Компас',
+            DeskTool.plans=>'Помощник · Планы',
             DeskTool.book=>'База партий',
-            DeskTool.search=>'Поиск идей',
+            DeskTool.search=>'Помощник · Ответ',
             _=>labels[current]!,
           },maxLines:1,overflow:TextOverflow.ellipsis,style:AppTheme.big(15))),
           _action('desk-close',Icons.close,'Скрыть панель',()=>_show(null)),
@@ -695,6 +809,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       ]));
   });
 
+  bool get _bottom=>pane=='both' && !focusOnly && MediaQuery.sizeOf(context).height>=750 && MediaQuery.sizeOf(context).width>=1084;
   Widget _layout(BuildContext host,BoxConstraints box) {
     final w=box.maxWidth;
     final triple=w>=1060;
@@ -728,15 +843,24 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   @override
   Widget build(BuildContext context) {
     final width=MediaQuery.sizeOf(context).width;
-    return DesktopHost(present:_present,focusBoard:()=>boardFocus.requestFocus(),active:focusOnly?null:active,close:()=>_show(null),
+    return DesktopHost(compare:_compare,present:_present,focusBoard:()=>boardFocus.requestFocus(),active:focusOnly?null:active,close:()=>_show(null),
       child:FocusScope(autofocus:true,onKeyEvent:_onKey,child:Focus(focusNode:boardFocus,autofocus:true,
         child:Scaffold(resizeToAvoidBottomInset:false,body:SafeArea(child:Builder(builder:(host)=>
           Column(children:[
-            if(!focusOnly) _toolbar(host,width),
+            if(!focusOnly && width>=700) _toolbar(host,width),
+            if(!focusOnly && width>=700) _queryBar(host,width),
             if(importing) const LinearProgressIndicator(minHeight:2),
-            if(!focusOnly) _documents(),
+            if(!focusOnly && width>=700) _documents(),
             Expanded(key:const Key('work-area'),child:Padding(padding:const EdgeInsets.fromLTRB(12,9,12,12),
-              child:LayoutBuilder(builder:_layout))),
+              child:Stack(fit:StackFit.expand,children:[
+                Offstage(offstage:comparison!=null || width<700,child:OverflowBox(
+                  minWidth:width<700?740:null,maxWidth:width<700?740:null,
+                  child:LayoutBuilder(builder:_layout))),
+                if(comparison!=null) comparison!,
+                if(comparison==null && width<700) _board(),
+              ]))),
+            if(_bottom) SizedBox(height:110,child:Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),
+              child:const EngineLines(key:Key('bottom-engine'),docked:true))),
           ])))))));
   }
 }

@@ -13,6 +13,7 @@ import '../../core/plans/strategy_goal.dart';
 import '../../core/plans/strategy_review.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/chess_text.dart';
 import '../widgets/board_view.dart';
 import 'line_study_screen.dart';
 
@@ -90,6 +91,8 @@ class _DeskState extends State<StrategyDesk> {
       return;
     }
     study=PlanStudy.of(result);
+    c.remember('Стратегии · ${result.goal.text}',answer:[for(final o in result.options) '${o.plan.title} · ${o.plan.idea}'].join('\n'),
+      lines:[for(final o in result.options) o.path.line]);
     goal=result.goal;
     a=widget.index.clamp(0,options.length-1);
     b=a==0?1:0;
@@ -169,6 +172,8 @@ class _DeskState extends State<StrategyDesk> {
 
   void _select(int i,{bool second=false}) {
     if(busy) return;
+    final picked=options[i];
+    c.remember(picked.plan.title,answer:picked.plan.idea,lines:[picked.line]);
     setState((){
       if(second) {
         if(i==a) a=b;
@@ -195,6 +200,7 @@ class _DeskState extends State<StrategyDesk> {
     _run((engine) async {
       final result=await PlanChoice.select(engine,left.option,r,goal);
       if(mounted && !engine.lab.cancel.isCancelled) {
+        c.remember('${left.plan.title} · ${r.style.label}',answer:r.watch,lines:[result.line]);
         study!.replace(a,result);
         _reset();
       }
@@ -202,6 +208,7 @@ class _DeskState extends State<StrategyDesk> {
   }
 
   Widget _text(String s,{double size=14,bool bold=false,Color color=AppTheme.ink,int? max}) =>
+    max==null && s.length>30 && options.isNotEmpty ? ChessText(s,c,line:line,style:AppTheme.body(size,color:color,weight:bold?FontWeight.w800:FontWeight.w500)):
     Text(s,maxLines:max,overflow:max==null?null:TextOverflow.ellipsis,
       style:AppTheme.body(size,color:color,weight:bold?FontWeight.w800:FontWeight.w500));
   Widget _title(String s)=>Padding(padding:const EdgeInsets.only(bottom:7),

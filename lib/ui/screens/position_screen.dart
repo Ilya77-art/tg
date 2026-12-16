@@ -12,6 +12,7 @@ import '../../core/plans/compass.dart';
 import '../../core/plans/position_lens.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/chess_text.dart';
 import '../widgets/board_view.dart';
 import 'line_study_screen.dart';
 
@@ -132,6 +133,7 @@ class _PositionState extends State<PositionScreen> {
   }
 
   Widget _text(String text,{double size=14,bool bold=false,Color color=AppTheme.ink,int? max}) =>
+    max==null && text.length>26 ? ChessText(text,c,line:active,fen:lens.fen,style:AppTheme.body(size,color:color,weight:bold?FontWeight.w800:FontWeight.w500)):
     Text(text,style:AppTheme.body(size,color:color,weight:bold?FontWeight.w800:FontWeight.w500),
         maxLines:max,overflow:max==null?null:TextOverflow.ellipsis);
 

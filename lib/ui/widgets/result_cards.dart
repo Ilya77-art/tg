@@ -12,6 +12,8 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import '../widgets/chess_text.dart';
+import '../../state/study_log.dart';
 import 'desktop_host.dart';
 import '../screens/strategy_screen.dart';
 import 'board_view.dart';
@@ -132,7 +134,8 @@ class _Head extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.moves, required this.explanation, required this.tags, this.warning, this.footnote});
+  const _Body({required this.line,required this.moves, required this.explanation, required this.tags, this.warning, this.footnote});
+  final ValidatedLine line;
   final String moves;
   final String explanation;
   final List<String> tags;
@@ -145,9 +148,9 @@ class _Body extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 14),
-        Text(moves, maxLines: 2, overflow: TextOverflow.ellipsis, style: AppTheme.notation.copyWith(fontSize: 19)),
+        LineExplanation(context.watch<AnalysisController>(),line,explanation),
         const SizedBox(height: 8),
-        Text(explanation, style: AppTheme.body(16.5, color: const Color(0xFF2B2D35))),
+
         if (warning != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -234,7 +237,7 @@ class MatchCard extends StatelessWidget {
             eval: AppTheme.eval(p?.score ?? line.score),
             loss: p == null ? null : _lossText(p.evalLossCp),
           ),
-          _Body(
+          _Body(line:line,
             moves: p?.movesSan ?? line.formatted(maxPlies: 12),
             explanation: match.explanation,
             tags: tags,
@@ -298,7 +301,7 @@ class MomentCard extends StatelessWidget {
             eval: AppTheme.eval(m.profile.score),
             loss: _lossText(m.profile.evalLossCp),
           ),
-          _Body(
+          _Body(line:m.line,
             moves: m.line.formatted(maxPlies: 8),
             explanation: m.explanation,
             tags: [for (final i in m.matched.take(4)) i.label],
@@ -391,13 +394,8 @@ class WhyNotCard extends StatelessWidget {
                     style: AppTheme.body(14.5, color: AppTheme.muted, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    r.refutation,
-                    key: const Key('why-not-refutation'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTheme.notation.copyWith(fontSize: 19),
-                  ),
+                  ChessText(r.line.formatted(maxPlies:c.journal.detail.plies),c,line:r.line,
+                    key:const Key('why-not-refutation'),style:AppTheme.notation.copyWith(fontSize:18)),
                   if (r.refutationDepthText case final depth?)
                     Padding(
                       key: const Key('why-not-depth'),
@@ -413,7 +411,9 @@ class WhyNotCard extends StatelessWidget {
                       ),
                     ),
                 ],
-                for (final reason in r.reasons)
+                if(c.journal.detail==Detail.expert)
+                  LineExplanation(c,r.best,'Для сравнения · лучший вариант Stockfish'),
+                if(c.journal.detail!=Detail.brief) for (final reason in r.reasons)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: Row(
@@ -425,7 +425,7 @@ class WhyNotCard extends StatelessWidget {
                         ),
                         const SizedBox(width: 10),
                         Expanded(
-                          child: Text(reason.text, style: AppTheme.body(16.5, color: const Color(0xFF2B2D35))),
+                          child: ChessText(reason.text,c,line:r.line, style: AppTheme.body(16.5, color: const Color(0xFF2B2D35))),
                         ),
                       ],
                     ),
@@ -665,7 +665,7 @@ class PlanCard extends StatelessWidget {
             loss: chances == null ? null : 'шансы $chances\u202F%',
           ),
           const SizedBox(height: 12),
-          Text(p.idea, style: AppTheme.body(16)),
+          LineExplanation(c,route.line,p.idea),
           if (notes.isNotEmpty)
             Text(notes.join(' '), style: AppTheme.body(14.5, color: AppTheme.muted)),
           const SizedBox(height: 14),
@@ -818,7 +818,7 @@ class NoveltyCard extends StatelessWidget {
             key: Key('novelty-rarity-$index'),
             style: AppTheme.body(15.5, color: AppTheme.muted),
           ),
-          _Body(
+          _Body(line:n.line,
             moves: n.line.formatted(maxPlies: 10),
             explanation: [n.title, if (n.idea.isNotEmpty) n.idea].join('. '),
             tags: const [],
@@ -973,7 +973,7 @@ class AgentAnswerCard extends StatelessWidget {
           if (loading)
             const LinearProgressIndicator(minHeight: 3, color: AppTheme.blue, backgroundColor: AppTheme.line)
           else ...[
-            Text(text!, key: const Key('agent-answer-text'), style: AppTheme.body(17, height: 1.4)),
+            ChessText(text!,context.watch<AnalysisController>(), key: const Key('agent-answer-text'), style: AppTheme.body(17, height: 1.4)),
             if (a!.rewritten)
               Padding(
                 padding: const EdgeInsets.only(top: 8),

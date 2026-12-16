@@ -14,6 +14,9 @@ import '../../core/plans/study_session.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import '../widgets/board_view.dart';
+import '../widgets/desktop_host.dart';
+import '../widgets/chess_text.dart';
+import '../../state/study_log.dart';
 
 enum StudyPage { chat, opponent, changes }
 
@@ -32,9 +35,15 @@ class LineStudyScreen extends StatefulWidget {
       {ValidatedLine? line, StrategyGoal? goal,int start=0,int cost=0,StudyPage page=StudyPage.chat}) {
     final current=line ?? c.previewLine ?? c.engineLines.firstOrNull;
     final seed=current!=null && current.startFen==c.fen && !current.truncated && !current.isEmpty ? current : null;
-    return Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>LineStudyScreen(c,
+    final embedded=DesktopHost.read(context)?.compare;
+    final view=LineStudyScreen(c,
       seed:seed,request:goal,initial:page,start:start>0 ? start : seed!=null && identical(seed,c.previewLine) ? c.previewPly : 0,
-      cost:cost)));
+      cost:cost);
+    if(embedded!=null) {
+      embedded(view);
+      return Future.value();
+    }
+    return Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>view));
   }
 
   @override
@@ -134,7 +143,13 @@ class _LineStudyState extends State<LineStudyScreen> {
     if(busy || text.trim().isEmpty) return;
     inputFocus.unfocus();
     _run('Проверяю вариант', (lab) async {
-      await s.ask(text,lab,style:c.style.summary);
+      final note=c.remember(text,lines:[s.line],ply:s.ply);
+      final reply=await s.ask(text,lab,style:c.style.summary);
+      if(!mounted || lab.cancel.isCancelled) return;
+      note.answer=reply;
+      note.lines=[s.line];
+      note.ply=s.ply;
+      c.journal.save();
       if(mounted && !lab.cancel.isCancelled && text==input.text) input.clear();
     });
   }
@@ -169,7 +184,7 @@ class _LineStudyState extends State<LineStudyScreen> {
   Widget _head(double width)=>Material(color:Colors.white,child:SizedBox(height:52,
     child:Row(children:[
       IconButton(key:const Key('study-close'),tooltip:'К партии',
-        onPressed:()=>Navigator.of(context).pop(),icon:const Icon(Icons.arrow_back)),
+        onPressed:_close,icon:const Icon(Icons.arrow_back)),
       Expanded(child:Text('Две доски',maxLines:1,overflow:TextOverflow.ellipsis,style:AppTheme.big(width<460?15:18))),
       if(width>=710 && data!=null) ...[
         _text('Разбор за ${s.turn}',color:AppTheme.muted,bold:true),
@@ -188,9 +203,14 @@ class _LineStudyState extends State<LineStudyScreen> {
       const SizedBox(width:6),
     ])));
 
+  void _close(){
+    final embedded=DesktopHost.read(context)?.compare;
+    if(embedded!=null) {embedded(null);} else {Navigator.of(context).pop();}
+  }
+
   void _preview(){
     if(c.fen==root) c.previewStudy(s.line,s.ply);
-    Navigator.of(context).pop();
+    _close();
   }
 
   Widget _board(int n,bool left,double length) {
@@ -220,7 +240,10 @@ class _LineStudyState extends State<LineStudyScreen> {
   Widget _transport()=>Row(children:[
     IconButton(key:const Key('pin-position'),tooltip:s.pin>0?'Вернуть исходную позицию':'Закрепить позицию слева',
       icon:Icon(s.pin==0?Icons.push_pin_outlined:Icons.push_pin,size:19,color:s.pin==0?AppTheme.muted:AppTheme.blue),
-      onPressed:busy || (s.ply==0 && s.pin==0) ? null : ()=>setState(()=>s.pin=s.pin==0?s.ply:0)),
+      onPressed:busy || (s.ply==0 && s.pin==0) ? null : (){
+        setState(()=>s.pin=s.pin==0?s.ply:0);
+        if(s.pin>0) c.remember('Закреплено · ${s.label(s.pin)}',lines:[s.line],ply:s.pin,pinned:true);
+      }),
     IconButton(key:const Key('step-back'),tooltip:'На ход назад',icon:const Icon(Icons.chevron_left),
       onPressed:busy || s.ply<=s.pin ? null : ()=>_seek(s.ply-1)),
     Expanded(child:SliderTheme(data:SliderTheme.of(context).copyWith(trackHeight:4,
@@ -296,7 +319,10 @@ class _LineStudyState extends State<LineStudyScreen> {
       const SizedBox(height:12),
       Align(alignment:Alignment.centerRight,child:_card(_text(h.$1,bold:true),color:pale,padding:10)),
       const SizedBox(height:8),
-      SelectableText(h.$2,key:Key('study-answer-$index'),style:AppTheme.body(14)),
+      ChessText(c.journal.detail==Detail.brief?h.$2.split('. ').first:h.$2,c,
+        key:Key('study-answer-$index'),line:s.line,style:AppTheme.body(14)),
+      if(c.journal.detail==Detail.expert && index==0)
+        _text('${s.line.formatted()} · ${s.line.score.format()} · глубина ${s.line.depth}'),
       const Divider(height:18),
     ],
     if(c.llm.current case final model? when !model.isLocal)
@@ -332,6 +358,7 @@ class _LineStudyState extends State<LineStudyScreen> {
         key:Key('explore-reply-$i'),icon:const Icon(Icons.call_split,size:17),label:const Text('Показать и обсудить'),
         onPressed:busy ? null : (){
           setState((){
+            c.remember('А если ${item.reply.line.san.first}?',answer:item.summary,lines:[s.line],ply:s.ply);
             s.record('А если ${item.reply.line.san.first}?',item.summary);
             s.choose(item);
             page=StudyPage.chat;
@@ -398,7 +425,7 @@ class _LineStudyState extends State<LineStudyScreen> {
           crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Text(plan.title,style:AppTheme.big(16)),
           const SizedBox(height:6),
-          _text(plan.idea),
+          ChessText(plan.idea,c,line:s.line,style:AppTheme.body(14)),
           const Divider(height:20),
           _text(s.comparison.summary,color:AppTheme.muted),
         ])))),

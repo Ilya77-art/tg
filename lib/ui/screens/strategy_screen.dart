@@ -142,6 +142,7 @@ class _StrategyState extends State<StrategyScreen> {
       final old = c.plansResult;
       final result = old != null && old.fen == root ? old : await lab.compare(root, c.style.preference, _report);
       if (!mounted || lab.cancel.isCancelled) return;
+      c.remember('Разбор планов',answer:result.recommendation,lines:[for(final p in result.plans)p.line]);
       comparison = result;
       index = widget.index ?? result.plans.indexOf(result.recommended);
       final preferred = result.sharpness?.onlyMove == true || plan.line.score.isMate
@@ -238,11 +239,16 @@ class _StrategyState extends State<StrategyScreen> {
   void _ask(String text) {
     if (text.trim().isEmpty || busy || dialog.branch == null) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    final note=c.remember(text,lines:[dialog.branch!],ply:dialog.cursor);
     _run('Проверяю вариант', (lab) async {
-      await dialog.ask(text, lab, style: c.style.summary,
+      final reply=await dialog.ask(text, lab, style: c.style.summary,
           plan: comparison == null ? check?.summary ?? dialog.focus ?? '' : aim,
           watch: comparison == null ? check?.summary ?? dialog.warning ?? '' : route.watch);
       if (!mounted || lab.cancel.isCancelled) return;
+      note.answer=reply;
+      note.lines=[dialog.branch!];
+      note.ply=dialog.cursor;
+      c.journal.save();
       question.clear();
       ply = dialog.cursor;
     });
