@@ -155,6 +155,11 @@ class Compass {
   Future<List<ValidatedLine>> variations(String fen, {int count=3, String? move}) =>
       _search(fen, move==null ? count : 1, 15, restrict:move==null ? const [] : [move]);
 
+  Future<List<ValidatedLine>> restricted(String fen,List<String> moves) {
+    if(moves.isEmpty) throw const FormatException('Нет ходов для проверки.');
+    return _search(fen,1,15,restrict:moves);
+  }
+
   static int loss(EngineScore best,EngineScore score,bool white) {
     final a=best.pov(white:white), b=score.pov(white:white);
     if(a.isMate && b.isMate && a.sortValue.sign==b.sortValue.sign) return 0;
@@ -330,7 +335,19 @@ class Compass {
     final style=g.style??preference;
     int orderBy(StrategyOption a,StrategyOption b)=>b.score(g,style).compareTo(a.score(g,style));
     choices.sort(orderBy);
-    final finalists=choices.take(4).toList();
+    // Retain the strongest match. Prefer distinct strategic purposes
+    // inside a narrow score band, never dropping explicit goal matches.
+    final finalists=<StrategyOption>[];
+    final remaining=[...choices];
+    while(finalists.length<4 && remaining.isNotEmpty) {
+      final leader=remaining.first;
+      final pick=remaining.where((o)=>o.path.main.exact==leader.path.main.exact &&
+          o.meets(g)==leader.meets(g) && o.cost<=math.max(35,leader.cost) &&
+          o.score(g,style)>=leader.score(g,style)-35 &&
+          !finalists.any((p)=>p.plan.kind==o.plan.kind)).firstOrNull ?? leader;
+      finalists.add(pick);
+      remaining.remove(pick);
+    }
     final brancher=PlanComparer(analyse:lab.analyse,config:lab.config);
     for(final (i,o) in finalists.indexed) {
       report('Считаю ответы · ${i+1} из ${finalists.length}');

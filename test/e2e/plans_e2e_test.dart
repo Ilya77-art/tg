@@ -6,6 +6,7 @@ library;
 
 import 'dart:io';
 import 'package:chess_lens/core/plans/compass.dart';
+import 'package:chess_lens/core/plans/strategy_review.dart';
 import 'package:chess_lens/core/plans/position_lens.dart';
 import 'package:chess_lens/core/plans/study_session.dart';
 import 'package:chess_lens/core/plans/strategy_goal.dart';
@@ -108,6 +109,15 @@ void main() {
     final sub=await compass.expand(o.replies.first,goal);
     expect(sub.length,3);
     expect(sub.first.path.line.uci.take(3),o.path.line.uci.take(3));
+    final review=StrategyReview(compass,PlanChoice.main(o),goal);
+    final checks=await review.test();
+    expect(checks.checks.length,greaterThanOrEqualTo(3));
+    expect(checks.checks.every((t)=>!t.line.truncated && t.line.uci.first==o.path.line.uci.first),isTrue);
+    expect(checks.checks.map((t)=>t.reply).toSet().length,checks.checks.length);
+    final sequence=await review.order();
+    expect(sequence.length,2);
+    expect(sequence.first.swap,isNotNull);
+    expect(sequence.every((s)=>s.line.startFen==Chess.initial.fen),isTrue);
     final insight=await PositionReport.probe(PositionLens(breyer),compass);
     expect(insight.lines.length,greaterThanOrEqualTo(3));
     expect(insight.chain,isNotEmpty);
