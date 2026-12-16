@@ -380,6 +380,17 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      await tester.tap(find.byKey(const Key('open-position')));
+      await frames(12);
+      expect(find.byKey(const Key('lens-best')),findsOneWidget);
+      await _capture(tester,boundary,navDir,'position');
+      for(final name in ['pieces','target','trades']) {
+        await tester.tap(find.byKey(Key('lens-$name')));
+        await frames(8);
+        await _capture(tester,boundary,navDir,name);
+      }
+      await tester.tap(find.byKey(const Key('lens-close')));
+      await frames(10);
       await tester.tap(find.byKey(const Key('open-two-boards')));
       await frames(12);
       expect(find.byKey(const Key('after-board')),findsOneWidget);

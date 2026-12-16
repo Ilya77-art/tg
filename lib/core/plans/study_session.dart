@@ -8,6 +8,7 @@ import '../features/position_delta.dart';
 import '../search/why_not.dart';
 import 'compass.dart';
 import 'plan_comparer.dart';
+import 'position_lens.dart';
 import 'strategy_goal.dart';
 import 'strategy_lab.dart';
 
@@ -333,6 +334,10 @@ class StudySession {
         choose(item);
         answer=item.summary;
       }
+    } else if(PositionLens.topic(q) case final topic?) {
+      final rest=LineValidator.validate(startFen:fenAt(anchor),maxPlies:line.uci.length-anchor,
+          line:EngineLine(multipv:1,depth:line.depth,score:line.score,pvUci:line.uci.sublist(anchor)));
+      answer=PositionReport(PositionLens(rest.startFen),[rest]).response(topic);
     } else if(RegExp(r'изменил|поменял|разниц|сравни позиц|what changed').hasMatch(lower)) {
       answer=comparison.summary;
     } else if(RegExp(r'как ответить|чем ответить|что (?:мне )?ответить|какой (?:мой )?ответ|как защититься|что мне делать').hasMatch(lower) ||

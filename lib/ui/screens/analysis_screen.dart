@@ -21,6 +21,7 @@ import '../widgets/eval_graph.dart';
 import '../widgets/node_actions_sheet.dart';
 import '../theme.dart';
 import 'line_study_screen.dart';
+import 'position_screen.dart';
 import '../widgets/board_view.dart';
 import '../widgets/engine_lines.dart';
 import '../widgets/engine_settings_sheet.dart';
@@ -345,6 +346,8 @@ class _MenuSheet extends StatelessWidget {
       return StrategyScreen.open(context, c, tab: tab);
     }
     switch (id) {
+      case 'position':
+        await PositionScreen.open(context,c);
       case 'catalogue':
         await SearchScreen.catalogue(context);
       case 'plans':
@@ -396,7 +399,9 @@ class _MenuSheet extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
-            Expanded(child: Text('Все инструменты', style: AppTheme.big(18))),
+            Expanded(child: Text('Все инструменты', style: AppTheme.big(16),maxLines:2,overflow:TextOverflow.ellipsis)),
+            TextButton(key:const Key('position-menu'),onPressed:()=>Navigator.pop(context,'position'),
+                child:const Text('Позиция')),
             IconButton(tooltip: 'Закрыть', icon: const Icon(Icons.close), onPressed: () => Navigator.pop(context)),
           ]),
           for (final group in groups.entries) ...[

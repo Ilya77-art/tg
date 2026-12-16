@@ -21,7 +21,7 @@ Board _board(String fen) => Setup.parseFen(fen).board;
 
 enum Support {
   board('На доске'), line('В варианте'), repeated('В нескольких ответах'),
-  guess('Гипотеза'), failed('Опровергнуто в линии');
+  guess('Гипотеза'), failed('Не повторилось в расчёте');
   const Support(this.label);
   final String label;
 }
@@ -72,6 +72,16 @@ class PositionLens {
   PositionLens(this.fen): pos=Chess.fromSetup(Setup.parseFen(fen));
   final String fen;
   final Position pos;
+
+  static String? topic(String question) {
+    final q=question.trim().toLowerCase().replaceAll('ё','е');
+    if(RegExp(r'худш[а-я]* фигур|пассивн[а-я]* фигур|какую фигуру улучш|улучши.*фигур|чья фигура хуже|какая фигура хуже').hasMatch(q)) return 'pieces';
+    if(RegExp(r'пешечн[а-я]* структур|структур[а-я]* пешек|какие пешки слабы').hasMatch(q)) return 'structure';
+    if(RegExp(r'какие размены|кого (?:стоит )?(?:разменять|менять)|оцен[иа].*размен|выгодны ли размены').hasMatch(q)) return 'trades';
+    if(RegExp(r'идеальн[а-я]* расстанов|куда (?:мне )?стремиться|целев[а-я]* (?:позици|расстанов)|к какой позиции').hasMatch(q)) return 'target';
+    if(RegExp(r'главный вопрос|разбери позицию|диагностика позиции|что происходит на доске|оцени позицию').hasMatch(q)) return 'summary';
+    return null;
+  }
   Board get board=>pos.board;
   Side get us=>pos.turn;
   Side get them=>us.opposite;
@@ -238,6 +248,29 @@ class PositionReport {
     return lens.question;
   }
 
+  String response(String topic) {
+    final l=first;
+    final proof=l==null?'':' ${l.formatted(maxPlies:6)}.';
+    switch(topic) {
+      case 'pieces':
+        final p=lens.pieces.firstOrNull;
+        if(p==null) return 'Лёгких и тяжёлых фигур у стороны хода нет.';
+        final r=routes.where((v)=>v.piece.square==p.square).firstOrNull;
+        return 'Кандидат на улучшение · ${p.title}. ${p.detail} '
+            + (r==null?'В линии улучшения не найдено.':'${r.title}. ${r.detail} ${r.line.formatted(maxPlies:r.ply)}.');
+      case 'trades':
+        if(trades.isEmpty) return 'В этой ветке нет немедленного обмена фигур. Проверьте другие ходы в разделе «Размены».';
+        final t=trades.first;
+        return '${t.title}. ${verdict(t)} ${t.line.formatted(maxPlies:t.ply)}.';
+      case 'structure':
+        return '${lens.structure?.name??"Пешки"}. ${lens.pawns(lens.us)} Типовой план · ${lens.plan(lens.us)}';
+      case 'target':
+        return '${goal?.title??"Расстановка в варианте"}. $destination. ${l?.formatted(maxPlies:targetPly)??""}';
+      default:
+        return '$question ${lens.balance}. ${lens.features(lens.us)}$proof';
+    }
+  }
+
   String get contrast {
     if(first==null) return 'Для проверки гипотезы нужен расчёт.';
     if(lens.legal.length==1) return 'Единственный легальный ход · ${first!.san.first}.';
@@ -264,6 +297,17 @@ class PositionReport {
       final hits=attacks(p,d,b.occupied);
       final targets=(hits&b.bySide(enemy)).diff(b.kings).squares.toList();
       final reveals=<String>[];
+      for(final sq in before.bySide(side).diff(before.pawns|before.kings).squares) {
+        if(before.attacksTo(sq,enemy).isEmpty || before.attacksTo(sq,side).isNotEmpty) continue;
+        if(sq==m.from) {
+          if(b.attacksTo(d,enemy).isEmpty) reveals.add('${_names[p.role]} уходит из-под удара с ${sq.name}.');
+        } else if(b.attacksTo(sq,side).isNotEmpty) {
+          final from=b.attacksTo(sq,side).squares.first;
+          reveals.add('${_names[b.roleAt(from)]} с ${from.name} теперь защищает ${sq.name}.');
+        } else if(b.attacksTo(sq,enemy).isEmpty) {
+          reveals.add('Атака на ${sq.name} снята.');
+        }
+      }
       for(final from in (b.bySide(side)&(b.bishops|b.rooks|b.queens)).squares) {
         if(from==d || before.pieceAt(from)!=b.pieceAt(from)) continue;
         final piece=b.pieceAt(from)!;

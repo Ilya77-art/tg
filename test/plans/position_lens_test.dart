@@ -83,6 +83,17 @@ void main() {
     expect(take.trades,isEmpty);
   });
 
+  test('clearing d2 lets the bishop cover the loose knight on g5',(){
+    final f=fenAfter('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5');
+    final report=PositionReport(PositionLens(f),[line(f,1,71,'d4 exd4 O-O Be7 Nxf7 Kxf7')]);
+    expect(report.question,contains('g5'));
+    expect(report.chain.first.note,contains('c1 теперь защищает g5'));
+    expect(report.trades.single.taken,Role.pawn);
+    expect(PositionLens.topic('Какую фигуру улучшить?'),'pieces');
+    expect(PositionLens.topic('Хочу сыграть без размена ферзей'),isNull);
+    expect(report.response('summary'),contains('d4'));
+  });
+
   test('cancelled search cannot publish a report',() async {
     final lab=StrategyLab(config:const EngineConfig(threads:1,hashMb:16,depth:10,multiPv:3),
         cancel:CancelToken()..cancel(),

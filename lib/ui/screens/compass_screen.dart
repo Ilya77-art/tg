@@ -12,6 +12,8 @@ import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import 'line_study_screen.dart';
+import 'position_screen.dart';
+import '../../core/plans/position_lens.dart';
 import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
 import 'strategy_screen.dart';
@@ -99,6 +101,11 @@ class _CompassState extends State<CompassScreen> {
   Future<void> _find() async {
     if(busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
+    final tab=LensTab.values.where((v)=>v.name==PositionLens.topic(field.text)).firstOrNull;
+    if(tab!=null) {
+      await PositionScreen.open(context,c,tab:tab);
+      return;
+    }
     setState(() {result=null; shown=null; parsed=null;});
     await _run((engine) async {
       final g=StrategyGoal.parse(field.text);
@@ -298,7 +305,7 @@ class _CompassState extends State<CompassScreen> {
     ]);
   }
 
-  late final diagnosis = AnalysisController.gameOverOf(fen)?.text ?? PlanComparison.describePosition(fen);
+  late final diagnosis = AnalysisController.gameOverOf(fen)?.text ?? PositionLens(fen).question;
   ValidatedLine? inspected;
   Plan? suggestion;
 
@@ -319,7 +326,11 @@ class _CompassState extends State<CompassScreen> {
       padding:const EdgeInsets.fromLTRB(13,11,13,10),
       decoration:BoxDecoration(color:const Color(0xFFEDF0FF),borderRadius:BorderRadius.circular(13)),
       child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-        Text(preview?'Исходная позиция':'О позиции',style:AppTheme.big(14,color:AppTheme.blue)),
+        InkWell(key:const Key('position-question'),onTap:()=>PositionScreen.open(context,c),
+          child:Row(children:[
+            Expanded(child:Text(preview?'Исходная позиция':'Главный вопрос',style:AppTheme.big(14,color:AppTheme.blue))),
+            const Icon(Icons.chevron_right,color:AppTheme.blue),
+          ])),
         const SizedBox(height:5),
         Text(diagnosis,style:AppTheme.body(14)),
         if (suggestion case final plan?) ...[

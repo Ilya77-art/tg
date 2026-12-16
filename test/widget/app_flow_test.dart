@@ -225,6 +225,54 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('Windows shortcuts inspect the position and compare a route without writing moves',(tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final h=_Harness(fakeLlm:FakeLlmProvider(jsonResponse:'{"matches":[]}'),session:MemoryKvStore(),
+      lines:(f)=>f==Chess.initial.fen ? [
+        'info depth 15 multipv 1 score cp 20 pv g1f3 d7d5 d2d4',
+        'info depth 15 multipv 2 score cp 15 pv d2d4 d7d5',
+      ] : [
+        'info depth 15 multipv 1 score cp -20 pv d7d5 d2d4',
+        'info depth 15 multipv 2 score cp -25 pv c7c5 c2c4',
+      ]);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final f=h.controller.fen;
+    Future<void> tap(String id) async {
+      final item=find.byKey(Key(id));
+      await tester.ensureVisible(item);
+      await settle(tester);
+      await tester.tap(item);
+      await settle(tester);
+    }
+    await tap('open-position');
+    await pumpUntil(tester,()=>find.byKey(const Key('lens-best')).evaluate().isNotEmpty);
+    await tap('lens-step-1');
+    await tap('lens-pieces');
+    await tap('piece-g1');
+    await tap('lens-route');
+    await tap('lens-target');
+    expect(find.textContaining('Совпадений'),findsOneWidget);
+    await tap('lens-compare');
+    expect(find.byKey(const Key('after-board')),findsOneWidget);
+    await tap('study-close');
+    for(final size in [const Size(1024,610),const Size(360,740),const Size(720,360),const Size(320,600)]){
+      tester.view.physicalSize=size;
+      await settle(tester);
+      for(final name in ['summary','structure','trades','pieces','target']){
+        await tap('lens-$name');
+        expect(tester.takeException(),isNull,reason:'$size $name');
+      }
+    }
+    await tap('lens-close');
+    expect(h.controller.fen,f);
+    expect(h.controller.previewLine,isNull);
+    h.controller.dispose();
+  });
+
   testWidgets('Windows shortcuts open two boards with navigation, chat and opponent replies', (tester) async {
     tester.view.physicalSize=const Size(1440,860);
     tester.view.devicePixelRatio=1;
