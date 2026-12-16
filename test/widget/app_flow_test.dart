@@ -259,6 +259,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settle(tester);
     expect(c.previewLine, isNull);
+    final reply = find.byWidgetPredicate((w) => w is ListTile &&
+        w.key is ValueKey<String> && (w.key as ValueKey<String>).value.startsWith('defence-')).first;
+    await tester.ensureVisible(reply);
+    await settle(tester);
+    await tester.tap(reply);
+    await settle(tester);
+    expect(c.previewPly,greaterThanOrEqualTo(2));
+    expect(c.fen,original);
     expect(c.loadPgn('1. e4 e5 *'), isNull);
     await settle(tester);
     expect(find.byKey(const Key('compass-query')), findsOneWidget);

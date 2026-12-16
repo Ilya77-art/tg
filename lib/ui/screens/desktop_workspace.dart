@@ -611,7 +611,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   @override
   Widget build(BuildContext context) {
     final width=MediaQuery.sizeOf(context).width;
-    return DesktopHost(present:_present,active:focusOnly?null:active,close:()=>_show(null),
+    return DesktopHost(present:_present,focusBoard:()=>boardFocus.requestFocus(),active:focusOnly?null:active,close:()=>_show(null),
       child:FocusScope(autofocus:true,onKeyEvent:_onKey,child:Focus(focusNode:boardFocus,autofocus:true,
         child:Scaffold(resizeToAvoidBottomInset:false,body:SafeArea(child:Builder(builder:(host)=>
           Column(children:[

@@ -126,6 +126,11 @@ class _CompassState extends State<CompassScreen> {
     _show(option.path, 'Основная защита');
   }
 
+  void _preview(ValidatedLine line, int index) {
+    DesktopHost.read(context)?.focusBoard();
+    c.previewStudy(line,index);
+  }
+
   void _show(PathResult path,String title,{PlanRisk? style}) {
     section=_Section.plan;
     level=style;
@@ -136,7 +141,7 @@ class _CompassState extends State<CompassScreen> {
     if (DesktopHost.read(context)?.active == DeskTool.plans) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && shown==path.line && result!=null && DesktopHost.read(context)?.active==DeskTool.plans) {
-          c.previewStudy(path.line,ply);
+          _preview(path.line,ply);
         }
       });
     }
@@ -206,7 +211,7 @@ class _CompassState extends State<CompassScreen> {
         for (final (i,san) in line.san.indexed)
           TextButton(
             key:Key('plan-ply-$i'),
-            onPressed:() => c.previewStudy(line,i+1),
+            onPressed:() => _preview(line,i+1),
             style:TextButton.styleFrom(
               backgroundColor:identical(c.previewLine,line) && c.previewPly==i+1 ? AppTheme.blue:AppTheme.grey,
               foregroundColor:identical(c.previewLine,line) && c.previewPly==i+1 ? Colors.white:AppTheme.ink,
@@ -309,12 +314,13 @@ class _CompassState extends State<CompassScreen> {
         Text(diagnosis,style:AppTheme.body(14)),
         if (suggestion case final plan?) ...[
           const Divider(height:16),
+          Text('Идея Stockfish · глубина ${plan.line.depth}',style:AppTheme.body(12,color:AppTheme.muted)),
           Text(plan.title,style:AppTheme.body(14,weight:FontWeight.w800)),
           const SizedBox(height:4),
           Text(plan.idea,style:AppTheme.body(13,color:AppTheme.muted)),
           Align(alignment:Alignment.centerLeft,child:TextButton.icon(
             key:const Key('brief-play'),
-            onPressed:()=>c.previewStudy(plan.line,1),
+            onPressed:()=>_preview(plan.line,1),
             icon:const Icon(Icons.play_arrow,size:17),
             label:Text('На доску · ${plan.line.san.take(3).join(" ")}',overflow:TextOverflow.ellipsis),
           )),
@@ -343,7 +349,7 @@ class _CompassState extends State<CompassScreen> {
     Text('Проверка ответов',style:AppTheme.body(16,weight:FontWeight.w800)),
     if(goal.hasGoal) _body(o.coverage),
     for(final n in o.replies)
-      ListTile(
+      Material(color:Colors.transparent,child:ListTile(
         dense:true,contentPadding:EdgeInsets.zero,
         key:Key('defence-${n.answer.line.uci.first}'),
         leading:Icon(Icons.call_split,color:AppTheme.blue,size:19),
@@ -363,7 +369,7 @@ class _CompassState extends State<CompassScreen> {
           });
           _top();
         },
-      ),
+      )),
     Text('Проверены выбранные ответы Stockfish. Другие защиты возможны.',style:AppTheme.body(12,color:AppTheme.muted)),
   ]);
 
