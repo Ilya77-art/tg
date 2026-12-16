@@ -44,7 +44,7 @@ class Activity {
         guards.length*17 - targets.length*14 - central.length*9;
   }
   String get detail => [
-    'Свободных от своих фигур полей вне боя пешек · ${free.length}.',
+    'Полей для манёвра вне боя чужих пешек · ${free.length}.',
     if (central.isNotEmpty) 'Контроль центра · ${_squares(central)}.',
     if (guards.isNotEmpty) 'Единственная защита · ${_squares(guards)}.',
     if (targets.isNotEmpty) 'Атакует фигуры на ${_squares(targets)}.',
@@ -103,7 +103,7 @@ class PositionLens {
     if(pos.isGameOver) return 'Партия завершена. Вернитесь к предыдущей позиции.';
     if(pos.isCheck) return 'Как выйти из шаха и сохранить инициативу?';
     if(legal.length==1) return 'Что изменится после единственного легального хода?';
-    if(loose.isNotEmpty) return 'Как поступить с фигурой на ${loose.first.square.name} под боем без защиты?';
+    if(loose.isNotEmpty) return '${loose.first.title} под боем. Как защититься или создать встречную угрозу?';
     final enemyPassers=PawnSnapshot.of(board,them).passed;
     if(enemyPassers.isNotEmpty) return 'Как сдержать проходную на ${enemyPassers.first}?';
     final mine=PawnSnapshot.of(board,us);
@@ -226,6 +226,15 @@ class PositionReport {
   late final chain=first==null ? <InsightStep>[] : explain(first!);
   late final routes=_routes();
   late final goal=_target();
+  // Prefer an actual improvement over simply naming a blocked corner rook.
+  late final candidate=lens.pieces.where((p)=>routes.any((r)=>r.piece==p &&
+      r.gain>0 && r.cost<=45 && !r.after.attacked)).firstOrNull ??
+      lens.pieces.where((p)=>routes.any((r)=>r.piece==p && r.gain>0 && !r.after.attacked)).firstOrNull ??
+      lens.pieces.firstOrNull;
+  RouteEvidence? bestRoute(Activity p) {
+    final possible=routes.where((r)=>r.piece==p);
+    return possible.where((r)=>r.gain>0 && !r.after.attacked).firstOrNull ?? possible.firstOrNull;
+  }
   int cost(ValidatedLine l)=>Compass.loss(first!.score,l.score,lens.us==Side.white);
 
   String get question {
@@ -253,9 +262,9 @@ class PositionReport {
     final proof=l==null?'':' ${l.formatted(maxPlies:6)}.';
     switch(topic) {
       case 'pieces':
-        final p=lens.pieces.firstOrNull;
+        final p=candidate;
         if(p==null) return 'Лёгких и тяжёлых фигур у стороны хода нет.';
-        final r=routes.where((v)=>v.piece.square==p.square).firstOrNull;
+        final r=bestRoute(p);
         return 'Кандидат на улучшение · ${p.title}. ${p.detail} '
             + (r==null?'В линии улучшения не найдено.':'${r.title}. ${r.detail} ${r.line.formatted(maxPlies:r.ply)}.');
       case 'trades':
@@ -279,6 +288,15 @@ class PositionReport {
     if(a.score.isMate || b.score.isMate) return '${a.san.first} · ${a.score.format()} против ${b.san.first} · ${b.score.format()}. Оценки за белых.';
     return '${a.san.first} и ${b.san.first} отличаются на ${_decimal(cost(b))} пешки. '
         'В пределах 0,40 от первого · ${decision.good} из ${lines.length} проверенных.';
+  }
+
+  List<(Square,Square)> defenders(ValidatedLine l) {
+    final b=_board(l.fens.first);
+    return [
+      for(final p in lens.loose)
+        if(b.pieceAt(p.square)==lens.board.pieceAt(p.square))
+          for(final s in b.attacksTo(p.square,lens.us).squares) (s,p.square),
+    ];
   }
 
   // Capture the immediate mechanism of each move, including a discovered
@@ -406,13 +424,16 @@ class PositionReport {
 
   String verdict(Trade trade) {
     final other=alternative(trade);
-    if(other==null) return 'Не найден вариант той же длины с сохранением материала этих типов.';
+    if(other==null) return 'К этому ходу нет сопоставимой линии с сохранением обеих фигур.';
+    final later=trades.where((t)=>t.line==other && t.ply>trade.ply && t.given==trade.given &&
+        t.taken==trade.taken && t.square==trade.square).firstOrNull;
+    final timing=later==null?'':'В другом варианте этот размен происходит позже, после ${other.san[later.ply-1]}. ';
     final a=trade.line.score.pov(white:lens.us==Side.white);
     final b=other.score.pov(white:lens.us==Side.white);
     if(a.isMate || b.isMate) return 'Сравните матовые оценки обоих вариантов.';
     final diff=a.cp!-b.cp!;
-    if(diff.abs()<=20) return 'Оценки близки. Разница · ${_decimal(diff.abs())}.';
-    return 'Линия с разменом ${diff>0?"сильнее":"слабее"} на ${_decimal(diff.abs())} для стороны хода.';
+    if(diff.abs()<=20) return '${timing}Оценки близки. Разница · ${_decimal(diff.abs())}.';
+    return '${timing}Линия с разменом ${diff>0?"сильнее":"слабее"} на ${_decimal(diff.abs())} для стороны хода.';
   }
 
   static bool baseNeedsQuiet(PositionLens lens,List<ValidatedLine> lines) =>
@@ -423,12 +444,14 @@ class PositionReport {
     engine.report('Сравниваю первые ходы');
     final lines=[...await engine.variations(lens.fen,count:5)];
     final seen=lines.map((l)=>engineUci(lens.fen,l.uci.first)).toSet();
-    final limited=lens.pieces.firstOrNull;
     final moves=MoveFactsAnalyzer.all(lens.pos);
+    final limited=lens.pieces.where((p)=>moves.any((m)=>m.from==p.square) &&
+        !moves.any((m)=>m.from==p.square && seen.contains(m.uci))).firstOrNull;
     final extras=<String>{
       ...moves.where((m)=>m.captured!=null && m.captured!=Role.pawn && !seen.contains(m.uci))
           .take(2).map((m)=>m.uci),
-      ...moves.where((m)=>m.from==limited?.square && !seen.contains(m.uci)).take(1).map((m)=>m.uci),
+      ...(moves.where((m)=>m.from==limited?.square && !seen.contains(m.uci)).toList()
+          ..sort((a,b)=>a.sacrifice.compareTo(b.sacrifice))).take(1).map((m)=>m.uci),
     };
     if(baseNeedsQuiet(lens,lines)) {
       final quiet=moves.where((m)=>m.captured==null && !m.check && !seen.contains(m.uci)).firstOrNull;

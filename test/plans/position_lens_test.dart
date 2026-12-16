@@ -87,6 +87,7 @@ void main() {
     final f=fenAfter('e4 e5 Nf3 Nc6 Bc4 Nf6 Ng5 d5 exd5 Nxd5');
     final report=PositionReport(PositionLens(f),[line(f,1,71,'d4 exd4 O-O Be7 Nxf7 Kxf7')]);
     expect(report.question,contains('g5'));
+    expect(report.defenders(report.first!).single,(Square.fromName('c1'),Square.fromName('g5')));
     expect(report.chain.first.note,contains('c1 теперь защищает g5'));
     expect(report.trades.single.taken,Role.pawn);
     expect(PositionLens.topic('Какую фигуру улучшить?'),'pieces');

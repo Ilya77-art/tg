@@ -72,7 +72,7 @@ class _PositionState extends State<PositionScreen> {
     route=null;
     selected=null;
     note='Исходная позиция';
-    if(page==LensTab.pieces && lens.pieces.isNotEmpty) _piece(lens.pieces.first);
+    if(page==LensTab.pieces && report.candidate!=null) _piece(report.candidate!);
     if(page==LensTab.target && active!=null){
       ply=report.targetPly;
       note='Целевая позиция · после ${_label(active!,ply)}';
@@ -87,7 +87,7 @@ class _PositionState extends State<PositionScreen> {
 
   void _piece(Activity p) {
     selected=p;
-    route=report.routes.where((r)=>r.piece==p).firstOrNull;
+    route=report.bestRoute(p);
     active=route?.line;
     ply=0;
     note=route==null?p.title:'${p.title} · ${route!.title}';
@@ -211,14 +211,15 @@ class _PositionState extends State<PositionScreen> {
         _title('Какую фигуру улучшить'),
         _badge(Support.guess),
         const SizedBox(height:6),
-        _text('Первый кандидат · ${lens.pieces.first.title}',bold:true),
-        _text(lens.pieces.first.detail),
+        _text('Первый кандидат · ${report.candidate!.title}',bold:true),
+        if(report.bestRoute(report.candidate!)==null)
+          _text('Это оценка по положению фигур. Маршрут улучшения пока не найден.',size:13,color:AppTheme.muted),
         const SizedBox(height:10),
         _text('Оценка учитывает подвижность относительно типа фигуры, защиту и контроль центра. Связки и тактику проверяйте по вариантам.',size:13,color:AppTheme.muted),
         const SizedBox(height:8),
         Wrap(spacing:6,runSpacing:4,children:[
           for(final p in lens.pieces) ChoiceChip(key:Key('piece-${p.square.name}'),
-            label:_text(p.title,size:13,bold:true),selected:p==selected,showCheckmark:false,
+            label:_text(p.title,size:13,bold:true,color:p==selected?Colors.white:AppTheme.ink),selected:p==selected,showCheckmark:false,
             onSelected:(_)=>setState(()=>_piece(p))),
         ]),
       ]),
@@ -301,13 +302,13 @@ class _PositionState extends State<PositionScreen> {
     for(final t in report.trades.take(10)) _card([
       _title(t.title),
       _badge(Support.line),
-      _line(t.line,t.ply),
+      _line(t.line,t.ply,label:t.line.formatted(maxPlies:t.ply)),
       const SizedBox(height:8),
       _text(_change(t.line,t.ply),size:13,color:AppTheme.muted),
       if(report.alternative(t) case final other?) ...[
         const SizedBox(height:10),
-        _text('С сохранением фигур',bold:true,size:13),
-        _line(other,t.ply),
+        _text('К этому моменту обе фигуры ещё на доске',bold:true,size:13),
+        _line(other,t.ply,label:other.formatted(maxPlies:t.ply)),
       ],
       const SizedBox(height:10),
       _text(report.verdict(t),bold:true),
@@ -389,7 +390,7 @@ class _PositionState extends State<PositionScreen> {
     return Column(mainAxisSize:MainAxisSize.min,children:[
       if(wide) Padding(padding:const EdgeInsets.only(bottom:10),child:Row(children:[
         Expanded(child:_text(note,size:15,bold:true,max:1)),
-        _text(lens.turn,size:13,color:AppTheme.muted),
+        _text(n.isEven?lens.turn:lens.us==Side.white?'Ход чёрных':'Ход белых',size:13,color:AppTheme.muted),
       ])),
       ClipRRect(borderRadius:BorderRadius.circular(10),child:StaticChessboard(
         key:const Key('insight-board'),size:size,fen:n==0?lens.fen:l!.fens[n-1],
@@ -400,6 +401,8 @@ class _PositionState extends State<PositionScreen> {
           if(n==0 && selected!=null) Circle(color:AppTheme.blue,orig:selected!.square,scale:.82),
           if(n==0) for(var i=1;i<path.length;i++)
             Arrow(color:AppTheme.blue,orig:path[i-1],dest:path[i],scale:.8),
+          if(n==1 && page==LensTab.summary && l!=null)
+            for(final arrow in report.defenders(l)) Arrow(color:positive,orig:arrow.$1,dest:arrow.$2,scale:.82),
           if(n==0 && page==LensTab.summary)
             for(final p in lens.loose) Circle(color:AppTheme.red,orig:p.square,scale:.82),
         },

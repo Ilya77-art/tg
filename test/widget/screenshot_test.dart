@@ -383,6 +383,8 @@ void main() {
       await tester.tap(find.byKey(const Key('open-position')));
       await frames(12);
       expect(find.byKey(const Key('lens-best')),findsOneWidget);
+      await tester.tap(find.byKey(const Key('lens-step-1')));
+      await frames(4);
       await _capture(tester,boundary,navDir,'position');
       for(final name in ['pieces','target','trades']) {
         await tester.tap(find.byKey(Key('lens-$name')));

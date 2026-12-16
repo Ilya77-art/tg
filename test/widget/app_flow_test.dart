@@ -233,6 +233,7 @@ void main() {
       lines:(f)=>f==Chess.initial.fen ? [
         'info depth 15 multipv 1 score cp 20 pv g1f3 d7d5 d2d4',
         'info depth 15 multipv 2 score cp 15 pv d2d4 d7d5',
+        'info depth 15 multipv 3 score cp 10 pv b1c3 d7d5',
       ] : [
         'info depth 15 multipv 1 score cp -20 pv d7d5 d2d4',
         'info depth 15 multipv 2 score cp -25 pv c7c5 c2c4',
@@ -270,8 +271,7 @@ void main() {
     await tap('lens-close');
     expect(h.controller.fen,f);
     expect(h.controller.previewLine,isNull);
-    h.controller.dispose();
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('Windows shortcuts open two boards with navigation, chat and opponent replies', (tester) async {
     tester.view.physicalSize=const Size(1440,860);
