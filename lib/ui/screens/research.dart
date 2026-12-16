@@ -4,6 +4,7 @@ Future<void> _research(BuildContext context, AnalysisController c) async {
   final log = c.journal;
   await log.ready;
   if (!context.mounted) return;
+  final showModes = DesktopHost.read(context) == null;
   var filter = '', query = '';
   final result = await showDialog<(StudyNote, ValidatedLine?)>(
     context: context,
@@ -77,6 +78,12 @@ Future<void> _research(BuildContext context, AnalysisController c) async {
                       ),
                     ],
                   ),
+                  if (showModes)
+                    SingleChildScrollView(scrollDirection:Axis.horizontal,child:Row(children:[
+                      for(final d in Detail.values)
+                        ChoiceChip(label:Text(d.label),selected:log.detail==d,
+                            onSelected:(_){c.setDetail(d);refresh((){});}),
+                    ])),
                   if (log.failed)
                     const Text('Журнал не удалось прочитать или сохранить. Изменения могут быть потеряны.'),
                   TextField(
@@ -87,7 +94,7 @@ Future<void> _research(BuildContext context, AnalysisController c) async {
                       prefixIcon: Icon(Icons.search),
                     ),
                   ),
-                  Wrap(
+                  SingleChildScrollView(scrollDirection:Axis.horizontal,child:Wrap(
                     spacing: 6,
                     children: [
                       for (final f in ['Эта позиция', 'Закреплено', 'Отвергнуто'])
@@ -97,7 +104,7 @@ Future<void> _research(BuildContext context, AnalysisController c) async {
                           onSelected: (v) => refresh(() => filter = v ? f : ''),
                         ),
                     ],
-                  ),
+                  )),
                   if (items.isEmpty)
                     const Expanded(child: Center(child: Text('Здесь появятся вопросы и сохранённые позиции.')))
                   else

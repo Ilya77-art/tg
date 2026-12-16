@@ -380,7 +380,7 @@ void main() {
     final c = h.controller;
     final original = c.fen;
     expect(find.byKey(const Key('position-brief')), findsOneWidget);
-    final input = find.byKey(const Key('compass-query'));
+    final input = find.byKey(const Key('unified-query'));
     await tester.enterText(input,'Найди спокойный план за три хода');
     await settle(tester);
     final parsed = tester.widget<Text>(find.descendant(
@@ -413,7 +413,7 @@ void main() {
     expect(c.fen,original);
     expect(c.loadPgn('1. e4 e5 *'), isNull);
     await settle(tester);
-    expect(find.byKey(const Key('compass-query')), findsOneWidget);
+    expect(find.byKey(const Key('unified-query')), findsOneWidget);
     expect(find.byKey(const Key('plan-ply-0')), findsNothing);
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
@@ -525,8 +525,8 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.keyP);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await settle(tester);
-    expect(find.byKey(const Key('compass-query')), findsOneWidget);
-    await tester.enterText(find.byKey(const Key('compass-query')), 'конь на f3');
+    expect(find.byKey(const Key('unified-query')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('unified-query')), 'конь на f3');
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     expect(h.controller.current.san, 'Nf3');
     expect(tester.takeException(), isNull);
@@ -580,7 +580,7 @@ void main() {
       tester.view.physicalSize=size;
       await settle(tester);
       await tap('desk-plans');
-      expect(find.byKey(const Key('compass-query')),findsOneWidget);
+      expect(find.byKey(const Key('unified-query')),findsOneWidget);
       await tap('desk-close');
       expect(tester.takeException(),isNull,reason:'$size');
     }

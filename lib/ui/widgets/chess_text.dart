@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/cancel_token.dart';
 import '../../core/chess/line_validator.dart';
 import '../../core/features/board_ideas.dart';
+import '../../core/features/motifs.dart';
+import '../../core/features/position_themes.dart';
 import '../../core/features/position_delta.dart';
 import '../../core/matching/query_intents.dart';
 import '../../core/search/move_facts.dart';
@@ -19,16 +21,19 @@ import 'board_view.dart';
 /// Bind references to the position of the explanation, never to the last
 /// position visited by the user after that explanation was written.
 class ChessText extends StatefulWidget {
-  const ChessText(this.text, this.c, {super.key, required this.style, this.fen, this.line});
+  const ChessText(this.text, this.c, {super.key, required this.style, this.fen, this.line, this.notation = false});
   final String text;
   final TextStyle style;
   final AnalysisController c;
   final String? fen;
+  final bool notation;
   final ValidatedLine? line;
 
   static final _terms = {
     ...Intents.labels.values,
     ...BoardIdeas.labels.values,
+    ...Motifs.labels.values,
+    ...PositionThemes.labels.values,
   }.where((s) => s.length >= 3).toList()..sort((a, b) => b.length.compareTo(a.length));
   static final tokens = RegExp(
     r'(?<![а-яёa-z0-9])(?:[a-h][1-8][a-h][1-8][qrbn]?|[KQRBNФЛСК]?[a-h1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|O-O(?:-O)?[+#]?|'
@@ -62,18 +67,19 @@ class _ChessTextState extends State<ChessText> {
     _clear();
     final spans = <InlineSpan>[];
     final text = widget.text;
-    var at = 0;
+    var at = 0, ply = 0;
     for (final m in ChessText.tokens.allMatches(text)) {
       final token = m[0]!;
       if (m.start > at) spans.add(TextSpan(text: text.substring(at, m.start)));
+      final line = widget.line;
+      var fen = widget.fen ?? line?.startFen ?? widget.c.fen;
+      if (line != null && (widget.notation || token.length > 2)) {
+        final i = line.san.indexOf(token, ply);
+        if (i > 0) fen = line.fens[i - 1];
+        if (widget.notation && i >= 0) ply = i + 1;
+      }
       final tap = TapGestureRecognizer()
         ..onTap = () {
-          final line = widget.line;
-          var fen = widget.fen ?? line?.startFen ?? widget.c.fen;
-          if (line != null && line.san.contains(token) && token.length > 2) {
-            final i = line.san.indexOf(token);
-            if (i > 0) fen = line.fens[i - 1];
-          }
           inspectChess(context, widget.c, fen, token);
         };
       taps.add(tap);
@@ -117,7 +123,12 @@ Future<void> inspectChess(BuildContext context, AnalysisController c, String fen
   String pieces(Iterable<Square> list) =>
       list.isEmpty ? 'нет' : list.map((s) => '${_roles[b.roleAt(s)]} ${s.name}').join(', ');
   final intents = QueryIntentParser.parse(token);
-  final ids = intents.map((i) => i.id).toSet();
+  final ids = {
+    for (final i in intents) i.id,
+    for (final labels in [Motifs.labels, PositionThemes.labels, BoardIdeas.labels])
+      for (final item in labels.entries)
+        if (item.value.toLowerCase() == lower) item.key,
+  };
   final candidates = legal.where((m) {
     if (move != null && token.length > 2) return m == move;
     if (target != null) return m.to == target;
@@ -271,6 +282,7 @@ class LineExplanation extends StatelessWidget {
           line.formatted(maxPlies: level.plies),
           c,
           line: line,
+          notation: true,
           style: AppTheme.notation.copyWith(fontSize: 16),
         ),
         if (level != Detail.brief) ChessText(reason, c, line: line, style: AppTheme.body(15)),
@@ -287,6 +299,7 @@ class LineExplanation extends StatelessWidget {
               '${alt.score.format()} · ${alt.formatted(maxPlies: 8)}',
               c,
               line: alt,
+              notation: true,
               style: AppTheme.body(13),
             ),
         ],

@@ -1299,7 +1299,13 @@ class AnalysisController extends ChangeNotifier {
     final cursor=target==null || target==node.fen ? node :
         [game.root,...game.mainline()].where((m)=>m.fen==target).firstOrNull;
     if(cursor==null) throw const FormatException('Не удалось восстановить начало варианта.');
+    final previous=hasMoves ? _Undo(_tree.toPgn(),_pathOf(_node),'Открыто исследование') : null;
     activateGame(game,cursor);
+    if(previous!=null) {
+      _undo=previous;
+      _undoSerial++;
+      notifyListeners();
+    }
     if(selected!=null) previewStudy(selected,note.ply.clamp(0,selected.uci.length));
     unawaited(saveSession());
   }
@@ -1946,6 +1952,9 @@ class AnalysisController extends ChangeNotifier {
   void selectPlanRisk(int index, PlanRisk style) {
     if (_plans == null || index < 0 || index >= _plans!.plans.length) return;
     _planStyles[index] = style;
+    final plan=_plans!.plans[index];
+    final route=selectedRoute(index);
+    remember('${plan.title} · ${style.label}',answer:'${route.goal} ${route.watch}',lines:[route.line]);
     notifyListeners();
   }
 

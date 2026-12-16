@@ -349,6 +349,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   }
 
   void _focus() {
+    if(comparison!=null) _compare(null);
     boardFocus.requestFocus();
     setState(()=>focusOnly=!focusOnly);
   }
@@ -370,6 +371,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   Future<void> _commands() async {
     final commands=<String,VoidCallback>{
+      'Журнал исследований    Ctrl+J':()=>_research(context,c),
       'Тренер · Мои партии и ошибки    Ctrl+T':()=>_show(DeskTool.coach),
       'Стратегии и сравнение    Ctrl+3':()=>StrategyDesk.open(context,c),
       'Позиция    Ctrl+1':()=>PositionScreen.open(context,c),
@@ -493,6 +495,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       return;
     }
     if(RegExp(r'^(две доски|сравни позиции|диалог)').hasMatch(lower)) {
+      c.remember(q);
       _boards();
       return;
     }
@@ -502,6 +505,11 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     }
     if(RegExp(r'^стратегии[?!.]*$').hasMatch(lower)){
       StrategyDesk.open(host,c);
+      return;
+    }
+    if(RegExp(r'^(тренер|тренировка|мои партии|мои ошибки|мой стиль|мой профиль)$').hasMatch(lower)){
+      c.remember(q);
+      _show(DeskTool.coach);
       return;
     }
     final topic=PositionLens.topic(q);
@@ -542,9 +550,10 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       return;
     }
     if(!c.searching) c.setScope(SearchScope.engine);
-    if(RuleRouter.whyNotMove(q,target)!=null || WhyNotService.parseMove(target,q)!=null) {
+    final move=RuleRouter.whyNotMove(q,target)??WhyNotService.parseMove(target,q);
+    if(move!=null) {
       _present(DeskTool.search,const SearchScreen(submit:true));
-      c.search(q,scope:SearchScope.engine,forcedMove:RuleRouter.whyNotMove(q,target)??WhyNotService.parseMove(target,q));
+      c.search(q,scope:SearchScope.engine,forcedMove:move);
       return;
     }
     _present(DeskTool.search,SearchScreen(initial:q,submit:true));
@@ -843,7 +852,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   @override
   Widget build(BuildContext context) {
     final width=MediaQuery.sizeOf(context).width;
-    return DesktopHost(compare:_compare,present:_present,focusBoard:()=>boardFocus.requestFocus(),active:focusOnly?null:active,close:()=>_show(null),
+    return DesktopHost(compare:_compare,question:question,detail:c.journal.detail,present:_present,focusBoard:()=>boardFocus.requestFocus(),active:focusOnly?null:active,close:()=>_show(null),
       child:FocusScope(autofocus:true,onKeyEvent:_onKey,child:Focus(focusNode:boardFocus,autofocus:true,
         child:Scaffold(resizeToAvoidBottomInset:false,body:SafeArea(child:Builder(builder:(host)=>
           Column(children:[
@@ -859,8 +868,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
                 if(comparison!=null) comparison!,
                 if(comparison==null && width<700) _board(),
               ]))),
-            if(_bottom) SizedBox(height:110,child:Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),
-              child:const EngineLines(key:Key('bottom-engine'),docked:true))),
+            if(_bottom && comparison==null) SizedBox(height:100,child:Padding(padding:const EdgeInsets.fromLTRB(12,0,12,8),
+              child:const EngineLines(key:Key('bottom-engine'),docked:true,strip:true))),
           ])))))));
   }
 }

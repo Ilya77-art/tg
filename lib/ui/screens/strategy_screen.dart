@@ -225,10 +225,14 @@ class _StrategyState extends State<StrategyScreen> {
   Future<void> _verify() async {
     FocusManager.instance.primaryFocus?.unfocus();
     final own = PlanDialogue.tokens(moves.text);
+    final note=c.remember(['Проверка плана',goal.text.trim(),moves.text.trim()].where((v)=>v.isNotEmpty).join(' · '));
     setState(() { check = null; ply = 0; });
     await _run('Проверяю ваши ходы против ответов Stockfish', (lab) async {
       final result = await lab.check(root, goal: goal.text.trim(), moves: own);
       if (!mounted || lab.cancel.isCancelled) return;
+      note.answer=result.summary;
+      note.lines=[result.line];
+      c.journal.save();
       check = result;
       dialog.select(result.line, aim: result.summary, risk: result.summary);
       dialog.lastGoal = result.goal;

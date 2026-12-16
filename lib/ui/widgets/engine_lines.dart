@@ -27,7 +27,8 @@ import 'position_header.dart';
 /// long press freezes the lines so they can be read; a tap on the pause
 /// mark (or another long press) lets them move again.
 class EngineLines extends StatefulWidget {
-  const EngineLines({super.key, this.docked = false});
+  const EngineLines({super.key, this.docked = false, this.strip=false});
+  final bool strip;
   final bool docked;
 
   static const rowHeight = 46.0;
@@ -234,6 +235,14 @@ class _EngineLinesState extends State<EngineLines> {
       ),
     );
 
+    Widget row(int i) => _LineRow(
+      line: lines[i],
+      best: i == 0,
+      lossCp: best == null ? 0 : (white ? 1 : -1) * (best.sortValue - lines[i].score.sortValue),
+      selected: c.previewLine?.uci.first == lines[i].uci.first && c.previewLine?.startFen == c.fen,
+      onTap: () => c.openPreviewOf(lines[i]),
+    );
+
     final body = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -281,7 +290,17 @@ class _EngineLinesState extends State<EngineLines> {
               style: AppTheme.body(13, color: AppTheme.red, weight: FontWeight.w600),
             ),
           ),
-        if (lines.isNotEmpty)
+        if (lines.isNotEmpty && widget.strip)
+          LayoutBuilder(builder:(_,box){
+            final columns=lines.length.clamp(1,3);
+            return GestureDetector(onLongPress:()=>_toggleFreeze(lines),
+              child:Wrap(runSpacing:2,children:[
+                for(final (i,l) in lines.indexed)
+                  SizedBox(key:ValueKey(l.uci.first),width:box.maxWidth/columns,
+                    height:EngineLines.rowHeight,child:row(i)),
+              ]));
+          })
+        else if (lines.isNotEmpty)
           GestureDetector(
             onLongPress: () => _toggleFreeze(lines),
             child: SizedBox(
@@ -297,13 +316,7 @@ class _EngineLinesState extends State<EngineLines> {
                       left: 0,
                       right: 0,
                       height: EngineLines.rowHeight,
-                      child: _LineRow(
-                        line: lines[i],
-                        best: i == 0,
-                        lossCp: best == null ? 0 : (white ? 1 : -1) * (best.sortValue - lines[i].score.sortValue),
-                        selected: c.previewLine?.uci.first == lines[i].uci.first && c.previewLine?.startFen == c.fen,
-                        onTap: () => c.openPreviewOf(lines[i]),
-                      ),
+                      child: row(i),
                     ),
                 ],
               ),

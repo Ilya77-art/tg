@@ -123,11 +123,13 @@ class _SearchScreenState extends State<SearchScreen> {
     final lower = q.toLowerCase().replaceAll('ё', 'е');
     if (RegExp(r'похож[а-я]*\s+(?:позиц|парти)|аналог[а-я]*\s+(?:у|из|позиц|в\s+парти)|как играли гроссмейстеры|similar (?:positions|games)').hasMatch(lower)) {
       final topic = QueryIntentParser.parse(q).isEmpty ? '' : q;
-      CoachScreen.open(context, similar: true, query: topic);
+      _c.remember(q);
+        CoachScreen.open(context, similar: true, query: topic);
       return;
     }
     if (RegExp(r'мои ошибки|повторяющ[а-я]*\s+ошиб|трениров[а-я]*\s+(?:по|из|на)|задач[а-я]*\s+из\s+(?:мо|парти)|^тренер$').hasMatch(lower)) {
-      CoachScreen.open(context);
+      _c.remember(q);
+        CoachScreen.open(context);
       return;
     }
     if (_c.scope == SearchScope.engine) {
@@ -141,14 +143,17 @@ class _SearchScreenState extends State<SearchScreen> {
         return;
       }
       if (RegExp(r'что (?:задумал|хочет|планирует|готовит) (?:соперник|противник)|чем угрожает|план[ыа]? соперника|угрозы соперника|opponent.s plan').hasMatch(lower)) {
+        _c.remember(q);
         StrategyScreen.open(context, _c, tab: StudyTab.replies);
         return;
       }
       if (RegExp(r'карт[ау] (?:полей|позиции|стратег|возможност)|стратегическ[а-я]* карт|план на 1[0-5] ход|долгосрочн[а-я]* план|^диалог').hasMatch(lower)) {
+        _c.remember(q);
         StrategyScreen.open(context, _c, tab: lower.startsWith('диалог') ? StudyTab.chat : StudyTab.plan);
         return;
       }
       if (RegExp(r'мой стиль|мой профиль').hasMatch(lower)) {
+        _c.remember(q);
         CoachScreen.open(context);
         return;
       }

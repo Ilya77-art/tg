@@ -319,7 +319,7 @@ class _LineStudyState extends State<LineStudyScreen> {
       const SizedBox(height:12),
       Align(alignment:Alignment.centerRight,child:_card(_text(h.$1,bold:true),color:pale,padding:10)),
       const SizedBox(height:8),
-      ChessText(c.journal.detail==Detail.brief?h.$2.split('. ').first:h.$2,c,
+      ChessText((DesktopHost.of(context)?.detail??c.journal.detail)==Detail.brief?h.$2.split('. ').first:h.$2,c,
         key:Key('study-answer-$index'),line:s.line,style:AppTheme.body(14)),
       if(c.journal.detail==Detail.expert && index==0)
         _text('${s.line.formatted()} · ${s.line.score.format()} · глубина ${s.line.depth}'),

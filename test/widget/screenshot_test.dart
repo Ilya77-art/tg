@@ -523,7 +523,7 @@ void main() {
       await _capture(tester,boundary,navDir,'threats');
       await tester.tap(find.byKey(const Key('study-close')));
       await frames(12);
-      await tester.enterText(find.byKey(const Key('compass-query')),
+      await tester.enterText(find.byKey(const Key('unified-query')),
           'Хочу зажать соперника за три хода, без риска, желательно без размена ферзей, иначе перейти в эндшпиль');
       await frames(5);
       await _capture(tester,boundary,navDir,'reading');

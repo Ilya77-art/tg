@@ -367,7 +367,7 @@ class _CompassState extends State<CompassScreen> {
   });
 
   Widget _reading() => ValueListenableBuilder<TextEditingValue>(
-    valueListenable:field,
+    valueListenable:DesktopHost.of(context)?.question??field,
     builder:(_,value,_) {
       if (value.text.trim().isEmpty || busy) return const SizedBox.shrink();
       String label;
@@ -543,6 +543,7 @@ class _CompassState extends State<CompassScreen> {
                 parsed=null;
                 error=null;
                 field.clear();
+                DesktopHost.read(context)?.question?.clear();
               });
               _top();
             },
@@ -558,7 +559,7 @@ class _CompassState extends State<CompassScreen> {
             _body('Укажите цель на 1–15 ходов или сразу подберите планы для позиции.'),
             const SizedBox(height:12),
           ],
-          TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
+          if(DesktopHost.of(context)==null) TextField(key:const Key('compass-query'),controller:field,enabled:!busy,minLines:1,maxLines:4,
             textInputAction:TextInputAction.search,onSubmitted:(_)=>_find(),
             decoration:InputDecoration(labelText:'Ваша цель',hintText:'Через 4 хода конь на e5',
               suffixIcon:ValueListenableBuilder<TextEditingValue>(
@@ -567,13 +568,18 @@ class _CompassState extends State<CompassScreen> {
                     tooltip:'Очистить',icon:const Icon(Icons.close),onPressed:busy ? null : field.clear),
               ))),
           const SizedBox(height:10),
-          if(!busy) FilledButton.icon(key:const Key('compass-go'),onPressed:_find,
+          if(!busy) FilledButton.icon(key:const Key('compass-go'),onPressed:(){
+            final top=DesktopHost.read(context)?.question;
+            if(top!=null) field.text=top.text;
+            _find();
+          },
               icon:const Icon(Icons.explore_outlined),label:const Text('Подобрать планы')),
           _reading(),
         ] else if(field.text.isNotEmpty)
           TextButton.icon(key:const Key('compass-edit'),icon:const Icon(Icons.edit_outlined),
             onPressed:busy ? null : () {
               if (identical(c.previewLine,shown)) c.closePreview();
+              DesktopHost.read(context)?.question?.text=field.text;
               setState(() {result=null;parsed=null;error=null;});
             },
             label:Text(field.text,maxLines:2,overflow:TextOverflow.ellipsis)),
@@ -595,7 +601,7 @@ class _CompassState extends State<CompassScreen> {
                 title:Text(label,style:AppTheme.body(16,weight:FontWeight.w800)),
                 subtitle:Text(detail,style:AppTheme.body(14,color:AppTheme.muted)),
                 trailing:const Icon(Icons.chevron_right),
-                onTap:(){field.text=query;_find();},
+                onTap:(){field.text=query;DesktopHost.read(context)?.question?.text=query;_find();},
               ),
             )),
         ],
