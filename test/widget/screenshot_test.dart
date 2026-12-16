@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/ui/widgets/chess_text.dart';
 import 'package:chess_lens/core/review/training.dart';
 import 'package:chess_lens/core/chess/line_validator.dart';
 import 'package:chess_lens/core/chess/game_tree.dart';
@@ -392,6 +393,16 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      if(navDir!=null) {
+        final field=find.byKey(const Key('unified-query'));
+        await tester.enterText(field,'Кто контролирует d5?');
+        await tester.tap(find.byKey(const Key('unified-submit')));
+        await frames(12);
+        await _capture(tester,boundary,navDir,'square');
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await frames(12);
+        await tester.enterText(field,'');
+      }
       await tester.tap(find.byKey(const Key('commands')));
       await frames(10);
       await _capture(tester,boundary,navDir,'commands');
@@ -495,9 +506,14 @@ void main() {
       expect(find.byKey(const Key('after-board')),findsOneWidget);
       await tester.tap(find.text('Что изменилось?'));
       await frames(15);
-      final response=tester.widget<SelectableText>(find.byKey(const Key('study-answer-0')));
-      expect(response.data,contains('Материал'));
+      final response=tester.widget<ChessText>(find.byKey(const Key('study-answer-0')));
+      expect(response.text,contains('Материал'));
       await _capture(tester,boundary,navDir,'boards');
+      await tester.tap(find.byKey(const Key('journal')));
+      await frames(12);
+      await _capture(tester,boundary,navDir,'journal');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await frames(12);
       await tester.tap(find.byKey(const Key('room-changes')));
       await frames(8);
       await _capture(tester,boundary,navDir,'changes');

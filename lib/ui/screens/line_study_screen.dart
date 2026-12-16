@@ -358,9 +358,9 @@ class _LineStudyState extends State<LineStudyScreen> {
         key:Key('explore-reply-$i'),icon:const Icon(Icons.call_split,size:17),label:const Text('Показать и обсудить'),
         onPressed:busy ? null : (){
           setState((){
-            c.remember('А если ${item.reply.line.san.first}?',answer:item.summary,lines:[s.line],ply:s.ply);
             s.record('А если ${item.reply.line.san.first}?',item.summary);
             s.choose(item);
+            c.remember('А если ${item.reply.line.san.first}?',answer:item.summary,lines:[s.line],ply:s.ply);
             page=StudyPage.chat;
           });
           _top();
@@ -380,12 +380,12 @@ class _LineStudyState extends State<LineStudyScreen> {
     const SizedBox(height:8),
     _text('Развилка после ${s.anchorLabel}',color:AppTheme.blue,bold:true,size:13,max:1),
     if (busy) _loading(),
-    Expanded(child:ListView(controller:feed,padding:const EdgeInsets.only(top:10,bottom:10),children:[
+    Expanded(child:SingleChildScrollView(controller:feed,padding:const EdgeInsets.only(top:10,bottom:10),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
       if(error!=null) _text(error!,color:AppTheme.red),
       if(page==StudyPage.chat) ..._chat(),
       if(page==StudyPage.opponent) ..._opponent(),
       if(page==StudyPage.changes) _changes(),
-    ])),
+    ]))),
     if(page==StudyPage.chat) _input(),
   ]),padding:wide?14:9);
 

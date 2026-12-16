@@ -394,7 +394,7 @@ class WhyNotCard extends StatelessWidget {
                     style: AppTheme.body(14.5, color: AppTheme.muted, weight: FontWeight.w700),
                   ),
                   const SizedBox(height: 2),
-                  ChessText(r.line.formatted(maxPlies:c.journal.detail.plies),c,line:r.line,
+                  ChessText(SanFormatter.format(r.line.fens.first,r.line.san.skip(1).take(c.journal.detail.plies).toList()),c,line:r.line,
                     key:const Key('why-not-refutation'),style:AppTheme.notation.copyWith(fontSize:18)),
                   if (r.refutationDepthText case final depth?)
                     Padding(
@@ -688,11 +688,11 @@ class PlanCard extends StatelessWidget {
               key: Key('plan-aim-$index'), style: AppTheme.body(17, weight: FontWeight.w800, color: AppTheme.blue)),
           const SizedBox(height: 6),
           Text(route.status, style: AppTheme.body(14, color:route.matchesStyle ? AppTheme.muted : AppTheme.orange)),
-          Text(route.steps, style: AppTheme.body(15.5)),
+          if(c.journal.detail!=Detail.brief) ChessText(route.steps,c,line:route.line,style: AppTheme.body(15.5)),
           const SizedBox(height: 6),
-          Text(route.watch, style: AppTheme.body(15, color: route.conditional ? AppTheme.orange : AppTheme.muted)),
+          if(c.journal.detail!=Detail.brief) ChessText(route.watch,c,line:route.line,style: AppTheme.body(15, color: route.conditional ? AppTheme.orange : AppTheme.muted)),
           const SizedBox(height: 8),
-          Text(route.line.formatted(), style: AppTheme.notation.copyWith(fontSize: 17)),
+
           if (p.practical case final pr?)
             Padding(
               key: Key('plan-practical-$index'),

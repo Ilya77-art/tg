@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/state/study_log.dart';
+import 'package:chess_lens/ui/widgets/chess_text.dart';
 import 'package:chess_lens/core/agent/chess_agent.dart';
 import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/chess/openings.dart';
@@ -442,6 +444,60 @@ void main() {
     await tester.tap(find.byKey(const Key('reset-layout')));
     await settle(tester);
     expect(find.byKey(const Key('game-panel')),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  },variant:TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Windows shortcuts run a Russian move question, inspect e5 and restore research', (tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final store=MemoryKvStore();
+    final h=_Harness(fakeLlm:FakeLlmProvider(jsonResponse:'{"matches":[]}'),session:store,
+      lines:(f)=>f==evansFen?[
+        'info depth 20 multipv 1 score cp 55 pv e1g1 g8f6',
+        'info depth 20 multipv 2 score cp -90 pv f3e5 c6e5',
+      ]:_engineLines(f));
+    await tester.pumpWidget(h.app);
+    final c=h.controller;
+    c.loadFen(evansFen);
+    await pumpUntil(tester,()=>!c.analysing && c.engineLines.length==2);
+    await settle(tester);
+    final input=find.byKey(const Key('unified-query'));
+    const question='Почему нельзя поставить коня на e5?';
+    await tester.enterText(input,question);
+    await tester.tap(find.byKey(const Key('unified-submit')));
+    await pumpUntil(tester,()=>c.phase==SearchPhase.done);
+    await settle(tester);
+    expect(c.whyNotResult?.uci,'f3e5');
+    expect(c.whyNotResult?.line.uci.take(2),['f3e5','c6e5']);
+    expect(c.fen,evansFen);
+    await tester.tap(find.byKey(const Key('detail-expert')));
+    await settle(tester);
+    expect(c.journal.detail,Detail.expert);
+    final note=c.journal.notes.firstWhere((n)=>n.title==question);
+    note.comment='Сначала рокировка';
+    note.pinned=true;
+    note.rejected=true;
+    await c.journal.save();
+    final other=StudyLog(store);
+    await other.ready;
+    expect(other.failed,isFalse);
+    expect(other.detail,Detail.expert);
+    final saved=other.notes.firstWhere((n)=>n.title==question);
+    expect(saved.comment,'Сначала рокировка');
+    expect(saved.pinned && saved.rejected,isTrue);
+    expect(saved.lines.first.san.first,'Nxe5');
+    c.loadFen(Chess.initial.fen);
+    c.resumeNote(saved);
+    await settle(tester);
+    expect(c.fen,evansFen);
+    expect(c.previewLine!.uci.first,'f3e5');
+    await tester.enterText(input,'Кто контролирует e5?');
+    await tester.tap(find.byKey(const Key('unified-submit')));
+    await settle(tester);
+    expect(find.textContaining('Атакуют ('),findsOneWidget);
+    expect(find.textContaining('Защищают ('),findsOneWidget);
+    expect(find.text('Nxe5'),findsWidgets);
     expect(tester.takeException(),isNull);
   },variant:TargetPlatformVariant.only(TargetPlatform.windows));
 
@@ -980,7 +1036,7 @@ void main() {
     expect(find.text('4. Bxf7+?'), findsOneWidget);
     expect(tester.widget<Text>(find.byKey(const Key('card-overline'))).data, 'ОШИБКА · ХУЖЕ НА 1,1');
     expect(find.text('лучше 4. O-O'), findsOneWidget);
-    expect(tester.widget<Text>(find.byKey(const Key('why-not-refutation'))).data, startsWith('4... Kxf7 5. Nxe5+'));
+    expect(tester.widget<ChessText>(find.byKey(const Key('why-not-refutation'))).text, startsWith('4... Kxf7 5. Nxe5+'));
     expect(find.textContaining('опровергнуть ход 4. Bxf7+'), findsOneWidget);
 
     // «Показать опровержение»: back to the board, after the move, the reply next.

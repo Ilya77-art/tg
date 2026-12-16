@@ -186,7 +186,7 @@ class _PositionState extends State<PositionScreen> {
             crossAxisAlignment:CrossAxisAlignment.start,children:[
             SizedBox(width:wide?116:88,child:_text(step.label,size:13,bold:true,
                 color:step.ply.isOdd?AppTheme.blue:AppTheme.muted)),
-            Expanded(child:_text(step.note,size:13)),
+            Expanded(child:Text(step.note,style:AppTheme.body(13))),
             Icon(Icons.chevron_right,size:18,color:step.line==active && step.ply==ply?AppTheme.blue:AppTheme.faint),
           ])))),
       ],
