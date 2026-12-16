@@ -50,6 +50,7 @@ class _DeskState extends State<StrategyDesk> {
   late StrategyGoal goal;
   int a=0,b=1,ply=0;
   bool wide=false;
+  PlanRisk? appliedStyle;
   PlanChoice get left=>options[a];
   PlanChoice get right=>options[b];
   bool get dual=>tab==ReviewTab.compare && options.length>1;
@@ -133,7 +134,14 @@ class _DeskState extends State<StrategyDesk> {
   }
 
   Future<void> _find()=>_run((engine) async {
-    final result=await engine.run(fen,StrategyGoal.parse(''));
+    PlanRisk? preference;
+    try {
+      await c.style.read();
+      preference=c.style.preference;
+    } catch (_) { /* Optional profile. */ }
+    if(engine.lab.cancel.isCancelled) return;
+    final result=await engine.run(fen,StrategyGoal.parse(''),preference:preference);
+    appliedStyle=preference;
     if(mounted && !engine.lab.cancel.isCancelled) _load(result);
   });
 
@@ -235,6 +243,8 @@ class _DeskState extends State<StrategyDesk> {
     return [
       _card([
         _title('Стратегические идеи'),
+        if(appliedStyle case final style?)
+          _text('При близкой оценке учитываем ваш стиль · ${style.label}',size:13,color:AppTheme.blue),
         for(final group in groups.values) ...[
           for(final i in group)
             Material(color:i==a?tint:Colors.white,borderRadius:BorderRadius.circular(10),

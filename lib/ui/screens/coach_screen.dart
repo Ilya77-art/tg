@@ -14,6 +14,7 @@ import '../../core/review/training.dart';
 import '../../core/settings/kv_store.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'strategy_desk.dart';
 import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
 
@@ -101,10 +102,15 @@ class _CoachState extends State<CoachScreen> {
         note = 'Разбор остановлен. Сохранённые задачи остались в тренере.';
       } else {
         final previous = book.deck.length;
-        await book.add(result);
-        if (c.review case final review?) {
+        final review = c.review;
+        if (review != null && review.complete && review.moves.any((m) => m.white == white)) {
+          final game = CoachGame.review(c.tree, white, c.gameLabel, review, result);
+          await book.add(result, game: game);
           c.style.observe(review, white);
           await c.style.save();
+        } else {
+          note = 'Не удалось получить полный разбор за выбранный цвет.';
+          return;
         }
         note = result.isEmpty
             ? 'У выбранной стороны нет отмеченных ошибок с проверенным ответом.'
@@ -180,19 +186,89 @@ class _CoachState extends State<CoachScreen> {
     ]),
   ];
 
+  Future<void> _practice(List<Lesson> tasks) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Practice(tasks, book)));
+    if (mounted) setState(() {});
+  }
+
+  void _replay(CoachGame game) {
+    try {
+      final moves = game.replay().mainline();
+      var ply = game.topics.keys.firstOrNull ?? 0;
+      showDialog<void>(context:context, builder:(ctx) => StatefulBuilder(builder:(ctx, update) {
+        final size = math.min(390.0, MediaQuery.sizeOf(ctx).width - 100);
+        return AlertDialog(
+          title: Text(game.title, maxLines:2, overflow:TextOverflow.ellipsis),
+          insetPadding: const EdgeInsets.all(14),
+          content: SizedBox(width:size,child:SingleChildScrollView(child:Column(children:[
+            MiniBoard(size:size, fen:ply==0 ? game.root : moves[ply-1].fen, flipped:!game.white),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children:[
+              IconButton(onPressed:ply==0?null:()=>update(()=>ply--),icon:const Icon(Icons.chevron_left),tooltip:'Назад'),
+              Text(ply==0?'Начало':'$ply / ${moves.length} · ${moves[ply-1].san}'),
+              IconButton(onPressed:ply==moves.length?null:()=>update(()=>ply++),icon:const Icon(Icons.chevron_right),tooltip:'Вперёд'),
+            ]),
+            if(game.topics[ply] case final topic?) Text(topic,style:AppTheme.big(15)),
+            Wrap(spacing:6, children:[
+              for(final i in game.topics.keys)
+                ActionChip(label:Text('${moves[i].parent!.fen.split(" ").last}${game.white?".":"..."} ${moves[i].san}'),
+                  onPressed:()=>update(()=>ply=i)),
+            ]),
+          ]))),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx), child:const Text('Закрыть'))],
+        );
+      }));
+    } catch (_) {
+      setState(()=>note='Не удалось восстановить партию.');
+    }
+  }
+
+  Widget _daily(List<Lesson> deck) {
+    final today = book.today(DateTime.now());
+    final repeats = book.recurring.entries.toList()..sort((a,b)=>b.value.compareTo(a.value));
+    final attempts = deck.fold<int>(0,(n,l)=>n+l.attempts);
+    final solved = deck.fold<int>(0,(n,l)=>n+l.solved);
+    return Container(
+      padding:const EdgeInsets.all(14), margin:const EdgeInsets.only(bottom:10),
+      decoration:BoxDecoration(color:const Color(0xFFEDF0FF),borderRadius:BorderRadius.circular(16)),
+      child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+        Text('На сегодня',style:AppTheme.big(18)),
+        const SizedBox(height:6),
+        if (attempts>0) ...[
+          Text('С первой попытки · $solved из $attempts',style:AppTheme.body(14,weight:FontWeight.w700)),
+          const SizedBox(height:5),
+          LinearProgressIndicator(value:solved/attempts),
+          const SizedBox(height:8),
+        ],
+        if(repeats.isNotEmpty)
+          Text('${repeats.first.key} · в ${repeats.first.value} партиях из ${book.games.length}',style:AppTheme.body(15,weight:FontWeight.w800)),
+        if(today.isNotEmpty) ...[
+          Text(today.first.attempts>0 ? 'Сначала повторите позицию из своей партии.' : 'Найдите ход и проверьте сильнейший ответ соперника.',style:AppTheme.body(14)),
+          const SizedBox(height:8),
+          FilledButton.icon(key:const Key('coach-today'),onPressed:busy?null:()=>_practice(today),
+            icon:const Icon(Icons.play_arrow),label:Text('Тренировка · ${today.length}')),
+        ] else if(deck.isNotEmpty)
+          Text('На сегодня всё. До повторения осталось дней · ${deck.map((l)=>l.due).reduce(math.min)-Lesson.day(DateTime.now())}.',style:AppTheme.body(14))
+        else Text('В разобранных партиях нет задач с проверенным ответом.',style:AppTheme.body(14)),
+        if(c.style.preference case final risk?) ...[
+          const Divider(),
+          Text('Ваш профиль · ${risk.label}', style:AppTheme.body(14,weight:FontWeight.w800)),
+          TextButton(onPressed:busy?null:()=>StrategyDesk.open(context,c),child:const Text('Планы для текущей позиции')),
+        ],
+      ]));
+  }
+
   List<Widget> _training() {
     final deck = book.deck;
     final repeats = book.counts.entries.where((e) => e.value >= 2).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
     final queue = deck.where((l) => theme == null || theme == l.theme).toList();
     return [
+      if (loaded && (deck.isNotEmpty || book.games.isNotEmpty)) _daily(deck),
       if (queue.isNotEmpty) ...[
         Text('Решено ${queue.where((x) => x.solved > 0).length} из ${queue.length}', style: AppTheme.body(16)),
         FilledButton.icon(key: const Key('practice-start'), icon: const Icon(Icons.play_arrow),
-          onPressed: busy ? null : () async {
-            await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => _Practice(queue, book)));
-            if (mounted) setState(() {});
-          }, label: const Text('Начать тренировку')),
+          onPressed: busy ? null : () => _practice(queue),
+          label: Text(theme==null?'Все задачи':'Тренировать тему')),
         const SizedBox(height: 12),
       ],
       Text('Разбор своей партии', style: AppTheme.big(18)),
@@ -214,6 +290,15 @@ class _CoachState extends State<CoachScreen> {
               child: const Text('Разобрать и добавить задачи')),
       ],
       if (note != null) Text(note!, style: AppTheme.body(15)),
+      if (book.games.isNotEmpty) ExpansionTile(
+        key:const Key('coach-games'),
+        title:Text('Мои партии · ${book.games.length}',style:AppTheme.body(16,weight:FontWeight.w800)),
+        children:[
+          for(final g in book.games)
+            ListTile(title:Text(g.title,maxLines:2,overflow:TextOverflow.ellipsis),
+              subtitle:Text(['${g.white?"Белые":"Чёрные"}',if(g.accuracy!=null)'Точность ${g.accuracy}%','Задач · ${g.topics.length}'].join(' · ')),
+              trailing:const Icon(Icons.chevron_right),onTap:()=>_replay(g)),
+        ]),
       if (loaded) ExpansionTile(
         key: const Key('coach-style'),
         title: Text('Мой стиль · ${c.style.count} решений', style: AppTheme.body(16, weight: FontWeight.w800)),
@@ -249,11 +334,11 @@ class _CoachState extends State<CoachScreen> {
               onSelected: (_) => setState(() => theme = theme == e.key ? null : e.key)),
       ]),
       const SizedBox(height: 14),
-      if (queue.isNotEmpty) ...[
+      if (deck.isNotEmpty || book.games.isNotEmpty) ...[
         Text('Сначала идут нерешённые позиции и частые темы. Сохраняются последние 200 позиций за оба цвета.',
             style: AppTheme.body(14, color: AppTheme.muted)),
         if (confirm) ...[
-          Text('Удалить все задачи и статистику?', style: AppTheme.body(16)),
+          Text('Удалить историю партий, задачи и статистику тренировок? Профиль стиля сохранится.', style: AppTheme.body(16)),
           OutlinedButton(onPressed: () async {
             await book.clear();
             if (mounted) setState(() { confirm = false; theme = note = null; });
@@ -349,10 +434,10 @@ class _PracticeState extends State<_Practice> {
     final card = lesson;
     final chosen = move is NormalMove ? card.accept(move) : null;
     final first = !attempted;
-    if (first) card.attempts++;
-    if (chosen != null && first && !hint) {
-      card.solved++;
-      solved++;
+    if (first) {
+      final success = chosen != null && !hint;
+      card.grade(success, DateTime.now());
+      if (success) solved++;
     }
     setState(() {
       attempted = true;
@@ -411,6 +496,7 @@ class _PracticeState extends State<_Practice> {
           Text(line.formatted(), style: AppTheme.notation),
           if (line != lesson.answers.first) Text('Основная линия · ${lesson.answers.first.formatted()}'),
           Text(lesson.reason, style: AppTheme.body(16)),
+          Text(lesson.interval==0?'Повторите сегодня без подсказки.':'Дней до повторения · ${lesson.interval}', style:AppTheme.body(14,color:AppTheme.muted)),
           const SizedBox(height: 12),
           Text('Без подсказки с первой попытки — $solved из ${index + 1}'),
           FilledButton(onPressed: !saved ? null : () {

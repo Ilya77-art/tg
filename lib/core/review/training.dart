@@ -18,6 +18,18 @@ class Lesson {
   final int drop;
   final List<ValidatedLine> answers;
   int attempts, solved;
+  int interval = 0;
+  int due = 0;
+
+  // Local calendar days, including across daylight saving transitions.
+  static int day(DateTime date) => DateTime.utc(date.year, date.month, date.day).millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+
+  void grade(bool unaided, DateTime now) {
+    attempts++;
+    if (unaided) solved++;
+    interval = !unaided ? 0 : switch (interval) {0 => 1, 1 => 3, 3 => 7, _ => 14};
+    due = day(now) + interval;
+  }
   bool get white => fen.split(' ')[1] == 'w';
   String get id => GameReview.keyOf(fen);
   ValidatedLine? accept(NormalMove move) {
@@ -29,7 +41,7 @@ class Lesson {
 
   Map<String, Object> json() => {
     'fen': fen, 'played': played, 'theme': theme, 'reason': reason, 'reply': reply,
-    'drop': drop, 'attempts': attempts, 'solved': solved,
+    'interval': interval, 'due': due, 'drop': drop, 'attempts': attempts, 'solved': solved,
     'answers': [for (final a in answers) a.toStorage()],
   };
 
@@ -39,7 +51,9 @@ class Lesson {
       final answers = [for (final raw in data['answers'] as List) ValidatedLine.fromJson(raw)];
       if (answers.isEmpty || answers.any((a) => a.isEmpty || a.startFen != fen || a.uci.length != a.fens.length)) return null;
       return Lesson(fen: fen, played: data['played'], theme: data['theme'], reason: data['reason'],
-          reply: data['reply'], drop: data['drop'], attempts: data['attempts'], solved: data['solved'], answers: answers);
+          reply: data['reply'], drop: data['drop'], attempts: data['attempts'], solved: data['solved'], answers: answers)
+          ..interval = data['interval'] ?? 0
+          ..due = data['due'] ?? 0;
     } catch (_) {
       return null;
     }
@@ -175,12 +189,80 @@ abstract final class ExerciseBuilder {
   }
 }
 
+/// A snapshot of the reviewed main line only. Side lines and private comments
+/// stay in the original document. The index is the ply BEFORE the error.
+class CoachGame {
+  CoachGame(this.root, this.moves, this.white, this.title, this.accuracy, this.topics);
+  final String root, title;
+  final List<String> moves;
+  final bool white;
+  final int? accuracy;
+  final Map<int,String> topics;
+  String get id => '${GameReview.keyOf(root)} ${moves.join(' ')}';
+
+  factory CoachGame.review(GameTree tree, bool white, String? title, GameReview review, List<Lesson> tasks) {
+    final main = tree.mainline();
+    final scores = review.accuracy;
+    return CoachGame(tree.rootFen, [for (final m in main) m.uci], white,
+      title ?? main.take(6).map((m) => m.san).join(' '),
+      (white ? scores.$1 : scores.$2)?.round(), {
+        for (final (i,m) in main.indexed)
+          if (tasks.where((t) => t.fen == m.parent!.fen && t.played == m.san).firstOrNull case final task?)
+            i: task.theme,
+      });
+  }
+
+  GameTree replay() {
+    final tree = GameTree(root);
+    var node = tree.root;
+    for (final uci in moves) {
+      final move = Move.parse(uci);
+      if (move == null) throw const FormatException();
+      node = tree.addMove(node, move) ?? (throw const FormatException());
+    }
+    return tree;
+  }
+
+  Map<String,Object?> json() => {
+    'root':root, 'moves':moves, 'white':white, 'title':title, 'accuracy':accuracy,
+    'topics':{for (final e in topics.entries) e.key.toString():e.value},
+  };
+
+  factory CoachGame.restore(Map<String,dynamic> data) => CoachGame(
+    data['root'], List<String>.from(data['moves']), data['white'], data['title'], data['accuracy'],
+    {for(final e in (data['topics'] as Map).entries) int.parse(e.key): e.value as String});
+}
+
 /// One card per position. Replaying a PGN or cycling through a repetition
 /// cannot inflate a weakness. Nothing is sent to a remote service.
 class TrainingBook {
   TrainingBook(this.store);
   final KvStore store;
   static const key = 'training_positions_v1';
+  static const _historyKey = 'coach_v2';
+  final games = <CoachGame>[];
+
+  // Count each theme once per game, even if it recurred on several moves.
+  Map<String,int> get recurring {
+    final counts = <String,int>{};
+    for (final game in games) {
+      for (final topic in game.topics.values.toSet()) {
+        if (topic != 'Другие решения') counts[topic] = (counts[topic] ?? 0) + 1;
+      }
+    }
+    counts.removeWhere((_, n) => n < 2);
+    return counts;
+  }
+
+  List<Lesson> today(DateTime now) {
+    final day = Lesson.day(now), freq = recurring;
+    final tasks = deck.where((l) => l.due <= day).toList();
+    int priority(Lesson l) => (l.attempts > 0 && l.interval == 0 ? 100000 : 0)
+        + (freq[l.theme] ?? 0) * 1000 + l.drop;
+    tasks.sort((a,b) => priority(b).compareTo(priority(a)));
+    return tasks.take(5).toList();
+  }
+
   final Map<String, Lesson> _cards = {};
   List<Lesson> get deck {
     final frequency = counts;
@@ -201,20 +283,35 @@ class TrainingBook {
   }
 
   Future<void> read() async {
-    final raw = await store.getString(key);
+    final raw = await store.getString(_historyKey) ?? await store.getString(key);
     if (raw == null) return;
-    final data = jsonDecode(raw) as List;
+    final decoded = jsonDecode(raw);
+    final data = decoded is List ? decoded : decoded['cards'] as List;
+    games.clear();
+    _cards.clear();
+    if (decoded is Map) {
+      for (final item in decoded['games'] as List) {
+        games.add(CoachGame.restore(item));
+      }
+    }
     for (final item in data.whereType<Map<String, dynamic>>()) {
       final c = Lesson.restore(item);
       if (c != null) _cards[c.id] = c;
     }
   }
 
-  Future<void> add(Iterable<Lesson> tasks) async {
+  Future<void> add(Iterable<Lesson> tasks, {CoachGame? game}) async {
+    if (game != null) {
+      games.removeWhere((g) => g.id == game.id);
+      games.insert(0, game);
+      if (games.length > 50) games.removeLast();
+    }
     for (final c in tasks) {
       final old = _cards[c.id];
       c.attempts = old?.attempts ?? 0;
       c.solved = old?.solved ?? 0;
+      c.interval = old?.interval ?? 0;
+      c.due = old?.due ?? 0;
       _cards[c.id] = c;
     }
     while (_cards.length > 200) {
@@ -223,9 +320,14 @@ class TrainingBook {
     await save();
   }
 
-  Future<void> save() => store.setString(key, jsonEncode([for (final c in _cards.values) c.json()]));
+  Future<void> save() => store.setString(_historyKey, jsonEncode({
+    'cards':[for (final c in _cards.values) c.json()],
+    'games':[for (final g in games) g.json()],
+  }));
   Future<void> clear() async {
     _cards.clear();
+    games.clear();
     await save();
+    await store.setString(key,'[]');
   }
 }

@@ -6,12 +6,15 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/review/training.dart';
+import 'package:chess_lens/core/chess/line_validator.dart';
+import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/plans/compass.dart';
 import 'package:chess_lens/core/plans/strategy_goal.dart';
 import 'package:chess_lens/core/plans/plan_comparer.dart';
 import 'package:chess_lens/core/plans/strategy_lab.dart';
 import 'package:chess_lens/core/plans/strategy_review.dart';
-import 'package:chess_lens/core/engine/engine_models.dart' show EngineConfig;
+import 'package:chess_lens/core/engine/engine_models.dart' show EngineConfig,EngineLine,EngineScore;
 import '../e2e/process_uci_transport.dart';
 import '../plans/plan_fixtures.dart' show breyer;
 import 'package:chess_lens/ui/screens/strategy_desk.dart';
@@ -389,6 +392,31 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      await tester.tap(find.byKey(const Key('commands')));
+      await frames(10);
+      await _capture(tester,boundary,navDir,'commands');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await frames(12);
+      if(navDir!=null) {
+        final book=TrainingBook(controller.session!);
+        for(final opening in ['1. f3 e5 2. g4 Qh4# *','1. g4 e5 2. f3 Qh4# *']) {
+          final tree=GameTree.fromPgn(opening);
+          final moves=tree.mainline();
+          final pos=moves[1].fen;
+          final uci=opening.startsWith('1. f3')?'e2e4':'d2d3';
+          final task=Lesson(fen:pos,played:moves[2].san,theme:'Защита от мата',
+            reason:'Проверьте диагональ h4–e1.',answers:[LineValidator.validate(startFen:pos,
+            line:EngineLine(multipv:1,depth:12,score:const EngineScore.cp(0),pvUci:[uci]))],reply:'2... Qh4#',drop:45);
+          await book.add([task],game:CoachGame(tree.rootFen,moves.map((n)=>n.uci).toList(),true,
+            'Учебная партия · ${moves.first.san}',null,{2:task.theme}));
+        }
+        await tester.tap(find.byKey(const Key('desk-coach')));
+        await frames(12);
+        expect(find.byKey(const Key('coach-today')),findsOneWidget);
+        await _capture(tester,boundary,navDir,'coach');
+        await tester.tap(find.byKey(const Key('desk-plans')));
+        await frames(12);
+      }
       final goal=StrategyGoal.parse('');
       final options=<StrategyOption>[];
       for(final l in controller.engineLines.where((l)=>!l.truncated && !l.isEmpty)) {

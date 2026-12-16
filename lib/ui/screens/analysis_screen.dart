@@ -181,7 +181,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 }
 
 class _BoardWithEval extends StatelessWidget {
-  const _BoardWithEval({required this.size});
+  const _BoardWithEval({required this.size, this.hideHints=false});
+  final bool hideHints;
   final double size;
 
   /// Horizontal space besides the board: gap (8) + bar (22) + margin (12).
@@ -207,11 +208,11 @@ class _BoardWithEval extends StatelessWidget {
             key: const Key('main-board'),
             width: size,
             height: size,
-            child: BoardView(size: size),
+            child: BoardView(size: size,hideHints:hideHints),
           ),
         ),
         const SizedBox(width: 8),
-        EvalBar(score: score, height: size, flipped: c.flipped),
+        if (!hideHints) EvalBar(score: score, height: size, flipped: c.flipped),
         const SizedBox(width: 12),
       ],
     );

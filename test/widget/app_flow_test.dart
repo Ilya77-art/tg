@@ -415,6 +415,35 @@ void main() {
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('Windows shortcuts open the command palette and save the selected panes', (tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final store=MemoryKvStore();
+    final h=_Harness(fakeLlm:FakeLlmProvider(jsonResponse:'{"matches":[]}'),session:store);
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await settle(tester);
+    await tester.enterText(find.byKey(const Key('command-search')),'ПАНЕЛИ');
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('layout-engine')));
+    await settle(tester);
+    expect(find.byKey(const Key('game-panel')),findsNothing);
+    expect(await store.getString('desktop.layout.v2'),contains(',engine,'));
+    await tester.tap(find.byKey(const Key('desktop-layout')));
+    await settle(tester);
+    await tester.tap(find.byKey(const Key('reset-layout')));
+    await settle(tester);
+    expect(find.byKey(const Key('game-panel')),findsOneWidget);
+    expect(tester.takeException(),isNull);
+  },variant:TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Windows shortcuts follow the game and leave other routes alone', (tester) async {
     tester.view.physicalSize = const Size(1120, 680);
     tester.view.devicePixelRatio = 1;
@@ -651,7 +680,8 @@ void main() {
     await tester.tap(find.byKey(const Key('practice-collect')));
     await pumpUntil(tester, () => find.byKey(const Key('practice-start')).evaluate().isNotEmpty);
     await settle(tester);
-    await tester.tap(find.byKey(const Key('practice-start')));
+    expect(find.byKey(const Key('coach-today')),findsOneWidget);
+    await tester.tap(find.byKey(const Key('coach-today')));
     await settle(tester);
     expect(find.text('Ход белых'), findsOneWidget);
     expect(find.textContaining('1. e4 e5'), findsNothing);

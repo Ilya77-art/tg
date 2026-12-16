@@ -32,6 +32,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
   DesktopBook? imported;
   String? source;
   int number = 1;
+  String pane = 'both';
+  static const modes = {'both':'Нотация и движок','moves':'Только нотация','engine':'Только движок'};
 
   static const labels = {
     DeskTool.plans:'Планы', DeskTool.search:'Поиск', DeskTool.book:'База',
@@ -73,9 +75,15 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     final store = c.session;
     if (store == null) return;
     try {
-      final values = (await store.getString('desktop.layout.v1'))?.split(',').map(int.parse).toList();
+      final saved = await store.getString('desktop.layout.v2');
+      final parts = (saved ?? await store.getString('desktop.layout.v1'))?.split(',');
+      final values = parts?.take(3).map(int.parse).toList();
       if (mounted && values!=null && values.length==3) {
         setState(() {
+          if (parts != null && parts.length == 5 && modes.containsKey(parts[3])) {
+            pane = parts[3];
+            active = DeskTool.values.where((t)=>t.name==parts[4]).firstOrNull;
+          }
           boardRatio = values[0]/1000;
           toolRatio = values[1]/1000;
           engineRatio = values[2]/1000;
@@ -86,7 +94,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   void _saveLayout() {
     final data = [boardRatio,toolRatio,engineRatio].map((v)=>(v*1000).round()).join(',');
-    c.session?.setString('desktop.layout.v1',data).catchError((Object _) {});
+    c.session?.setString('desktop.layout.v2','$data,$pane,${active?.name??"-"}').catchError((Object _) {});
   }
 
   void _changed() {
@@ -243,6 +251,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       pages[tool]=panel;
       keys[tool]=UniqueKey();
     });
+    _saveLayout();
   }
 
   void _show(DeskTool? tool) {
@@ -252,6 +261,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
       active=tool;
       if(tool!=null) pages.putIfAbsent(tool,()=>_page(tool));
     });
+    _saveLayout();
   }
 
   void _step(int delta) {
@@ -286,11 +296,107 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     }
   }
 
+  void _setPane(String value) {
+    setState(()=>pane=value);
+    _show(MediaQuery.sizeOf(context).width < 1084 ? null : active);
+  }
+
+  void _resetLayout() {
+    setState(() {
+      boardRatio=.44; toolRatio=.295; engineRatio=.44; pane='both';
+    });
+    _show(MediaQuery.sizeOf(context).width>=1090 ? DeskTool.plans : null);
+  }
+
+  Future<void> _layoutMenu() async {
+    final selection=await showDialog<String>(context:context,builder:(ctx)=>SimpleDialog(
+      title:const Text('Рабочее место'),
+      children:[
+        for(final e in modes.entries)
+          ListTile(key:Key('layout-${e.key}'),title:Text(e.value),selected:pane==e.key,
+            trailing:pane==e.key?const Icon(Icons.check):null,onTap:()=>Navigator.pop(ctx,e.key)),
+        const Divider(),
+        ListTile(leading:const Icon(Icons.school_outlined),title:const Text('Тренировка без подсказок'),
+          trailing:const Text('F11'),onTap:()=>Navigator.pop(ctx,'focus')),
+        ListTile(key:const Key('reset-layout'),leading:const Icon(Icons.restore),
+          title:const Text('Исходная раскладка'),onTap:()=>Navigator.pop(ctx,'reset')),
+        const Padding(padding:EdgeInsets.symmetric(horizontal:24),child:Text('Размеры и выбор панелей сохраняются автоматически.')),
+      ]));
+    if(!mounted || selection==null) return;
+    if(selection=='reset') return _resetLayout();
+    if(selection=='focus') return _focus();
+    _setPane(selection);
+  }
+
+  void _focus() {
+    boardFocus.requestFocus();
+    setState(()=>focusOnly=!focusOnly);
+  }
+
+  void _mistake(int direction) {
+    final moves = c.review?.marked() ?? [];
+    if(moves.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('В проверенной части партии нет отмеченных ошибок.')));
+      return;
+    }
+    final ply=c.current.ply;
+    final target=direction>0
+        ? moves.where((m)=>m.node.ply>ply).firstOrNull??moves.first
+        : moves.reversed.where((m)=>m.node.ply<ply).firstOrNull??moves.last;
+    if(c.previewLine!=null) c.closePreview();
+    c.goTo(target.node);
+    boardFocus.requestFocus();
+  }
+
+  Future<void> _commands() async {
+    final commands=<String,VoidCallback>{
+      'Тренер · Мои партии и ошибки    Ctrl+T':()=>_show(DeskTool.coach),
+      'Стратегии и сравнение    Ctrl+3':()=>StrategyDesk.open(context,c),
+      'Позиция    Ctrl+1':()=>PositionScreen.open(context,c),
+      'Две доски и диалог    Ctrl+2':()=>LineStudyScreen.open(context,c),
+      'Следующая ошибка    F8':()=>_mistake(1),
+      'Предыдущая ошибка    Shift+F8':()=>_mistake(-1),
+      'Рабочее место · панели    Ctrl+L':_layoutMenu,
+      'Доска без подсказок    F11':_focus,
+      'Планы    Ctrl+P':()=>_show(DeskTool.plans),
+      'Поиск идей    Ctrl+F':()=>_present(DeskTool.search,const SearchScreen(edit:true)),
+      'База партий    Ctrl+D':()=>_show(DeskTool.book),
+      'Открыть файл PGN или FEN    Ctrl+O':_openFile,
+      'Новая партия    Ctrl+N':_new,
+      'Сохранить партию    Ctrl+S':()=>PositionInputSheet.saveFile(context),
+      'Перевернуть доску    Ctrl+B':c.flip,
+      'Горячие клавиши':_help,
+      'Настройки':()=>Navigator.of(context).push(MaterialPageRoute<void>(builder:(_)=>const SettingsScreen())),
+    };
+    var query='';
+    final choice=await showDialog<String>(context:context,builder:(ctx)=>StatefulBuilder(builder:(ctx,refresh){
+      final items=commands.keys.where((s)=>s.toLowerCase().contains(query)).toList();
+      return Dialog(child:SizedBox(width:510,height:470,child:Column(children:[
+        Padding(padding:const EdgeInsets.all(14),child:TextField(
+          key:const Key('command-search'),autofocus:true,
+          decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Найти команду'),
+          onChanged:(q)=>refresh(()=>query=q.trim().toLowerCase()),
+          onSubmitted:(_){if(items.isNotEmpty) Navigator.pop(ctx,items.first);},
+        )),
+        if(items.isEmpty) const Text('Команда не найдена'),
+        Expanded(child:ListView(key:ValueKey(query),children:[
+          for(final (i,name) in items.indexed)
+            ListTile(selected:i==0,selectedTileColor:const Color(0xFFEDF0FF),
+              title:Text(name.split('    ').first),
+              trailing:Text(name.split('    ').elementAtOrNull(1)??'',style:AppTheme.body(13,color:AppTheme.muted)),
+              onTap:()=>Navigator.pop(ctx,name)),
+        ])),
+      ])));
+    }));
+    if(mounted && choice!=null) commands[choice]?.call();
+  }
+
   void _help() => showDialog<void>(context:context,builder:(ctx)=>AlertDialog(
     title:const Text('Управление с клавиатуры'),
     content:const SingleChildScrollView(child:Text(
+      'Ctrl + K     Найти команду\nCtrl + L     Настроить панели\nF8 / Shift + F8     Следующая / предыдущая ошибка\n'
       '←  →   и колесо над доской     Ходы\nHome / End     Начало и конец\nEsc     Выйти из просмотра\n'
-      'Ctrl + 1     Разбор позиции\nCtrl + 2     Две доски и диалог\nCtrl + 3     Стратегии и сравнение\nF11     Развернуть доску\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
+      'Ctrl + 1     Разбор позиции\nCtrl + 2     Две доски и диалог\nCtrl + 3     Стратегии и сравнение\nF11     Доска без подсказок\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
       'Ctrl + O / S     Открыть / сохранить\nCtrl + F     Поиск\nCtrl + P     Планы\n'
       'Ctrl + D     База партий\nCtrl + T     Тренер\nCtrl + B     Перевернуть доску\n\n'
       'Правая кнопка на ходе открывает комментарий.\nПравая кнопка на доске рисует стрелку или круг.')),
@@ -319,7 +425,11 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     const SingleActivator(LogicalKeyboardKey.home):()=>_end(false),
     const SingleActivator(LogicalKeyboardKey.end):()=>_end(true),
     const SingleActivator(LogicalKeyboardKey.escape):_escape,
-    const SingleActivator(LogicalKeyboardKey.f11):()=>setState(()=>focusOnly=!focusOnly),
+    const SingleActivator(LogicalKeyboardKey.f11):_focus,
+    const SingleActivator(LogicalKeyboardKey.keyK,control:true):_commands,
+    const SingleActivator(LogicalKeyboardKey.keyL,control:true):_layoutMenu,
+    const SingleActivator(LogicalKeyboardKey.f8):()=>_mistake(1),
+    const SingleActivator(LogicalKeyboardKey.f8,shift:true):()=>_mistake(-1),
     const SingleActivator(LogicalKeyboardKey.tab,control:true):()=>_select(docs[(docs.indexOf(doc)+1)%docs.length]),
     const SingleActivator(LogicalKeyboardKey.keyN,control:true):_new,
     const SingleActivator(LogicalKeyboardKey.digit3,control:true):()=>StrategyDesk.open(context,c),
@@ -363,7 +473,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
           decoration:BoxDecoration(color:AppTheme.blue,borderRadius:BorderRadius.circular(10)),
           child:const Icon(Icons.explore_outlined,color:Colors.white,size:24)),
         if(width>=910) ...[const SizedBox(width:8),Text('ChessLens',style:AppTheme.big(17)),
-          const SizedBox(width:8),Text('3.1 Preview 1',style:AppTheme.body(11,color:AppTheme.blue,weight:FontWeight.w800))],
+          const SizedBox(width:8),Text('3.2 Preview 1',style:AppTheme.body(11,color:AppTheme.blue,weight:FontWeight.w800))],
         _divider(),
         _action('desktop-open',Icons.folder_open,'Открыть файл · Ctrl+O',importing?null:_openFile,
           label:large?'Открыть':null),
@@ -383,6 +493,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
         _action('open-two-boards',Icons.compare_outlined,'Две доски и диалог · Ctrl+2',
           ()=>LineStudyScreen.open(host,c),label:width>=980?'Две доски':null),
         ])))),
+        _action('commands',Icons.manage_search,'Найти команду · Ctrl+K',_commands),
         _action('open-tools',Icons.grid_view_outlined,'Все инструменты',()=>_MenuSheet.show(host)),
         _action('desktop-keys',Icons.keyboard_outlined,'Горячие клавиши',_help),
         _action('desktop-settings',Icons.settings_outlined,'Настройки',
@@ -416,13 +527,9 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
         Expanded(child:Text(c.gameLabel ?? '',style:AppTheme.body(12,color:AppTheme.muted),
           overflow:TextOverflow.ellipsis,textAlign:TextAlign.end)),
       if(MediaQuery.sizeOf(context).width<1000) const Spacer(),
-      _action('reset-layout',Icons.dashboard_outlined,'Вернуть исходную раскладку',(){
-        setState(() {
-          boardRatio=.44; toolRatio=.295; engineRatio=.44; focusOnly=false;
-        });
-        _show(MediaQuery.sizeOf(context).width>=1090 ? DeskTool.plans : null);
-        _saveLayout();
-      }),
+      _action('prev-error',Icons.skip_previous,'Предыдущая ошибка · Shift+F8',()=>_mistake(-1)),
+      _action('next-error',Icons.skip_next,'Следующая ошибка · F8',()=>_mistake(1)),
+      _action('desktop-layout',Icons.dashboard_outlined,'Рабочее место · Ctrl+L',_layoutMenu),
     ]));
 
   Widget _grip(String id,bool vertical,ValueChanged<double> move) => MouseRegion(
@@ -466,17 +573,16 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
               if(pv!=null)
                 _action('desk-return',Icons.close,'Вернуться в партию · Esc',a.closePreview)
               else _action('flip-board',Icons.swap_vert,'Перевернуть · Ctrl+B',a.flip),
-              _action('board-focus',focusOnly?Icons.fullscreen_exit:Icons.fullscreen,'Только доска · F11',
-                ()=>setState(()=>focusOnly=!focusOnly)),
+              _action('board-focus',focusOnly?Icons.fullscreen_exit:Icons.fullscreen,focusOnly?'Выйти из фокуса · F11':'Доска без подсказок · F11',_focus),
             ]))),
           Expanded(child:Center(child:Listener(
             onPointerDown:(_)=>boardFocus.requestFocus(),
             onPointerSignal:(e) {
               if(e is PointerScrollEvent && e.scrollDelta.dy!=0) _step(e.scrollDelta.dy.sign.toInt());
             },
-            child:Padding(padding:const EdgeInsets.only(left:12),child:_BoardWithEval(size:length)),
+            child:Padding(padding:const EdgeInsets.only(left:12),child:_BoardWithEval(size:length,hideHints:focusOnly)),
           ))),
-          if(pv!=null) const PreviewStrip(),
+          if(pv!=null && !focusOnly) const PreviewStrip(),
           SizedBox(height:short?44:54,child:Padding(padding:const EdgeInsets.symmetric(horizontal:7),
             child:Row(children:[
               _action('nav-start',Icons.first_page,'К началу · Home',back ? ()=>_end(false):null),
@@ -540,6 +646,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
 
   Widget _analysis() => LayoutBuilder(builder:(_,box) {
     final h=box.maxHeight;
+    if(pane=='moves') return _notation();
+    if(pane=='engine') return const EngineLines(docked:true);
     final engine=(h*engineRatio).clamp(114.0,h-166.0);
     return Column(children:[
       Expanded(child:_notation()),

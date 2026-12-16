@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:chess_lens/core/chess/game_tree.dart';
 import 'package:chess_lens/core/engine/engine_models.dart';
 import 'package:chess_lens/core/features/board_ideas.dart';
@@ -17,6 +18,59 @@ import 'package:flutter_test/flutter_test.dart';
 import '../plans/plan_fixtures.dart';
 
 void main() {
+  test('coach reads legacy cards and schedules by calendar day, including retries', () async {
+    final store = MemoryKvStore();
+    final fen = GameTree().rootFen;
+    final card = Lesson(fen:fen,played:'a3',theme:'Развитие фигур',reason:'Темп',
+      answers:[line(fen,1,55,'e4')],reply:'',drop:12);
+    final old = card.json()..remove('due')..remove('interval');
+    await store.setString(TrainingBook.key,jsonEncode([old]));
+    final book = TrainingBook(store);
+    await book.read();
+    var date = DateTime(2026,12,31,23,59);
+    for(final days in [1,3,7,14,14]) {
+      final task = book.today(date).single;
+      task.grade(true,date);
+      expect(task.interval,days);
+      expect(book.today(date),isEmpty);
+      date = DateTime(date.year,date.month,date.day+days);
+    }
+    await book.add([card]);
+    expect(card.solved,5);
+    expect(card.interval,14);
+    card.grade(false,date);
+    await book.save();
+    final restored = TrainingBook(store);
+    await restored.read();
+    expect(restored.today(date).single.attempts,6);
+    await restored.clear();
+    await book.read();
+    expect(book.deck,isEmpty);
+  });
+
+  test('recurrence needs two games, preserves colour and replay after reopening',() async {
+    final store=MemoryKvStore();
+    final book=TrainingBook(store);
+    CoachGame game(String san) {
+      final tree=GameTree.fromPgn(san);
+      return CoachGame(tree.rootFen,tree.mainline().map((n)=>n.uci).toList(),true,'Партия',81,
+          {0:'Развитие фигур',2:'Развитие фигур'});
+    }
+    await book.add([],game:game('1. a3 e5 2. h3 *'));
+    await book.add([],game:game('1. a3 e5 2. h3 {заметка} *'));
+    expect(book.games.length,1);
+    expect(book.recurring,isEmpty);
+    await book.add([],game:game('1. h3 d5 2. a3 *'));
+    final restored=TrainingBook(store);
+    await restored.read();
+    expect(restored.recurring,{'Развитие фигур':2});
+    expect(restored.games.first.replay().mainline().last.san,'a3');
+    expect(restored.games.first.white,isTrue);
+    await restored.clear();
+    await book.read();
+    expect(book.games,isEmpty);
+  });
+
   test('catalogue has at least 100 distinct searchable conditions', () {
     final ids = SearchPlanner.themes.toSet();
     print('catalogue: ${ids.length} searchable themes');

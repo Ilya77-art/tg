@@ -23,7 +23,8 @@ import '../theme.dart';
 ///   circle; drawing the same shape again removes it);
 /// * drag down from such a square — [onPullDown] (opens the search).
 class BoardView extends StatefulWidget {
-  const BoardView({super.key, required this.size, this.onPullDown});
+  const BoardView({super.key, required this.size, this.onPullDown, this.hideHints=false});
+  final bool hideHints;
 
   final double size;
   final VoidCallback? onPullDown;
@@ -250,6 +251,7 @@ class _BoardViewState extends State<BoardView> {
             : Arrow(color: _shapeColor, orig: orig, dest: dest, scale: 0.8),
       );
     }
+    if (widget.hideHints) return shapes;
     final next = _c.previewNextMove;
     final plan = _c.previewPlanArrows;
     if (plan.isNotEmpty) {
