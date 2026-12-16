@@ -265,9 +265,11 @@ void main() {
       await settle(tester);
       for(final name in ['summary','structure','trades','pieces','target']){
         await tap('lens-$name');
-        expect(tester.takeException(),isNull,reason:'$size $name');
+        expect(find.byKey(const Key('insight-board')),findsOneWidget,reason:'$size $name');
       }
     }
+    tester.view.physicalSize=const Size(1440,860);
+    await settle(tester);
     await tap('lens-close');
     expect(h.controller.fen,f);
     expect(h.controller.previewLine,isNull);

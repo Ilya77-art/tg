@@ -424,19 +424,27 @@ class _PositionState extends State<PositionScreen> {
   Widget _header(double width)=>Material(color:Colors.white,child:Row(children:[
     IconButton(key:const Key('lens-close'),onPressed:()=>Navigator.of(context).pop(),
         tooltip:'К партии',icon:const Icon(Icons.arrow_back)),
-    Expanded(child:Text('Позиция',style:AppTheme.big(width<460?15:19),overflow:TextOverflow.ellipsis)),
-    if(width>740) ...[
-      _text(report.first==null?lens.turn:'Stockfish · глубина ${report.first!.depth} · ходов проверено ${report.lines.length}',color:AppTheme.muted,size:13,bold:true),
-      const SizedBox(width:16),
-    ],
+    Expanded(child:Row(children:[
+      Flexible(child:Text('Позиция',style:AppTheme.big(width<460?15:19),maxLines:1,overflow:TextOverflow.ellipsis)),
+      if(width>=910) ...[
+        Expanded(flex:3,child:Align(alignment:Alignment.centerRight,
+            child:_text(report.first==null?lens.turn:'Stockfish · глубина ${report.first!.depth} · вариантов ${report.lines.length}',
+                color:AppTheme.muted,size:13,bold:true,max:1))),
+        const SizedBox(width:8),
+      ],
+    ])),
     IconButton(tooltip:'Перевернуть',onPressed:()=>setState(()=>flipped=!flipped),icon:const Icon(Icons.swap_vert)),
-    if(active case final l?) TextButton(key:const Key('lens-compare'),
+    if(active case final l?) Tooltip(message:'Две доски и диалог',child:TextButton(key:const Key('lens-compare'),
       onPressed:token!=null?null:()=>LineStudyScreen.open(context,c,line:l,start:ply==0?1:ply),
-      child:width<580?const Icon(Icons.compare_outlined):const Text('Две доски и диалог')),
+      style:TextButton.styleFrom(minimumSize:const Size(44,40)),
+      child:width<760?const Icon(Icons.compare_outlined):const Text('Две доски и диалог'))),
     if(!lens.pos.isGameOver) Padding(padding:const EdgeInsets.symmetric(horizontal:6),
-      child:FilledButton(key:const Key('lens-probe'),onPressed:token==null?_analyse:()=>token?.cancel(),
-        style:FilledButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:14)),
-        child:Text(token!=null?'Стоп':expanded?'Обновить':'Проверить'))),
+      child:Tooltip(message:token==null?'Проверить варианты Stockfish':'Остановить расчёт',
+        child:FilledButton(key:const Key('lens-probe'),onPressed:token==null?_analyse:()=>token?.cancel(),
+          style:FilledButton.styleFrom(minimumSize:const Size(42,40),
+              padding:EdgeInsets.symmetric(horizontal:width<430?8:14)),
+          child:width<430 ? Icon(token==null?Icons.fact_check_outlined:Icons.stop)
+              :_text(token!=null?'Стоп':expanded?'Обновить':'Проверить',size:14,color:Colors.white,bold:true)))),
   ]));
 
   Widget _area(BoxConstraints box) {
