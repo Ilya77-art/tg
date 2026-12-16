@@ -361,7 +361,7 @@ class Compass {
       }
       final updated=o.path.line.copyWith(score:o.plan.line.score);
       final classified=PlanComparer.plans(fen,[updated],[extractor.extract(updated,bestScore:top)],initialLoss:o.path.cost).first;
-      o.plan=await brancher.withBranches(classified,lab.cancel);
+      o.plan=await brancher.withBranches(classified,lab.cancel,deadline:g.latest);
     }
     _guard();
     finalists.sort((a,b) {

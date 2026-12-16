@@ -185,14 +185,16 @@ class BranchEvidence {
 
 typedef _Candidate = ({ValidatedLine line, int? cost, int risk, BranchEvidence evidence});
 
-Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg, CancelToken? cancel) async {
+Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg, CancelToken? cancel,
+    {bool diversify=false,int? deadline}) async {
   var root = p.line;
   if (p.kind == 'mate') return _routesFor(p, const [], 0);
   var at = _pivot(p);
   var probes = 0, bestAt = 0;
   var widest = <_Candidate>[];
+  int coverage(List<_Candidate> lines)=>lines.map((l)=>l.evidence.risk).whereType<PlanRisk>().toSet().length;
   final visited = <String>{};
-  while (at <= root.fens.length && probes < 3) {
+  while (at <= root.fens.length && probes < 3 && (deadline==null || at<deadline*2)) {
     final fen = root.fens[at - 1];
     final pos = Chess.fromSetup(Setup.parseFen(fen));
     if (pos.isGameOver || (cancel?.isCancelled ?? false) ||
@@ -203,7 +205,7 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
     }
     try {
       probes++;
-      final r = await analyse(fen, cfg.copyWith(multiPv: 6, depth: math.min(cfg.depth ?? 12, 12)), cancel: cancel);
+      final r = await analyse(fen, cfg.copyWith(multiPv: diversify?10:6, depth: math.min(cfg.depth ?? 12, 12)), cancel: cancel);
       if (r.cancelled || r.fen != fen || (cancel?.isCancelled ?? false)) break;
       final seen = <String>{};
       final tails = <ValidatedLine>[];
@@ -254,11 +256,19 @@ Future<List<PlanRoute>> _branch(Plan p, EngineAnalyse analyse, EngineConfig cfg,
             hasReply:tail.san.length >= 2, mate:mate);
         options.add((line: prefix.extendedBy(tail), cost: mate ? null : loss, risk:risk, evidence:evidence));
       }
-      if (options.length > widest.length) {
+      if (diversify ? coverage(options)>coverage(widest) ||
+          coverage(options)==coverage(widest) && options.length>widest.length : options.length>widest.length) {
         widest = options;
         bestAt = at;
       }
-      if (options.length >= 3 || options.isEmpty || tails.first.score.isMate) break;
+      if (options.isEmpty || tails.first.score.isMate || coverage(options)==3) break;
+      if (options.length>=3) {
+        // Many quiet moves are not three distinct styles. Also inspect the
+        // next decision in this same principal variation, within its horizon.
+        if(!diversify || at+2>=root.uci.length) break;
+        at+=2;
+        continue;
+      }
       // A recapture or a defence can be the only sound move. Advance both
       // sides along the best verified line, keeping the earlier fallback.
       root = options.first.line;
@@ -312,7 +322,12 @@ String? _replyIdea(ValidatedLine line, int ply) {
       ('Усилить давление', 'Подключите ещё одну фигуру к борьбе за линию. Если соперник закрыл её, перенесите давление на слабую пешку.'),
       ('Ворваться в тыл', 'Ищите вторжение с нападением на две цели. До входа проверьте ответный шах по первой горизонтали своего лагеря.'),
     ],
-    'sacrifice' || 'king_attack' || 'battery' => [
+    'battery' => [
+      ('Удержать диагональ','Проверьте, может ли соперник перекрыть линию между фигурами.'),
+      ('Подключить фигуры','Сравните число атакующих и защитников на общей диагонали.'),
+      ('Усилить угрозу','Проверьте, не теряет ли батарея связь после встречного шаха.'),
+    ],
+    'sacrifice' || 'king_attack' => [
       ('Сохранить компенсацию', 'Прежде чем вскрывать следующую линию, исключите шахи своему королю. Если атака затухает, проверьте возможность вернуть материал.'),
       ('Подвести резервы', 'Сравните число атакующих фигур и защитников у короля. Усильте давление, если соперник не успевает разменять ферзей.'),
       ('Вскрыть укрытие', 'Ищите шах или взятие с темпом. В случае жертвы заранее рассчитайте выход короля из-под атаки.'),
@@ -343,19 +358,23 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
     return order != 0 ? order : a.line.uci[at].compareTo(b.line.uci[at]);
   });
   final selected = <PlanRisk, _Candidate>{};
-  if (options.length >= 3) {
-    selected[PlanRisk.low] = options.first;
-    selected[PlanRisk.high] = options.last;
-    final middle = options.skip(1).take(options.length-2);
-    selected[PlanRisk.medium] = best != options.first && best != options.last ? best! :
-        middle.where((o) => o.evidence.risk == PlanRisk.medium).firstOrNull ?? options[options.length ~/ 2];
-  } else if (options.length == 2) {
-    final a = options.first.evidence.risk ?? PlanRisk.low;
-    final b = options.last.evidence.risk ?? PlanRisk.high;
-    selected[a == PlanRisk.high ? PlanRisk.medium : a] = options.first;
-    selected[b == PlanRisk.low ? PlanRisk.medium : a == b ? PlanRisk.high : b] = options.last;
-  } else if (best != null) {
-    selected[best.evidence.risk ?? PlanRisk.medium] = best;
+  // Match measured risks first. A spare quiet move must never occupy
+  // the medium slot while an actual medium line is still available.
+  for(final option in [if(best!=null) best,...options]) {
+    final style=option.evidence.risk;
+    if(style!=null) selected.putIfAbsent(style,()=>option);
+  }
+  for(final style in PlanRisk.values) {
+    if(selected.containsKey(style)) continue;
+    final remaining=options.where((o)=>!selected.containsValue(o)).toList();
+    if(remaining.isEmpty) break;
+    int distance(_Candidate o)=>((o.evidence.risk?.index??1)-style.index).abs();
+    remaining.sort((a,b){
+      final d=distance(a).compareTo(distance(b));
+      if(d!=0) return d;
+      return style==PlanRisk.high?b.risk.compareTo(a.risk):a.risk.compareTo(b.risk);
+    });
+    selected[style]=remaining.first;
   }
   final tied = options.length > 1 && options.first.evidence.risk != null && options.every((o) => o.evidence.risk == options.first.evidence.risk);
   final result = <PlanRoute>[];
@@ -387,7 +406,8 @@ List<PlanRoute> _routesFor(Plan p, List<_Candidate> options, int at) {
       if (candidate != null) candidate.evidence.summary,
       task,
     ].join(' ');
-    result.add(PlanRoute(style, goal, steps, reason, line,
+    final purpose=conditional?goal:(event??_action(move)).split('. ').first;
+    result.add(PlanRoute(style, purpose, steps, reason, line,
         conditional ? p.arrows : [for (final m in moves.where((m) => !m.castles)) line.uci[m.ply]],
         pivot: conditional ? null : at, cost: candidate?.cost, reply: reply, evidence:candidate?.evidence));
   }

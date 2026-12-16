@@ -89,6 +89,17 @@ void main(){
     expect(change.original!.san[2],'Nc6');
   });
 
+  test('coordinates can remain legal after the intended target moves away',() async {
+    final a=choiceOf(line(f,1,20,'Nf3 e5 Nxe5 d6'));
+    final engine=scripted({fenAfter('Nf3 d5'):[('Ne5 Nd7',10),('d4 e6',5)]});
+    final change=await StrategyReview(engine,a,StrategyGoal.parse(''))
+        .evaluate(line(fenAfter('Nf3'),1,12,'d5 Ne5'),[],0);
+    expect(change.decision,Reaction.switchPlan);
+    expect(change.detail,contains('прежней цели'));
+    expect(change.line.san[2],'Ne5');
+    expect(change.original,isNull);
+  });
+
   test('a swap is calculated after a fresh best defence',() async {
     final a=choiceOf(line(f,1,10,'Nf3 d5 d4 Nf6'));
     final engine=scripted({

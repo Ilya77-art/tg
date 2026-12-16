@@ -401,6 +401,8 @@ void main() {
       final binary=Platform.environment['DESK_STOCKFISH'];
       if(binary!=null) {
         expect(controller.loadFen(breyer),isNull);
+        await frames(12);
+        ScaffoldMessenger.of(tester.element(find.byKey(const Key('open-strategies')))).clearSnackBars();
         await frames(20);
         final actual=await tester.runAsync(() async {
           final sf=StockfishService(ProcessUciTransport(binary));

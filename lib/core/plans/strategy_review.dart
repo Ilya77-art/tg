@@ -224,6 +224,21 @@ class StrategyReview {
     final gap=old==null?null:loss(own.first,old);
     final intention=base.san.length>n?moveAt(base,n):null;
     final original=old==null?null:graft(n,old,onto:seed);
+    // Identical coordinates can represent a very different decision:
+    // a recapture may now be a quiet move, or the check may have disappeared.
+    var changed='';
+    if(old!=null) {
+      final dest=(Move.parse(base.uci[n])! as NormalMove).to;
+      final was=Setup.parseFen(_at(base,n)).board.roleAt(dest);
+      final now=Setup.parseFen(pos).board.roleAt(dest);
+      if(base.san[n].contains('x') && (!old.san.first.contains('x') || was!=now)) {
+        changed='На ${dest.name} больше нет прежней цели для взятия.';
+      } else if(base.san[n].endsWith('#') && !old.san.first.endsWith('#')) {
+        changed='Ход ${old.san.first} уже не ставит мат.';
+      } else if(base.san[n].endsWith('+') && !old.san.first.endsWith('+') && !old.san.first.endsWith('#')) {
+        changed='Ход ${old.san.first} больше не даёт шах.';
+      }
+    }
     final explanation=intention==null ? 'Проверяю цель к заданному сроку.' :
         old==null?'$intention теперь невозможен.':
         gap!>35?'$intention уступает ${own.first.san.first} на ${cpText(gap)}.':
@@ -237,7 +252,7 @@ class StrategyReview {
       if(extra>35 || extra+choice.path.cost>(goal.limitCp??100000)) continue;
       final path=await _fit(graft(n,l,onto:seed),choice.path.cost+extra,n+1);
       if(path.main.exact) {
-        if(l==old || intention==null) {
+        if(l==old && changed.isEmpty || intention==null) {
           return result(Reaction.hold,'$explanation ${path.main.detail}'.trim(),path.line,gap:gap);
         }
         adjusted??=path;
@@ -251,11 +266,12 @@ class StrategyReview {
     final action=moveAt(chosen,n);
     final status=adjusted!=null ? (goal.hasGoal?Reaction.adapt:Reaction.switchPlan) :
         reserve!=null?Reaction.reserve:Reaction.switchPlan;
-    final reason=old!=null && gap!<=35 ? 'Ход $intention не сохраняет условия.' : explanation;
+    final reason=changed.isNotEmpty?changed:old!=null && gap!<=35 ? 'Ход $intention не сохраняет условия.' : explanation;
     final detail=adjusted!=null ? (goal.hasGoal?'Цель сохраняется после $action.':'Вместо этого проверьте $action.') :
         reserve!=null?'После $action срабатывает запасной план.':
         'В проверенных ответах цель не подтверждена. Лучший ход · $action. $missed';
-    return result(status,'$reason $detail',chosen,original:original,gap:gap);
+    final same=original!=null && chosen.uci.length>n && original.uci[n]==chosen.uci[n];
+    return result(status,'$reason $detail',chosen,original:same?null:original,gap:gap);
   }
 
   Future<List<MoveOrder>> order() async {

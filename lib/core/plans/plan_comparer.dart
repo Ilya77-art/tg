@@ -306,8 +306,8 @@ class PlanComparer {
   }
 
   /// Compare continuations after an independently verified root choice.
-  Future<Plan> withBranches(Plan p, CancelToken token) async {
-    final routes = await _branch(p, analyse, config, token);
+  Future<Plan> withBranches(Plan p, CancelToken token,{int? deadline}) async {
+    final routes = await _branch(p, analyse, config, token, diversify:true, deadline:deadline);
     return p.withPractical(p.practical, routes: routes);
   }
 

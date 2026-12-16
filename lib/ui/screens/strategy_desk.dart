@@ -243,7 +243,8 @@ class _DeskState extends State<StrategyDesk> {
                   Icon(i==a?Icons.radio_button_checked:Icons.radio_button_unchecked,
                       size:17,color:i==a?AppTheme.blue:AppTheme.faint),
                   const SizedBox(width:8),
-                  Expanded(child:_text('${options[i].plan.firstMove} · ${options[i].plan.title}',
+                  Expanded(child:_text(options[i].plan.title.contains(options[i].plan.firstMove)
+                      ?options[i].plan.title:'${options[i].plan.firstMove} · ${options[i].plan.title}',
                       size:13,bold:true,color:i==a?AppTheme.blue:AppTheme.ink)),
                   const SizedBox(width:4),
                   _text(options[i].plan.line.score.format(),size:13,bold:true),
@@ -285,7 +286,7 @@ class _DeskState extends State<StrategyDesk> {
           _text(reason??r.status,size:12,color:AppTheme.muted),
           if(selected) ...[
             const SizedBox(height:6),
-            _text(r.steps,size:13),
+            _text(r.steps.split('Возможный ответ').length>1?'Возможный ответ${r.steps.split('Возможный ответ').last}':r.steps,size:13),
             _text(r.watch,size:13,color:AppTheme.muted),
           ],
           if(r.conditional) _text(r.watch.split('. ').last,size:13),
