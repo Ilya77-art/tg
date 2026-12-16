@@ -6,6 +6,10 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:chess_lens/app.dart';
+import 'package:chess_lens/core/plans/compass.dart';
+import 'package:chess_lens/core/plans/strategy_goal.dart';
+import 'package:chess_lens/core/plans/plan_comparer.dart';
+import 'package:chess_lens/ui/screens/strategy_desk.dart';
 import 'package:chess_lens/core/agent/chess_agent.dart';
 import 'package:chess_lens/core/chess/openings.dart';
 import 'package:chess_lens/core/engine/stockfish_service.dart';
@@ -380,6 +384,23 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      final goal=StrategyGoal.parse('');
+      final options=<StrategyOption>[];
+      for(final l in controller.engineLines.where((l)=>!l.truncated && !l.isEmpty)) {
+        final cost=Compass.loss(controller.engineLines.first.score,l.score,true);
+        final plan=PlanComparer.plans(l.startFen,[l],[Compass.extractor.extract(l)],initialLoss:cost).first;
+        options.add(StrategyOption(plan,cost,[],PathResult(l,goal.evaluate(l,cost:cost),null,cost)));
+      }
+      expect(options.length,greaterThanOrEqualTo(2));
+      StrategyDesk.open(tester.element(find.byKey(const Key('open-strategies'))),controller,
+          result:CompassResult(goal,options,options.length,''));
+      await frames(12);
+      await _capture(tester,boundary,navDir,'strategies');
+      await tester.tap(find.byKey(const Key('review-compare')));
+      await frames(10);
+      await _capture(tester,boundary,navDir,'duel');
+      await tester.tap(find.byKey(const Key('review-close')));
+      await frames(12);
       await tester.tap(find.byKey(const Key('open-position')));
       await frames(12);
       expect(find.byKey(const Key('lens-best')),findsOneWidget);

@@ -13,6 +13,7 @@ import '../../state/analysis_controller.dart';
 import '../theme.dart';
 import 'line_study_screen.dart';
 import 'position_screen.dart';
+import 'strategy_desk.dart';
 import '../../core/plans/position_lens.dart';
 import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
@@ -201,6 +202,10 @@ class _CompassState extends State<CompassScreen> {
       ply=node.index+2;
     });
     _top();
+  }
+
+  void _desk({bool compare=false}) {
+    StrategyDesk.open(context,c,result:result,index:result==null?0:selected,compare:compare);
   }
 
   Widget _body(String s,{Color? color}) => Padding(padding:const EdgeInsets.symmetric(vertical:4),
@@ -450,6 +455,9 @@ class _CompassState extends State<CompassScreen> {
       ]) else
         _body('Продолжений в пределах срока и оценки · ${p.routes.where(_withinGoal).length} из 3. '
           'Риск оценивается по потерям, шахам, взятиям и прикрытию короля.',color:AppTheme.muted),
+      Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+        key:const Key('review-plan'),onPressed:busy?null:()=>_desk(),
+        icon:const Icon(Icons.fact_check_outlined,size:17),label:const Text('Устойчивость и порядок ходов'))),
       if(shown case final line?) _replay(line),
       _card([
         if(goal.style != null && goal.style != p.risk)
@@ -485,6 +493,8 @@ class _CompassState extends State<CompassScreen> {
       ],
       if(section==_Section.compare) ...[
       _title('Сравнение вариантов'),
+      FilledButton.icon(key:const Key('compare-on-boards'),onPressed:busy?null:()=>_desk(compare:true),
+        icon:const Icon(Icons.compare_outlined),label:const Text('Сравнить на досках')),
       for(final (i,v) in r.options.indexed)
         _card([
           Text('${v.plan.firstMove} · ${v.plan.line.score.format()} · ${v.plan.risk.label}',style:AppTheme.body(16,weight:FontWeight.w800)),
@@ -506,6 +516,11 @@ class _CompassState extends State<CompassScreen> {
       toolbarHeight:DesktopHost.of(context)==null ? null : 42,
       title:Text(DesktopHost.of(context)==null ? 'Планы · Компас' : 'Варианты',style:AppTheme.big(16)),
       actions:[
+        if(result==null)
+          TextButton(key:const Key('plan-desk'),onPressed:busy?null:()=>_desk(),child:const Text('Стратегии'))
+        else if(result!.options.isNotEmpty)
+          IconButton(key:const Key('plan-desk'),tooltip:'Стратегии и сравнение',onPressed:busy?null:()=>_desk(),
+            icon:const Icon(Icons.account_tree_outlined)),
         if(result!=null)
           TextButton.icon(
             key:const Key('compass-reset'),

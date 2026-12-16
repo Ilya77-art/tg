@@ -22,6 +22,7 @@ import '../widgets/node_actions_sheet.dart';
 import '../theme.dart';
 import 'line_study_screen.dart';
 import 'position_screen.dart';
+import 'strategy_desk.dart';
 import '../widgets/board_view.dart';
 import '../widgets/engine_lines.dart';
 import '../widgets/engine_settings_sheet.dart';

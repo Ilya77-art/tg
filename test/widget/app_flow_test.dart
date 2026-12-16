@@ -225,6 +225,46 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('Windows shortcuts compare strategy boards and inspect order without mutating the game',(tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final h=_Harness(fakeLlm:FakeLlmProvider(jsonResponse:'{"matches":[]}'),session:MemoryKvStore());
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final f=h.controller.fen;
+    Future<void> tap(String id) async {
+      final item=find.byKey(Key(id));
+      await tester.ensureVisible(item);
+      await settle(tester);
+      await tester.tap(item);
+      await settle(tester);
+    }
+    await tap('open-strategies');
+    await pumpUntil(tester,()=>find.byKey(const Key('strategy-0')).evaluate().isNotEmpty);
+    await tap('review-order');
+    expect(find.text('Какие ходы нельзя откладывать'),findsOneWidget);
+    await tap('review-compare');
+    expect(find.byKey(const Key('plan-board-b')),findsOneWidget);
+    await tap('pick-b-0');
+    await tap('review-plans');
+    expect(find.byKey(const Key('plan-board-b')),findsNothing);
+    for(final size in [const Size(1024,610),const Size(360,740),const Size(720,360),const Size(320,600)]){
+      tester.view.physicalSize=size;
+      await settle(tester);
+      await tap('review-compare');
+      expect(find.byKey(const Key('plan-board-b')),findsOneWidget);
+      await tap('review-plans');
+      expect(find.byKey(const Key('plan-board-a')),findsOneWidget);
+    }
+    tester.view.physicalSize=const Size(1440,860);
+    await settle(tester);
+    await tap('review-close');
+    expect(h.controller.fen,f);
+    expect(h.controller.previewLine,isNull);
+  }, variant:TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Windows shortcuts inspect the position and compare a route without writing moves',(tester) async {
     tester.view.physicalSize=const Size(1440,860);
     tester.view.devicePixelRatio=1;
