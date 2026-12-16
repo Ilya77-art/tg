@@ -18,7 +18,8 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          # The Android lint JavaDoc parser calls List.removeLast().
+          java-version: '21'
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -41,8 +42,9 @@ jobs:
           STOCKFISH_PATH=/usr/games/stockfish flutter test test/e2e/plans_e2e_test.dart --tags e2e --reporter expanded
       - name: Build a separate ARM64 test application
         run: |
-          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".compass2"' android/app/build.gradle.kts
-          sed -i 's/android:label="ChessLens"/android:label="ChessLens Компас 2"/' android/app/src/main/AndroidManifest.xml
+          flutter config --jdk-dir="$JAVA_HOME"
+          sed -i '/applicationId = "com.chesslens.chess_lens"/a\        applicationIdSuffix = ".preview2"' android/app/build.gradle.kts
+          sed -i 's/android:label="ChessLens"/android:label="ChessLens 2.0 Preview"/' android/app/src/main/AndroidManifest.xml
           # The included Flutter Gradle build otherwise uses only the plugin
           # portal, which can miss Kotlin artifacts published to Central.
           mkdir -p "$HOME/.gradle/init.d"
@@ -56,16 +58,16 @@ jobs:
               }
           }
           GRADLE
-          flutter build apk --release --target-platform android-arm64 --build-name=1.1.0 --build-number=2
-          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-Compass2-arm64.apk
+          flutter build apk --release --target-platform android-arm64 --build-name=2.0.0 --build-number=5
+          cp build/app/outputs/flutter-apk/app-release.apk ChessLens-2.0-Preview1-arm64.apk
           tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$tools" verify --verbose ChessLens-Compass2-arm64.apk
-          "$(dirname "$tools")/aapt" dump badging ChessLens-Compass2-arm64.apk > apk-info.txt
-          grep "package: name='com.chesslens.chess_lens.compass2'" apk-info.txt
-          sha256sum ChessLens-Compass2-arm64.apk
+          "$tools" verify --verbose ChessLens-2.0-Preview1-arm64.apk
+          "$(dirname "$tools")/aapt" dump badging ChessLens-2.0-Preview1-arm64.apk > apk-info.txt
+          grep "package: name='com.chesslens.chess_lens.preview2'" apk-info.txt
+          sha256sum ChessLens-2.0-Preview1-arm64.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ChessLens-Compass2-arm64
-          path: ChessLens-Compass2-arm64.apk
+          name: ChessLens-2.0-Preview1-arm64
+          path: ChessLens-2.0-Preview1-arm64.apk
           if-no-files-found: error
           retention-days: 14
