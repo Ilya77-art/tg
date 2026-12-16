@@ -49,6 +49,24 @@ class PlanChoice {
   }
 }
 
+/// Keep analysis attached to one search result, also when the user
+/// temporarily closes the strategy screen. A new search owns a new cache.
+class PlanStudy {
+  PlanStudy._(CompassResult result):choices=result.options.map(PlanChoice.main).toList();
+  static final _studies=Expando<PlanStudy>();
+  static PlanStudy of(CompassResult result)=>_studies[result]??=PlanStudy._(result);
+  final List<PlanChoice> choices;
+  final checks=<PlanChoice,Resilience>{};
+  final orders=<PlanChoice,List<MoveOrder>>{};
+  void replace(int index,PlanChoice choice) {
+    final old=choices[index];
+    if(old.option!=choice.option) throw const FormatException('Другой первый ход.');
+    checks.remove(old);
+    orders.remove(old);
+    choices[index]=choice;
+  }
+}
+
 enum Reaction {
   hold('Продолжать'), adapt('Изменить ход'), switchPlan('Пересмотреть план'),
   reserve('Запасной план'), unknown('Недостаточно данных'), end('Игра завершена');

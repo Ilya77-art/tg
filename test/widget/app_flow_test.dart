@@ -255,8 +255,10 @@ void main() {
       await settle(tester);
       await tap('review-compare');
       expect(find.byKey(const Key('plan-board-b')),findsOneWidget);
+      expect(tester.takeException(),isNull,reason:'Compare at $size');
       await tap('review-plans');
       expect(find.byKey(const Key('plan-board-a')),findsOneWidget);
+      expect(tester.takeException(),isNull,reason:'Single board at $size');
     }
     tester.view.physicalSize=const Size(1440,860);
     await settle(tester);

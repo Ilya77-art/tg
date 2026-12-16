@@ -9,6 +9,11 @@ import 'package:chess_lens/app.dart';
 import 'package:chess_lens/core/plans/compass.dart';
 import 'package:chess_lens/core/plans/strategy_goal.dart';
 import 'package:chess_lens/core/plans/plan_comparer.dart';
+import 'package:chess_lens/core/plans/strategy_lab.dart';
+import 'package:chess_lens/core/plans/strategy_review.dart';
+import 'package:chess_lens/core/engine/engine_models.dart' show EngineConfig;
+import '../e2e/process_uci_transport.dart';
+import '../plans/plan_fixtures.dart' show breyer;
 import 'package:chess_lens/ui/screens/strategy_desk.dart';
 import 'package:chess_lens/core/agent/chess_agent.dart';
 import 'package:chess_lens/core/chess/openings.dart';
@@ -392,15 +397,56 @@ void main() {
         options.add(StrategyOption(plan,cost,[],PathResult(l,goal.evaluate(l,cost:cost),null,cost)));
       }
       expect(options.length,greaterThanOrEqualTo(2));
-      StrategyDesk.open(tester.element(find.byKey(const Key('open-strategies'))),controller,
-          result:CompassResult(goal,options,options.length,''));
+      var plans=CompassResult(goal,options,options.length,'');
+      final binary=Platform.environment['DESK_STOCKFISH'];
+      if(binary!=null) {
+        expect(controller.loadFen(breyer),isNull);
+        await frames(20);
+        final actual=await tester.runAsync(() async {
+          final sf=StockfishService(ProcessUciTransport(binary));
+          try {
+            final engine=Compass(StrategyLab(cancel:CancelToken(),
+                config:const EngineConfig(threads:1,hashMb:32,depth:12,multiPv:5),
+                analyse:(f,cfg,{cancel,onProgress})=>sf.analyse(f,cfg,onProgress:onProgress,cancel:cancel),
+                extract:(ls,score) async=>Compass.extractor.extractAll(ls)),(_){});
+            final data=await engine.run(controller.fen,goal);
+            final study=PlanStudy.of(data);
+            for(final choice in study.choices.take(2)){
+              final review=StrategyReview(engine,choice,goal);
+              study.checks[choice]=await review.test();
+              if(choice==study.choices.first) study.orders[choice]=await review.order();
+            }
+            return data;
+          } finally {
+            await sf.dispose();
+          }
+        });
+        expect(actual,isNotNull);
+        plans=actual!;
+        expect(plans.options.length,greaterThanOrEqualTo(2));
+      }
+      StrategyDesk.open(tester.element(find.byKey(const Key('open-strategies'))),controller,result:plans);
       await frames(12);
       await _capture(tester,boundary,navDir,'strategies');
+      if(binary!=null) {
+        await tester.tap(find.byKey(const Key('review-replies')));
+        await frames(10);
+        expect(find.byKey(const Key('response-0')),findsOneWidget);
+        await _capture(tester,boundary,navDir,'durability');
+        await tester.tap(find.byKey(const Key('review-order')));
+        await frames(10);
+        await _capture(tester,boundary,navDir,'order');
+      }
       await tester.tap(find.byKey(const Key('review-compare')));
       await frames(10);
       await _capture(tester,boundary,navDir,'duel');
       await tester.tap(find.byKey(const Key('review-close')));
       await frames(12);
+      if(binary!=null) {
+        expect(controller.loadPgn(_twoKnights),isNull);
+        controller.goTo(controller.tree.mainline()[9]);
+        await frames(40);
+      }
       await tester.tap(find.byKey(const Key('open-position')));
       await frames(12);
       expect(find.byKey(const Key('lens-best')),findsOneWidget);

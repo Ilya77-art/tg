@@ -28,7 +28,9 @@ jobs:
       - name: Test Flutter app including golden searches
         run: |
           export FLUTTER_ROOT="$(dirname "$(dirname "$(realpath "$(command -v flutter)")")")"
-          NAVIGATION_DIR=build/navigation flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
+          sudo apt-get update -qq
+          sudo apt-get install -y stockfish
+          DESK_STOCKFISH=/usr/games/stockfish NAVIGATION_DIR=build/navigation flutter test --exclude-tags 'e2e || golden-gen || golden-tune' --reporter expanded
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -37,8 +39,6 @@ jobs:
           retention-days: 14
       - name: Check plan branches with Stockfish
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y stockfish
           STOCKFISH_PATH=/usr/games/stockfish flutter test test/e2e/plans_e2e_test.dart --tags e2e --reporter expanded
       - name: Build a separate ARM64 test application
         run: |

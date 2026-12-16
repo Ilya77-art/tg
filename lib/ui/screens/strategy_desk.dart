@@ -43,9 +43,10 @@ class _DeskState extends State<StrategyDesk> {
   late bool flipped=c.flipped;
   late ReviewTab tab=widget.compare?ReviewTab.compare:ReviewTab.plans;
   final feed=ScrollController();
-  final checks=<PlanChoice,Resilience>{};
-  final orders=<PlanChoice,List<MoveOrder>>{};
-  final options=<PlanChoice>[];
+  PlanStudy? study;
+  Map<PlanChoice,Resilience> get checks=>study!.checks;
+  Map<PlanChoice,List<MoveOrder>> get orders=>study!.orders;
+  List<PlanChoice> get options=>study?.choices??const [];
   late StrategyGoal goal;
   int a=0,b=1,ply=0;
   bool wide=false;
@@ -87,7 +88,7 @@ class _DeskState extends State<StrategyDesk> {
       error='Нет подходящих вариантов для этой позиции.';
       return;
     }
-    options.addAll(result.options.map(PlanChoice.main));
+    study=PlanStudy.of(result);
     goal=result.goal;
     a=widget.index.clamp(0,options.length-1);
     b=a==0?1:0;
@@ -177,7 +178,7 @@ class _DeskState extends State<StrategyDesk> {
     if(busy) return;
     if(r==null || r.conditional){
       setState((){
-        if(left.route!=null) options[a]=PlanChoice.main(left.option);
+        if(left.route!=null) study!.replace(a,PlanChoice.main(left.option));
         error=null;
         _reset();
       });
@@ -186,7 +187,7 @@ class _DeskState extends State<StrategyDesk> {
     _run((engine) async {
       final result=await PlanChoice.select(engine,left.option,r,goal);
       if(mounted && !engine.lab.cancel.isCancelled) {
-        options[a]=result;
+        study!.replace(a,result);
         _reset();
       }
     });
@@ -277,7 +278,7 @@ class _DeskState extends State<StrategyDesk> {
         child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           Row(children:[
             Expanded(child:_text(const ['Низкий риск','Средний риск','Высокий риск'][r.style.index],size:12,color:color,bold:true)),
-            if(reason==null) _text(r.branchMove??'',size:13,bold:true),
+            if(reason==null) Flexible(child:_text(r.branchMove??'',size:13,bold:true,max:1)),
             if(reason==null) Icon(selected?Icons.check:Icons.chevron_right,size:17,color:AppTheme.blue),
           ]),
           _text(r.goal,bold:true,size:14),
@@ -417,7 +418,7 @@ class _DeskState extends State<StrategyDesk> {
         Expanded(child:_text(dual?'$id · ${second?right.title:left.title}':caption??left.title,
             bold:true,color:color,size:wide?14:12,max:1)),
         const SizedBox(width:4),
-        _text(ply==0?'Старт':moveAt(l,ply-1),size:wide?13:11,bold:true),
+        Flexible(child:_text(ply==0?'Старт':moveAt(l,ply-1),size:wide?13:11,bold:true,max:1)),
       ])),
       ClipRRect(borderRadius:BorderRadius.circular(9),child:StaticChessboard(
         key:Key(second?'plan-board-b':'plan-board-a'),size:side,
@@ -508,10 +509,11 @@ class _DeskState extends State<StrategyDesk> {
       if(options.isNotEmpty) ...[
         IconButton(tooltip:'Перевернуть',onPressed:()=>setState(()=>flipped=!flipped),icon:const Icon(Icons.swap_vert)),
         for(final second in [false,if(dual)true])
-          TextButton(key:Key(second?'discuss-b':'discuss-a'),
+          SizedBox(width:dual?68:108,child:TextButton(key:Key(second?'discuss-b':'discuss-a'),
+            style:TextButton.styleFrom(padding:const EdgeInsets.symmetric(horizontal:6)),
             onPressed:busy?null:()=>LineStudyScreen.open(context,c,line:second?right.line:line,goal:goal,
               start:math.max(1,ply),cost:(second?right:left).path.cost),
-            child:Text(dual?second?'Б · ИИ':'А · ИИ':'Обсудить')),
+            child:FittedBox(fit:BoxFit.scaleDown,child:Text(dual?second?'Б · ИИ':'А · ИИ':'Обсудить')))),
       ],
     ])),
     if(busy && options.isNotEmpty) _loading(),
