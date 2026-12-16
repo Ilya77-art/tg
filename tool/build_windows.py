@@ -90,7 +90,7 @@ if __name__ == '__main__':
         raise SystemExit('Build on Windows with Flutter and Visual Studio C++ installed.')
     runner()
     flutter('pub', 'get')
-    flutter('build', 'windows', '--release', '--build-name=2.0.0', '--build-number=5')
+    flutter('build', 'windows', '--release', '--build-name=2.0.0', '--build-number=6')
     if APP.exists():
         shutil.rmtree(APP)
     shutil.copytree(ROOT / 'build/windows/x64/runner/Release', APP)

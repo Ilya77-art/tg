@@ -225,6 +225,53 @@ const _llmAnswer = {
 };
 
 void main() {
+  testWidgets('Windows shortcuts open two boards with navigation, chat and opponent replies', (tester) async {
+    tester.view.physicalSize=const Size(1440,860);
+    tester.view.devicePixelRatio=1;
+    addTearDown(tester.view.reset);
+    final h = _Harness(fakeLlm:FakeLlmProvider(jsonResponse:'{"matches":[]}'),session:MemoryKvStore(),
+      lines:(f) {
+        if(f==Chess.initial.fen) return ['info depth 15 multipv 1 score cp 20 pv e2e4 e7e5 g1f3 b8c6'];
+        if(f.split(' ')[1]=='b') return ['info depth 15 multipv 1 score cp -15 pv c7c5 g1f3 d7d6'];
+        return ['info depth 15 multipv 1 score cp 15 pv g1f3 d7d6'];
+      });
+    await h.settings.setEngineEnabled(false);
+    await tester.pumpWidget(h.app);
+    await settle(tester);
+    final original=h.controller.fen;
+    Future<void> tap(String id) async {
+      final item=find.byKey(Key(id));
+      await tester.ensureVisible(item);
+      await settle(tester);
+      await tester.tap(item);
+      await settle(tester);
+    }
+    await tap('open-two-boards');
+    expect(find.byKey(const Key('before-board')),findsOneWidget);
+    expect(find.byKey(const Key('after-board')),findsOneWidget);
+    await tap('step-back');
+    await tap('pin-position');
+    await tap('step-forward');
+    await tap('pin-position');
+    await tap('study-move-0');
+    await tap('room-opponent');
+    await tap('explore-reply-0');
+    await tester.enterText(find.byKey(const Key('room-question')),'А почему?');
+    await tap('room-send');
+    expect(find.text('А почему?'),findsOneWidget);
+    await tap('study-undo');
+    await tap('room-changes');
+    expect(find.text('Контроль центра'),findsOneWidget);
+    for(final size in [const Size(760,520),const Size(390,790),const Size(1024,620)]) {
+      tester.view.physicalSize=size;
+      await settle(tester);
+      expect(tester.takeException(),isNull,reason:'$size');
+    }
+    await tap('study-close');
+    expect(h.controller.fen,original);
+    expect(h.controller.hasMoves,isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('Windows shortcuts preview plans on the main board and discard stale results', (tester) async {
     tester.view.physicalSize = const Size(1440, 860);
     tester.view.devicePixelRatio = 1;

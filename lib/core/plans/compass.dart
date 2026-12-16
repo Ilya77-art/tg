@@ -151,6 +151,10 @@ class Compass {
     return _memo[key]=lines;
   }
 
+  /// Shared validated MultiPV search for the interactive analysis board.
+  Future<List<ValidatedLine>> variations(String fen, {int count=3, String? move}) =>
+      _search(fen, move==null ? count : 1, 15, restrict:move==null ? const [] : [move]);
+
   static int loss(EngineScore best,EngineScore score,bool white) {
     final a=best.pov(white:white), b=score.pov(white:white);
     if(a.isMate && b.isMate && a.sortValue.sign==b.sortValue.sign) return 0;

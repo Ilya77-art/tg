@@ -11,6 +11,7 @@ import '../../core/plans/strategy_goal.dart';
 import '../../core/search/why_not.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'line_study_screen.dart';
 import '../widgets/desktop_host.dart';
 import '../widgets/board_view.dart';
 import 'strategy_screen.dart';
@@ -205,6 +206,13 @@ class _CompassState extends State<CompassScreen> {
     child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:children),
   );
 
+  Widget _studyButton(ValidatedLine line) => TextButton.icon(
+    key:const Key('compare-plan'),icon:const Icon(Icons.compare_outlined,size:17),
+    label:const Text('Две доски и диалог'),
+    onPressed:busy?null:()=>LineStudyScreen.open(context,c,line:line,goal:goal,
+      start:identical(c.previewLine,line) ? c.previewPly : ply,
+      cost:(alternative ?? option.path).cost));
+
   Widget _replay(ValidatedLine line) {
     if (DesktopHost.of(context)!=null) {
       return ListenableBuilder(listenable:c, builder:(_,_) => Wrap(spacing:4,runSpacing:4,children:[
@@ -220,6 +228,7 @@ class _CompassState extends State<CompassScreen> {
             ),
             child:Text('${i==0 || !SanFormatter.moveLabel(line.startFen,i).endsWith("...") ? SanFormatter.moveLabel(line.startFen,i) : ""}$san',style:const TextStyle(fontSize:14)),
           ),
+        _studyButton(line),
         TextButton.icon(onPressed:busy?null:()=>StrategyScreen.open(context,c,study:line),
             icon:const Icon(Icons.map_outlined,size:16), label:const Text('На карту')),
       ]));
@@ -236,6 +245,7 @@ class _CompassState extends State<CompassScreen> {
         IconButton(icon:const Icon(Icons.chevron_right),onPressed:ply==line.uci.length?null:()=>setState(()=>ply++)),
         IconButton(icon:const Icon(Icons.last_page),onPressed:ply==line.uci.length?null:()=>setState(()=>ply=line.uci.length)),
       ]),
+      _studyButton(line),
       Text(line.formatted(),style:AppTheme.notation),
       TextButton(onPressed:busy?null:()=>StrategyScreen.open(context,c,study:line),
           child:const Text('Обсудить на стратегической карте')),

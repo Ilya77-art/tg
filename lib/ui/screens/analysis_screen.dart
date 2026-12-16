@@ -20,6 +20,7 @@ import '../widgets/desktop_book_panel.dart';
 import '../widgets/eval_graph.dart';
 import '../widgets/node_actions_sheet.dart';
 import '../theme.dart';
+import 'line_study_screen.dart';
 import '../widgets/board_view.dart';
 import '../widgets/engine_lines.dart';
 import '../widgets/engine_settings_sheet.dart';
@@ -371,7 +372,7 @@ class _MenuSheet extends StatelessWidget {
       ('study-plan', Icons.map_outlined, 'План на 15 ходов'),
       ('study-replies', Icons.swap_horiz, 'Ответы соперника'),
       ('study-test', Icons.fact_check_outlined, 'Проверить план'),
-      ('study-chat', Icons.chat_bubble_outline, 'Диалог'),
+      ('study-chat', Icons.compare_outlined, 'Две доски и диалог'),
     ],
     'Анализ': [
       ('plans', Icons.account_tree_outlined, 'Сравнить планы'),

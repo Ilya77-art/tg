@@ -154,7 +154,7 @@ class PlanDialogue {
   static bool looksLikeMove(String s) => _move.hasMatch(s);
 
   Future<String> ask(String question, StrategyLab lab, {required String style, required String plan,
-      required String watch}) async {
+      required String watch, Map<String,String> facts = const {}}) async {
     final q = question.trim();
     final line = branch!;
     final lower = q.toLowerCase().replaceAll('ё', 'е');
@@ -187,6 +187,7 @@ class PlanDialogue {
       final why = CounterPlan(rest);
       response['why'] = '${rest.formatted(maxPlies: 4)} · ${why.idea.idea}';
     }
+    response.addAll(facts);
     String answer;
     final words = tokens(q.replaceAll(RegExp(r'[?!.,]+$'), ''));
     final move = words.lastOrNull;
@@ -224,7 +225,7 @@ class PlanDialogue {
       answer = response['why'] ?? focus ?? plan;
     } else if (RegExp(r'какой план|что делать|цель|идея плана|what plan').hasMatch(lower)) {
       answer = focus ?? plan;
-    } else if (QueryIntentParser.parse(q).isNotEmpty) {
+    } else if (facts.isEmpty && QueryIntentParser.parse(q).isNotEmpty) {
       final refine = RegExp(r'^(?:а |но )?(?:без |и |также |еще |with|without)').hasMatch(lower);
       final goal = refine && lastGoal.isNotEmpty ? '$lastGoal, $q' : q;
       final r = await lab.check(refine ? goalFen ?? root : from, goal: goal);

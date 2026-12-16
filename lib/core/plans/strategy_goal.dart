@@ -123,6 +123,31 @@ class StrategyGoal {
     return g;
   }
 
+  /// Keep the original deadline, side, exclusions and backup plan when
+  /// the player adds a constraint in the middle of a conversation.
+  StrategyGoal refine(String addition) {
+    final extra = StrategyGoal.parse(addition);
+    final copy = StrategyGoal._('$text, $addition');
+    copy.requiredIdeas = {...requiredIdeas,...extra.requiredIdeas}.toList();
+    copy.preferred = [...preferred,...extra.preferred];
+    copy.fallback = extra.fallback.isEmpty ? [...fallback] : [...extra.fallback];
+    copy.profitableFallback = extra.fallback.isEmpty ? profitableFallback : extra.profitableFallback;
+    copy.style = extra.style ?? style;
+    copy.limitCp = extra.limitCp ?? limitCp;
+    copy.earliest = extra.earliest ?? earliest;
+    copy.latest = extra.latest ?? latest;
+    copy.easy = easy || extra.easy;
+    copy.pressure = pressure || extra.pressure;
+    copy.resources = resources || extra.resources;
+    copy.squares.addAll({...squares,...extra.squares});
+    copy.opposing.addAll({...opposing,...extra.opposing});
+    copy.forbidden.addAll({...forbidden,...extra.forbidden});
+    if (copy.squares.any(copy.forbidden.contains)) {
+      throw const FormatException('Одно поле одновременно требуется и исключено. Уточните цель.');
+    }
+    return copy;
+  }
+
   static const roles={Role.pawn:'пешка',Role.knight:'конь',Role.bishop:'слон',Role.rook:'ладья',Role.queen:'ферзь',Role.king:'король'};
   String get description => [
     if(hasGoal) 'Нужно · ${[

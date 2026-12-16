@@ -357,6 +357,17 @@ void main() {
     if (desktop) {
       expect(find.byKey(const Key('resize-tools')),findsOneWidget);
       await _capture(tester,boundary,navDir,'desktop');
+      await tester.tap(find.byKey(const Key('open-two-boards')));
+      await frames(12);
+      expect(find.byKey(const Key('after-board')),findsOneWidget);
+      await tester.tap(find.text('Что изменилось?'));
+      await frames(15);
+      await _capture(tester,boundary,navDir,'boards');
+      await tester.tap(find.byKey(const Key('room-changes')));
+      await frames(8);
+      await _capture(tester,boundary,navDir,'changes');
+      await tester.tap(find.byKey(const Key('study-close')));
+      await frames(12);
       await tester.enterText(find.byKey(const Key('compass-query')),
           'Хочу зажать соперника за три хода, без риска, желательно без размена ферзей, иначе перейти в эндшпиль');
       await frames(5);

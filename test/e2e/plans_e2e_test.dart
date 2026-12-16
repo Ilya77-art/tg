@@ -6,6 +6,7 @@ library;
 
 import 'dart:io';
 import 'package:chess_lens/core/plans/compass.dart';
+import 'package:chess_lens/core/plans/study_session.dart';
 import 'package:chess_lens/core/plans/strategy_goal.dart';
 import 'package:dartchess/dartchess.dart' show Chess;
 import 'package:chess_lens/core/cancel_token.dart';
@@ -106,6 +107,16 @@ void main() {
     final sub=await compass.expand(o.replies.first,goal);
     expect(sub.length,3);
     expect(sub.first.path.line.uci.take(3),o.path.line.uci.take(3));
+    final study=StudySession(line(Chess.initial.fen,1,25,'e4 e5 Nf3 Nc6'));
+    await study.investigate(lab);
+    expect(study.replies.length,3);
+    expect(study.replies.every((r)=>r.full.san.first=='e4' && !r.full.truncated),isTrue);
+    final answer=await study.ask('А если он сыграет …с5?',lab);
+    expect(answer,contains('c5'));
+    expect(study.line.san.take(2),['e4','c5']);
+    expect(study.line.uci.length,greaterThan(2));
+    expect(study.undo(),isTrue);
+    expect(study.line.san[1],'e5');
     _log('compass · ${r.examined} roots · ${o.path.line.formatted()} · ${o.covered}/${o.replies.length} · pressure ${o.pressure}');
   }, skip:skip,timeout:const Timeout(Duration(minutes:3)));
 

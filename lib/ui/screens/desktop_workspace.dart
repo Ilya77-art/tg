@@ -290,7 +290,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     title:const Text('Управление с клавиатуры'),
     content:const SingleChildScrollView(child:Text(
       '←  →   и колесо над доской     Ходы\nHome / End     Начало и конец\nEsc     Выйти из просмотра\n'
-      'F11     Развернуть доску\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
+      'Ctrl + 2     Две доски и диалог\nF11     Развернуть доску\nCtrl + Tab     Следующая партия\nCtrl + N     Новая партия\n'
       'Ctrl + O / S     Открыть / сохранить\nCtrl + F     Поиск\nCtrl + P     Планы\n'
       'Ctrl + D     База партий\nCtrl + T     Тренер\nCtrl + B     Перевернуть доску\n\n'
       'Правая кнопка на ходе открывает комментарий.\nПравая кнопка на доске рисует стрелку или круг.')),
@@ -322,6 +322,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
     const SingleActivator(LogicalKeyboardKey.f11):()=>setState(()=>focusOnly=!focusOnly),
     const SingleActivator(LogicalKeyboardKey.tab,control:true):()=>_select(docs[(docs.indexOf(doc)+1)%docs.length]),
     const SingleActivator(LogicalKeyboardKey.keyN,control:true):_new,
+    const SingleActivator(LogicalKeyboardKey.digit2,control:true):()=>LineStudyScreen.open(context,c),
     const SingleActivator(LogicalKeyboardKey.keyO,control:true):_openFile,
     const SingleActivator(LogicalKeyboardKey.keyS,control:true):()=>PositionInputSheet.saveFile(context),
     const SingleActivator(LogicalKeyboardKey.keyF,control:true):()=>_present(DeskTool.search,const SearchScreen(edit:true)),
@@ -360,7 +361,7 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
           decoration:BoxDecoration(color:AppTheme.blue,borderRadius:BorderRadius.circular(10)),
           child:const Icon(Icons.explore_outlined,color:Colors.white,size:24)),
         if(width>=910) ...[const SizedBox(width:8),Text('ChessLens',style:AppTheme.big(17)),
-          const SizedBox(width:8),Text('2.0 Preview',style:AppTheme.body(11,color:AppTheme.blue,weight:FontWeight.w800))],
+          const SizedBox(width:8),Text('2.0 Preview 2',style:AppTheme.body(11,color:AppTheme.blue,weight:FontWeight.w800))],
         _divider(),
         _action('desktop-open',Icons.folder_open,'Открыть файл · Ctrl+O',importing?null:_openFile,
           label:large?'Открыть':null),
@@ -373,6 +374,8 @@ class _DesktopWorkspaceState extends State<_DesktopWorkspace> {
             ()=>_show(active==tool && !focusOnly ? null : tool),
             label:labelsOn || tool==DeskTool.plans || tool==DeskTool.search ? labels[tool]:null,
             selected:active==tool && !focusOnly,size:36),
+        _action('open-two-boards',Icons.compare_outlined,'Две доски и диалог · Ctrl+2',
+          ()=>LineStudyScreen.open(host,c),label:width>=980?'Две доски':null),
         ])))),
         _action('open-tools',Icons.grid_view_outlined,'Все инструменты',()=>_MenuSheet.show(host)),
         _action('desktop-keys',Icons.keyboard_outlined,'Горячие клавиши',_help),

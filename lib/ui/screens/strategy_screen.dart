@@ -10,6 +10,7 @@ import '../../core/plans/plan_comparer.dart';
 import '../../core/plans/strategy_lab.dart';
 import '../../state/analysis_controller.dart';
 import '../theme.dart';
+import 'line_study_screen.dart';
 import '../widgets/desktop_host.dart';
 import 'compass_screen.dart';
 import '../widgets/board_view.dart';
@@ -29,9 +30,13 @@ class StrategyScreen extends StatefulWidget {
   final String query;
 
   static Future<void> open(BuildContext context, AnalysisController c,
-      {int? index, ValidatedLine? study, StudyTab tab = StudyTab.plan, String query = ''}) =>
-      DesktopHost.open(context, DeskTool.study,
+      {int? index, ValidatedLine? study, StudyTab tab = StudyTab.plan, String query = ''}) {
+    if (study == null && (tab==StudyTab.chat || tab==StudyTab.replies)) {
+      return LineStudyScreen.open(context,c,page:tab==StudyTab.chat ? StudyPage.chat : StudyPage.opponent);
+    }
+    return DesktopHost.open(context, DeskTool.study,
           StrategyScreen(c, index: index, study: study, initial: study==null ? tab : StudyTab.chat, query: query));
+  }
 
   @override
   State<StrategyScreen> createState() => _StrategyState();
@@ -428,6 +433,10 @@ class _StrategyState extends State<StrategyScreen> {
               TextButton(onPressed: comparison == null ? _init : () => _switch(tab), child: const Text('Повторить')),
           ],
           if (comparison != null && (tab == StudyTab.plan || tab == StudyTab.replies)) ..._selectors(),
+          if (display case final current? when current.startFen==root)
+            TextButton.icon(key:const Key('open-line-study'),icon:const Icon(Icons.compare_outlined),
+              label:const Text('Две доски и диалог'),
+              onPressed:busy ? null : ()=>LineStudyScreen.open(context,c,line:current,start:ply)),
           if (tab == StudyTab.chat && dialog.branch != null) ..._chat(),
           if (display case final line?) _board(line),
           if (tab == StudyTab.chat)
