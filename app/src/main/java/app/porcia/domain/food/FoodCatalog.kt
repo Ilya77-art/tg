@@ -257,7 +257,7 @@ class FoodCatalog(val foods: List<CatalogFood>) {
         }
 
         /**
-         * Большая база `fooddb.tsv`: id, название, английское название, ккал, Б, Ж, У, порция, нутриенты.
+         * Большая база `fooddb.tsv`: id, название, английское название, ккал, Б, Ж, У, порция, нутриенты, необязательные синонимы.
          * Битые строки пропускаем: одна ошибка в данных не должна оставлять человека без поиска.
          */
         fun parseDatabase(lines: Sequence<String>): List<CatalogFood> = lines
@@ -269,6 +269,7 @@ class FoodCatalog(val foods: List<CatalogFood>) {
                     id = c[0],
                     name = c[1],
                     nameEn = c[2],
+                    keywords = c.getOrNull(9).orEmpty(),
                     kcal100 = c[3].toDoubleOrNull() ?: return@mapNotNull null,
                     protein100 = c[4].toDoubleOrNull() ?: 0.0,
                     fat100 = c[5].toDoubleOrNull() ?: 0.0,

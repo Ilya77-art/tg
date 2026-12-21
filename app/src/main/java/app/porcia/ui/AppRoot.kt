@@ -533,7 +533,10 @@ private fun SheetPage(sheet: Sheet, sheets: Sheets, container: AppContainer, nav
         }
         is Sheet.Camera -> {
             val vm = viewModel { PhotoViewModel(container, sheet.day, sheet.meal).also { it.mode = sheet.mode } }
-            PhotoScreen(vm, onBack = sheets::back, onDone = sheets::close)
+            PhotoScreen(
+                vm, onBack = sheets::back, onDone = sheets::close,
+                onManual = { sheets.replaceTop(Sheet.Search(sheet.day, sheet.meal)) },
+            )
         }
         // Код прочитан — карточка встаёт на место сканера: «назад» с неё закрывает лист.
         is Sheet.Scan -> ScanScreen(

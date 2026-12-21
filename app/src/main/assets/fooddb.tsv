@@ -1,4 +1,4 @@
-# Справочник продуктов: id	название	название (англ.)	ккал	белки	жиры	углеводы	порция, г	нутриенты на 100 г
+# Справочник продуктов: id	название	название (англ.)	ккал	белки	жиры	углеводы	порция, г	нутриенты на 100 г	синонимы (необязательно)
 # u… — USDA National Nutrient Database for Standard Reference, Legacy (2018), общественное достояние.
 # b… — Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0, CC BY 4.0; часть данных — Livsmedelsverket, CC BY 4.0.
 #     Названия переведены на русский машинным переводом, энергия BLS рассчитана по коэффициентам ЕС. Not published by the Max Rubner-Institut.
@@ -762,7 +762,7 @@ u07078	Тюнингер, цервелат, летняя колбаса, говя
 u07081	Индюшачья грудка, нарезанная, расфасованная	Turkey breast, sliced, prepackaged	100	16.3	2.37	2.34	15	fib=0;sug=3.28;sfa=0.318;mufa=0.813;pufa=0.503;chol=50;na=922;k=401;ca=7;mg=20;p=234;fe=0.34;zn=0.8;cu=0.024;mn=0.012;se=13;va=0;vd=0.1;ve=0.13;vk=0;vc=0;b1=0.038;b2=0.145;b3=7.15;b5=0.32;b6=0.41;b9=4;b12=0.37;cho=33.1
 u07083	Колбаса, Вена, консервы, курица, говядина, свинина	Sausage, Vienna, canned, chicken, beef, pork	230	10.5	19.4	2.6	16	fib=0;sug=0;sfa=7.12;mufa=9.63;pufa=1.29;chol=87;na=879;k=101;ca=10;mg=7;p=49;fe=0.88;zn=1.6;cu=0.03;se=16.9;va=0;vd=0.6;ve=0.22;vk=1.6;vc=0;b1=0.087;b2=0.107;b3=1.61;b5=0.35;b6=0.12;b9=4;b12=1.02;cho=43.7
 u07088	Медовая рулетная колбаса, говядина	Honey roll sausage, beef	182	18.6	10.5	2.18	23	fib=0;sfa=4.08;mufa=4.82;pufa=0.49;chol=50;na=1322;k=291;ca=9;mg=16;p=137;fe=2.2;zn=3.25;cu=0.1;mn=0.037;se=15.6;va=0;vd=1;vc=0;b1=0.08;b2=0.182;b3=4.17;b5=0.49;b6=0.27;b9=4;b12=2.35
-u07089	Колбаса, итальянская, свиная, вареная	Sausage, Italian, pork, cooked	344	19.1	27.3	4.27	83	fib=0.1;sug=1.86;sfa=10.2;mufa=17.1;pufa=3.52;chol=57;na=743;k=304;ca=21;mg=18;p=170;fe=1.43;zn=2.39;cu=0.08;se=22;va=10;vd=1;ve=0.25;vk=3.4;vc=0.1;b1=0.623;b2=0.233;b3=4.17;b6=0.33;b9=5;b12=1.3;cho=78.2
+u07089	Колбаса, итальянская, свиная, вареная	Sausage, Italian, pork, cooked	344	19.1	27.3	4.27	83	fib=0.1;sug=1.86;chol=57;na=743;k=304;ca=21;mg=18;p=170;fe=1.43;zn=2.39;cu=0.08;se=22;va=10;vd=1;ve=0.25;vk=3.4;vc=0.1;b1=0.623;b2=0.233;b3=4.17;b6=0.33;b9=5;b12=1.3;cho=78.2
 u07090	Обеденная колбаса, свинина и говядина	Luncheon sausage, pork and beef	260	15.4	20.9	1.58	23	fib=0;sfa=7.62;mufa=9.93;pufa=2.05;chol=64;na=1182;k=245;ca=13;mg=14;p=122;fe=1.43;zn=2.45;cu=0.08;mn=0.042;se=15.4;va=0;vc=0;b1=0.217;b2=0.195;b3=3.53;b5=0.37;b6=0.2;b9=3;b12=1.96
 u07091	Колбаса марки New England, свинина, говядина	New england brand sausage, pork, beef	161	17.3	7.58	4.83	23	fib=0;sfa=2.56;mufa=3.64;pufa=0.72;chol=49;na=1220;k=321;ca=7;mg=16;p=136;fe=0.94;zn=2.7;cu=0.1;mn=0.036;se=19.2;va=0;vc=0;b1=0.64;b2=0.248;b3=3.48;b5=0.68;b6=0.36;b9=7;b12=1.34
 u07201	Болонская говядина (OSCAR MAYER)	OSCAR MAYER, Bologna (beef)	316	11.1	29.1	2.45	28	fib=0;sug=1.4;sfa=12.8;mufa=15.2;pufa=1.11;chol=64;na=1179;k=168;ca=12;mg=14;p=109;fe=1.36;zn=2.03;cu=0.11;va=0;vd=0.8;vc=0;b1=0.05;b2=0.11;b3=2.42;b5=0.28;b6=0.17;b9=13;b12=1.43
@@ -4645,7 +4645,7 @@ u01127	Яйцо, желток, сырой, замороженный, сахар�
 u01128	Яйцо, цельное, приготовленное, жареное	Egg, whole, cooked, fried	196	13.6	14.8	0.83	46	fib=0;sug=0.4;sfa=4.32;mufa=6.18;pufa=3.25;chol=401;na=207;k=152;ca=62;mg=13;p=215;fe=1.89;zn=1.39;cu=0.078;mn=0.03;se=33.1;va=219;vd=2.2;ve=1.31;vk=5.6;vc=0;b1=0.044;b2=0.495;b3=0.082;b5=1.66;b6=0.184;b9=51;b12=0.97;cho=317
 u01129	Яйцо, цельное, вареное, вкрутую	Egg, whole, cooked, hard-boiled	155	12.6	10.6	1.12	136	fib=0;sug=1.12;sfa=3.27;mufa=4.08;pufa=1.41;chol=373;na=124;k=126;ca=50;mg=10;p=172;fe=1.19;zn=1.05;cu=0.013;mn=0.026;se=30.8;va=149;vd=2.2;ve=1.03;vk=0.3;vc=0;b1=0.066;b2=0.513;b3=0.064;b5=1.4;b6=0.121;b9=44;b12=1.11;cho=294
 u01130	Яйцо, цельное, вареное, омлет	Egg, whole, cooked, omelet	154	10.6	11.7	0.64	15	fib=0;sug=0.31;sfa=3.32;mufa=4.84;pufa=2.71;chol=313;na=155;k=117;ca=48;mg=11;p=167;fe=1.48;zn=1.09;cu=0.063;mn=0.024;se=25.8;va=172;vd=1.7;ve=1.29;vk=4.5;vc=0;b1=0.034;b2=0.386;b3=0.064;b5=1.29;b6=0.143;b9=39;b12=0.76;cho=248
-u01131	Яйцо, цельное, приготовленное, браконьерское	Egg, whole, cooked, poached	143	12.5	9.47	0.71	50	fib=0;sug=0.37;sfa=3.11;mufa=3.64;pufa=1.9;chol=370;na=297;k=138;ca=56;mg=12;p=197;fe=1.75;zn=1.29;cu=0.072;mn=0.028;se=30.6;va=160;vd=2;ve=1.04;vk=0.3;vc=0;b1=0.032;b2=0.387;b3=0.063;b5=1.53;b6=0.144;b9=35;b12=0.71;cho=234
+u01131	Яйцо пашот, целое	Egg, whole, cooked, poached	143	12.5	9.47	0.71	50	fib=0;sug=0.37;sfa=3.11;mufa=3.64;pufa=1.9;chol=370;na=297;k=138;ca=56;mg=12;p=197;fe=1.75;zn=1.29;cu=0.072;mn=0.028;se=30.6;va=160;vd=2;ve=1.04;vk=0.3;vc=0;b1=0.032;b2=0.387;b3=0.063;b5=1.53;b6=0.144;b9=35;b12=0.71;cho=234	яйцо яйца пашот пашотное пашотные без скорлупы в воде
 u01132	Яйцо, цельное, приготовленное, яичница	Egg, whole, cooked, scrambled	149	9.99	11	1.61	61	fib=0;sug=1.39;sfa=3.33;mufa=4.44;pufa=2.43;chol=277;na=145;k=132;ca=66;mg=11;p=165;fe=1.31;zn=1.04;cu=0.059;mn=0.022;se=23.5;va=161;vd=1.8;ve=1.15;vk=4;vc=0;b1=0.04;b2=0.376;b3=0.076;b5=1.22;b6=0.134;b9=36;b12=0.76;cho=221
 u01133	Яйцо, цельное, сушеное	Egg, whole, dried	592	48	43.9	1.13	85	fib=0;sug=0.56;sfa=15.1;mufa=16.7;pufa=8.31;chol=1630;na=476;k=540;ca=244;mg=34;p=629;fe=7.2;zn=3.15;cu=0.203;mn=0.058;se=165;va=300;vd=8.3;ve=3.88;vk=1.2;vc=0;b1=0.183;b2=1.98;b3=0.34;b5=5.55;b6=0.499;b9=119;b12=2.96;cho=1267
 u01134	Яйцо, цельное, высушенное, стабилизированное, глюкоза снижена	Egg, whole, dried, stabilized, glucose reduced	615	48.2	44	2.38	85	fib=0;sfa=13.2;mufa=17.6;pufa=5.71;chol=2017;na=548;k=515;ca=222;mg=49;p=715;fe=8.28;zn=5.71;cu=0.27;mn=0.15;se=121;va=616;vc=0;b1=0.325;b2=1.23;b3=0.259;b5=6.71;b6=0.42;b9=193;b12=10.5
@@ -8629,8 +8629,8 @@ bD9B1500	Шоколадное печенье из мюсли (короткая �
 bE101132	Перепелиное яйцо вареное	Quail egg boiled	135	13.2	9	0.34	100	fib=0;sug=0.34;sfa=2.44;mufa=3.42;pufa=1.42;na=154
 bE105182	Перепелиное яйцо жареное без жира (сковорода)	Quail egg fried without fat (pan)	151	14.5	10.1	0.382	100	fib=0;sug=0.382;sfa=2.74;mufa=3.85;pufa=1.59;na=173
 bE106100	Перепелиное яйцо сырое	Quail egg raw	135	13.2	9	0.34	100	fib=0;sug=0.34;sfa=2.44;mufa=3.42;pufa=1.42;na=154
-bE107122	Яйцо куриное браконьерское	Chicken egg poached	138	13.4	9.18	0.347	100	fib=0;sug=0.347;sfa=2.49;mufa=3.49;pufa=1.44;na=157
-bE108122	Куриное яйцо белое, браконьерское	Chicken egg white, poached	42.4	10.1	0.031	0.418	100	fib=0;sug=0.418;sfa=0;mufa=0;pufa=0;na=189
+bE107122	Яйцо куриное пашот	Chicken egg poached	138	13.4	9.18	0.347	100	fib=0;sug=0.347;sfa=2.49;mufa=3.49;pufa=1.44;na=157	яйцо яйца пашот пашотное пашотные без скорлупы в воде
+bE108122	Белок куриного яйца, сваренный без скорлупы	Chicken egg white, poached	42.4	10.1	0.031	0.418	100	fib=0;sug=0.418;sfa=0;mufa=0;pufa=0;na=189	яйцо яйца пашот пашотное пашотные без скорлупы в воде
 bE111100	Куриное яйцо сырое	Chicken egg raw	135	13.2	9	0.34	100	fib=0;sug=0.34;sfa=2.44;mufa=3.42;pufa=1.42;na=154
 bE111132	Куриное яйцо вареное	Chicken egg boiled	144	14.1	9.6	0.34	100	fib=0;sug=0.34;sfa=2.6;mufa=3.67;pufa=1.49;na=150
 bE111162	Куриное яйцо запеченное	Chicken egg baked	161	15.6	10.8	0.41	100	fib=0;sug=0.41;sfa=2.94;mufa=4.13;pufa=1.7;na=186
@@ -9672,12 +9672,12 @@ bH844400	Растительная йогуртовая альтернатива,
 bH844500	Альтернативный йогурт на растительной основе, изготовленный из сои, подслащенный, ароматизированный витаминами и кальцием	Plant-based yogurt alternative, made from soya, sweetened, flavoured fortified with vitamins and calcium	62.2	3.96	2.54	5.4	100	fib=0;sug=5.2;sfa=0.434;mufa=0.632;pufa=1.29;na=33
 bH845000	Растительная кремовая альтернатива, изготовленная из сои (для отваривания и рафинирования)	Plant-based cream alternative, made from soya (for boiling and refining)	157	2.2	15.7	1.4	100	fib=0.5;sug=0;sfa=1.6;mufa=7.1;pufa=5.07;na=53
 bH861000	Тофу	Tofu	115	15.5	5.63	0	100	fib=1.3;sug=0;sfa=0.924;mufa=1.17;pufa=3.43;na=13
-bH861032	Тофу браконьерский	Tofu poached	102	14.1	4.79	0	100	fib=1.18;sug=0;sfa=0.787;mufa=0.997;pufa=2.92;na=10
+bH861032	Тофу, припущенный в воде	Tofu poached	102	14.1	4.79	0	100	fib=1.18;sug=0;sfa=0.787;mufa=0.997;pufa=2.92;na=10	соевый сыр тофу отварной варёный
 bH861042	Тофу тушеный без жира	Tofu braised without fat	116	16.4	5.23	0	100	fib=1.53;sug=0;sfa=0.86;mufa=1.09;pufa=3.19;na=10
 bH861062	Тофу запеченный	Tofu baked	160	21.5	7.82	0	100	fib=1.81;sug=0;sfa=1.28;mufa=1.63;pufa=4.76;na=18
 bH861082	Тофу жареный без жира (пан)	Tofu fried without fat (pan)	157	21.6	7.42	0	100	fib=1.88;sug=0;sfa=1.22;mufa=1.54;pufa=4.52;na=17
 bH861100	Шелковый тофу	Silken tofu	46.4	4.57	2.9	0	100	fib=0.6;sug=0;sfa=0.45;mufa=0.61;pufa=1.62;na=7
-bH861132	Шелковый тофу браконьерский	Silken tofu poached	41.2	4.2	2.5	0	100	fib=0.6;sug=0;sfa=0.39;mufa=0.52;pufa=1.39;na=5
+bH861132	Шёлковый тофу, припущенный в воде	Silken tofu poached	41.2	4.2	2.5	0	100	fib=0.6;sug=0;sfa=0.39;mufa=0.52;pufa=1.39;na=5	соевый сыр тофу отварной варёный
 bH862200	Мисо/соевая паста	Miso/soya bean paste	174	10.6	10.5	6.2	100	fib=6;sug=6.2;sfa=1.6;mufa=1.8;pufa=6.3;na=4300
 bH880100	Распространение семян подсолнечника	Sunflower seed spread	308	4.15	27.8	7.84	100	fib=4.65;sug=6.66;sfa=2.45;mufa=11.4;pufa=12.6;na=450
 bH880200	Арахисовое масло	Peanut butter	606	24.1	47.8	16.1	100	fib=7.44;sug=11.7;sfa=15.7;mufa=22.9;pufa=6.8;na=316
@@ -9717,7 +9717,7 @@ bK230000	Картофельный крахмал (картофельная му�
 bK240400	Картофельный пельмень (из сырого картофеля) обезвоженный продукт	Potato dumpling (from raw potatoes) dehydrated product	320	6.03	0.227	70.7	100	fib=5.67;sug=0;sfa=0.08;mufa=0.035;pufa=0.031;na=1390
 bK240500	Картофельный вареник (из вареного картофеля) обезвоженный продукт	Potato dumpling (from boiled potatoes) dehydrated product	324	5.76	1.09	70.7	100	fib=4.38;sug=0;sfa=0.387;mufa=0.166;pufa=0.147;na=1200
 bK241200	Картофельный пельмень наполовину, замороженный	Potato dumpling half and half, deep-frozen	116	4.09	1.09	21.5	100	fib=1.98;sug=0.668;sfa=0.28;mufa=0.37;pufa=0.2;na=36
-bK241232	Картофельный пельмень наполовину и наполовину, замороженный, браконьерский	Potato dumpling half and half, deep-frozen, poached	97.6	3.45	0.86	18.2	100	fib=1.67;sug=0.565;sfa=0.23;mufa=0.3;pufa=0.16;na=25
+bK241232	Картофельная клёцка «пополам», отварная из замороженной	Potato dumpling half and half, deep-frozen, poached	97.6	3.45	0.86	18.2	100	fib=1.67;sug=0.565;sfa=0.23;mufa=0.3;pufa=0.16;na=25	клёцки кнедлики отварные
 bK260200	Картофельные блины замороженные	Potato pancakes deep-frozen	149	4	1.65	28.5	100	fib=2.2;sug=1.28;sfa=0.22;mufa=0.81;pufa=0.4;na=379
 bK260262	Картофельные блины замороженные, запеченные	Potato pancakes deep-frozen, baked	171	5	1.88	32.4	100	fib=2.5;sug=1.46;sfa=0.25;mufa=0.92;pufa=0.45;na=422
 bK260282	Картофельные блины замороженные, жареные без жира (сковорода)	Potato pancakes deep-frozen, fried without fat (pan)	179	5	1.81	34.3	100	fib=2.7;sug=1.54;sfa=0.23;mufa=0.89;pufa=0.44;na=416
@@ -9962,7 +9962,7 @@ bM2Q8320	Молочный напиток 3,5% жирности, с какао/ш
 bM2R2200	Йогурт с низким содержанием жира, от мин. 1,5% до макс. 1,8% жира, с ванильным препаратом, подслащенный	Yogurt low-fat, min. 1.5 % to max. 1.8 % fat, with vanilla preparation, sweetened	82.1	3.27	1.14	14	100	fib=0.012;sug=12.8;sfa=0.6;mufa=0.34;pufa=0.05;na=46
 bM2R7300	Йогурт мин. 3,5% жира, с хрустящей смесью мюсли, подслащенный	Yogurt min. 3.5 % fat, with crunchy-muesli mix, sweetened	109	4.3	4.83	11.1	100	fib=0.8;sug=7.2;sfa=2.84;mufa=1.37;pufa=0.35;na=54
 bM2R8300	Йогурт мин. 3,5% жирности, с ванильным препаратом, подслащенный	Yogurt min. 3.5 % fat, with vanilla preparation, sweetened	94.3	3.51	3.05	12.5	100	fib=0.01;sug=11.6;sfa=2;mufa=0.765;pufa=0.095;na=36
-bM2R9300	Йогурт мин. 3,5% жирности, с орехами, подслащенный	Yogurt min. 3.5 % fat, with nuts, sweetened	110	3.99	3.67	14.4	100	fib=0.3;sug=13.7;sfa=2.1;mufa=2.3;pufa=0.3;na=35
+bM2R9300	Йогурт мин. 3,5% жирности, с орехами, подслащенный	Yogurt min. 3.5 % fat, with nuts, sweetened	110	3.99	3.67	14.4	100	fib=0.3;sug=13.7;na=35
 bM2S8300	Айран, йогуртовый напиток, соленый	Ayran, yogurt drink, salted	39.4	2.29	1.96	2.69	100	fib=0;sug=2.69;sfa=1.28;mufa=0.486;pufa=0.06;na=256
 bM300400	Твердый сыр мин. 30% жира в сухом веществе	Hard cheese min. 30 % fat in dry matter	391	35.6	27.4	0.056	100	fib=0;sug=0.056;sfa=19.1;mufa=6.39;pufa=0.62;na=667
 bM300600	Твердый сыр мин. 45 % жира в сухом веществе	Hard cheese min. 45 % fat in dry matter	374	27.5	29.1	0	100	fib=0;sug=0;sfa=20.2;mufa=6.8;pufa=0.66;na=213
@@ -10812,7 +10812,7 @@ bT041600	Угорь копченый	Eel smoked	329	17.9	28.6	0	100	fib=0;sug=0;
 bT045100	Печень трески сырая	Cod liver raw	549	4.4	59	0	100	fib=0;sug=0;sfa=10.9;mufa=14;pufa=12.6;na=48
 bT045182	Печень трески жареная без жира (пан)	Cod liver fried without fat (pan)	651	5.2	70	0	100	fib=0;sug=0;sfa=13;mufa=16.6;pufa=15;na=51
 bT045900	Печень трески консервированная	Cod liver canned	694	4.7	75	0	100	fib=0;sug=0;sfa=13.9;mufa=17.9;pufa=16;na=439
-bT060132	Щука браконьерская	Pike poached	73.5	16	1.05	0	100	fib=0;sug=0;sfa=0.208;mufa=0.219;pufa=0.393;na=77
+bT060132	Щука припущенная	Pike poached	73.5	16	1.05	0	100	fib=0;sug=0;sfa=0.208;mufa=0.219;pufa=0.393;na=77	рыба отварная отварной варёный варёная припущенная припущенный
 bT060182	Щука жареная без жира (сковорода)	Pike fried without fat (pan)	98.6	21.8	1.27	0	100	fib=0;sug=0;sfa=0.252;mufa=0.263;pufa=0.473;na=80
 bT061100	Гарфиш сырой	Garfish raw	107	19.5	3.2	0	100	fib=0;sug=0;sfa=0.64;mufa=0.804;pufa=1.03;na=62
 bT061152	Гарфиш тушеный	Garfish stewed	95.8	17.2	3	0	100	fib=0;sug=0;sfa=0.603;mufa=0.757;pufa=0.971;na=62
@@ -10829,7 +10829,7 @@ bT093400	Икра трески соленая	Cod roe salted	126	24.8	3	0	100	fi
 bT094100	Лососевая икра сырая	Salmon roe raw	113	22.4	2.6	0	100	fib=0;sug=0;sfa=0.3;mufa=0.4;pufa=0.7;na=106
 bT094400	Лососевая икра соленая	Salmon roe salted	126	24.8	3	0	100	fib=0;sug=0;sfa=0.4;mufa=0.4;pufa=0.8;na=1434
 bT102100	Сельдь сырая	Herring raw	150	17.2	9.01	0	100	fib=0;sug=0;sfa=2.34;mufa=2.91;pufa=2.69;na=96
-bT102132	Сельдь браконьерская	Herring poached	147	16.3	9.12	0	100	fib=0;sug=0;sfa=2.37;mufa=2.94;pufa=2.73;na=107
+bT102132	Сельдь припущенная	Herring poached	147	16.3	9.12	0	100	fib=0;sug=0;sfa=2.37;mufa=2.94;pufa=2.73;na=107	рыба отварная отварной варёный варёная припущенная припущенный
 bT102162	Селедка жареная без жира (печь)	Herring fried without fat (oven)	171	20.4	9.91	0	100	fib=0;sug=0;sfa=2.58;mufa=3.2;pufa=2.96;na=102
 bT102182	Селедка жареная без жира (сковорода)	Herring fried without fat (pan)	159	18.8	9.32	0	100	fib=0;sug=0;sfa=2.42;mufa=3.01;pufa=2.79;na=94
 bT102400	Сельдь соленая	Herring salted	218	19.8	15.4	0	100	fib=0;sug=0;sfa=2.81;mufa=7.65;pufa=3.65;na=4817
@@ -10867,7 +10867,7 @@ bT120100	Атлантическое бонито сырое	Atlantic bonito raw	
 bT120152	Атлантический бонито тушеный	Atlantic bonito stewed	127	20	5.26	0	100	fib=0;sug=0;sfa=0.6;mufa=1.16;pufa=0.78;na=44
 bT120182	Атлантический бонито жареный без жира (пан)	Atlantic bonito fried without fat (pan)	162	26.6	6.21	0	100	fib=0;sug=0;sfa=0.7;mufa=1.37;pufa=0.9;na=46
 bT121100	Тунец сырой	Tuna raw	139	22.4	5.52	0	100	fib=0;sug=0;sfa=1.56;mufa=1.72;pufa=1.33;na=43
-bT121132	Браконьерство с тунцом	Tuna poached	134	21	5.52	0	100	fib=0;sug=0;sfa=1.56;mufa=1.72;pufa=1.33;na=47
+bT121132	Тунец припущенный	Tuna poached	134	21	5.52	0	100	fib=0;sug=0;sfa=1.56;mufa=1.72;pufa=1.33;na=47	рыба отварная отварной варёный варёная припущенная припущенный
 bT121162	Тунец жареный без жира (печь)	Tuna fried without fat (oven)	165	27.3	6.23	0	100	fib=0;sug=0;sfa=1.76;mufa=1.94;pufa=1.5;na=47
 bT121172	Тунец на гриле	Tuna grilled	169	27.4	6.62	0	100	fib=0;sug=0;sfa=1.87;mufa=2.07;pufa=1.59;na=54
 bT121182	Тунец жареный без жира (сковорода)	Tuna fried without fat (pan)	153	25	5.84	0	100	fib=0;sug=0;sfa=1.65;mufa=1.82;pufa=1.41;na=43
@@ -10875,7 +10875,7 @@ bT121200	Тунец замороженный	Tuna deep-frozen	107	25.2	0.7	0	100
 bT121262	Тунец замороженный, жареный без жира (печь)	Tuna deep-frozen, fried without fat (oven)	130	30.7	0.79	0	100	fib=0;sug=0;sfa=0.224;mufa=0.247;pufa=0.19;na=72
 bT121272	Тунец замороженный, жареный	Tuna deep-frozen, grilled	131	30.9	0.84	0	100	fib=0;sug=0;sfa=0.238;mufa=0.264;pufa=0.203;na=82
 bT121282	Тунец замороженный, жареный без жира (сковорода)	Tuna deep-frozen, fried without fat (pan)	119	28.2	0.741	0	100	fib=0;sug=0;sfa=0.209;mufa=0.232;pufa=0.177;na=66
-bT121702	Тунец в масле, консервированный, без жидкости	Tuna in oil, canned, drained	207	28.3	10.4	0	100	fib=0;sug=0;sfa=1.8;mufa=6.6;pufa=3.9;na=338
+bT121702	Тунец в масле, консервированный, без жидкости	Tuna in oil, canned, drained	207	28.3	10.4	0	100	fib=0;sug=0;na=338
 bT121902	Тунец консервированный, без жидкости	Tuna canned, drained	95.2	22.9	0.41	0	100	sug=0;sfa=0.158;mufa=0.061;pufa=0.161;na=360
 bT122100	Альбакор сырой	Albacore raw	121	27.2	1.37	0	100	fib=0;sug=0;sfa=0.24;mufa=0.3;pufa=0.35;na=77.7
 bT122152	Альбакор тушеный	Albacore stewed	109	24.3	1.3	0	100	fib=0;sug=0;sfa=0.22;mufa=0.29;pufa=0.34;na=78.6
@@ -10899,13 +10899,13 @@ bT202100	Линг-Роуд	Ling raw	81.6	19	0.62	0	100	fib=0;sug=0;sfa=0.15;mufa
 bT202152	Линг тушеный	Ling stewed	73.2	17	0.59	0	100	fib=0;sug=0;sfa=0.144;mufa=0.126;pufa=0.11;na=108
 bT202182	Линг жареный без жира (сковорода)	Ling fried without fat (pan)	96.5	22.6	0.698	0	100	fib=0;sug=0;sfa=0.168;mufa=0.149;pufa=0.127;na=114
 bT204100	Сырая треска	Cod raw	78.8	17.8	0.84	0	100	fib=0;sug=0;sfa=0.19;mufa=0.206;pufa=0.395;na=72
-bT204132	Треска браконьерская	Cod poached	69	15.5	0.78	0	100	fib=0;sug=0;sfa=0.176;mufa=0.192;pufa=0.367;na=74
+bT204132	Треска припущенная	Cod poached	69	15.5	0.78	0	100	fib=0;sug=0;sfa=0.176;mufa=0.192;pufa=0.367;na=74	рыба отварная отварной варёный варёная припущенная припущенный
 bT204152	Треска тушеная	Cod stewed	74.4	16.7	0.84	0	100	fib=0;sug=0;sfa=0.19;mufa=0.206;pufa=0.395;na=76
 bT204162	Жареная треска без жира (печь)	Cod fried without fat (oven)	91.8	20.9	0.91	0	100	fib=0;sug=0;sfa=0.206;mufa=0.224;pufa=0.429;na=76
 bT204172	Жареная треска	Cod grilled	106	23.9	1.1	0	100	fib=0;sug=0;sfa=0.25;mufa=0.27;pufa=0.519;na=99
 bT204182	Жареная треска без жира (сковорода)	Cod fried without fat (pan)	92.9	21.1	0.94	0	100	fib=0;sug=0;sfa=0.215;mufa=0.232;pufa=0.444;na=76
 bT204200	Треска замороженная	Cod deep-frozen	71.6	16.6	0.6	0	100	fib=0;sug=0;sfa=0.145;mufa=0.127;pufa=0.111;na=91
-bT204232	Треска замороженная, браконьерская	Cod deep-frozen, poached	65.9	15.1	0.585	0	100	fib=0;sug=0;sfa=0.142;mufa=0.124;pufa=0.108;na=98
+bT204232	Треска припущенная, из замороженной	Cod deep-frozen, poached	65.9	15.1	0.585	0	100	fib=0;sug=0;sfa=0.142;mufa=0.124;pufa=0.108;na=98	рыба отварная отварной варёный варёная припущенная припущенный
 bT204252	Треска замороженная, тушеная	Cod deep-frozen, stewed	67.5	15.5	0.6	0	100	fib=0;sug=0;sfa=0.145;mufa=0.127;pufa=0.111;na=97
 bT204262	Треска замороженная, жареная без жира (печь)	Cod deep-frozen, fried without fat (oven)	92.7	21.6	0.723	0	100	fib=0;sug=0;sfa=0.175;mufa=0.153;pufa=0.134;na=106
 bT204272	Треска замороженная, жареная	Cod deep-frozen, grilled	94.7	21.9	0.778	0	100	fib=0;sug=0;sfa=0.188;mufa=0.165;pufa=0.144;na=123
@@ -10917,13 +10917,13 @@ bT206172	Хэддок гриль	Haddock grilled	92.4	21.5	0.71	0	100	fib=0;sug=
 bT206182	Пикша жареная без жира (сковорода)	Haddock fried without fat (pan)	87	20.3	0.65	0	100	fib=0;sug=0;sfa=0.111;mufa=0.084;pufa=0.241;na=72
 bT206600	Пикша курит	Haddock smoked	92.6	22.1	0.47	0	100	fib=0;sug=0;sfa=0.095;mufa=0.072;pufa=0.207;na=557
 bT207100	Сайет/поллак, сырой	Saithe/pollack, raw	98.8	19.3	2.39	0	100	sug=0;sfa=0.641;mufa=0.644;pufa=0.87;na=51.9
-bT207132	Сайет/поллак, браконьер	Saithe/pollack, poached	100	19.3	2.55	0	100	fib=0;sug=0;sfa=0.684;mufa=0.687;pufa=0.928;na=60.9
+bT207132	Сайда или поллак, припущенные	Saithe/pollack, poached	100	19.3	2.55	0	100	fib=0;sug=0;sfa=0.684;mufa=0.687;pufa=0.928;na=60.9	рыба отварная отварной варёный варёная припущенная припущенный
 bT207152	Сайет/поллак, тушеный	Saithe/pollack, stewed	94	18.1	2.39	0	100	fib=0;sug=0;sfa=0.641;mufa=0.644;pufa=0.87;na=55.1
 bT207162	Саите/поллак, жареный без жира (печь)	Saithe/pollack, fried without fat (oven)	134	26.6	3.05	0	100	fib=0;sug=0;sfa=0.818;mufa=0.82;pufa=1.11;na=63.9
 bT207172	Сайет/поллак, жареный на гриле	Saithe/pollack, grilled	127	24.9	3.02	0	100	fib=0;sug=0;sfa=0.81;mufa=0.812;pufa=1.1;na=68.3
 bT207182	Саите/поллак, жареный без жира (сковорода)	Saithe/pollack, fried without fat (pan)	116	22.9	2.69	0	100	fib=0;sug=0;sfa=0.721;mufa=0.724;pufa=0.979;na=55.1
 bT207200	Сайет/поллак, замороженный	Saithe/pollack, deep-frozen	80.9	17.8	1.1	0	100	fib=0;sug=0;sfa=0.179;mufa=0.203;pufa=0.268;na=68
-bT207232	Сайет/поллак, замороженный, браконьерский	Saithe/pollack, deep-frozen, poached	86.2	18.8	1.24	0	100	fib=0;sug=0;sfa=0.201;mufa=0.229;pufa=0.302;na=84
+bT207232	Сайда или поллак, припущенные после заморозки	Saithe/pollack, deep-frozen, poached	86.2	18.8	1.24	0	100	fib=0;sug=0;sfa=0.201;mufa=0.229;pufa=0.302;na=84	рыба отварная отварной варёный варёная припущенная припущенный
 bT207252	Саите/поллак, замороженный, тушеный	Saithe/pollack, deep-frozen, stewed	76.5	16.6	1.1	0	100	fib=0;sug=0;sfa=0.179;mufa=0.203;pufa=0.268;na=72
 bT207262	Саите/поллак, замороженный, жареный без жира (печь)	Saithe/pollack, deep-frozen, fried without fat (oven)	119	26.3	1.51	0	100	fib=0;sug=0;sfa=0.246;mufa=0.279;pufa=0.369;na=90
 bT207272	Саите/поллак, замороженный, на гриле	Saithe/pollack, deep-frozen, grilled	107	23.5	1.43	0	100	fib=0;sug=0;sfa=0.233;mufa=0.264;pufa=0.347;na=92
@@ -10933,21 +10933,21 @@ bT208100	Уайт-Рэйв	Whiting raw	85.4	18.4	1.31	0	100	fib=0;sug=0;sfa=0.23
 bT208152	Уайтинг тушеный	Whiting stewed	76.8	16.4	1.25	0	100	fib=0;sug=0;sfa=0.223;mufa=0.03;pufa=0.27;na=82
 bT208182	Жареная сковорода без жира (пан)	Whiting fried without fat (pan)	100	21.8	1.47	0	100	fib=0;sug=0;sfa=0.265;mufa=0.03;pufa=0.318;na=86
 bT209100	Хек сырой	Hake raw	86.2	17.2	1.93	0	100	fib=0;sug=0;sfa=0.338;mufa=0.427;pufa=0.49;na=101
-bT209132	Хек браконьерский	Hake poached	67.5	13.3	1.59	0	100	fib=0;sug=0;sfa=0.28;mufa=0.352;pufa=0.404;na=92
+bT209132	Хек припущенный	Hake poached	67.5	13.3	1.59	0	100	fib=0;sug=0;sfa=0.28;mufa=0.352;pufa=0.404;na=92	рыба отварная отварной варёный варёная припущенная припущенный
 bT209152	Хек тушеный	Hake stewed	78	15.4	1.84	0	100	fib=0;sug=0;sfa=0.322;mufa=0.407;pufa=0.467;na=102
 bT209182	Хек жареный без жира (сковорода)	Hake fried without fat (pan)	101	20.4	2.17	0	100	fib=0;sug=0;sfa=0.38;mufa=0.481;pufa=0.551;na=107
 bT209200	Хэйк замороженный	Hake deep-frozen	86.2	17.2	1.93	0	100	fib=0;sug=0;sfa=0.338;mufa=0.427;pufa=0.49;na=101
-bT209232	Хек замороженный, браконьерский	Hake deep-frozen, poached	92.2	18.2	2.17	0	100	fib=0;sug=0;sfa=0.382;mufa=0.481;pufa=0.552;na=125
+bT209232	Хек припущенный, из замороженного	Hake deep-frozen, poached	92.2	18.2	2.17	0	100	fib=0;sug=0;sfa=0.382;mufa=0.481;pufa=0.552;na=125	рыба отварная отварной варёный варёная припущенная припущенный
 bT209252	Хек замороженный, тушеный	Hake deep-frozen, stewed	78	15.4	1.84	0	100	fib=0;sug=0;sfa=0.322;mufa=0.407;pufa=0.467;na=102
 bT209282	Хек замороженный, жареный без жира (сковорода)	Hake deep-frozen, fried without fat (pan)	101	20.4	2.17	0	100	fib=0;sug=0;sfa=0.38;mufa=0.481;pufa=0.551;na=107
 bT213100	Аляскинский минтай сырой	Alaska pollock raw	56.6	12.3	0.82	0	100	fib=0;sug=0;sfa=0.148;mufa=0.09;pufa=0.26;na=109
-bT213132	Аляскинский минтай браконьер	Alaska pollock poached	57	12.3	0.87	0	100	fib=0;sug=0;sfa=0.158;mufa=0.097;pufa=0.28;na=128
+bT213132	Минтай тихоокеанский припущенный	Alaska pollock poached	57	12.3	0.87	0	100	fib=0;sug=0;sfa=0.158;mufa=0.097;pufa=0.28;na=128	рыба отварная отварной варёный варёная припущенная припущенный
 bT213152	Аляскинский минтай тушеный	Alaska pollock stewed	51	11	0.78	0	100	fib=0;sug=0;sfa=0.141;mufa=0.086;pufa=0.24;na=110
 bT213162	Аляскинский минтай жареный без жира (печь)	Alaska pollock fried without fat (oven)	77	16.9	1.05	0	100	fib=0;sug=0;sfa=0.188;mufa=0.115;pufa=0.33;na=134
 bT213172	Аляскинский минтай-гриль	Alaska pollock grilled	73	15.9	1.04	0	100	fib=0;sug=0;sfa=0.187;mufa=0.114;pufa=0.33;na=143
 bT213182	Аляскинский минтай жареный без жира (пан)	Alaska pollock fried without fat (pan)	66.7	14.6	0.92	0	100	fib=0;sug=0;sfa=0.167;mufa=0.101;pufa=0.29;na=116
 bT213200	Аляскинский минтай замороженный	Alaska pollock deep-frozen	71.9	16.4	0.7	0	100	fib=0;sug=0;sfa=0.127;mufa=0.077;pufa=0.223;na=68
-bT213232	Аляскинский минтай замороженный, браконьерский	Alaska pollock deep-frozen, poached	76.4	17.3	0.789	0	100	fib=0;sug=0;sfa=0.143;mufa=0.087;pufa=0.25;na=84
+bT213232	Минтай тихоокеанский припущенный, из замороженного	Alaska pollock deep-frozen, poached	76.4	17.3	0.789	0	100	fib=0;sug=0;sfa=0.143;mufa=0.087;pufa=0.25;na=84	рыба отварная отварной варёный варёная припущенная припущенный
 bT213252	Аляскинский минтай замороженный, тушеный	Alaska pollock deep-frozen, stewed	64.6	14.6	0.667	0	100	fib=0;sug=0;sfa=0.121;mufa=0.074;pufa=0.213;na=69
 bT213262	Аляскинский минтай замороженный, жареный без жира (печь)	Alaska pollock deep-frozen, fried without fat (oven)	106	24.3	0.962	0	100	fib=0;sug=0;sfa=0.175;mufa=0.107;pufa=0.307;na=90
 bT213272	Минтай Аляски замороженный, жареный	Alaska pollock deep-frozen, grilled	95	21.7	0.908	0	100	fib=0;sug=0;sfa=0.164;mufa=0.1;pufa=0.29;na=92
@@ -10960,24 +10960,24 @@ bT302200	Турбо глубокой заморозки	Turbot deep-frozen	82.4	
 bT302252	Турбот замороженный, тушеный	Turbot deep-frozen, stewed	74.5	14.9	1.65	0	100	fib=0;sug=0;sfa=0.289;mufa=0.261;pufa=0.506;na=115
 bT302282	Турбот замороженный, жареный без жира (сковорода)	Turbot deep-frozen, fried without fat (pan)	96.8	19.8	1.95	0	100	fib=0;sug=0;sfa=0.341;mufa=0.308;pufa=0.596;na=121
 bT305100	Сырая каша	Plaice raw	76	17.2	0.8	0	100	fib=0;sug=0;sfa=0.14;mufa=0.13;pufa=0.2;na=61.2
-bT305132	Браконьерская экспедиция	Plaice poached	66.3	15	0.7	0	100	fib=0;sug=0;sfa=0.13;mufa=0.13;pufa=0.2;na=62.6
+bT305132	Камбала морская припущенная	Plaice poached	66.3	15	0.7	0	100	fib=0;sug=0;sfa=0.13;mufa=0.13;pufa=0.2;na=62.6	рыба отварная отварной варёный варёная припущенная припущенный
 bT305152	Плэйс тушеный	Plaice stewed	68.8	15.4	0.8	0	100	fib=0;sug=0;sfa=0.14;mufa=0.13;pufa=0.2;na=61.9
 bT305162	Жареная без жира (печь)	Plaice fried without fat (oven)	104	23.7	1	0	100	fib=0;sug=0;sfa=0.18;mufa=0.17;pufa=0.3;na=75.4
 bT305172	Плэйс гриль	Plaice grilled	105	23.7	1.1	0	100	fib=0;sug=0;sfa=0.19;mufa=0.17;pufa=0.3;na=86.2
 bT305182	Жареная без жира сковорода (pan)	Plaice fried without fat (pan)	89.7	20.4	0.9	0	100	fib=0;sug=0;sfa=0.15;mufa=0.14;pufa=0.2;na=65
 bT305200	Плэйс замороженный	Plaice deep-frozen	76.4	16.4	1.2	0	100	fib=0;sug=0;sfa=0.2;mufa=0.221;pufa=0.255;na=147
-bT305232	Замороженное место, браконьерство	Plaice deep-frozen, poached	62.9	13.4	1.04	0	100	fib=0;sug=0;sfa=0.173;mufa=0.192;pufa=0.221;na=141
+bT305232	Камбала морская припущенная, из замороженной	Plaice deep-frozen, poached	62.9	13.4	1.04	0	100	fib=0;sug=0;sfa=0.173;mufa=0.192;pufa=0.221;na=141	рыба отварная отварной варёный варёная припущенная припущенный
 bT305252	Место замороженное, тушеное	Plaice deep-frozen, stewed	68.9	14.6	1.14	0	100	fib=0;sug=0;sfa=0.19;mufa=0.21;pufa=0.242;na=149
 bT305262	Пластик замороженный, жареный без жира (печь)	Plaice deep-frozen, fried without fat (oven)	112	24.3	1.65	0	100	fib=0;sug=0;sfa=0.275;mufa=0.304;pufa=0.35;na=195
 bT305272	Место замороженное, жареное	Plaice deep-frozen, grilled	111	24	1.72	0	100	fib=0;sug=0;sfa=0.286;mufa=0.316;pufa=0.365;na=219
 bT305282	Пластик замороженный, жареный без жира (сковорода)	Plaice deep-frozen, fried without fat (pan)	81.9	17.7	1.23	0	100	fib=0;sug=0;sfa=0.204;mufa=0.226;pufa=0.26;na=142
-bT306100	Палтус/белый палтус, сырой	Halibut/white halibut, raw	133	20.1	5.83	0	100	fib=0;sug=0;sfa=1.24;mufa=5.7;pufa=0.798;na=67
-bT306132	Палтус/белый палтус, браконьерский	Halibut/white halibut, poached	136	20.1	6.22	0	100	fib=0;sug=0;sfa=1.32;mufa=6.08;pufa=0.85;na=79
-bT306152	Палтус/белый палтус, тушеный	Halibut/white halibut, stewed	122	17.9	5.55	0	100	fib=0;sug=0;sfa=1.18;mufa=5.43;pufa=0.76;na=68
-bT306182	Палтус/белый палтус, жареный без жира (сковорода)	Halibut/white halibut, fried without fat (pan)	155	23.9	6.56	0	100	fib=0;sug=0;sfa=1.4;mufa=6.42;pufa=0.898;na=71
-bT306200	Палтус/белый палтус, замороженный	Halibut/white halibut, deep-frozen	133	20.1	5.83	0	100	fib=0;sug=0;sfa=1.24;mufa=5.7;pufa=0.798;na=67
-bT306252	Палтус/белый палтус, замороженный, тушеный	Halibut/white halibut, deep-frozen, stewed	119	17.5	5.42	0	100	fib=0;sug=0;sfa=1.15;mufa=5.3;pufa=0.741;na=66
-bT306282	Палтус/белый палтус, замороженный, жареный без жира (пан)	Halibut/white halibut, deep-frozen, fried without fat (pan)	155	23.9	6.56	0	100	fib=0;sug=0;sfa=1.4;mufa=6.42;pufa=0.898;na=71
+bT306100	Палтус/белый палтус, сырой	Halibut/white halibut, raw	133	20.1	5.83	0	100	fib=0;sug=0;na=67
+bT306132	Палтус белокорый припущенный	Halibut/white halibut, poached	136	20.1	6.22	0	100	fib=0;sug=0;na=79	рыба отварная отварной варёный варёная припущенная припущенный
+bT306152	Палтус/белый палтус, тушеный	Halibut/white halibut, stewed	122	17.9	5.55	0	100	fib=0;sug=0;na=68
+bT306182	Палтус/белый палтус, жареный без жира (сковорода)	Halibut/white halibut, fried without fat (pan)	155	23.9	6.56	0	100	fib=0;sug=0;na=71
+bT306200	Палтус/белый палтус, замороженный	Halibut/white halibut, deep-frozen	133	20.1	5.83	0	100	fib=0;sug=0;na=67
+bT306252	Палтус/белый палтус, замороженный, тушеный	Halibut/white halibut, deep-frozen, stewed	119	17.5	5.42	0	100	fib=0;sug=0;na=66
+bT306282	Палтус/белый палтус, замороженный, жареный без жира (пан)	Halibut/white halibut, deep-frozen, fried without fat (pan)	155	23.9	6.56	0	100	fib=0;sug=0;na=71
 bT307100	Гренландский палтус сырой	Greenland halibut raw	161	13.2	12	0	100	fib=0;sug=0;sfa=2.15;mufa=7.14;pufa=1.28;na=86
 bT307152	Гренландский палтус тушеный	Greenland halibut stewed	147	11.5	11.2	0	100	fib=0;sug=0;sfa=2;mufa=6.64;pufa=1.19;na=85
 bT307182	Гренландский палтус жареный без жира (пан)	Greenland halibut fried without fat (pan)	173	14.8	12.7	0	100	fib=0;sug=0;sfa=2.27;mufa=7.56;pufa=1.35;na=86
@@ -11023,7 +11023,7 @@ bT410062	Лосось жареный без жира (печь)	Salmon fried wit
 bT410072	Лосось на гриле	Salmon grilled	206	22.9	12.6	0	100	fib=0;sug=0;sfa=2.71;mufa=4.01;pufa=3.91;na=37.5
 bT410082	Лосось жареный без жира (сковорода)	Salmon fried without fat (pan)	208	23.6	12.6	0	100	fib=0;sug=0;sfa=2.7;mufa=4;pufa=3.9;na=33.9
 bT410100	Лосось сырой	Salmon raw	180	19.9	11.2	0	100	sug=0;sfa=2.4;mufa=3.55;pufa=3.46;na=31.9
-bT410132	Лосось браконьерский	Salmon poached	187	19.9	11.9	0	100	fib=0;sug=0;sfa=2.56;mufa=3.79;pufa=3.69;na=37.4
+bT410132	Лосось припущенный	Salmon poached	187	19.9	11.9	0	100	fib=0;sug=0;sfa=2.56;mufa=3.79;pufa=3.69;na=37.4	рыба отварная отварной варёный варёная припущенная припущенный
 bT410200	Лосось замороженный	Salmon deep-frozen	180	19.9	11.2	0	100	fib=0;sug=0;sfa=2.4;mufa=3.55;pufa=3.46;na=31.9
 bT410252	Лосось замороженный, тушеный	Salmon deep-frozen, stewed	163	17.4	10.4	0	100	fib=0;sug=0;sfa=2.23;mufa=3.31;pufa=3.22;na=31.5
 bT410262	Лосось замороженный, жареный без жира (печь)	Salmon deep-frozen, fried without fat (oven)	198	22.8	11.9	0	100	fib=0;sug=0;sfa=2.54;mufa=3.77;pufa=3.67;na=32.7
@@ -11032,7 +11032,7 @@ bT410282	Лосось замороженный, жареный без жира (
 bT410600	Лосось копченый	Salmon smoked	170	21.2	9.2	0.16	100	fib=0;sug=0.16;sfa=1.73;mufa=4;pufa=2.6;na=1170
 bT410702	Лосось в масле, консервированный, без жидкости	Salmon in oil, canned, drained	203	18.9	14.2	0	100	fib=0;sug=0;sfa=2.1;mufa=8.6;pufa=2.3;na=437
 bT410902	Лосось консервированный, без жидкости	Salmon canned, drained	165	21.1	8.93	0	100	fib=0;sug=0;sfa=2.01;mufa=2.98;pufa=2.91;na=540
-bT411222	Лосось глубокомороженый, браконьерский	Salmon deep-frozen, poached	187	19.9	11.9	0	100	fib=0;sug=0;sfa=2.56;mufa=3.79;pufa=3.69;na=37.4
+bT411222	Лосось припущенный, из замороженного	Salmon deep-frozen, poached	187	19.9	11.9	0	100	fib=0;sug=0;sfa=2.56;mufa=3.79;pufa=3.69;na=37.4	рыба отварная отварной варёный варёная припущенная припущенный
 bT411700	Лосось соленый	Salmon salted	207	22.1	13.1	0	100	fib=0;sug=0;sfa=2.81;mufa=4.17;pufa=4.06;na=1198
 bT411800	Лосось с насыпью (солено-сахарный)	Graved salmon (salt-sugar-cured)	152	19	7.74	1.49	100	fib=0;sug=1.49;sfa=1.45;mufa=3.32;pufa=2.19;na=1169
 bT412100	Розовый лосось сырой	Pink salmon raw	124	21	4.4	0	100	fib=0;sug=0;sfa=0.81;mufa=1.29;pufa=0.778;na=62
@@ -11058,12 +11058,12 @@ bT417282	Тихоокеанский лосось замороженный, жа�
 bT417400	Тихоокеанский лосось соленый	Pacific salmon salted	207	22.1	13.1	0	100	fib=0;sug=0;sfa=2.81;mufa=4.17;pufa=3.8;na=1218
 bT417600	Тихоокеанский лосось копченый	Pacific salmon smoked	120	21.5	3.78	0	100	fib=0;sug=0;sfa=0.937;mufa=1.55;pufa=0.917;na=52
 bT417902	Тихоокеанский лосось консервированный, без жидкости	Pacific salmon canned, drained	145	15.5	9.22	0	100	fib=0;sug=0;sfa=1.98;mufa=2.92;pufa=2.67;na=287
-bT420132	Браконьерская форель	Trout poached	134	18	6.78	0	100	fib=0;sug=0;sfa=1.28;mufa=2.87;pufa=3.13;na=44
+bT420132	Форель припущенная	Trout poached	134	18	6.78	0	100	fib=0;sug=0;sfa=1.28;mufa=2.87;pufa=3.13;na=44	рыба отварная отварной варёный варёная припущенная припущенный
 bT420152	Форель тушеная	Trout stewed	144	19.2	7.27	0	100	fib=0;sug=0;sfa=1.37;mufa=3.07;pufa=3.35;na=46
 bT420162	Форель жареная без жира (печь)	Trout fried without fat (oven)	197	28	9.2	0	100	fib=0;sug=0;sfa=1.74;mufa=3.89;pufa=4.24;na=52
 bT420172	Форель на гриле	Trout grilled	195	27.1	9.39	0	100	fib=0;sug=0;sfa=1.78;mufa=3.97;pufa=4.33;na=58
 bT420182	Форель жареная без жира (сковорода)	Trout fried without fat (pan)	181	25.6	8.58	0	100	fib=0;sug=0;sfa=1.62;mufa=3.63;pufa=3.96;na=48
-bT420232	Форель замороженная, браконьерская	Trout deep-frozen, poached	110	16.6	4.71	0	100	fib=0;sug=0;sfa=0.788;mufa=0.91;pufa=1.2;na=108
+bT420232	Форель припущенная, из замороженной	Trout deep-frozen, poached	110	16.6	4.71	0	100	fib=0;sug=0;sfa=0.788;mufa=0.91;pufa=1.2;na=108	рыба отварная отварной варёный варёная припущенная припущенный
 bT420252	Форель замороженная, тушеная	Trout deep-frozen, stewed	118	17.8	5.05	0	100	fib=0;sug=0;sfa=0.844;mufa=0.975;pufa=1.28;na=111
 bT420262	Форель замороженная, жареная без жира (печь)	Trout deep-frozen, fried without fat (oven)	163	25.9	6.39	0	100	fib=0;sug=0;sfa=1.07;mufa=1.23;pufa=1.62;na=128
 bT420282	Форель замороженная, жареная без жира (сковорода)	Trout deep-frozen, fried without fat (pan)	150	23.6	5.96	0	100	fib=0;sug=0;sfa=0.994;mufa=1.15;pufa=1.51;na=117
@@ -11080,12 +11080,12 @@ bT424200	Морская форель замороженная	Sea trout deep-fro
 bT424252	Морская форель замороженная, тушеная	Sea trout deep-frozen, stewed	98.3	16.4	3.44	0	100	fib=0;sug=0;sfa=0.84;mufa=0.05;pufa=0.434;na=59
 bT424282	Морская форель замороженная, жареная без жира (сковорода)	Sea trout deep-frozen, fried without fat (pan)	126	21.8	4.06	0	100	fib=0;sug=0;sfa=0.99;mufa=0.06;pufa=0.514;na=62
 bT501100	Карп сырой	Carp raw	119	18	5.18	0	100	fib=0;sug=0;sfa=1.35;mufa=2.06;pufa=0.955;na=30
-bT501132	Карповые браконьеры	Carp poached	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=31
+bT501132	Карп припущенный	Carp poached	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=31	рыба отварная отварной варёный варёная припущенная припущенный
 bT501152	Карп тушеный	Carp stewed	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=30
 bT501162	Карп жареный без жира (печь)	Carp fried without fat (oven)	150	23.4	6.24	0	100	fib=0;sug=0;sfa=1.63;mufa=2.49;pufa=1.15;na=35
 bT501182	Карп жареный без жира (сковорода)	Carp fried without fat (pan)	138	21.4	5.83	0	100	fib=0;sug=0;sfa=1.52;mufa=2.32;pufa=1.07;na=32
 bT501200	Карп замороженный	Carp deep-frozen	119	18	5.18	0	100	fib=0;sug=0;sfa=1.35;mufa=2.06;pufa=0.955;na=30
-bT501232	Карп замороженный, браконьерский	Carp deep-frozen, poached	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=31
+bT501232	Карп припущенный, из замороженного	Carp deep-frozen, poached	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=31	рыба отварная отварной варёный варёная припущенная припущенный
 bT501252	Карп замороженный, тушеный	Carp deep-frozen, stewed	107	15.9	4.88	0	100	fib=0;sug=0;sfa=1.27;mufa=1.94;pufa=0.9;na=30
 bT501262	Карп замороженный, жареный без жира (печь)	Carp deep-frozen, fried without fat (oven)	150	23.4	6.24	0	100	fib=0;sug=0;sfa=1.63;mufa=2.49;pufa=1.15;na=35
 bT501282	Карп замороженный, жареный без жира (сковорода)	Carp deep-frozen, fried without fat (pan)	138	21.4	5.83	0	100	fib=0;sug=0;sfa=1.52;mufa=2.32;pufa=1.07;na=32
@@ -11124,7 +11124,7 @@ bT601152	Европейский окунь тушеный	European perch stewed	
 bT601162	Европейский окунь жареный без жира (печь)	European perch fried without fat (oven)	94.8	22.1	0.7	0	100	fib=0;sug=0;sfa=0.109;mufa=0.092;pufa=0.194;na=51
 bT601182	Европейский окунь жареный без жира (сковорода)	European perch fried without fat (pan)	93.7	21.9	0.7	0	100	fib=0;sug=0;sfa=0.11;mufa=0.093;pufa=0.195;na=50
 bT601200	Европейский окунь замороженный	European perch deep-frozen	79	18.4	0.6	0	100	fib=0;sug=0;sfa=0.098;mufa=0.083;pufa=0.174;na=47
-bT601232	Европейский окунь замороженный, браконьерский	European perch deep-frozen, poached	69.6	16.1	0.6	0	100	fib=0;sug=0;sfa=0.092;mufa=0.076;pufa=0.162;na=48
+bT601232	Окунь речной припущенный, из замороженного	European perch deep-frozen, poached	69.6	16.1	0.6	0	100	fib=0;sug=0;sfa=0.092;mufa=0.076;pufa=0.162;na=48	рыба отварная отварной варёный варёная припущенная припущенный
 bT601252	Европейский окунь замороженный, тушеный	European perch deep-frozen, stewed	70.4	16.2	0.6	0	100	fib=0;sug=0;sfa=0.093;mufa=0.077;pufa=0.163;na=47
 bT601272	Европейский окунь замороженный, на гриле	European perch deep-frozen, grilled	96.5	22.5	0.7	0	100	fib=0;sug=0;sfa=0.118;mufa=0.099;pufa=0.207;na=59
 bT601282	Окунь европейский замороженный, жареный без жира (сковорода)	European perch deep-frozen, fried without fat (pan)	93.7	21.9	0.7	0	100	fib=0;sug=0;sfa=0.11;mufa=0.093;pufa=0.195;na=50
@@ -12496,7 +12496,7 @@ bW154000	Колбасная фирма Schinkenmettwurst	Schinkenmettwurst sausa
 bW154500	Салями хорватского типа	Salami Croatian-type	269	25.1	18.6	0.18	100	fib=0.1;sug=0;sfa=6.94;mufa=7.15;pufa=2;na=1500
 bW155000	Колбасная фирма Aalrauchmettwurst	Aalrauchmettwurst sausage firm	358	22.6	29.6	0.21	100	fib=0.12;sug=0;sfa=11.3;mufa=13;pufa=3.27;na=1500
 bW156000	Колбасная фирма Landmettwurst	Landmettwurst sausage firm	265	25.3	18.2	0	100	fib=0;sug=0;sfa=6.62;mufa=6.88;pufa=2.1;na=1500
-bW161000	Плоцвурстская колбаса	Plockwurst sausage	319	20.5	26.3	0	100	fib=0.12;sug=0;sfa=14.6;mufa=16.7;pufa=3.98;na=1400
+bW161000	Плоцвурстская колбаса	Plockwurst sausage	319	20.5	26.3	0	100	fib=0.12;sug=0;na=1400
 bW162000	Колбаса Plockwurst простая	Plockwurst sausage simple	520	18.9	49.2	0.15	100	fib=0.09;sug=0;sfa=19.9;mufa=17.6;pufa=5.09;na=1400
 bW163100	Schinkenplockwurst колбаса высушенная на воздухе	Schinkenplockwurst sausage air dried	243	25.6	15.5	0.18	100	fib=0.1;sug=0;sfa=5.82;mufa=5.63;pufa=1.75;na=1500
 bW164000	Ветчина болонская сырая	Ham bologna raw	386	21.8	33.1	0.18	100	fib=0.1;sug=0;sfa=12.5;mufa=14.5;pufa=3.85;na=1400
@@ -12521,17 +12521,17 @@ bW203000	Ягдвурст колбаса обезжиренная	Jagdwurst saus
 bW205000	Мелкая ошпаренная колбаса обезжиренная	Small scalded sausage reduced-fat	116	15.4	5.9	0.13	100	fib=0.08;sug=0;sfa=2.24;mufa=2.02;pufa=0.67;na=900
 bW206000	Мортаделла обезжиренная	Mortadella reduced-fat	122	13.4	7.47	0.17	100	fib=0.17;sug=0.05;sfa=2.66;mufa=2.73;pufa=0.86;na=900
 bW207000	Птицеводство с личинками свиней	Poultry bockwurst with pork	137	12.7	9.6	0	100	fib=0.06;sug=0;sfa=3.1;mufa=3.64;pufa=1.31;na=800
-bW207032	Мясо птицы, свинина, браконьерство	Poultry bockwurst with pork, poached	126	12.2	8.6	0	100	fib=0.06;sug=0;sfa=2.8;mufa=3.28;pufa=1.18;na=700
+bW207032	Боквурст из птицы со свининой, отварной	Poultry bockwurst with pork, poached	126	12.2	8.6	0	100	fib=0.06;sug=0;sfa=2.8;mufa=3.28;pufa=1.18;na=700	колбаски сосиски варёные варёная отварная
 bW211100	Боквурст	Bockwurst	273	13.1	24.5	0	100	fib=0.06;sug=0;sfa=8.97;mufa=11.3;pufa=2.84;na=900
-bW211132	Браконьерство в Боквурсте	Bockwurst poached	249	12.6	22.1	0	100	fib=0.06;sug=0;sfa=8.07;mufa=10.2;pufa=2.56;na=800
+bW211132	Боквурст отварной	Bockwurst poached	249	12.6	22.1	0	100	fib=0.06;sug=0;sfa=8.07;mufa=10.2;pufa=2.56;na=800	колбаски сосиски варёные варёная отварная
 bW211200	Венская колбаса	Vienna sausage	289	12.9	26.1	0	100	fib=0;sug=0;sfa=9.22;mufa=10.7;pufa=2.83;na=816
 bW211300	Венская колбаса с сыром	Vienna sausage with cheese	247	12.9	21.7	0.06	100	fib=0.04;sug=0;sfa=9.15;mufa=7.38;pufa=2.14;na=800
-bW211332	Венская колбаса с сыром, браконьерская	Vienna sausage with cheese, poached	228	12.5	19.7	0.06	100	fib=0.04;sug=0;sfa=8.31;mufa=6.72;pufa=1.94;na=700
+bW211332	Сосиска венская с сыром, отварная	Vienna sausage with cheese, poached	228	12.5	19.7	0.06	100	fib=0.04;sug=0;sfa=8.31;mufa=6.72;pufa=1.94;na=700	колбаски сосиски варёные варёная отварная
 bW211400	Бернер мелкая колбаса (с беконом и сыром)	Berner small sausage (with bacon and cheese)	259	13.6	22.6	0.15	100	fib=0.03;sug=0.098;sfa=9.2;mufa=7.93;pufa=2.21;na=1000
 bW211472	Бернер мелкая колбаса (с беконом и сыром) на гриле	Berner small sausage (with bacon and cheese) grilled	296	15.7	25.8	0.17	100	fib=0.03;sug=0.114;sfa=10.5;mufa=9.05;pufa=2.5;na=1000
 bW211482	Бернер мелкая колбаса (с беконом и сыром) жареная без жира (сковорода)	Berner small sausage (with bacon and cheese) fried without fat (pan)	260	14	22.6	0.15	100	fib=0.03;sug=0.103;sfa=9.2;mufa=7.93;pufa=2.21;na=900
 bW212000	Птица Венская колбаса	Poultry Vienna sausage	231	13.6	19	1.01	100	fib=0;sug=1.01;sfa=5.09;mufa=7.24;pufa=4.17;na=885
-bW212032	Птица Венская колбаса браконьерская	Poultry Vienna sausage poached	214	13.2	17.2	0.97	100	fib=0;sug=0.97;sfa=4.63;mufa=6.58;pufa=3.79;na=760;alc=0.02
+bW212032	Сосиска венская из птицы, отварная	Poultry Vienna sausage poached	214	13.2	17.2	0.97	100	fib=0;sug=0.97;sfa=4.63;mufa=6.58;pufa=3.79;na=760;alc=0.02	колбаски сосиски варёные варёная отварная
 bW213000	Франкфуртская колбаса мелкая	Frankfurt sausage small	270	12.4	24.4	0.08	100	fib=0.05;sug=0;sfa=4.92;mufa=5.24;pufa=1.69;na=800
 bW214000	Гурманская колбаса мелкая	Gourmet sausage small	163	12.5	12.5	0.08	100	fib=0.05;sug=0;sfa=4.55;mufa=4.53;pufa=1.48;na=900
 bW215000	Колбаса Knackwurst/Servela, маленькая	Knackwurst/Servela sausage, small	260	12	23.5	0.08	100	fib=0.04;sug=0;sfa=6.6;mufa=7.71;pufa=2.39;na=800
@@ -12553,7 +12553,7 @@ bW222100	Братвурст среднегрубый фарш	Bratwurst medium-c
 bW222172	Братвурст средне-грубо фаршированный, гриль	Bratwurst medium-coarsely minced, grilled	325	17.1	28.5	0.09	100	fib=0.06;sug=0;sfa=7.22;mufa=6.51;pufa=2.26;na=748
 bW222182	Братвурст средне-грубо фаршированный, жареный без жира (сковорода)	Bratwurst medium-coarsely minced, fried without fat (pan)	349	18.6	30.4	0.1	100	fib=0.06;sug=0;sfa=7.71;mufa=6.94;pufa=2.42;na=871
 bW222600	Ростбратвурстская колбаса	Rostbratwurst sausage	178	15.9	12.7	0.08	100	fib=0.04;sug=0;sfa=4.68;mufa=4.56;pufa=1.46;na=759
-bW222632	Ростбратвурст колбасный браконьерский	Rostbratwurst sausage poached	159	14.8	11.1	0.07	100	fib=0.04;sug=0;sfa=4.09;mufa=3.98;pufa=1.28;na=627
+bW222632	Колбаска ростбратвурст, отварная	Rostbratwurst sausage poached	159	14.8	11.1	0.07	100	fib=0.04;sug=0;sfa=4.09;mufa=3.98;pufa=1.28;na=627	колбаски сосиски варёные варёная отварная
 bW222672	Ростбратвурстская колбаса на гриле	Rostbratwurst sausage grilled	201	18.1	14.3	0.09	100	fib=0.05;sug=0;sfa=5.28;mufa=5.13;pufa=1.64;na=742
 bW222682	Ростбратвурстская колбаса жареная без жира (сковорода)	Rostbratwurst sausage fried without fat (pan)	216	19.7	15.2	0.1	100	fib=0.05;sug=0;sfa=5.63;mufa=5.48;pufa=1.75;na=865
 bW222700	Говяжья каша	Beef-Bratwurst	213	10.9	18.8	0	100	fib=0;sug=0;sfa=8.11;mufa=9.27;pufa=0.595;na=763
@@ -12563,7 +12563,7 @@ bW223100	Домашняя птица	Poultry bratwurst	184	10.9	15.5	0.08	100	fi
 bW223172	Домашняя птица на гриле	Poultry bratwurst grilled	215	12.8	18.1	0.1	100	fib=0.05;sug=0;sfa=5.1;mufa=7.15;pufa=4.91;na=766
 bW223182	Мясо птицы жарится без жира (сковорода)	Poultry bratwurst fried without fat (pan)	220	13.3	18.4	0.1	100	fib=0.05;sug=0;sfa=5.2;mufa=7.28;pufa=5;na=852
 bW224000	Баварская белая колбаса	Bavarian white sausage	292	11.7	27.2	0.08	100	fib=0.08;sug=0;sfa=6.29;mufa=7.09;pufa=1.87;na=834
-bW224032	Баварская белая колбаса браконьерская	Bavarian white sausage poached	258	10.9	23.8	0.07	100	fib=0.08;sug=0;sfa=5.5;mufa=6.19;pufa=1.64;na=688
+bW224032	Белая баварская колбаска, отварная	Bavarian white sausage poached	258	10.9	23.8	0.07	100	fib=0.08;sug=0;sfa=5.5;mufa=6.19;pufa=1.64;na=688	колбаски сосиски варёные варёная отварная
 bW224082	Баварская белая колбаса жареная без жира (пан)	Bavarian white sausage fried without fat (pan)	297	12.2	27.5	0.09	100	fib=0.09;sug=0;sfa=6.35;mufa=7.16;pufa=1.89;na=799
 bW225000	Стоквурстская колбаса	Stockwurst sausage	195	11	16.8	0.02	100	fib=0.07;sug=0.02;sfa=6.94;mufa=6.59;pufa=1.61;na=800
 bW226000	Колбаса Wollwurst (без оболочки)	Wollwurst sausage (without casing)	196	11	16.9	0.08	100	fib=0.05;sug=0;sfa=5.96;mufa=6.11;pufa=1.98;na=928
@@ -12799,7 +12799,7 @@ bW875100	Франкфуртская говяжья колбаса/красная
 bW880100	Печеночная колбаса высокого качества, консервированная	Liver sausage high quality, canned	357	12.3	33.1	2.05	100	fib=0;sug=1.92;sfa=12.1;mufa=13.2;pufa=3.55;na=750
 bW880200	Печеночная колбаса из телятины	Veal liver sausage canned	351	13.6	32	1.93	100	fib=0;sug=1.92;sfa=12.6;mufa=13.8;pufa=4.19;na=784
 bW880300	Трюфель печеночный консервированный	Truffle liver sausage canned	268	13.7	23.2	0.6	100	fib=0.6;sug=0.2;sfa=10;mufa=6.74;pufa=2.45;na=700
-bW880400	Домашняя печеночная колбаса консервированная	Homemade liver sausage canned	288	12.7	26.1	0.49	100	fib=0.1;sug=0.12;sfa=13.1;mufa=11.1;pufa=3.78;na=789
+bW880400	Домашняя печеночная колбаса консервированная	Homemade liver sausage canned	288	12.7	26.1	0.49	100	fib=0.1;sug=0.12;na=789
 bW881300	Домашняя кровяная колбаса консервированная	Homemade blood sausage canned	322	15.4	28.8	0.36	100	fib=0.1;sug=0.23;sfa=10.8;mufa=12.4;pufa=3.42;na=800
 bW881400	Колбаса с консервированным языком	Sausage with diced tongue canned	261	15.9	21.7	0.41	100	fib=0.1;sug=0.34;sfa=8;mufa=9.05;pufa=2.55;na=600
 bW881500	Тюрингская кровяная колбаса консервированная	Thuringian blood sausage canned	191	20.6	11.9	0.37	100	fib=0.1;sug=0.13;sfa=4.57;mufa=4.09;pufa=1.6;na=700
@@ -13912,7 +13912,7 @@ bX952133	Каша подслащенная, с маслом и яйцом	Porrid
 bX961462	Пельмени из шпината	Spinach dumplings	148	6.6	7.78	12.3	100	fib=1;sug=2.01;sfa=4.59;mufa=1.84;pufa=0.4;na=329
 bX962162	Пельмени с маслом	Butter dumplings	309	9.18	17.6	27.2	100	fib=2.14;sug=0.35;sfa=9.9;mufa=4.3;pufa=0.98;na=217
 bX980112	Белые хлебные пельмени	White bread dumplings	179	7.49	6.64	21.7	100	fib=1.5;sug=2.52;sfa=1.47;mufa=2.97;pufa=1.46;na=469
-bX981162	Белый хлеб пельменный ролл браконьерский	White bread dumpling roll poached	170	8.23	5.05	22.3	100	fib=1.5;sug=2.47;sfa=1.42;mufa=1.98;pufa=0.99;na=445
+bX981162	Кнедлик из белого хлеба, отварной рулет	White bread dumpling roll poached	170	8.23	5.05	22.3	100	fib=1.5;sug=2.47;sfa=1.42;mufa=1.98;pufa=0.99;na=445	клёцки кнедлики отварные
 bX981252	Тирольские пельмени из бекона	Tyrolean bacon dumplings	201	7.6	9	21.5	100	fib=1.8;sug=2.92;sfa=4.34;mufa=2.53;pufa=0.635;na=500
 bX981452	Пельмени с ветчиной	Ham dumplings	181	9.77	6.49	19.9	100	fib=1.4;sug=2.4;sfa=1.49;mufa=2.92;pufa=1.39;na=539
 bX981662	Богемские клёцки	Bohemian dumplings	229	8.19	9.03	27.6	100	fib=2;sug=1.94;sfa=1.52;mufa=4.38;pufa=2.15;na=498
@@ -14313,7 +14313,7 @@ bY616233	Сардины в белом вине, запеченные	Sardines in
 bY616433	Сардины с семенами фенхеля, запеченные	Sardines with fennel seeds, baked	139	14.1	7.98	2.1	100	fib=1;sug=2.1;sfa=1.45;mufa=2.21;pufa=1.67;na=208
 bY621712	Треска тушеная на азиатских овощах	Cod stewed on Asian vegetables	80.5	11.3	2.7	1.4	100	fib=2.6;sug=1;sfa=0.28;mufa=1.29;pufa=0.88;na=278;alc=0.01
 bY621922	Жареная треска, с тушеными сладкими перцами и помидорами	Cod fried, with stewed sweet peppers and tomatoes	66.4	7.9	1.6	4.2	100	fib=1.3;sug=3.2;sfa=0.18;mufa=0.72;pufa=0.5;na=252
-bY622112	Треска браконьерская (без соуса)	Cod poached (without sauce)	67.3	14.7	0.8	0.159	100	fib=0.065;sug=0.159;sfa=0.176;mufa=0.183;pufa=0.366;na=105
+bY622112	Треска припущенная, без соуса	Cod poached (without sauce)	67.3	14.7	0.8	0.159	100	fib=0.065;sug=0.159;sfa=0.176;mufa=0.183;pufa=0.366;na=105	рыба отварная отварной варёный варёная припущенная припущенный
 bY622232	Филе трески панированное, жареное	Cod fillet breaded, fried	180	17.5	8.9	6.61	100	fib=0.59;sug=0.72;sfa=1.07;mufa=4.54;pufa=2.41;na=246;alc=0.001
 bY622633	Филе трески в белом винном соусе из белого основного соуса со сливками	Cod fillet in white wine sauce from white basic sauce with cream	109	11.3	6	1.6	100	fib=0.31;sug=0.7;sfa=2.4;mufa=1.99;pufa=0.79;na=214;alc=0.23
 bY622733	Филе трески, наполненное белым основным соусом со сливками, запеченное	Cod fillet filled, with white basic sauce with cream, baked	163	15.8	9.9	2.2	100	fib=0.3;sug=0.8;sfa=4.3;mufa=2.65;pufa=1.1;na=400
@@ -14327,8 +14327,8 @@ bY623612	Филе сайте тушеное (с жиром и солью)	Saithe
 bY623723	Саите руладе с начинкой из бекона запеченной, с соусом	Saithe roulade with bacon filling baked, with sauce	171	16.2	10.8	1.6	100	fib=0.5;sug=1.6;sfa=3.73;mufa=4.05;pufa=1.74;na=313
 bY623823	Филе саите, приготовленное на пару, с травяным соусом из белого основного соуса	Saithe fillet steamed, with herb sauce from white basic sauce	95.5	8.45	5.8	2.05	100	fib=0.2;sug=0.78;sfa=2.5;mufa=1.79;pufa=0.81;na=211
 bY623912	Саитское филе мучное, жареное	Saithe fillet floured, fried	120	19.8	3.2	2.63	100	fib=0.19;sug=0.118;sfa=0.65;mufa=0.91;pufa=1;na=193
-bY624112	Хек филе браконьерский (без соуса)	Hake fillet poached (without sauce)	64.7	12.4	1.5	0.112	100	fib=0.009;sug=0.112;sfa=0.266;mufa=0.329;pufa=0.391;na=120
-bY625112	Филе пикши браконьерской (без соуса)	Haddock fillet poached (without sauce)	71.1	15.9	0.6	0.145	100	fib=0.011;sug=0.145;sfa=0.107;mufa=0.077;pufa=0.232;na=119
+bY624112	Филе хека припущенное, без соуса	Hake fillet poached (without sauce)	64.7	12.4	1.5	0.112	100	fib=0.009;sug=0.112;sfa=0.266;mufa=0.329;pufa=0.391;na=120	рыба отварная отварной варёный варёная припущенная припущенный
+bY625112	Филе пикши припущенное, без соуса	Haddock fillet poached (without sauce)	71.1	15.9	0.6	0.145	100	fib=0.011;sug=0.145;sfa=0.107;mufa=0.077;pufa=0.232;na=119	рыба отварная отварной варёный варёная припущенная припущенный
 bY626132	Линг панированный, жареный	Ling breaded, fried	168	17.1	8	6.09	100	fib=0.54;sug=0.65;sfa=0.97;mufa=4.14;pufa=2.02;na=254;alc=0.001
 bY627112	Суши с лососем	Sushi with salmon	126	7.3	3.19	16.4	100	fib=0.8;sug=0.38;sfa=0.66;mufa=1.02;pufa=0.99;na=60;alc=0.001
 bY631122	Филе плаценты мучное, жареное	Plaice fillet floured, fried	94	16.6	1.5	2.73	100	fib=0.32;sug=0.367;sfa=0.18;mufa=0.42;pufa=0.4;na=190;alc=0.001
@@ -14344,32 +14344,32 @@ bY634732	Подошвенное филе на гриле	Sole fillet grilled	124
 bY635132	Камбала хлебная, жареная	Flounder breaded, fried	173	15.2	9.4	6.09	100	fib=0.54;sug=0.65;sfa=1.28;mufa=4.68;pufa=2.37;na=294;alc=0.001
 bY635412	Камбала мучная, жареная	Flounder floured, fried	105	14.5	2.8	4.08	100	fib=0.45;sug=0.591;sfa=0.5;mufa=0.98;pufa=0.67;na=206;alc=0.001
 bY637132	Палтус панированный, жареный	Halibut breaded, fried	207	17.9	12	6.08	100	fib=0.54;sug=0.65;sfa=1.81;mufa=8.38;pufa=2.54;na=219;alc=0.001
-bY637332	Филе палтуса на гриле	Halibut fillet grilled	240	23.7	15.8	0.187	100	fib=0.015;sug=0.187;sfa=2.08;mufa=11.8;pufa=3.4;na=89
-bY637422	Филе палтуса браконьерского (без соуса)	Halibut fillet poached (without sauce)	136	20.1	6.21	0	100	fib=0;sug=0;sfa=1.32;mufa=6.08;pufa=0.85;na=131
+bY637332	Филе палтуса на гриле	Halibut fillet grilled	240	23.7	15.8	0.187	100	fib=0.015;sug=0.187;na=89
+bY637422	Филе палтуса припущенное, без соуса	Halibut fillet poached (without sauce)	136	20.1	6.21	0	100	fib=0;sug=0;na=131	рыба отварная отварной варёный варёная припущенная припущенный
 bY637513	Палтус жареный в американском стиле	Halibut fried American style	169	16.9	9.6	2.92	100	fib=0.91;sug=1.8;sfa=2.9;mufa=5.96;pufa=1.39;na=579;alc=0.02
-bY637812	Палтус мучный, жареный	Halibut floured, fried	149	19.3	6.4	2.73	100	fib=0.32;sug=0.367;sfa=1.16;mufa=5.38;pufa=0.91;na=195;alc=0.001
+bY637812	Палтус мучный, жареный	Halibut floured, fried	149	19.3	6.4	2.73	100	fib=0.32;sug=0.367;na=195;alc=0.001
 bY638132	Турбот панированный, жареный	Turbot breaded, fried	169	15.3	8.9	6.08	100	fib=0.54;sug=0.65;sfa=1.09;mufa=4.24;pufa=2.34;na=256;alc=0.001
 bY638212	Турбо мучный, жареный	Turbot floured, fried	105	17.4	2.5	2.88	100	fib=0.24;sug=0.115;sfa=0.33;mufa=0.57;pufa=0.68;na=238
-bY638332	Филе тюрбо браконьерское (без соуса)	Turbot fillet poached (without sauce)	67.2	13.5	1.49	0	100	fib=0;sug=0;sfa=0.261;mufa=0.236;pufa=0.457;na=150
+bY638332	Филе тюрбо припущенное, без соуса	Turbot fillet poached (without sauce)	67.2	13.5	1.49	0	100	fib=0;sug=0;sfa=0.261;mufa=0.236;pufa=0.457;na=150	рыба отварная отварной варёный варёная припущенная припущенный
 bY639132	Ведьма камбала хлебная, жареная	Witch breaded, fried	173	15.6	9	6.61	100	fib=0.59;sug=0.72;sfa=1.04;mufa=4.53;pufa=2.32;na=282;alc=0.001
 bY639212	Ведьма камбала мучнистая, жареная	Witch floured, fried	102	17.6	1.9	3.14	100	fib=0.26;sug=0.127;sfa=0.19;mufa=0.55;pufa=0.49;na=266
 bY640112	Лосось тушеный на овощах	Salmon stewed on vegetables	136	11.6	8.6	1.9	100	fib=1.6;sug=1.9;sfa=1.5;mufa=3.31;pufa=2.58;na=150
 bY640312	Лососевые стейки жареные	Salmon steaks fried	224	23.4	14.5	0	100	fib=0;sug=0;sfa=2.71;mufa=4.28;pufa=4;na=243
 bY640413	Лосось жареный, в белом базовом соусе со сливками	Salmon fried, in white basic sauce with cream	193	13.5	14.7	1.63	100	fib=0.07;sug=0.74;sfa=5.2;mufa=4.04;pufa=2.38;na=276
 bY640432	Лосось, приготовленный на пару с йогуртом-розмарином	Salmon steamed with yogurt-rosemary dip	125	10.6	8.1	1.7	100	fib=0.009;sug=1.7;sfa=2.7;mufa=2.4;pufa=1.79;na=130
-bY642112	Форель браконьерская в наличии с уксусом	Trout poached in stock with vinegar	121	15.7	5.9	0.21	100	fib=0.114;sug=0.207;sfa=1.13;mufa=2.5;pufa=2.75;na=77;alc=0.003
+bY642112	Форель, припущенная в бульоне с уксусом	Trout poached in stock with vinegar	121	15.7	5.9	0.21	100	fib=0.114;sug=0.207;sfa=1.13;mufa=2.5;pufa=2.75;na=77;alc=0.003	рыба отварная отварной варёный варёная припущенная припущенный
 bY642232	Форель панированная, жареная	Trout breaded, fried	235	19.9	14	6.38	100	fib=0.57;sug=0.69;sfa=2.04;mufa=6.78;pufa=4.82;na=210;alc=0.001
 bY642332	Жареное филе форели	Trout fillet fried	183	23.6	9.4	0.156	100	fib=0.012;sug=0.156;sfa=1.53;mufa=3.66;pufa=3.81;na=176
 bY642412	Форель мучная, жареная	Trout floured, fried	174	21.3	8.3	2.64	100	fib=0.36;sug=0.329;sfa=1.36;mufa=3.23;pufa=3.38;na=176;alc=0.001
-bY644112	Белокрылка браконьерская (без соуса)	Whitefish poached (without sauce)	85.6	14.9	2.5	0.142	100	fib=0.011;sug=0.142;sfa=0.539;mufa=1.11;pufa=0.778;na=156
+bY644112	Сиг припущенный, без соуса	Whitefish poached (without sauce)	85.6	14.9	2.5	0.142	100	fib=0.011;sug=0.142;sfa=0.539;mufa=1.11;pufa=0.778;na=156	рыба отварная отварной варёный варёная припущенная припущенный
 bY646132	Филе белой рыбы, запеченное в миндальной корке	Whitefish fillet baked in almond crust	225	27.1	12.1	0.63	100	fib=1.7;sug=0.59;sfa=1.43;mufa=6.69;pufa=2.9;na=328
 bY650232	Карп панированный, жареный во фритюре	Carp breaded, deep-fried	243	18	12.3	14.3	100	fib=1.16;sug=0.9;sfa=1.95;mufa=5.98;pufa=2.86;na=249;alc=0.001
-bY650313	Карп, браконьерство в корнеплодах	Carp poached in root vegetable stock	75.5	9.82	2.87	1.8	100	fib=1.5;sug=1.8;sfa=0.739;mufa=1.1;pufa=0.561;na=58
-bY650412	Карп браконьерский в запасе с уксусом	Carp poached in stock with vinegar	96.2	13.7	4.2	0.206	100	fib=0.111;sug=0.203;sfa=1.11;mufa=1.67;pufa=0.798;na=66;alc=0.003
-bY650513	Карп браконьерский польский стиль	Carp poached Polish style	105	10	5.2	4	100	fib=0.3;sug=0.7;sfa=1.1;mufa=2.4;pufa=1.11;na=172;alc=0.123
+bY650313	Карп, припущенный в отваре из корнеплодов	Carp poached in root vegetable stock	75.5	9.82	2.87	1.8	100	fib=1.5;sug=1.8;sfa=0.739;mufa=1.1;pufa=0.561;na=58	рыба отварная отварной варёный варёная припущенная припущенный
+bY650412	Карп, припущенный в бульоне с уксусом	Carp poached in stock with vinegar	96.2	13.7	4.2	0.206	100	fib=0.111;sug=0.203;sfa=1.11;mufa=1.67;pufa=0.798;na=66;alc=0.003	рыба отварная отварной варёный варёная припущенная припущенный
+bY650513	Карп припущенный по-польски	Carp poached Polish style	105	10	5.2	4	100	fib=0.3;sug=0.7;sfa=1.1;mufa=2.4;pufa=1.11;na=172;alc=0.123	рыба отварная отварной варёный варёная припущенная припущенный
 bY650732	Карп маринованный, жареный	Carp marinated, grilled	147	18.7	5.6	4.75	100	fib=0.1;sug=4.66;sfa=1.4;mufa=2.28;pufa=1.08;na=376;alc=0.06
 bY650812	Карп в жареном тесте (с пивом) во фритюре	Carp in frying batter (with beer) deep-fried	244	16.1	13.6	13.5	100	fib=0.99;sug=0.125;sfa=1.97;mufa=6.84;pufa=3.27;na=168;alc=0.168
-bY652112	Линька браконьерская в корнеплодном запасе	Tench poached in root vegetable stock	53.8	9.67	0.531	1.8	100	fib=1.5;sug=1.8;sfa=0.136;mufa=0.181;pufa=0.134;na=60
+bY652112	Линь, припущенный в отваре из корнеплодов	Tench poached in root vegetable stock	53.8	9.67	0.531	1.8	100	fib=1.5;sug=1.8;sfa=0.136;mufa=0.181;pufa=0.134;na=60	рыба отварная отварной варёный варёная припущенная припущенный
 bY652232	Линь панированный, во фритюре	Tench breaded, deep-fried	208	17.4	8.7	14	100	fib=1.16;sug=0.94;sfa=1.04;mufa=4.51;pufa=2.19;na=232;alc=0.002
 bY652313	Линь тушеный, с горчичным соусом из белого основного соуса	Tench stewed, with mustard sauce from white basic sauce	82	11.3	3.1	1.86	100	fib=0.2;sug=0.75;sfa=1.7;mufa=0.83;pufa=0.21;na=259
 bY660213	Филе красной рыбы тушеное, в травяном соусе из белого основного соуса	Redfish fillet stewed, in herb sauce from white basic sauce	96.4	9.8	5.5	1.68	100	fib=0.1;sug=0.47;sfa=2.4;mufa=1.56;pufa=0.6;na=259
@@ -14378,15 +14378,15 @@ bY660422	Красная рыба в панировке, жареная	Redfish b
 bY660912	Филе красной рыбы тушеное (с жиром и солью)	Redfish fillet stewed (with fat and salt)	113	13	6.5	0.3	100	fib=0.1;sug=0.3;sfa=0.8;mufa=3;pufa=1.68;na=262
 bY661012	Окунь мучный, жареный	Perch floured, fried	96.6	17.6	1.3	2.83	100	fib=0.38;sug=0.439;sfa=0.14;mufa=0.39;pufa=0.35;na=137;alc=0.001
 bY661313	Красная рыба в польском стиле	Redfish poached Polish style	96.9	9.2	4.6	4.1	100	fib=0.3;sug=0.7;sfa=0.8;mufa=2.1;pufa=1.1;na=209;alc=0.13
-bY662032	Рыба-меч браконьер (без соуса)	Swordfish poached (without sauce)	90.1	15.9	2.7	0.161	100	fib=0.012;sug=0.161;sfa=0.518;mufa=0.582;pufa=0.917;na=133
+bY662032	Рыба-меч припущенная, без соуса	Swordfish poached (without sauce)	90.1	15.9	2.7	0.161	100	fib=0.012;sug=0.161;sfa=0.518;mufa=0.582;pufa=0.917;na=133	рыба отварная отварной варёный варёная припущенная припущенный
 bY662132	Рыба-меч рулет жареный	Swordfish roulades fried	173	22.8	8.49	1	100	fib=0.32;sug=0.07;sfa=3.55;mufa=1.95;pufa=1.16;na=356
 bY662233	Рыба-меч тушеная (с жиром и солью)	Swordfish stewed (with fat and salt)	119	16	5.9	0.28	100	fib=0;sug=0.28;sfa=0.8;mufa=2.5;pufa=1.76;na=267
 bY662433	Рыба-меч жареная, с тушеными сладкими перцами, помидорами и огурцами	Swordfish fried, with stewed sweet-peppers, tomatoes and cucumbers	86.3	10.3	3.6	2.3	100	fib=0.9;sug=2.3;sfa=0.5;mufa=1.3;pufa=0.99;na=380;alc=0.01
 bY663132	Филе щуки панированное, жареное	Pike-perch fillet breaded, fried	185	19.3	8.7	6.61	100	fib=0.59;sug=0.72;sfa=1.03;mufa=4.5;pufa=2.25;na=200;alc=0.001
 bY663232	Филе щуки мучное, жареное	Pike-perch fillet floured, fried	107	18.9	1.3	4.02	100	fib=0.41;sug=0.363;sfa=0.18;mufa=0.45;pufa=0.36;na=154;alc=0.001
-bY670042	Угорь в красном вине маринованный, браконьерский	Eel in red wine marinated, poached	219	9	19.5	0.52	100	fib=0.1;sug=0.51;sfa=5.5;mufa=7.7;pufa=3.48;na=95;alc=0.76
-bY670113	Угорь браконьерский, в травяном соусе	Eel poached, in herb sauce	208	9.3	18	1.97	100	fib=0.2;sug=0.73;sfa=5.8;mufa=6.66;pufa=2.83;na=168
-bY670533	Угорь браконьерский, в томатном соусе (из консервированных томатов), тертый	Eel poached, in tomate sauce (of canned tomatoes), gratinated	196	7.4	17.1	2.4	100	fib=0.7;sug=2.4;sfa=3.3;mufa=7.88;pufa=3.72;na=210
+bY670042	Угорь в маринаде из красного вина, припущенный	Eel in red wine marinated, poached	219	9	19.5	0.52	100	fib=0.1;sug=0.51;sfa=5.5;mufa=7.7;pufa=3.48;na=95;alc=0.76	рыба отварная отварной варёный варёная припущенная припущенный
+bY670113	Угорь припущенный с соусом из трав	Eel poached, in herb sauce	208	9.3	18	1.97	100	fib=0.2;sug=0.73;sfa=5.8;mufa=6.66;pufa=2.83;na=168	рыба отварная отварной варёный варёная припущенная припущенный
+bY670533	Угорь припущенный, запечённый под соусом из консервированных томатов	Eel poached, in tomate sauce (of canned tomatoes), gratinated	196	7.4	17.1	2.4	100	fib=0.7;sug=2.4;sfa=3.3;mufa=7.88;pufa=3.72;na=210	рыба отварная отварной варёный варёная припущенная припущенный
 bY670632	Угорь с беконом запеченный	Eel with bacon baked	361	17.9	31.9	0.18	100	fib=0.01;sug=0.17;sfa=7.54;mufa=11.5;pufa=5.15;na=300
 bY672232	Щука панированная, жареная	Pike breaded, fried	184	18	9.1	6.61	100	fib=0.59;sug=0.72;sfa=1.09;mufa=4.56;pufa=2.44;na=246;alc=0.001
 bY672413	Щука тушеная, с белым винным соусом из белого основного соуса и сметаны	Pike stewed, with white wine sauce from white basic sauce and sour cream	110	11.3	6.1	1.9	100	fib=0.5;sug=0.9;sfa=1.1;mufa=2.7;pufa=1.39;na=180;alc=0.08
@@ -14441,7 +14441,7 @@ bY6A2010	Лосось в слоеной выпечке, с вареной спа
 bY6A2020	Лосось жареный в белом базовом соусе со сливками и ризи-писи	Salmon fried in white basic sauce with cream and risi-pisi	156	9.2	8.8	9.4	100	fib=1.2;sug=1.4;sfa=3;mufa=2.5;pufa=1.53;na=164
 bY6A2030	Запеканка из лосося и шпината	Salmon-spinach casserole	175	14.2	12.4	1.2	100	fib=0.5;sug=0.8;sfa=5.3;mufa=3.47;pufa=1.94;na=138
 bY6A3000	Запеканка из красной рыбы с картофелем и шпинатом	Redfish casserole with potatoes and spinach	159	8.8	10.7	6.3	100	fib=1;sug=1;sfa=4.11;mufa=3.84;pufa=1.38;na=198
-bY6A3010	Филе красной рыбы браконьерское (без соуса)	Redfish fillet poached (without sauce)	89.6	14.5	3.51	0	100	fib=0;sug=0;sfa=0.72;mufa=1.3;pufa=0.835;na=119
+bY6A3010	Филе морского окуня припущенное, без соуса	Redfish fillet poached (without sauce)	89.6	14.5	3.51	0	100	fib=0;sug=0;sfa=0.72;mufa=1.3;pufa=0.835;na=119	рыба отварная отварной варёный варёная припущенная припущенный
 bY6A4000	Раки приготовленные, в белом базовом соусе со сливками	Crayfish cooked, in white basic sauce with cream	121	6.6	9.4	2.4	100	fib=0.3;sug=1.4;sfa=4.3;mufa=2.86;pufa=0.71;na=250
 bY710142	Жареное яйцо	Fried egg	210	13.4	17.2	0.353	100	fib=0;sug=0.353;sfa=3.11;mufa=8.03;pufa=3.59;na=385
 bY710162	Жареное яйцо в сливочном масле	Fried egg in butter	204	13.2	16.6	0.398	100	fib=0;sug=0.398;sfa=7.27;mufa=5.08;pufa=1.59;na=377
@@ -14480,11 +14480,11 @@ bY740162	Яйца вареные	Eggs boiled	135	13.2	9	0.34	100	fib=0;sug=0.34;
 bY740342	Яйца вареные, соленые	Eggs boiled, salted	134	13.1	8.96	0.338	100	fib=0;sug=0.338;sfa=2.43;mufa=3.41;pufa=1.41;na=333
 bY740453	Яйца мягкие отварные, с горчичным соусом	Eggs soft boiled, with mustard sauce	103	6.73	7.3	2.29	100	fib=0.2;sug=0.97;sfa=2.9;mufa=2.35;pufa=0.78;na=260
 bY740540	Русские яйца	Russian eggs	225	12.6	19.1	0.37	100	fib=0.1;sug=0.36;sfa=2.7;mufa=9.5;pufa=4.3;na=851;alc=0.001
-bY740842	Яйца браконьерские	Eggs poached	136	13.3	9.09	0.343	100	fib=0;sug=0.343;sfa=2.46;mufa=3.46;pufa=1.43;na=550
+bY740842	Яйца пашот	Eggs poached	136	13.3	9.09	0.343	100	fib=0;sug=0.343;sfa=2.46;mufa=3.46;pufa=1.43;na=550	яйцо яйца пашот пашотное пашотные без скорлупы в воде
 bY741353	Яйцо фрикассе с грибным соусом из белого основного соуса	Egg fricassee with mushroom sauce from white basic sauce	107	9.9	6.7	1.57	100	fib=0.6;sug=0.72;sfa=2.5;mufa=2.26;pufa=0.8;na=300
 bY741952	Яичный заварной крем с травами, кубиками	Egg custard with herbs, diced	100	7.71	6.78	2.09	100	fib=0.052;sug=2.08;sfa=2.83;mufa=2.14;pufa=0.696;na=237
 bY742250	Яйца отварные, с соусом ремолад, разбавленные сметаной	Eggs boiled, with remoulade sauce, diluted with sour cream	196	9.7	16.8	1.2	100	fib=0.1;sug=1.2;sfa=3.1;mufa=8.1;pufa=3.57;na=310
-bY742350	Яйца браконьерские, с хреном-майонезом	Eggs poached, with horseradish-mayonnaise	273	10.2	25.2	1	100	fib=0.3;sug=0.81;sfa=3.26;mufa=13.1;pufa=6.05;na=509;alc=0.002
+bY742350	Яйца пашот с майонезом и хреном	Eggs poached, with horseradish-mayonnaise	273	10.2	25.2	1	100	fib=0.3;sug=0.81;sfa=3.26;mufa=13.1;pufa=6.05;na=509;alc=0.002	яйцо яйца пашот пашотное пашотные без скорлупы в воде
 bY743253	Яйца мягкие вареные, с беконным соусом из коричневого основного соуса	Eggs soft boiled, with bacon sauce from brown basic sauce	108	7.17	7.4	2.97	100	fib=0.3;sug=0.38;sfa=1.6;mufa=3.4;pufa=1.41;na=200
 bY744123	Яйцо фрикассе с цветной капустой и спаржей в белом базовом соусе, с ризотто	Egg fricassee with cauliflower and asparagus in white basic sauce, with risotto	89.4	4.96	4.4	7.2	100	fib=0.9;sug=1.22;sfa=1.5;mufa=1.58;pufa=0.66;na=183
 bY760142	Творожные (творог) пельмени (с сахаром и корицей)	Quark dumplings (with sugar and cinnamon)	182	9.6	6.4	20.7	100	fib=0.99;sug=7.68;sfa=3.68;mufa=1.59;pufa=0.48;na=107

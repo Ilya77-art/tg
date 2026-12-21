@@ -16,8 +16,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 25
-        versionName = "3.0"
+        versionCode = 26
+        versionName = "3.1"
 
     }
 
@@ -185,3 +185,45 @@ val checkNativeKeeps by tasks.registering {
 }
 
 tasks.matching { it.name == "minifyReleaseWithR8" }.configureEach { finalizedBy(checkNativeKeeps) }
+
+/** Проверяем исходные строки до упаковки. В боевом парсере битые строки могут пропускаться. */
+val checkFoodCatalog by tasks.registering {
+    val catalogs = listOf("foods.tsv", "fooddb.tsv").map { layout.projectDirectory.file("src/main/assets/$it") }
+    inputs.files(catalogs)
+    doLast {
+        val ids = mutableSetOf<String>()
+        val errors = mutableListOf<String>()
+        catalogs.forEachIndexed { index, asset ->
+            val file = asset.asFile
+            val start = 2 + index // В большой базе перед КБЖУ есть название на английском.
+            val initial = ids.size
+            file.forEachLine { row ->
+                if (row.isBlank() || row.startsWith("#")) return@forEachLine
+                val c = row.split('\t')
+                try {
+                    require(c.size >= start + 5 && c[0].isNotBlank() && ids.add(c[0])) { "Столбцы или повтор id" }
+                    require(c[1].isNotBlank() && !c[1].contains("браконьер", ignoreCase = true)) { "Проверьте перевод" }
+                    val values = c.subList(start, start + 5).map(String::toDouble)
+                    require(values.all { it.isFinite() && it >= 0 } && values.last() > 0) { "КБЖУ или масса порции" }
+                    require(values.subList(1, 4).all { it <= 100 }) { "БЖУ на 100 г" }
+                    val micros = mutableMapOf<String, Double>()
+                    c.getOrNull(8).orEmpty().split(';').filter(String::isNotBlank).forEach { field ->
+                        val key = field.substringBefore('=')
+                        val v = field.substringAfter('=', "").toDouble()
+                        require(key.isNotBlank() && v.isFinite() && v >= 0 && micros.put(key, v) == null) { "Нутриент $key" }
+                    }
+                    // На 100 г допускаем до 1 г расхождения из-за округления и разных источников.
+                    require((micros["sug"] ?: 0.0) <= values[3] + 1.000001) { "Сахаров больше, чем углеводов" }
+                    val acids = listOf("sfa", "mufa", "pufa").sumOf { micros[it] ?: 0.0 }
+                    require(acids <= values[2] + 1.000001) { "Сумма жирных кислот больше общего жира" }
+                } catch (e: IllegalArgumentException) {
+                    errors += "${file.name} ${c.first()}: ${e.message}"
+                }
+            }
+            check(ids.size > initial) { "Пустой справочник ${file.name}" }
+        }
+        if (errors.isNotEmpty()) throw GradleException(errors.joinToString("\n"))
+        logger.lifecycle("Проверено продуктов и блюд: ${ids.size}")
+    }
+}
+tasks.named("preBuild") { dependsOn(checkFoodCatalog) }

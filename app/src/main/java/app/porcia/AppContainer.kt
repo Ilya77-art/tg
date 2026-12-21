@@ -222,8 +222,6 @@ class PorciaApp : Application(), CameraXConfig.Provider {
             @Deprecated("Deprecated in Java")
             override fun onLowMemory() = container.foodRecognizer.trim()
         })
-        // Модель распознавания еды — один раз после установки, по Wi-Fi: к первому фото она уже будет.
-        FoodModelDownloads.autoStart(this, container.foodModel)
         // Виджет «Тарелка дня» меняется сразу, как только что-то записали.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch { runCatching { PlateWidget.follow(this@PorciaApp) } }
         // Итог дня в 21:00: если включён, убедиться, что следующий запланирован (после обновления, сбоя).

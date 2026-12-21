@@ -471,7 +471,7 @@ fun SearchScreen(
                                     listOfNotNull(
                                         "${fmtKcal(f.kcal100)} на 100 г",
                                         "порция ${fmtInt(f.portionGrams)} г".takeIf { f.portionGrams != 100.0 },
-                                        "витамины".takeIf { f.micros.contains("vc=") },
+                                        "есть данные о составе".takeIf { f.micros.isNotBlank() },
                                     ).joinToString(" · "),
                                 )
                             },

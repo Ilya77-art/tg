@@ -219,7 +219,7 @@ fun CompareScreen(vm: CompareViewModel, onBack: () -> Unit) {
             val b = vm.b
             if (a == null || b == null) {
                 NoteText(
-                    "Выберите второй продукт — сравним калории, белок, сахар, соль, оценку вредности и цену белка.",
+                    "Выберите второй продукт — сравним калории, белок, сахар, соль, оценку состава и цену белка.",
                     Modifier.padding(horizontal = 4.dp),
                 )
                 return@Column
@@ -243,7 +243,7 @@ fun CompareScreen(vm: CompareViewModel, onBack: () -> Unit) {
                     if (i < rows.size - 1) HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                 }
                 if (rows.none { it.metric == CompareMetric.HARM }) {
-                    NoteText("Вредность у своего рецепта не считаем: нет состава с упаковки.", Modifier.padding(top = 8.dp))
+                    NoteText("Для вашего рецепта доступно сравнение КБЖУ без оценки состава упаковки.", Modifier.padding(top = 8.dp))
                 }
             }
             PriceCard(vm, a, b)

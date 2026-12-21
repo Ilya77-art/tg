@@ -241,7 +241,7 @@ fun PlanSummary(plan: NutritionPlan) {
         }
         plan.weeksToGoal?.let { w ->
             KeyValueRow(
-                "Цель будет достигнута",
+                "Ориентировочная дата цели",
                 plan.goalDate?.let { fmtDate(it) } ?: "",
                 hint = "Примерно через $w ${plural(w, "неделю", "недели", "недель")}" +
                     (if (w > 8) " (≈ ${(w / 4.345).roundToInt()} мес.)" else ""),

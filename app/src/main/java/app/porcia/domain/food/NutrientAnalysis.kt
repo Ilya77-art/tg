@@ -12,6 +12,9 @@ data class NutrientLine(
     val value: Double,
     val coverage: Double,
     val status: NutrientStatus,
+    val knownEntries: Int = 0,
+    val totalEntries: Int = 0,
+    val weightedByCalories: Boolean = true,
 ) {
     val nutrient: Nutrient get() = norm.nutrient
 
@@ -61,21 +64,22 @@ object NutrientAnalysis {
             val n = norm.nutrient
             var sum = 0.0
             var known = 0.0
+            var count = 0
             for ((e, micros) in decoded) {
                 val v = micros[n] ?: continue
+                count++
                 sum += v
                 known += e.kcal.coerceAtLeast(0.0)
             }
-            val coverage = when {
-                totalKcal > 0 -> known / totalKcal
-                known > 0 || sum > 0 -> 1.0
-                else -> 0.0
-            }
+            // Нулевой кофе, вода и другие некалорийные записи тоже могут содержать нутриенты.
+            val byCalories = totalKcal > 0 && n.group != NutrientGroup.OTHER
+            val coverage = if (byCalories) known / totalKcal else count.toDouble() / entries.size
             val value = sum / days
-            // Кофеин и алкоголь есть только в напитках: «нет данных» у остальной еды — это и есть ноль.
-            val countsAsKnown = n.group == NutrientGroup.OTHER || coverage >= MIN_COVERAGE
-            val status = if (countsAsKnown) NutrientNorms.status(norm, value) else NutrientStatus.NONE
-            NutrientLine(norm, value, if (n.group == NutrientGroup.OTHER) 1.0 else coverage, status)
+            // Даже по неполным данным уже может быть виден выход за верхнюю границу.
+            val status = NutrientNorms.status(norm, value).takeIf {
+                count > 0 && (coverage >= MIN_COVERAGE || it == NutrientStatus.OVER || it == NutrientStatus.ABOVE_UPPER)
+            } ?: NutrientStatus.NONE
+            NutrientLine(norm, value, coverage, status, count, entries.size, byCalories)
         }
         return NutrientReport(days, totalKcal, coveredKcal, lines)
     }

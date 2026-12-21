@@ -786,16 +786,44 @@ fun ProductScreen(
                     val p = s.product
                     val recipe = remember(p.recipe) { Recipe.decode(p.recipe)?.takeUnless { it.isEmpty } }
                     SectionCard {
-                        val code = p.barcode
-                        // Пришли из строки поиска — картинка и название перелетают оттуда сюда.
-                        val photo = if (share != null) Modifier.sheetShared("photo-$share") else Modifier
-                        if (code != null) ProductPhoto(code, photo) else DishPhoto(p, photo)
                         Text(
                             p.name,
                             style = MaterialTheme.typography.titleLarge,
                             modifier = if (share != null) Modifier.sheetShared("name-$share", text = true) else Modifier,
                         )
                         p.brand?.let { NoteText(it) }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Ваша порция", style = MaterialTheme.typography.labelLarge)
+                        GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0)
+                        val g = parseNumber(vm.grams) ?: 0.0
+                        val f = g / 100.0
+                        Spacer(Modifier.height(8.dp))
+                        Text(fmtKcal(p.kcal100 * f), style = MaterialTheme.typography.headlineMedium)
+                        MacroLegendInline(p.protein100 * f, p.fat100 * f, p.carbs100 * f)
+                        Spacer(Modifier.height(12.dp))
+                        if (recipe != null) {
+                            PortionChips(recipe, vm.grams) { vm.grams = it }
+                        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val presets = listOfNotNull(p.servingGrams) + listOf(50.0, 100.0, 150.0, 200.0)
+                            presets.distinct().forEach { g ->
+                                val text = fmtInt(g).replace(" ", "")
+                                FilterChip(
+                                    selected = vm.grams == text,
+                                    onClick = { vm.grams = text },
+                                    label = { Text(if (g == p.servingGrams) "Порция $text г" else "$text г") },
+                                )
+                            }
+                        }
+                        if (recipe == null) HandChips(p, vm.handScale, vm.grams) { vm.grams = it }
+                        Text("Приём пищи", style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(6.dp))
+                        MealChoice(vm.meal, { vm.meal = it })
+                    }
+                    SectionCard {
+                        val code = p.barcode
+                        // Пришли из строки поиска — картинка и название перелетают оттуда сюда.
+                        val photo = if (share != null) Modifier.sheetShared("photo-$share") else Modifier
+                        if (code != null) ProductPhoto(code, photo) else DishPhoto(p, photo)
                         p.barcode?.let { NoteText("Штрихкод $it") }
                         Spacer(Modifier.height(12.dp))
                         Text("На 100 г", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -818,35 +846,9 @@ fun ProductScreen(
                     // Оценка вредности — для покупного; у домашнего блюда нет ни состава с упаковки, ни добавок.
                     if (recipe == null) {
                         when (val a = vm.analysis) {
-                            ProductAnalysis.Loading -> SkeletonCard(label = "Считаем вредность")
+                            ProductAnalysis.Loading -> SkeletonCard(label = "Оцениваем состав")
                             is ProductAnalysis.Ready -> HarmSummaryCard(a.harm)
                         }
-                    }
-                    SectionCard(title = "Сколько съели", icon = PlateIcons.Scale, hue = LocalHues.current.sage) {
-                        GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0)
-                        if (recipe != null) {
-                            PortionChips(recipe, vm.grams) { vm.grams = it }
-                        } else FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val presets = listOfNotNull(p.servingGrams) + listOf(50.0, 100.0, 150.0, 200.0)
-                            presets.distinct().forEach { g ->
-                                val text = fmtInt(g).replace(" ", "")
-                                FilterChip(
-                                    selected = vm.grams == text,
-                                    onClick = { vm.grams = text },
-                                    label = { Text(if (g == p.servingGrams) "Порция $text г" else "$text г") },
-                                )
-                            }
-                        }
-                        if (recipe == null) HandChips(p, vm.handScale, vm.grams) { vm.grams = it }
-                        val g = parseNumber(vm.grams) ?: 0.0
-                        val f = g / 100.0
-                        Spacer(Modifier.height(8.dp))
-                        Text(fmtKcal(p.kcal100 * f), style = MaterialTheme.typography.headlineMedium)
-                        MacroLegendInline(p.protein100 * f, p.fat100 * f, p.carbs100 * f)
-                        Spacer(Modifier.height(12.dp))
-                        Text("Приём пищи", style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.height(6.dp))
-                        MealChoice(vm.meal, { vm.meal = it })
                     }
                     if (recipe != null) RecipeIngredientsCard(recipe, onEdit = onEditRecipe?.let { { it(p.id) } })
                     (vm.analysis as? ProductAnalysis.Ready)?.takeIf { recipe == null && it.composition?.ingredients.isNullOrBlank() && !it.offline }?.let {
@@ -946,7 +948,7 @@ fun ProductScreen(
                         )
                     }
                     SectionCard(title = "Состав", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
-                        NoteText("Снимите состав на упаковке — прочитаем его, найдём добавки и аллергены, оценим обработку и вредность.")
+                        NoteText("Снимите состав на упаковке — прочитаем его, найдём добавки и аллергены, оценим степень обработки.")
                         Spacer(Modifier.height(12.dp))
                         IngredientsShot(
                             scan = vm.ingredientsScan,

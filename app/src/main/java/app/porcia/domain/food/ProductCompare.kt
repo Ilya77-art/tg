@@ -30,7 +30,7 @@ enum class CompareMetric(val title: String, val unit: String, val better: Better
     SUGARS("в т. ч. сахара", "г", Better.LESS),
     FIBER("Клетчатка", "г", Better.MORE),
     SALT("Соль", "г", Better.LESS),
-    HARM("Вредность", "из 100", Better.LESS, perGrams = false),
+    HARM("Балл за состав", "из 100", Better.LESS, perGrams = false),
 }
 
 /** Строка сравнения: значения двух сторон и кто выигрывает (0 — первая, 1 — вторая, null — ничья). */
@@ -92,7 +92,7 @@ object ProductCompare {
         rows[CompareMetric.HARM]?.let { r ->
             if (r.winner != null && abs(r.a - r.b) >= 10) {
                 val (w, l) = if (r.winner == 0) r.a to r.b else r.b to r.a
-                out += "${name(r.winner)} полезнее: вредность ${w.toInt()} против ${l.toInt()}."
+                out += "${name(r.winner)} имеет меньший балл за состав — ${w.toInt()} против ${l.toInt()}."
             }
         }
         rows[CompareMetric.PROTEIN]?.let { r ->

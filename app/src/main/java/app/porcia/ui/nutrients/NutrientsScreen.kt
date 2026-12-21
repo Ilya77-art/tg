@@ -184,29 +184,29 @@ fun NutrientsScreen(vm: NutrientsViewModel, onBack: () -> Unit) {
 @Composable
 private fun SummaryCard(r: NutrientReport) {
     SectionCard(title = "Главное", icon = PlateIcons.Leaf, hue = LocalHues.current.mint) {
-        val coverage = (r.coverage * 100).roundToInt()
-        CoverageNote(coverage)
+        val complete = r.lines.count { it.knownEntries == it.totalEntries }
+        NoteText("Для всех записей известны $complete из ${r.lines.size} показателей. Пропуски могут занижать суммы. Полнота данных не гарантирует точность.")
         val gaps = r.gaps.take(3)
         val excess = r.excess
         if (gaps.isEmpty() && excess.isEmpty()) {
             Text(
-                "По известным данным всё в норме.",
+                "Проверьте, по каким показателям достаточно данных для сравнения с вашими целями.",
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(top = 12.dp),
             )
         }
         if (excess.isNotEmpty()) {
-            Text("Больше нормы", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+            Text("Выше ориентира", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
             excess.forEach { l ->
                 Text(
-                    "${l.nutrient.title}: ${amount(l.value)} ${l.nutrient.unit} — ${limitText(l)}",
+                    "${l.nutrient.title}: ${amount(l.value)} ${l.nutrient.unit} — ${limitText(l)} · ${coverageText(l)}",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
         }
         if (gaps.isNotEmpty()) {
-            Text("Чего не хватает", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
+            Text("Ниже ориентира", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
             gaps.forEach { l ->
                 val hue = l.nutrient.group.hue
                 Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.Top) {
@@ -224,6 +224,7 @@ private fun SummaryCard(r: NutrientReport) {
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
                         Text(l.nutrient.title, style = MaterialTheme.typography.titleSmall)
+                        NoteText(coverageText(l))
                         NutrientNorms.sourcesOf[l.nutrient]?.let { NoteText("Где взять: $it") }
                     }
                 }
@@ -232,17 +233,17 @@ private fun SummaryCard(r: NutrientReport) {
     }
 }
 
-@Composable
-private fun CoverageNote(coverage: Int) {
-    NoteText(
-        when {
-            coverage >= 90 -> "Состав известен почти для всей еды — оценке можно доверять."
-            coverage >= 50 -> "Состав известен для $coverage% калорий: остальное — «только калории» или продукты без состава. " +
-                "Реальные цифры немного выше."
-            else -> "Состав известен только для $coverage% калорий — цифры заметно занижены. Больше данных у продуктов " +
-                "из справочника и блюд по фото."
-        },
-    )
+internal fun coverageText(line: NutrientLine): String {
+    if (line.knownEntries == 0) return "Нет данных в записях"
+    val level = when {
+        line.knownEntries == line.totalEntries -> "Все записи"
+        line.enoughData -> "Часть записей"
+        else -> "Мало данных"
+    }
+    val count = "${line.knownEntries} из ${line.totalEntries}"
+    if (!line.weightedByCalories) return "$level · $count"
+    val percent = (line.coverage * 100).roundToInt()
+    return "$level · $count · $percent% калорий"
 }
 
 @Composable
@@ -271,15 +272,14 @@ private fun NutrientRow(l: NutrientLine) {
             Text(l.nutrient.title, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(valueText(l), style = MaterialTheme.typography.titleSmall)
         }
-        if (l.norm.kind != NormKind.INFO && l.enoughData) {
+        if (l.norm.kind != NormKind.INFO && l.status != NutrientStatus.NONE) {
             Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Meter((l.fraction ?: 0.0).toFloat().coerceIn(0f, 1f), color, Modifier.weight(1f))
                 Spacer(Modifier.width(10.dp))
                 StatusLabel(l.status)
             }
-        } else if (!l.enoughData) {
-            NoteText("Мало данных: состав известен для ${(l.coverage * 100).roundToInt()}% калорий", Modifier.padding(top = 2.dp))
         }
+        NoteText(coverageText(l), Modifier.padding(top = 2.dp))
         AnimatedVisibility(open) {
             Column(Modifier.padding(top = 6.dp)) {
                 NoteText(l.norm.note)
@@ -330,6 +330,7 @@ private val NutrientGroup.icon: ImageVector
     }
 
 private fun valueText(l: NutrientLine): String {
+    if (l.knownEntries == 0) return "—"
     val v = "${amount(l.value)} ${l.nutrient.unit}"
     val a = l.norm.amount ?: return v
     return when (l.norm.kind) {

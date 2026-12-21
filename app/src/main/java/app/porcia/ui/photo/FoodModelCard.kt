@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import app.porcia.data.vision.FoodModelStore
 import app.porcia.data.vision.ModelState
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.SectionCard
@@ -29,7 +28,7 @@ import app.porcia.ui.theme.LocalHues
 import app.porcia.ui.theme.PorciaMotion
 import app.porcia.ui.theme.TabularNumbers
 
-private fun mb(bytes: Long) = (bytes / FoodModelStore.MB).toString()
+private fun mb(bytes: Long) = ((bytes + 500_000L) / 1_000_000L).toString()
 
 /**
  * Модель распознавания еды: скачать, ход загрузки, ожидание Wi-Fi. Когда модель готова — ничего
@@ -57,8 +56,8 @@ fun FoodModelCard(
                     if (state.bytes > 0) {
                         "Модель скачана на ${mb(state.bytes)} из $total МБ — продолжим с того же места."
                     } else {
-                        "Нужна модель распознавания: $total МБ, скачивается один раз и остаётся после обновлений. " +
-                            "Сами фото в интернет не уходят — их разбирает телефон."
+                        "Для первого распознавания нужно скачать $total МБ. После загрузки распознавание работает без интернета. " +
+                            "Фото остаются на телефоне."
                     },
                 )
                 Spacer(Modifier.height(12.dp))

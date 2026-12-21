@@ -1027,7 +1027,7 @@ fun DiaryScreen(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                SheetOption("Сфотографировать еду", "Блюдо узнаётся на телефоне, без интернета", PlateIcons.Camera) {
+                SheetOption("Сфотографировать еду", "Для первого распознавания нужна модель · 321 МБ", PlateIcons.Camera) {
                     sheetMeal = null
                     onAdd(AddMethod.PHOTO, day, meal)
                 }
@@ -1164,10 +1164,10 @@ private fun NutrientsTeaser(report: NutrientReport, modifier: Modifier = Modifie
                 val gaps = report.gaps.take(3).joinToString(", ") { it.nutrient.title.replaceFirstChar(Char::lowercase) }
                 val excess = report.excess.take(2).joinToString(", ") { it.nutrient.title.replaceFirstChar(Char::lowercase) }
                 val line = when {
-                    excess.isNotEmpty() -> "Больше нормы: $excess"
-                    gaps.isNotEmpty() -> "Добрать: $gaps"
-                    report.coverage < NutrientAnalysis.MIN_COVERAGE -> "Мало данных о составе — откройте, чтобы узнать подробнее"
-                    else -> "По известным данным всё в норме"
+                    excess.isNotEmpty() -> "Выше ориентира — $excess"
+                    gaps.isNotEmpty() -> "Ниже ориентира — $gaps"
+                    report.lines.none { it.enoughData } -> "Мало данных о составе — откройте, чтобы узнать подробнее"
+                    else -> "Полнота данных по каждому показателю"
                 }
                 Text(line, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 2.dp))
                 diaryNutrientsLine(report).takeIf { it.isNotEmpty() }?.let {

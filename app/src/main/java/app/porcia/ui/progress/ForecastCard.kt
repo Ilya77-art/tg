@@ -141,7 +141,7 @@ internal fun ForecastCard(
             projection.milestones.forEach { MilestoneRow(it) }
         }
 
-        Subtitle("Реальный расход")
+        Subtitle("Оценка расхода энергии")
         ExpenditureBlock(i, onCalibrate, onReset)
     }
 }
@@ -202,9 +202,9 @@ private fun ExpenditureBlock(i: Insights, onCalibrate: () -> Unit, onReset: () -
     val current = i.stored.tdeeCalibration
     if (e == null) {
         NoteText(
-            "Формулы ошибаются на 10–15% у конкретного человека. Когда наберётся 10+ дней записей еды за последние " +
-                "4 недели и 4+ взвешивания, приложение посчитает ваш настоящий расход. Первые 2 недели не учитываются: " +
-                "в начале уходит вода, и вес падает быстрее жира.",
+            "Для уточнения расчёта понадобятся записи о питании хотя бы за 10 дней за последние " +
+                "4 недели и не менее 4 взвешиваний. Первые 2 недели пропускаем, " +
+                "поскольку на вес могут влиять изменения количества воды в организме.",
         )
     } else {
         KeyValueRow(

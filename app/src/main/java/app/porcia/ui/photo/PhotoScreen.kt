@@ -216,13 +216,18 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
     var model by mutableStateOf<ModelState>(ModelState.Ready)
         private set
 
+    var modelChecked by mutableStateOf(false)
+        private set
+
     init {
-        // Модель большая: начинаем грузить её, пока человек наводит камеру.
-        container.foodRecognizer.warmUp()
         viewModelScope.launch {
             container.foodModelState.collect { m ->
                 val was = model
+                if (m is ModelState.Ready && (!modelChecked || was !is ModelState.Ready)) {
+                    container.foodRecognizer.warmUp()
+                }
                 model = m
+                modelChecked = true
                 // Модель докачалась, пока фото ждало: распознаём его сразу.
                 val waiting = state as? PhotoState.NeedsModel
                 if (m is ModelState.Ready && was !is ModelState.Ready && waiting != null) photo?.let { recognize(waiting.file, it) }
@@ -589,7 +594,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
+fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit, onManual: () -> Unit = onBack) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // null — поиск закрыт; иначе — с чего начать (ответ Gemini Nano, которого нет в справочнике).
@@ -602,8 +607,35 @@ fun PhotoScreen(vm: PhotoViewModel, onBack: () -> Unit, onDone: () -> Unit) {
     }
     val gallery = { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
 
-    // Сразу камера: снять можно в первую же секунду, галерея — у края.
+    // До запроса доступа к камере можно уйти в обычный поиск с тем же днём и приёмом пищи.
+    var continueToCamera by rememberSaveable { mutableStateOf(false) }
     if (vm.state == PhotoState.Pick) {
+        if (vm.mode == CameraMode.FOOD && !continueToCamera && (!vm.modelChecked || vm.model !is ModelState.Ready)) {
+            Scaffold(topBar = {
+                TopAppBar(
+                    title = { Text("Еда по фото") },
+                    navigationIcon = { SheetNavIcon(onBack) },
+                    windowInsets = sheetBarInsets(),
+                    colors = sheetBarColors(),
+                )
+            }) { padding ->
+                Column(Modifier.padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
+                    if (vm.modelChecked) {
+                        FoodModelCard(vm.model, onDownload = vm::downloadModel, onCancel = vm::cancelModel)
+                    } else {
+                        Text("Проверяем, загружена ли модель…")
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedButton(onClick = onManual, modifier = Modifier.fillMaxWidth()) {
+                        Text("Найти продукт вручную")
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = { continueToCamera = true }, modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Открыть камеру без ожидания") }
+                }
+            }
+            return
+        }
         CameraCapture(
             mode = vm.mode,
             onMode = { vm.mode = it },

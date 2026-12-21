@@ -122,12 +122,12 @@ private fun shareHue(share: Float): Hue = LocalHues.current.let {
 @Composable
 fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
     val hue = score.band.hue
-    SectionCard(modifier, title = "Вредность", icon = PlateIcons.Shield, hue = hue) {
+    SectionCard(modifier, title = "Оценка состава", icon = PlateIcons.Shield, hue = hue) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "Вредность ${score.value} из 100: ${score.band.title.lowercase()}. ${score.band.verdict}"
+                    contentDescription = "Оценка состава ${score.value} из 100: ${score.band.title.lowercase()}. ${score.band.verdict}"
                 },
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -144,6 +144,7 @@ fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(16.dp))
         HarmScale(score.value)
+        NoteText("Баллы за состав продукта не меняются при выборе порции.")
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             score.nutri?.let { n ->
@@ -262,8 +263,8 @@ private fun HarmScale(value: Int) {
             drawCircle(marker, radius = size.height / 2 - 2.dp.toPx(), center = Offset(x, size.height / 2))
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
-            Text("1 · полезно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-            Text("100 · вредно", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("1 · ниже", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text("100 · выше", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
@@ -380,7 +381,7 @@ fun CodePill(code: String, risk: AdditiveRisk, modifier: Modifier = Modifier) {
 private fun HowWeScore() {
     val body = MaterialTheme.typography.bodyMedium
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-        Text("Оценка складывается из четырёх частей — чем больше баллов, тем вреднее продукт.", style = body)
+        Text("Баллы складываются из четырёх частей. Чем выше число, тем больше факторов стоит учесть при выборе. Оценка относится к составу продукта и не зависит от размера порции.", style = body)
         Text(
             "• Пищевая ценность, до 55 — алгоритм Nutri-Score 2023: сахара, насыщенные жиры, соль и калорийность " +
                 "против белка, клетчатки, овощей, фруктов и орехов. У напитков, жиров и сыров — свои таблицы.",
@@ -427,7 +428,7 @@ fun CompositionCard(
         val text = composition?.ingredients
         if (text.isNullOrBlank()) {
             Text("Состава этого продукта нет в базе.", style = MaterialTheme.typography.bodyMedium)
-            NoteText("Перепишите его с упаковки — найдём добавки и уточним оценку вредности.")
+            NoteText("Перепишите его с упаковки — найдём добавки и уточним оценку состава.")
             Spacer(Modifier.height(8.dp))
             OutlinedButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) { Text("Добавить состав") }
         } else {
