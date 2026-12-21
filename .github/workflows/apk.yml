@@ -1,6 +1,6 @@
 # Сборка APK для проверки на телефоне: на каждый push в ветки claude/** и по кнопке.
 # Если в секретах репозитория есть DEBUG_KEYSTORE_B64 (base64 от ~/.android/debug.keystore),
-# APK подписывается им и встаёт поверх установленной версии. Без секрета ключ будет случайный.
+# APK подписывается им. У сборки для проверки отдельный идентификатор приложения.
 name: APK
 
 on:
@@ -46,13 +46,25 @@ jobs:
             echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
             echo "Подпись: ключ из секрета DEBUG_KEYSTORE_B64"
           else
-            echo "::warning::Секрета DEBUG_KEYSTORE_B64 нет — APK подписан случайным ключом и не встанет поверх установленной версии"
+            echo "::warning::Случайная подпись для отдельной тестовой версии. Основное приложение останется на телефоне"
           fi
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Проверка справочника и аналитики
-        run: ./gradlew :app:testDebugUnitTest --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
+      - name: Проверка справочника, аналитики и дневника
+        run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
+
+      - name: Результаты тестов
+        if: always()
+        run: |
+          python3 - <<'PYTEST'
+          import glob, xml.etree.ElementTree as ET
+          for report in sorted(glob.glob('app/build/test-results/testDebugUnitTest/TEST-*.xml')):
+              root = ET.parse(report).getroot()
+              print(root.get('name'), 'tests', root.get('tests'), 'failures', root.get('failures'))
+              for problem in root.iter('failure'):
+                  print((problem.text or '')[:1500])
+          PYTEST
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -63,20 +75,24 @@ jobs:
           retention-days: 14
 
       - name: Сборка
-        run: ./gradlew --no-daemon :app:assembleDebug
+        run: ./gradlew -PporciaPreview :app:assembleDebug
 
       - name: Сертификат
         run: |
           APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)
           echo "APK: $APK"
-          mkdir -p out && cp "$APK" out/porcia-debug.apk
+          mkdir -p out && cp "$APK" out/porcia-3.1-preview-arm64.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify --print-certs out/porcia-debug.apk | grep SHA-256
+          $BT/aapt dump badging out/porcia-3.1-preview-arm64.apk > out/badging.txt
+          grep "^package: name='app.porcia.preview'" out/badging.txt
+          grep "^application-label:'Порция 3.1'" out/badging.txt
+          sha256sum out/porcia-3.1-preview-arm64.apk
+          $BT/apksigner verify --print-certs out/porcia-3.1-preview-arm64.apk | grep SHA-256
 
       - uses: actions/upload-artifact@v4
         with:
           name: porcia-apk
-          path: out/porcia-debug.apk
+          path: out/porcia-3.1-preview-arm64.apk
           retention-days: 14
 
       # Черновик (draft) релиза не публикуется и не создаёт тег — это просто место, откуда APK
@@ -87,6 +103,6 @@ jobs:
         run: |
           TAG="apk-${GITHUB_REF_NAME//\//-}"
           gh release delete "$TAG" --yes 2>/dev/null || true
-          gh release create "$TAG" out/porcia-debug.apk --draft --target "$GITHUB_SHA" \
+          gh release create "$TAG" out/porcia-3.1-preview-arm64.apk --draft --target "$GITHUB_SHA" \
             --title "APK для проверки ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
             --notes "Сборка для проверки на телефоне. Не релиз."

@@ -247,7 +247,7 @@ class DiaryViewModel(
     val eveningSummary: StateFlow<Boolean> = container.profileStore.eveningSummary
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
 
-    /** В центре колец — съеденное вместо остатка; касание переключает, выбор запоминается. */
+    /** Касание сводки меняет остаток на съеденное. Выбор запоминается. */
     val heroEaten: StateFlow<Boolean> = container.profileStore.heroEaten
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 

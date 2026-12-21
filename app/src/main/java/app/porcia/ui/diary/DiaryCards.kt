@@ -34,7 +34,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -482,10 +481,9 @@ internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onM
             "Добавить снова", color = ink, fontFamily = Golos, fontSize = 20.sp,
             fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, bottom = 7.dp).semantics { heading() },
         )
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val width = ((maxWidth - 32.dp) / 3).coerceIn(84.dp, 152.dp)
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 10.dp)) {
+            val width = ((maxWidth - 12.dp) / 3).coerceIn(84.dp, 152.dp)
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

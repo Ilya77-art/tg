@@ -5,7 +5,7 @@ data class NutrientIntake(val epochDay: Long, val kcal: Double, val micros: Stri
 
 /**
  * Строка отчёта. [value] — в среднем за день с записями; [coverage] — доля калорий, для которых этот
- * нутриент известен: если она мала, сумма занижена, и оценку не ставим.
+ * нутриент известен. Для напитков без калорий и группы OTHER используем долю записей.
  */
 data class NutrientLine(
     val norm: NutrientNorm,
@@ -71,7 +71,7 @@ object NutrientAnalysis {
                 sum += v
                 known += e.kcal.coerceAtLeast(0.0)
             }
-            // Нулевой кофе, вода и другие некалорийные записи тоже могут содержать нутриенты.
+            // Даже напитки без калорий могут содержать кофеин и минералы.
             val byCalories = totalKcal > 0 && n.group != NutrientGroup.OTHER
             val coverage = if (byCalories) known / totalKcal else count.toDouble() / entries.size
             val value = sum / days

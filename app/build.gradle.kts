@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.roborazzi)
 }
 
+// Тестовый APK с собственной областью данных можно установить рядом с основной версией.
+val porciaPreview = providers.gradleProperty("porciaPreview").isPresent
 android {
     namespace = "app.porcia"
     compileSdk {
@@ -32,7 +34,14 @@ android {
         }
     }
 
+    if (porciaPreview) sourceSets.getByName("debug").res.srcDir("src/preview/res")
     buildTypes {
+        debug {
+            if (porciaPreview) {
+                applicationIdSuffix = ".preview"
+                versionNameSuffix = "-preview"
+            }
+        }
         release {
             // R8 убирает неиспользуемый код (в основном иконки Material): APK меньше в разы.
             // MediaPipe и protobuf ищут классы по именам — их правила в proguard-rules.pro.

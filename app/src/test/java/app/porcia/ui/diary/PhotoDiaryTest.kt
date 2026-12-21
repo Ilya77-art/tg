@@ -21,6 +21,11 @@ import app.porcia.ui.MainTopBar
 import app.porcia.ui.TopPill
 import app.porcia.ui.TopTab
 import app.porcia.ui.theme.PorciaTheme
+import app.porcia.data.vision.ModelState
+import app.porcia.ui.photo.PhotoScreen
+import app.porcia.ui.photo.PhotoViewModel
+import kotlinx.coroutines.flow.flowOf
+import org.robolectric.RuntimeEnvironment
 import java.io.File
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -33,7 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /** Реальные компоненты дневника с фиксированными записями для сравнения двух видов сводки. */
 @RunWith(RobolectricTestRunner::class)
-@Config(application = PorciaApp::class, sdk = [35], qualifiers = "w400dp-h870dp-xxhdpi")
+@Config(application = PorciaApp::class, sdk = [35], qualifiers = "w400dp-h792dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PhotoDiaryTest {
     @get:Rule val compose = createComposeRule()
@@ -87,6 +92,27 @@ class PhotoDiaryTest {
         capture("ring")
         compose.onNodeWithContentDescription("Осталось 660", substring = true).performClick()
         compose.onNodeWithContentDescription("Съедено", substring = true).assertExists()
+    }
+
+    @Test fun firstPhotoOffersManualSearchBeforeCameraAccess() {
+        val container = RuntimeEnvironment.getApplication().container
+        val initial = container.foodModelState
+        try {
+            container.foodModelState = flowOf(ModelState.Missing(0L, 320982376L))
+            val vm = PhotoViewModel(container, LocalDate.of(2026, 12, 22), Meal.LUNCH)
+            var manual = false
+            compose.setContent {
+                PorciaTheme(darkTheme = false) {
+                    PhotoScreen(vm, onBack = {}, onDone = {}, onManual = { manual = true })
+                }
+            }
+            compose.onNodeWithText("321 МБ", substring = true).assertIsDisplayed()
+            compose.onNodeWithText("Скачать по Wi-Fi").assertIsDisplayed()
+            compose.onNodeWithText("Найти продукт вручную").performClick()
+            compose.runOnIdle { assertEquals(true, manual) }
+        } finally {
+            container.foodModelState = initial
+        }
     }
 
     private fun capture(name: String) {
