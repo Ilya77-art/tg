@@ -1,6 +1,7 @@
 package app.porcia.ui.diary
 
 import app.porcia.ui.components.GramField
+import app.porcia.data.vision.ModelState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.mutableLongStateOf
@@ -250,6 +251,13 @@ class DiaryViewModel(
     val heroEaten: StateFlow<Boolean> = container.profileStore.heroEaten
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    val foodModelState = container.foodModelState
+
+    val ringSummary = container.profileStore.ringSummary
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun setRing(on: Boolean) = viewModelScope.launch { container.profileStore.setRingSummary(on) }
+
     fun toggleHero() = viewModelScope.launch { container.profileStore.setHeroEaten(!heroEaten.value) }
 
     private val lastTip = MutableStateFlow<ShownTip?>(null)
@@ -425,12 +433,12 @@ enum class AddMethod { PHOTO, BARCODE, MANUAL }
 
 /** Простые продукты для первых дней, пока своих частых блюд нет: id справочника и подпись кнопки. */
 private val STARTERS = listOf(
+    "apple" to "Яблоко",
+    "yogurt" to "Йогурт",
+    "coffee" to "Кофе",
     "tvorog" to "Творог",
     "chicken_breast" to "Куриная грудка",
-    "veg_salad" to "Салат",
     "boiled_egg" to "Яйцо",
-    "apple" to "Яблоко",
-    "buckwheat" to "Гречка",
 )
 
 /** Подпись кнопки: длинное название обрезается по слову. */
@@ -536,6 +544,7 @@ fun DiaryScreen(
     val day by vm.day.collectAsStateWithLifecycle()
     val tip by vm.tip.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
+    val ring by vm.ringSummary.collectAsStateWithLifecycle()
     val heroEaten by vm.heroEaten.collectAsStateWithLifecycle()
     val ideas by vm.ideas.collectAsStateWithLifecycle()
     val quick by vm.quick.collectAsStateWithLifecycle()
@@ -693,14 +702,8 @@ fun DiaryScreen(
     }
 
     val byMeal = ui.entries.groupBy { it.meal }
-    // Пустой приём показывается один: тот, что сейчас по времени (или обед в прошлом дне без записей),
-    // — с кнопкой «Добавить» и «как вчера».
-    val emptyMeal = when {
-        ui.day == today -> defaultMeal().takeIf { it !in byMeal }
-        byMeal.isEmpty() -> Meal.LUNCH
-        else -> null
-    }
-    val meals = Meal.entries.filter { it in byMeal || it == emptyMeal }
+    // Основные приёмы всегда на месте. Перекус появляется при добавлении записи.
+    val meals = Meal.entries.filter { it != Meal.SNACK || it in byMeal }
 
     // Только что записали (с камеры, из поиска, кнопкой) — список сам доезжает до карточки, куда
     // легла еда, если её не видно. Один раз на запись; старые записи при возврате не трогают.
@@ -722,8 +725,8 @@ fun DiaryScreen(
         val seen = info.visibleItemsInfo.firstOrNull { it.key == key }
         val bottom = info.viewportEndOffset - info.afterContentPadding
         if (seen != null && seen.offset >= 0 && seen.offset + seen.size <= bottom) return@LaunchedEffect
-        // Порядок строк списка: шапка дня, подсказка, итог дня (если есть), приёмы пищи.
-        val index = 2 + (if (ui.review != null) 1 else 0) + meals.indexOf(target.meal)
+        // Порядок строк списка: сводка, ночная подсказка (если есть), приёмы пищи.
+        val index = 1 + (if (afterMidnight) 1 else 0) + meals.indexOf(target.meal)
         if (!reduced) list.animateScrollToItem(index) else list.scrollToItem(index)
     }
 
@@ -753,7 +756,7 @@ fun DiaryScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 96.dp + navBottom)) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 138.dp + navBottom)) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).nestedScroll(pull.connection)) {
             LazyColumn(
@@ -762,7 +765,7 @@ fun DiaryScreen(
                     .graphicsLayer { if (!reduced) translationY = pull.visual },
                 state = list,
                 // Открыт прошлый день — снизу ещё и «К сегодня»: последняя карточка не прячется под ней.
-                contentPadding = PaddingValues(top = topSpace, bottom = 124.dp + navBottom + if (day != today) TodayPillHeight else 0.dp),
+                contentPadding = PaddingValues(top = topSpace, bottom = 154.dp + navBottom + if (day != today) TodayPillHeight else 0.dp),
                 // Список с весом: после взмаха проезжает меньше и раньше оседает.
                 flingBehavior = app.porcia.ui.theme.heavyFling(),
             ) {
@@ -772,7 +775,7 @@ fun DiaryScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .pointerInput(day) {
-                                    // Смахнуть дуги вбок — соседний день; за пальцем всё содержимое дня
+                                    // Смахнуть сводку вбок — соседний день; за пальцем всё содержимое дня
                                     // едет с сопротивлением, в «завтра» — упирается.
                                     val limit = 56.dp.toPx()
                                     val travel = 72.dp.toPx()
@@ -803,7 +806,7 @@ fun DiaryScreen(
                                     )
                                 }
                                 .graphicsLayer {
-                                    // Глубина: дуги уходят медленнее страницы, тают и чуть уменьшаются —
+                                    // Сводка уходит медленнее страницы, тает и чуть уменьшается —
                                     // карточки приёмов наезжают на них сверху.
                                     if (reduced || list.firstVisibleItemIndex != 0) return@graphicsLayer
                                     val off = list.firstVisibleItemScrollOffset.toFloat()
@@ -816,34 +819,8 @@ fun DiaryScreen(
                                 }
                                 .then(daySlide),
                         ) {
-                            DayArcs(ui, plan, eaten = heroEaten, onToggle = vm::toggleHero)
-                            ArcLegend(ui, plan, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 4.dp))
+                            DaySummary(ui, plan, eaten = heroEaten, ring = ring, onToggle = vm::toggleHero)
                         }
-                    }
-                }
-                item(key = "tip") {
-                    // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
-                    // раскрывается и схлопывается вместе с ней.
-                    var last by remember { mutableStateOf(tip) }
-                    if (tip != null) last = tip
-                    AnimatedVisibility(
-                        visible = tip != null,
-                        enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
-                            fadeIn(tween(PorciaMotion.MEDIUM)),
-                        exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
-                    ) {
-                        last?.let { t ->
-                            TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-                        }
-                    }
-                }
-                ui.review?.let { review ->
-                    item(key = "review") {
-                        DayReviewCard(
-                            review,
-                            onNotify = if (summaryOn) null else onEnableSummary,
-                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
-                        )
                     }
                 }
                 // Ночью над первым приёмом — почему запись уходит во вчерашний день.
@@ -859,11 +836,11 @@ fun DiaryScreen(
                 }
                 meals.forEachIndexed { i, meal ->
                     val entries = byMeal[meal]
-                    val top = if (i == 0) (if (afterMidnight) 8.dp else 16.dp) else 12.dp
+                    val top = if (i == 0) 7.dp else 6.dp
                     item(key = meal.name) {
                         val cardModifier = Modifier
                             .animateItem()
-                            .padding(start = 16.dp, end = 16.dp, top = top)
+                            .padding(start = 10.dp, end = 10.dp, top = top)
                             .then(daySlide)
                         if (entries != null) {
                             MealPhotoCard(
@@ -915,6 +892,31 @@ fun DiaryScreen(
                         )
                     }
                 }
+                item(key = "tip") {
+                    // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
+                    // раскрывается и схлопывается вместе с ней.
+                    var last by remember { mutableStateOf(tip) }
+                    if (tip != null) last = tip
+                    AnimatedVisibility(
+                        visible = tip != null,
+                        enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
+                            fadeIn(tween(PorciaMotion.MEDIUM)),
+                        exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
+                    ) {
+                        last?.let { t ->
+                            TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                        }
+                    }
+                }
+                ui.review?.let { review ->
+                    item(key = "review") {
+                        DayReviewCard(
+                            review,
+                            onNotify = if (summaryOn) null else onEnableSummary,
+                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
+                        )
+                    }
+                }
                 ideas?.takeIf { ui.day == today }?.let { ideasUi ->
                     item(key = "ideas") {
                         MealIdeasCard(
@@ -936,6 +938,25 @@ fun DiaryScreen(
                         NutrientsTeaser(report, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide)) { onNutrients(day) }
                     }
                 }
+                item(key = "summary-style") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("Кольцо калорий и полосы БЖУ", style = MaterialTheme.typography.titleSmall)
+                            Text("Меняет вид сводки вверху дневника", style = MaterialTheme.typography.bodySmall)
+                        }
+                        androidx.compose.material3.Switch(
+                            checked = ring,
+                            onCheckedChange = { enabled ->
+                                vm.setRing(enabled)
+                                scope.launch { if (reduced) list.scrollToItem(0) else list.animateScrollToItem(0) }
+                            },
+                            modifier = Modifier.semantics { contentDescription = "Кольцо калорий и полосы БЖУ" },
+                        )
+                    }
+                }
             }
             PullSearchCapsule(pull, top = topSpace, reduced = reduced, modifier = Modifier.align(Alignment.TopCenter))
             // Открыт прошлый день — над строкой поиска кнопка «К сегодня», как в календаре. Листают вниз —
@@ -948,7 +969,7 @@ fun DiaryScreen(
                     androidx.compose.animation.slideInVertically(PorciaMotion.spatial()) { it / 2 },
                 exit = fadeOut(tween(PorciaMotion.SHORT)) + scaleOut(tween(PorciaMotion.SHORT), targetScale = 0.9f) +
                     androidx.compose.animation.slideOutVertically(tween(PorciaMotion.SHORT)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 100.dp + navBottom),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 139.dp + navBottom),
             ) {
                 TodayPill(onClick = { goTo(diaryToday()) })
             }
@@ -1020,6 +1041,14 @@ fun DiaryScreen(
     }
 
     sheetMeal?.let { meal ->
+        val model by vm.foodModelState.collectAsStateWithLifecycle(initialValue = null)
+        val note = when (val state = model) {
+            is ModelState.Ready -> "Распознавание на телефоне без интернета"
+            is ModelState.Missing -> "Для распознавания нужна модель · ${(state.total + 500_000L) / 1_000_000L} МБ"
+            is ModelState.Downloading -> "Модель загружается"
+            is ModelState.Waiting -> "Ожидаем подключения для загрузки"
+            null -> "Проверяем, загружена ли модель…"
+        }
         ModalBottomSheet(onDismissRequest = { sheetMeal = null }) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(
@@ -1027,7 +1056,7 @@ fun DiaryScreen(
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
-                SheetOption("Сфотографировать еду", "Для первого распознавания нужна модель · 321 МБ", PlateIcons.Camera) {
+                SheetOption("Сфотографировать еду", note, PlateIcons.Camera) {
                     sheetMeal = null
                     onAdd(AddMethod.PHOTO, day, meal)
                 }

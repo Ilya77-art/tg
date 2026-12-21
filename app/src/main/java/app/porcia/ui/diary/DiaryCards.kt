@@ -1,5 +1,13 @@
 package app.porcia.ui.diary
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.stateDescription
+import app.porcia.R
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalViewConfiguration
 import kotlinx.coroutines.launch
@@ -7,13 +15,6 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -21,14 +22,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,21 +130,6 @@ internal val PhotoDetails = TextStyle(fontFamily = Golos, fontWeight = FontWeigh
 private val ChipText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 20.sp, fontFeatureSettings = "tnum")
 private val PillText = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 17.sp, letterSpacing = 0.02.em, fontFeatureSettings = "tnum")
 
-/** Шапка приёма прописными: на шаг мельче и с разрядкой — без неё капс выглядит сжатым и «кричит». */
-private val CapsText = PillText.copy(fontSize = 12.sp, lineHeight = 17.sp, letterSpacing = 0.07.em)
-
-/**
- * Фото, на фоне которого показывается приём пищи: самое «весомое» своё фото из записей приёма,
- * а без своих — картинка самого весомого блюда из справочника. Файл или адрес картинки для Coil.
- */
-@Composable
-private fun mealPhoto(entries: List<FoodEntryEntity>): Any? {
-    val pictures = LocalContext.current.container.pictures
-    return remember(entries) {
-        val heavy = entries.sortedByDescending { it.kcal }
-        heavy.firstNotNullOfOrNull { pictures.own(it) } ?: heavy.firstNotNullOfOrNull { pictures.dishByName(it.name) }
-    }
-}
 
 /** Картинка записи: своё фото или фото продукта по штрихкоду (скачивается один раз и хранится). */
 @Composable
@@ -160,11 +144,7 @@ internal fun entryPicture(entry: FoodEntryEntity): File? {
     return file
 }
 
-/**
- * Приём пищи карточкой с фото: снимок блюда во всю карточку, слева — затемнение, на нём белым
- * время, приём и калории, ниже — записи. Нет своего фото — глубокий градиент «кухни» и её значок.
- * Нажатие на запись открывает правку, «+» в углу — добавить именно в этот приём.
- */
+/** Плашка открывает список записей, плюс добавляет еду именно в этот приём. */
 @Composable
 internal fun MealPhotoCard(
     meal: Meal,
@@ -177,14 +157,18 @@ internal fun MealPhotoCard(
     onAgain: (FoodEntryEntity) -> Unit = {},
     onMove: (FoodEntryEntity, Meal) -> Unit = { _, _ -> },
 ) {
-    val photo = mealPhoto(entries)
     val kcal = entries.sumOf { it.kcal }
     val spread = Spread.ofSum(entries.map { it.kcal to it.spread })
-    val first = entries.minOfOrNull { it.createdAt }
-    val clock = first?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(time) }
-    CardShell(meal, photo, modifier.liftTarget(LocalLift.current, meal)) {
-        Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp)) {
-            CardHeader(listOfNotNull(clock, meal.title.uppercase(), "${fmtApprox(kcal, spread)} ккал").joinToString(" • "), meal, onAdd)
+    val pictures = LocalContext.current.container.pictures
+    val own = remember(entries) { entries.sortedByDescending { it.kcal }.firstNotNullOfOrNull { pictures.own(it) } }
+    val day = entries.firstOrNull()?.epochDay
+    var expanded by rememberSaveable(day, meal) { mutableStateOf(false) }
+    Column(modifier.liftTarget(LocalLift.current, meal).clip(RoundedCornerShape(15.dp)).background(Wood)) {
+        MealBanner(meal, "${fmtApprox(kcal, spread)} ккал", own, expanded, { expanded = !expanded }, onAdd)
+        if (expanded) {
+            val first = entries.minOfOrNull { it.createdAt }
+            val clock = first?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalTime().format(time) }
+            if (clock != null) Text(clock, style = PhotoDetails, color = Color.White, modifier = Modifier.padding(start = 16.dp, top = 6.dp))
             entries.forEach { e ->
                 key(e.id) {
                     // Смахнуть влево — удалить; подложка проступает только под самой строкой.
@@ -204,90 +188,63 @@ internal fun MealPhotoCard(
     }
 }
 
-/** Подложка карточки приёма: фото во всю карточку или глубокий градиент «кухни» со значком. */
-@Composable
-private fun CardShell(meal: Meal, photo: Any?, modifier: Modifier, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
-    Box(
-        modifier
-            .fillMaxWidth()
-            .shadow(10.dp, shape, ambientColor = Color(0x22000000), spotColor = Color(0x55000000))
-            .clip(shape)
-            .background(Brush.linearGradient(meal.backdrop)),
-    ) {
-        if (photo != null) {
-            AsyncImage(model = photo, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-        } else {
-            Icon(
-                meal.icon,
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.13f),
-                modifier = Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(132.dp),
-            )
-        }
-        // Затемнение слева, где текст, и чуть снизу — фото справа остаётся ярким.
-        Box(
-            Modifier
-                .matchParentSize()
-                .background(
-                    Brush.horizontalGradient(
-                        0f to Color.Black.copy(alpha = if (photo != null) 0.62f else 0.25f),
-                        0.6f to Color.Black.copy(alpha = if (photo != null) 0.32f else 0.08f),
-                        1f to Color.Black.copy(alpha = if (photo != null) 0.06f else 0f),
-                    ),
-                ),
-        )
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.26f))))
-        content()
-    }
-}
+private val Wood = Color(0xFF351D0D)
+private val Terracotta = Color(0xFFB54D22)
 
-/** Тёмная стеклянная плашка «08:30 • ЗАВТРАК • 410 ккал» и круглый «+» справа. */
 @Composable
-private fun CardHeader(text: String, meal: Meal, onAdd: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) {
-            Text(
-                text,
-                style = CapsText,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .semantics { heading() }
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.34f))
-                    .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
-            )
+private fun MealBanner(
+    meal: Meal, detail: String, photo: File?, expanded: Boolean?, onOpen: () -> Unit, onAdd: () -> Unit,
+) {
+    val cover = when (meal) {
+        Meal.BREAKFAST -> R.drawable.diary_breakfast
+        Meal.LUNCH -> R.drawable.diary_lunch
+        Meal.DINNER -> R.drawable.diary_dinner
+        Meal.SNACK -> null
+    }
+    Box(Modifier.fillMaxWidth().background(Wood)) {
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+            if (photo != null || cover == null) {
+                val model = photo ?: LocalContext.current.container.pictures.dish("nuts")
+                AsyncImage(model, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            } else {
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.CenterEnd) {
+                    Image(
+                        painterResource(cover), null,
+                        Modifier.fillMaxWidth(0.70f).fillMaxHeight(),
+                        contentScale = ContentScale.Crop,
+                    )
+                }
+            }
+            Box(Modifier.matchParentSize().background(Brush.horizontalGradient(
+                0.02f to Wood, 0.30f to Wood.copy(alpha = 0.98f),
+                0.48f to Wood.copy(alpha = 0.20f), 0.67f to Color.Transparent, 1f to Wood.copy(alpha = 0.19f),
+            )))
         }
-        Spacer(Modifier.width(4.dp))
-        Box(
-            Modifier
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClickLabel = "Добавить", onClick = onAdd)
-                .semantics { contentDescription = "Добавить в «${meal.title}»" },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(
-                Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black.copy(alpha = 0.3f))
-                    .border(1.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                contentAlignment = Alignment.Center,
+        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(
+                Modifier.weight(1f)
+                    .clickable(role = Role.Button, onClickLabel = if (expanded == null) "Добавить" else if (expanded) "Свернуть" else "Раскрыть", onClick = onOpen)
+                    .semantics { if (expanded != null) stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
+                    .heightIn(min = 76.dp).padding(horizontal = 17.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Icon(PlateIcons.Plus, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                Text(meal.title, style = PhotoTitle.copy(fontSize = 21.sp, lineHeight = 24.sp, fontWeight = FontWeight.Bold),
+                    color = Color.White, modifier = Modifier.semantics { heading() })
+                Text(detail, style = PhotoTitle.copy(fontSize = 17.sp, lineHeight = 21.sp), color = Color.White)
+            }
+            androidx.compose.material3.IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
+                Box(
+                    Modifier.size(34.dp).clip(CircleShape).background(Color(0xB3936D52))
+                        .border(1.dp, Color.White.copy(alpha = 0.58f), CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(PlateIcons.Plus, "Добавить в ${meal.title.lowercase()}", tint = Color.White, modifier = Modifier.size(23.dp))
+                }
             }
         }
     }
 }
 
-/**
- * Приём, в котором пока пусто (тот, что сейчас по времени): та же карточка «кухни», приглашение
- * добавить и «как вчера» — повторить недавний такой приём одним нажатием.
- */
 @Composable
 internal fun EmptyMealCard(
     meal: Meal,
@@ -297,22 +254,17 @@ internal fun EmptyMealCard(
     onRepeat: (RepeatMeal) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    CardShell(meal, photo = null, modifier.liftTarget(LocalLift.current, meal)) {
-        Column(Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 12.dp)) {
-            CardHeader(meal.title.uppercase(), meal, onAdd)
-            Text(
-                "Пока ничего не записано",
-                style = PhotoTitle,
-                color = Color.White,
-                modifier = Modifier.padding(start = 6.dp, top = 10.dp, end = 12.dp),
-            )
-            Text(
-                "Сфотографируйте, найдите или скажите вслух — строка поиска внизу",
-                style = PhotoDetails,
-                color = Color.White.copy(alpha = 0.84f),
-                modifier = Modifier.padding(start = 6.dp, top = 2.dp, end = 64.dp, bottom = if (repeat != null) 12.dp else 4.dp),
-            )
-            if (repeat != null) GlassRepeatRow(repeat, day) { onRepeat(repeat) }
+    var expanded by rememberSaveable(day.toEpochDay(), meal) { mutableStateOf(false) }
+    Column(modifier.liftTarget(LocalLift.current, meal).clip(RoundedCornerShape(15.dp)).background(Wood)) {
+        MealBanner(
+            meal, if (repeat == null) "Добавить" else "Как ${whenLabel(repeat.from, day)}?",
+            null, if (repeat == null) null else expanded,
+            onOpen = { if (repeat != null) expanded = !expanded else onAdd() }, onAdd = onAdd,
+        )
+        if (repeat != null && expanded) {
+            Box(Modifier.padding(start = 8.dp, bottom = 8.dp)) {
+                GlassRepeatRow(repeat, day) { onRepeat(repeat) }
+            }
         }
     }
 }
@@ -512,11 +464,12 @@ data class QuickFood(
     val spread: Double = 0.0,
 )
 
-/** Ряд «+ Творог», «+ Куриная грудка», … и круглый «+» в конце — открыть поиск. */
+/** Первые три плитки занимают всю ширину. Остальные доступны горизонтальной прокруткой. */
 @Composable
 internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onMore: () -> Unit, modifier: Modifier = Modifier) {
-    val haptics = LocalHapticFeedback.current
-    // Нажатая кнопка на миг показывает галочку вместо «+»: записано, можно не проверять.
+    val pictures = LocalContext.current.container.pictures
+    val cs = MaterialTheme.colorScheme
+    val ink = if (cs.background.luminance() < 0.4f) cs.onSurface else Color(0xFF0C331D)
     var done by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(done) {
         if (done != null) {
@@ -524,99 +477,58 @@ internal fun QuickAddRow(foods: List<QuickFood>, onAdd: (QuickFood) -> Unit, onM
             done = null
         }
     }
-    val ok = app.porcia.ui.navAccent()
-    // Края ряда мягко тают, пока за ними есть кнопки: видно, что ряд листается, и ничего не обрезано ножом.
-    val state = androidx.compose.foundation.lazy.rememberLazyListState()
-    val fadeStart by androidx.compose.animation.core.animateFloatAsState(if (state.canScrollBackward) 1f else 0f, tween(PorciaMotion.SHORT), label = "fadeStart")
-    val fadeEnd by androidx.compose.animation.core.animateFloatAsState(if (state.canScrollForward) 1f else 0f, tween(PorciaMotion.SHORT), label = "fadeEnd")
-    LazyRow(
-        modifier
-            .fillMaxWidth()
-            .graphicsLayer(compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen)
-            .drawWithContent {
-                drawContent()
-                val edge = 24.dp.toPx()
-                val dstIn = androidx.compose.ui.graphics.BlendMode.DstIn
-                if (fadeStart > 0f) {
-                    drawRect(
-                        Brush.horizontalGradient(0f to Color.Black.copy(alpha = 1f - fadeStart), 1f to Color.Black, startX = 0f, endX = edge),
-                        size = androidx.compose.ui.geometry.Size(edge, size.height),
-                        blendMode = dstIn,
-                    )
-                }
-                if (fadeEnd > 0f) {
-                    drawRect(
-                        Brush.horizontalGradient(0f to Color.Black, 1f to Color.Black.copy(alpha = 1f - fadeEnd), startX = size.width - edge, endX = size.width),
-                        topLeft = Offset(size.width - edge, 0f),
-                        size = androidx.compose.ui.geometry.Size(edge, size.height),
-                        blendMode = dstIn,
-                    )
-                }
-            },
-        state = state,
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        items(foods, key = { it.name }) { f ->
-            val added = done == f.name
-            Pill(
-                onClick = {
-                    // Отклик — двойной «тук-тук» дневника, когда запись ляжет.
-                    done = f.name
-                    onAdd(f)
-                },
-                label = "Добавить: ${f.label}, ${fmtInt(f.grams)} г",
-                accent = if (added) ok else null,
+    Column(modifier.fillMaxWidth()) {
+        Text(
+            "Добавить снова", color = ink, fontFamily = Golos, fontSize = 20.sp,
+            fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 14.dp, bottom = 7.dp).semantics { heading() },
+        )
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val width = ((maxWidth - 32.dp) / 3).coerceIn(84.dp, 152.dp)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                AnimatedContent(
-                    targetState = added,
-                    transitionSpec = {
-                        // Галочка «впрыгивает» с отдачей, плюс уходит быстрее, чем она появляется.
-                        (scaleIn(PorciaMotion.detent(), initialScale = 0.3f) + fadeIn(tween(PorciaMotion.SHORT)))
-                            .togetherWith(scaleOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate), targetScale = 0.3f) + fadeOut(tween(PorciaMotion.QUICK)))
-                    },
-                    label = "chipIcon",
-                ) { yes ->
-                    Icon(
-                        if (yes) PlateIcons.Check else PlateIcons.Plus,
-                        contentDescription = null,
-                        tint = if (yes) ok else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
+                items(foods, key = { it.name }) { f ->
+                    val model = remember(f.name, f.barcode) {
+                        f.barcode?.let(pictures::cachedProduct) ?: pictures.dishByName(f.name)
+                    }
+                    val added = done == f.name
+                    Column(
+                        Modifier.width(width).clip(RoundedCornerShape(15.dp)).background(cs.surfaceContainerLow)
+                            .clickable(role = Role.Button, onClickLabel = "Добавить ${fmtInt(f.grams)} г") {
+                                done = f.name
+                                onAdd(f)
+                            },
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1.48f), contentAlignment = Alignment.Center) {
+                            if (model != null) {
+                                AsyncImage(model, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                            } else {
+                                Text(foodInitial(f.name), fontFamily = Golos, fontSize = 30.sp, color = ink)
+                            }
+                            Box(
+                                Modifier.align(Alignment.BottomEnd).padding(5.dp).size(28.dp).clip(CircleShape)
+                                    .background(if (added) Color(0xFF147141) else Terracotta)
+                                    .border(1.5.dp, Color.White, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (added) PlateIcons.Check else PlateIcons.Plus, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            }
+                        }
+                        Text(f.label, style = ChipText, maxLines = 1, overflow = TextOverflow.Ellipsis, color = ink,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp))
+                    }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(f.label, style = ChipText, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
-            }
-        }
-        item(key = "more") {
-            Pill(onClick = onMore, label = "Найти другую еду", round = true) {
-                Icon(PlateIcons.Plus, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+                item(key = "more") {
+                    androidx.compose.material3.IconButton(onClick = onMore) {
+                        Icon(PlateIcons.Plus, "Найти другую еду", tint = ink)
+                    }
+                }
             }
         }
     }
-}
-
-@Composable
-private fun Pill(onClick: () -> Unit, label: String, round: Boolean = false, accent: Color? = null, content: @Composable () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    val dark = cs.background.luminance() < 0.4f
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val edge by animateColorAsState(accent ?: cs.outlineVariant.copy(alpha = 0.7f), tween(PorciaMotion.MEDIUM), label = "pillEdge")
-    val base = if (dark) cs.surfaceContainerHigh else cs.surfaceContainerLowest
-    val fill by animateColorAsState(accent?.let { lerp(base, it, 0.12f) } ?: base, tween(PorciaMotion.MEDIUM), label = "pillFill")
-    Row(
-        Modifier
-            .pressScale(source, 0.96f)
-            .shadow(if (dark) 0.dp else 3.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x22000000))
-            .clip(CircleShape)
-            .background(fill)
-            .border(1.dp, edge, CircleShape)
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .height(48.dp)
-            .padding(horizontal = if (round) 14.dp else 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) { content() }
 }
 
 /**
@@ -635,131 +547,59 @@ internal fun DiarySearchBar(
     val dark = cs.background.luminance() < 0.4f
     val bar = if (dark) cs.surfaceContainerHigh else cs.surfaceContainerLowest
     val sheets = LocalSheets.current
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to cs.background.copy(alpha = 0f), 0.35f to cs.background.copy(alpha = 0.9f), 1f to cs.background))
-            .navigationBarsPadding()
-            .padding(start = 10.dp, end = 10.dp, top = 18.dp, bottom = 10.dp),
+    val shape = RoundedCornerShape(16.dp)
+    Column(
+        modifier.fillMaxWidth()
+            .background(Brush.verticalGradient(0f to cs.background.copy(alpha = 0f), 0.18f to cs.background, 1f to cs.background))
+            .navigationBarsPadding().padding(start = 10.dp, end = 10.dp, top = 12.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        val searchSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
         Row(
-            Modifier
-                .fillMaxWidth()
-                // Открыли поиск — лист поиска вырастает из этой капсулы.
-                .sheetOrigin("search")
-                .pressScale(searchSource, 0.985f)
-                .shadow(16.dp, CircleShape, ambientColor = Color(0x1A000000), spotColor = Color(0x38000000))
-                .clip(CircleShape)
-                .background(bar)
-                .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
-                .padding(5.dp),
+            Modifier.fillMaxWidth().sheetOrigin("search").clip(shape).background(bar)
+                .border(1.dp, cs.outlineVariant.copy(alpha = 0.65f), shape).padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
-                Modifier
-                    .weight(1f)
-                    .height(56.dp)
-                    .clip(CircleShape)
-                    .clickable(
-                        interactionSource = searchSource,
-                        indication = androidx.compose.material3.ripple(),
-                        role = Role.Button,
-                        onClickLabel = "Искать",
-                        onClick = {
-                            sheets?.markOrigin("search")
-                            onSearch()
-                        },
-                    )
-                    .semantics { contentDescription = "Поиск еды" }
-                    .padding(start = 14.dp, end = 2.dp),
+                Modifier.weight(1f).heightIn(min = 50.dp).clickable(role = Role.Button) {
+                    sheets?.markOrigin("search")
+                    onSearch()
+                }.padding(start = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(PlateIcons.Search, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(24.dp))
-                Spacer(Modifier.width(8.dp))
-                // Подсказка целиком, как в макете: шрифт чуть уменьшается, а на совсем узком экране
-                // подсказка короче — кнопки голоса и камеры рядом говорят сами за себя.
-                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
-                    val measurer = rememberTextMeasurer()
-                    val style = TextStyle(fontFamily = Golos, fontSize = 16.5.sp, lineHeight = 22.sp, color = cs.onSurfaceVariant, fontFeatureSettings = "tnum")
-                    val room = constraints.maxWidth
-                    // Самая полная подсказка, что помещается целиком хотя бы мелким кеглем, — без «…» посреди слова.
-                    val hint = remember(room, style) {
-                        SEARCH_HINTS.firstOrNull { measurer.measure(it, style.copy(fontSize = 14.sp), maxLines = 1).size.width <= room }
-                            ?: SEARCH_HINTS.last()
-                    }
-                    BasicText(
-                        hint,
-                        style = style,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 16.5.sp, stepSize = 0.25.sp),
-                    )
-                }
+                Icon(PlateIcons.Search, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(10.dp))
+                BasicText(
+                    SEARCH_HINTS.first(), style = TextStyle(fontFamily = Golos, fontSize = 17.sp, color = cs.onSurfaceVariant),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 17.sp, stepSize = 0.5.sp),
+                )
             }
-            Tool(PlateIcons.Mic, "Сказать, что съели", onVoice)
-            Tool(PlateIcons.Camera, "Сфотографировать еду", onCamera, origin = "camera")
-            // Последняя кнопка стоит у скругления капсулы: отступ справа больше, чтобы её углы шли
-            // по дуге капсулы на том же расстоянии, что верх и низ, — иначе она кажется зажатой.
-            Tool(PlateIcons.Scan, "Сканировать штрихкод", onScan, trailing = ToolEndInset, origin = "scan")
+            androidx.compose.material3.IconButton(onClick = onVoice) {
+                Icon(PlateIcons.Mic, "Сказать, что съели", tint = cs.onSurface)
+            }
+            Box(Modifier.width(1.dp).height(25.dp).background(cs.outlineVariant))
+            androidx.compose.material3.IconButton(
+                onClick = { sheets?.markOrigin("scan"); onScan() }, modifier = Modifier.sheetOrigin("scan"),
+            ) { Icon(PlateIcons.Scan, "Сканировать штрихкод", tint = cs.onSurface) }
         }
-    }
-}
-
-internal val SEARCH_HINTS = listOf("Поиск, голос или фото еды…", "Поиск, голос, фото…", "Поиск еды…")
-
-/**
- * Капсула поиска — 66 dp (поле 56 + по 5 сверху и снизу), квадраты кнопок — 48 dp: до верха и низа
- * капсулы по 9 dp, между квадратами — 8 dp. У правого края капсула скругляется радиусом 33 dp; чтобы угол
- * квадрата (радиус 16 dp) отстоял от дуги на те же 9 dp, его правый край должен быть в 17 dp от края
- * капсулы: 5 — внутренний отступ капсулы, 4 — поле кнопки, остальное — [ToolEndInset].
- */
-private val ToolEndInset = 8.dp
-
-/** Кнопка в строке поиска: скруглённый квадрат 48 dp, нажимается вся зона вокруг. */
-@Composable
-private fun Tool(
-    icon: ImageVector,
-    label: String,
-    onClick: () -> Unit,
-    trailing: androidx.compose.ui.unit.Dp = 0.dp,
-    /** Лист, который открывает кнопка, вырастает из её квадрата. */
-    origin: String? = null,
-) {
-    val cs = MaterialTheme.colorScheme
-    val sheets = LocalSheets.current
-    val dark = cs.background.luminance() < 0.4f
-    val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val shape = RoundedCornerShape(16.dp)
-    Box(
-        Modifier
-            .height(56.dp)
-            .width(56.dp + trailing)
-            .clip(RoundedCornerShape(18.dp))
-            .clickable(interactionSource = source, indication = null, role = Role.Button) {
-                if (origin != null) sheets?.markOrigin(origin)
-                onClick()
-            }
-            .semantics { contentDescription = label }
-            .padding(start = 4.dp, end = 4.dp + trailing),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(48.dp)
-                .then(if (origin != null) Modifier.sheetOrigin(origin) else Modifier)
-                .pressScale(source, 0.9f)
-                .shadow(if (dark) 0.dp else 2.dp, shape, ambientColor = Color(0x10000000), spotColor = Color(0x1A000000))
-                .clip(shape)
-                .background(if (dark) cs.surfaceContainerHighest else cs.surfaceContainerLowest)
-                .border(1.dp, cs.outlineVariant.copy(alpha = 0.8f), shape)
-                .indication(source, androidx.compose.material3.ripple()),
-            contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth().sheetOrigin("camera").clip(shape).background(Terracotta)
+                .clickable(role = Role.Button) { sheets?.markOrigin("camera"); onCamera() }
+                .heightIn(min = 52.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(24.dp))
+            Icon(PlateIcons.Camera, null, tint = Color.White, modifier = Modifier.size(29.dp))
+            Spacer(Modifier.width(11.dp))
+            BasicText(
+                "Сфотографировать еду",
+                style = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 18.sp, color = Color.White),
+                maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 13.sp, maxFontSize = 18.sp, stepSize = 0.5.sp),
+            )
         }
     }
 }
+
+internal val SEARCH_HINTS = listOf("Найти продукт", "Поиск еды")
 
 /** Высота «К сегодня» вместе с полями: на столько больше отступ под списком, пока она видна. */
 internal val TodayPillHeight = 48.dp

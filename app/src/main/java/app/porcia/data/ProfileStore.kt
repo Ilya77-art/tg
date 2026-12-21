@@ -56,6 +56,7 @@ class ProfileStore(private val context: Context) {
         val calibratedDay = longPreferencesKey("calibrated_day")
         val theme = stringPreferencesKey("theme")
         val eveningSummary = booleanPreferencesKey("evening_summary")
+        val ringSummary = booleanPreferencesKey("ring_summary")
         val heroEaten = booleanPreferencesKey("hero_eaten")
         val challenges = stringPreferencesKey("challenges")
         val challengesDone = stringPreferencesKey("challenges_done")
@@ -89,7 +90,13 @@ class ProfileStore(private val context: Context) {
         context.dataStore.edit { it[Keys.eveningSummary] = on }
     }
 
-    /** В центре колец — съеденное, а не остаток до цели. Выбор переживает перезапуск. */
+    val ringSummary: Flow<Boolean> = context.dataStore.data.map { it[Keys.ringSummary] ?: false }
+
+    suspend fun setRingSummary(on: Boolean) {
+        context.dataStore.edit { it[Keys.ringSummary] = on }
+    }
+
+    /** По нажатию на сводку показываем съеденное вместо остатка. */
     val heroEaten: Flow<Boolean> = context.dataStore.data.map { it[Keys.heroEaten] ?: false }
 
     suspend fun setHeroEaten(on: Boolean) {

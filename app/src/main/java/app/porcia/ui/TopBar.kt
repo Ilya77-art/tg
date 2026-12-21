@@ -89,7 +89,7 @@ import java.time.ZoneOffset
 /** Зелёный акцент навигации: черта под выбранным разделом и кольцо вокруг профиля. */
 @Composable
 internal fun navAccent(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF22A45D)
+    if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF009E5C)
 
 private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
 private val PillLabel = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
@@ -195,7 +195,7 @@ internal fun MainTopBar(
             .statusBarsPadding(),
     ) {
         // На узких экранах (360 dp и меньше) дата сокращается, чтобы всё поместилось в строку.
-        val compact = maxWidth < 384.dp
+        val compact = maxWidth < 355.dp
         Row(
             Modifier.fillMaxWidth().height(TopBarHeight).padding(start = 12.dp, end = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -258,7 +258,7 @@ private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, on
         Modifier
             .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
             .clip(CircleShape)
-            .background(if (dark) cs.surfaceContainerHigh else cs.surfaceContainer)
+            .background(if (dark) cs.surfaceContainerHigh else Color(0xFFF2EBDE))
             .drawBehind {
                 // Читается при рисовании, а не при компоновке: переезд плашки не пересобирает капсулу.
                 val x = xAnim.value
@@ -291,7 +291,7 @@ private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, on
                     .clickable(role = Role.Tab, onClick = { onTab(i) })
                     .semantics { this.selected = on }
                     .height(48.dp)
-                    .padding(horizontal = 11.dp),
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -372,7 +372,7 @@ internal fun TopPill(
                 .pressScale(source, 0.95f)
                 .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
                 .clip(CircleShape)
-                .background(if (dark) cs.surfaceContainerHigh else cs.surfaceContainer)
+                .background(if (dark) cs.surfaceContainerHigh else Color(0xFFF2EBDE))
                 .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = description }
                 .height(44.dp)
