@@ -51,6 +51,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Кэш открытой базы USDA
+        id: fdc
+        uses: actions/cache@v4
+        with:
+          path: .fdc
+          key: fdc-branded-json-2026-10-v1
+      - name: Дополнение штрихкодов и локальный поиск по товарам
+        run: |
+          mkdir -p .fdc
+          if ! ls .fdc/*.zip >/dev/null 2>&1; then
+            for day in 2026-10-29 2025-04-24 2024-10-31; do
+              file="FoodData_Central_branded_food_json_${day}.zip"
+              if curl --fail --silent --show-error --location --max-time 180 "https://fdc.nal.usda.gov/fdc-datasets/$file" -o .fdc/tmp && unzip -Z1 .fdc/tmp | grep -iq '.json$'; then
+                mv .fdc/tmp ".fdc/$file"
+                break
+              fi
+            done
+          fi
+          ls -lh .fdc/*.zip
+          python3 tools/barcodes/expand.py app/src/main/assets/barcodes .fdc/*.zip
+
       - name: Проверка справочника, аналитики и дневника
         run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
 
@@ -81,27 +102,28 @@ jobs:
         run: |
           APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)
           echo "APK: $APK"
-          mkdir -p out && cp "$APK" out/porcia-3.3-preview-arm64.apk
+          mkdir -p out && cp "$APK" out/porcia-3.4-preview-arm64.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/aapt dump badging out/porcia-3.3-preview-arm64.apk > out/badging.txt
-          grep "^package: name='app.porcia.preview33'" out/badging.txt
-          grep "^application-label:'Порция 3.3'" out/badging.txt
-          sha256sum out/porcia-3.3-preview-arm64.apk
-          $BT/apksigner verify --print-certs out/porcia-3.3-preview-arm64.apk | grep SHA-256
+          $BT/aapt dump badging out/porcia-3.4-preview-arm64.apk > out/badging.txt
+          grep "^package: name='app.porcia.preview34'" out/badging.txt
+          grep "^application-label:'Порция 3.4'" out/badging.txt
+          sha256sum out/porcia-3.4-preview-arm64.apk
+          $BT/apksigner verify --print-certs out/porcia-3.4-preview-arm64.apk | grep SHA-256
 
       - uses: actions/upload-artifact@v4
         with:
           name: porcia-apk
-          path: out/porcia-3.3-preview-arm64.apk
+          path: out/porcia-3.4-preview-arm64.apk
           retention-days: 14
 
       # Черновик (draft) релиза не публикуется и не создаёт тег — это просто место, откуда APK
       # можно скачать из GitHub. У каждой сборки отдельное имя.
       - name: Черновик релиза с APK
+        if: "!contains(github.event.head_commit.message, '[check]')"
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="apk-33-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" out/porcia-3.3-preview-arm64.apk --draft --target "$GITHUB_SHA" \
+          TAG="apk-34-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" out/porcia-3.4-preview-arm64.apk --draft --target "$GITHUB_SHA" \
             --title "APK для проверки ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
             --notes "Сборка для проверки на телефоне. Не релиз."

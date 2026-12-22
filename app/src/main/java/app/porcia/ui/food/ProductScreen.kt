@@ -856,6 +856,9 @@ fun ProductScreen(
                         if (recipe != null) {
                             NoteText("Свой рецепт · ${recipe.portionCount} ${plural(recipe.portionCount, "порция", "порции", "порций")} по ${fmtInt(recipe.portionGrams)} г")
                         }
+                        if (p.source == ProductSource.USDA) {
+                            NoteText("USDA FoodData Central · данные производителя. Сверьте с упаковкой.")
+                        }
                         if (p.source == ProductSource.OPEN_FOOD_FACTS) {
                             NoteText("Данные внесли покупатели. Их можно сверить с упаковкой и исправить.")
                         }

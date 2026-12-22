@@ -169,6 +169,11 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    @OptIn(FlowPreview::class)
+    val brands = query.debounce(130).mapLatest { input ->
+        input to container.packaged.find(input)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList<ProductEntity>())
+
     private val retry = MutableStateFlow(0)
 
     /** Поиск в Open Food Facts: через 0,7 с после ввода, от 3 букв. */
@@ -283,6 +288,8 @@ fun SearchScreen(
     var quick by remember { mutableStateOf(false) }
     val hits by vm.catalog.collectAsState()
     val catalog = hits.foods
+    val packaged by vm.brands.collectAsState()
+    val brands = if (packaged.first == query) packaged.second.filter { p -> results.none { it.id == p.id } } else emptyList()
     // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
     val ownTerms = remember(query) { FoodCatalog.normalize(KeyboardLayout.toCyrillic(query) ?: query).split(' ').filter { it.length >= 2 } }
     val scope = rememberCoroutineScope()
@@ -440,12 +447,24 @@ fun SearchScreen(
                             )
                         }
                     }
-                    if (catalog.isEmpty()) {
+                    if (catalog.isEmpty() && brands.isEmpty()) {
                         item {
                             NoteText(
                                 "В справочнике нет совпадений.",
                                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
+                        }
+                    }
+                    if (brands.isNotEmpty()) {
+                        items(brands.take(if (catalog.isEmpty()) 6 else 3), key = { "brand:" + it.id }) { p ->
+                            ListItem(
+                                onClick = { scope.launch { onProduct(vm.fromOnline(p)) } },
+                                leadingContent = { DishThumb(p.name, barcode = p.barcode) },
+                                supportingContent = {
+                                    Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г", p.id).joinToString(" · "))
+                                },
+                            ) { Text(highlighted(p.name, ownTerms)) }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                         }
                     }
                     items(catalog, key = { "c:" + it.id }) { f ->
@@ -473,7 +492,7 @@ fun SearchScreen(
                     }
 
                     item { ListHeader("В интернете") }
-                    val known = results.map { it.id }.toSet()
+                    val known = (results + brands).map { it.id }.toSet()
                     when (val o = online) {
                         OnlineState.Idle -> if (query.trim().length < 3) {
                             item {

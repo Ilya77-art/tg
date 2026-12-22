@@ -38,7 +38,7 @@ data class FoodEntryEntity(
     @ColumnInfo(defaultValue = "0") val spread: Double = 0.0,
 )
 
-enum class ProductSource { OPEN_FOOD_FACTS, USER }
+enum class ProductSource { OPEN_FOOD_FACTS, USER, USDA }
 
 /** Продукт на 100 г. [id] — штрихкод или "custom:…" для своих продуктов без кода. */
 @Entity(tableName = "products")

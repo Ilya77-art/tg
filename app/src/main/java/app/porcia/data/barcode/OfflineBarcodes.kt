@@ -26,6 +26,7 @@ data class OfflineProduct(
     val salt: Double?,
     val servingGrams: Double?,
     val drink: Boolean,
+    val usda: Boolean = false,
 ) {
     val hasNutrition: Boolean get() = kcal != null
 }
@@ -63,12 +64,15 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
 
     fun lookup(code: String): OfflineProduct? {
         val gtin = gtin(code) ?: return null
-        val shard = shards.lastOrNull { it.firsts[0] <= gtin } ?: return null
-        val block = lastAtMost(shard.firsts, gtin)
-        if (block < 0) return null
-        val raw = shard.src.read(shard.dataStart + shard.offsets[block], shard.lengths[block])
-        val data = if (shard.version >= 2) unlzma(raw) else inflate(raw)
-        return find(data, shard.firsts[block], gtin)
+        // Дополнение USDA перекрывается с OFF по диапазонам, но не по самим номерам.
+        for (shard in shards.asReversed()) {
+            val block = lastAtMost(shard.firsts, gtin)
+            if (block < 0) continue
+            val raw = shard.src.read(shard.dataStart + shard.offsets[block], shard.lengths[block])
+            val data = if (shard.version >= 2) unlzma(raw) else inflate(raw)
+            find(data, shard.firsts[block], gtin)?.let { return it }
+        }
+        return null
     }
 
     private fun open(src: ShardSource): Shard {
@@ -120,6 +124,7 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
                     salt = values[7],
                     servingGrams = values[8],
                     drink = mask and (1 shl 9) != 0,
+                    usda = mask and (1 shl 10) != 0,
                 )
             }
         }

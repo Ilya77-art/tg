@@ -48,6 +48,13 @@ class AppContainer(private val context: Context) {
     /** Офлайн-база штрихкодов: 2,3 млн продуктов из выгрузки Open Food Facts (что в неё входит — tools/barcodes/build.py). */
     val barcodes: OfflineBarcodes by lazy { OfflineBarcodes.fromAssets(context.assets) }
 
+    val packaged by lazy {
+        app.porcia.data.barcode.PackagedSearch(barcodes) {
+            runCatching { context.assets.open("barcodes/names.tsv").bufferedReader().use { it.readLines() } }
+                .getOrElse { emptyList() }
+        }
+    }
+
     private val nameEstimator by lazy {
         NameEstimator.parse(context.assets.open(ESTIMATES).bufferedReader().use { it.readText() })
     }

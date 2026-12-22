@@ -10,7 +10,7 @@
         <intent
             android:action="app.porcia.action.PHOTO"
             android:targetClass="app.porcia.MainActivity"
-            android:targetPackage="app.porcia.preview33" />
+            android:targetPackage="app.porcia.preview34" />
     </shortcut>
     <shortcut
         android:shortcutId="barcode"
@@ -21,7 +21,7 @@
         <intent
             android:action="app.porcia.action.BARCODE"
             android:targetClass="app.porcia.MainActivity"
-            android:targetPackage="app.porcia.preview33" />
+            android:targetPackage="app.porcia.preview34" />
     </shortcut>
     <shortcut
         android:shortcutId="weigh"
@@ -32,6 +32,6 @@
         <intent
             android:action="app.porcia.action.WEIGH"
             android:targetClass="app.porcia.MainActivity"
-            android:targetPackage="app.porcia.preview33" />
+            android:targetPackage="app.porcia.preview34" />
     </shortcut>
 </shortcuts>

@@ -272,7 +272,7 @@ internal fun OfflineProduct.toEntity(code: String) = ProductEntity(
     fat100 = fat ?: 0.0,
     carbs100 = carbs ?: 0.0,
     servingGrams = servingGrams,
-    source = ProductSource.OPEN_FOOD_FACTS,
+    source = if (usda) ProductSource.USDA else ProductSource.OPEN_FOOD_FACTS,
     micros = Nutrients.of(
         Nutrient.SUGARS to sugars,
         Nutrient.FIBER to fiber,

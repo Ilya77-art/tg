@@ -280,6 +280,24 @@ class PhotoDiaryTest {
         compose.onNodeWithText("Что приготовим?").assertIsDisplayed()
     }
 
+    @Test fun lookupBothSourcesAndSearchPackagedProducts() {
+        val app = RuntimeEnvironment.getApplication().container
+        val assets = RuntimeEnvironment.getApplication().assets
+        val ext = "barcodes/barcodes-usda.bin"
+        if (assets.list("barcodes")?.contains("barcodes-usda.bin") == true) {
+            val first = java.io.DataInputStream(assets.open(ext)).use { it.skipBytes(16); it.readLong() }
+            val gtin = first.toString().padStart(12, '0')
+            val imported = requireNotNull(app.barcodes.lookup(gtin))
+            assertEquals(true, imported.usda && imported.hasNutrition)
+            assertEquals(first, imported.gtin)
+            assertEquals(true, app.barcodes.size > 2353805)
+            val hits = runBlocking { app.packaged.find("простоквашино кефир") }
+            assertEquals(true, hits.any { it.id == "4690502001238" })
+            assertEquals(true, hits.all { it.source == ProductSource.OPEN_FOOD_FACTS })
+            println("Проверены оба источника. Всего штрихкодов ${app.barcodes.size}")
+        }
+    }
+
     private fun capture(name: String) {
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/diary-previews").apply { mkdirs() }
