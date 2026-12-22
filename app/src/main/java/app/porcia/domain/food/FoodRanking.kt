@@ -110,3 +110,32 @@ object FoodRanking {
         return other > food && food < CONFIDENT_PROBABILITY
     }
 }
+
+/** Один уверенный фрагмент или согласие нескольких менее уверенных.
+ * Перекрывающиеся фрагменты зависимы. Не складываем их оценки в «процент уверенности». */
+data class RegionEvidence(val matches: List<FoodCandidate>, val repeated: Set<String>) {
+    fun extraFor(whole: List<FoodCandidate>): List<FoodCandidate> {
+        val known = whole.map { it.food.id }.toSet()
+        return matches.filterNot { it.food.id in known }.take(3)
+    }
+
+    fun order(whole: List<FoodCandidate>): List<FoodCandidate> {
+        if (FoodRanking.isConfident(whole) && whole.firstOrNull()?.food?.isGeneric == false) return whole
+        return whole.sortedByDescending { it.food.id in repeated }
+    }
+
+    companion object {
+        fun collect(parts: List<List<FoodCandidate>>): RegionEvidence {
+            val groups = parts.mapNotNull { it.firstOrNull() }
+                .filter { !it.food.isGeneric && it.score >= .32f && it.probability >= .025f }
+                .groupBy { it.food.id }
+            val repeated = groups.filterValues { it.size >= 2 }.keys
+            val accepted = groups.mapNotNull { (id, hits) ->
+                val best = hits.maxBy { it.probability }
+                if (id in repeated || hits.any { it.probability >= .05f && it.score >= FoodRanking.CONFIDENT_SHARE }) best
+                else null
+            }.sortedWith(compareByDescending<FoodCandidate> { it.food.id in repeated }.thenByDescending { it.probability })
+            return RegionEvidence(accepted, repeated)
+        }
+    }
+}

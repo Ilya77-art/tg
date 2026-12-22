@@ -35,6 +35,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.Button
+import app.porcia.ui.components.GramField
+import app.porcia.ui.food.fieldText
+import app.porcia.ui.parseNumber
+import app.porcia.domain.food.reweigh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -146,6 +152,7 @@ internal fun MealPhotoCard(
     modifier: Modifier = Modifier,
     onAgain: (FoodEntryEntity) -> Unit = {},
     onMove: (FoodEntryEntity, Meal) -> Unit = { _, _ -> },
+    onWeight: (FoodEntryEntity) -> Unit = {},
 ) {
     val kcal = entries.sumOf { it.kcal }
     val spread = Spread.ofSum(entries.map { it.kcal to it.spread })
@@ -156,25 +163,36 @@ internal fun MealPhotoCard(
     }
     val day = entries.firstOrNull()?.epochDay
     var expanded by rememberSaveable(day, meal) { mutableStateOf(false) }
+    var editId by rememberSaveable(day, meal) { mutableStateOf<Long?>(null) }
+    val single = entries.singleOrNull()?.takeIf { it.grams > 0 }
     val description = remember(entries) {
         entries.joinToString(" · ") { entry ->
-            if (entries.size == 1 && entry.grams > 0) "${entry.name}, ${fmtInt(entry.grams)} г" else entry.name
+            if (entries.size == 1 && entry.grams > 0) "${entry.name}, ${fieldText(entry.grams)} г" else entry.name
         }
     }
     Column(modifier.liftTarget(LocalLift.current, meal)) {
         MealLine(
             meal, "${fmtApprox(kcal, spread)} ккал", if (expanded) null else description,
-            own, expanded, { expanded = !expanded }, onAdd,
+            own, expanded, { expanded = !expanded; editId = null }, onAdd,
+            onDetail = single?.let { row -> { expanded = true; editId = row.id } },
         )
         if (expanded) {
             entries.forEach { e ->
                 key(e.id) {
+                    if (editId == e.id && e.grams > 0) {
+                        InlinePortion(e, cancel = { editId = null }) { updated ->
+                            editId = null
+                            onWeight(updated)
+                        }
+                        return@key
+                    }
                     // Смахнуть влево — удалить; подложка проступает только под самой строкой.
                     SwipeToDelete(onDelete = { onDelete(e) }, actionLabel = "Удалить «${e.name}»", background = Color.Transparent) {
                         PhotoEntryRow(
                             e,
                             fresh = e.id in fresh,
                             onClick = { onOpen(e) },
+                            onWeight = { editId = e.id },
                             onAgain = { onAgain(e) },
                             onDelete = { onDelete(e) },
                             onMove = { onMove(e, it) },
@@ -190,6 +208,7 @@ internal fun MealPhotoCard(
 private fun MealLine(
     meal: Meal, amount: String?, detail: String?, photo: Any?, expanded: Boolean?,
     onOpen: () -> Unit, onAdd: () -> Unit,
+    onDetail: (() -> Unit)? = null, onRepeatQuick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val label = when (expanded) {
@@ -225,12 +244,16 @@ private fun MealLine(
                 }
                 if (detail != null) {
                     Text(detail, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 3.dp, end = 6.dp))
+                        maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier
+                            .then(if (onDetail == null) Modifier else Modifier.clickable(
+                                role = Role.Button, onClickLabel = "Изменить вес", onClick = onDetail))
+                            .padding(top = 3.dp, end = 6.dp))
                 }
             }
             if (amount != null) Text(amount, style = MaterialTheme.typography.titleSmall, color = cs.onSurface,
                 modifier = Modifier.padding(start = 5.dp), maxLines = 1)
         }
+        if (onRepeatQuick != null) TextButton(onClick = onRepeatQuick) { Text("Повторить") }
         IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
             Icon(PlateIcons.Plus, "Добавить в ${meal.title.lowercase()}", tint = cs.primary, modifier = Modifier.size(32.dp).clip(CircleShape).background(cs.primaryContainer).padding(5.dp))
         }
@@ -243,15 +266,24 @@ internal fun EmptyMealCard(
     onAdd: () -> Unit, onRepeat: (RepeatMeal) -> Unit, modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable(day.toEpochDay(), meal) { mutableStateOf(false) }
+    var busy by remember(day, meal) { mutableStateOf(false) }
+    fun repeatOnce() {
+        if (repeat != null && !busy) {
+            busy = true
+            onRepeat(repeat)
+        }
+    }
+    LaunchedEffect(busy) { if (busy) { kotlinx.coroutines.delay(1000); busy = false } }
     Column(modifier.liftTarget(LocalLift.current, meal)) {
         MealLine(
-            meal, null, repeat?.let { "Повторить как ${whenLabel(it.from, day)}" },
+            meal, null, repeat?.let { "Как ${whenLabel(it.from, day)} · ${fmtInt(it.kcal)} ккал" },
             null, if (repeat == null) null else expanded,
             { if (repeat != null) expanded = !expanded else onAdd() }, onAdd,
+            onRepeatQuick = if (repeat != null && !expanded) ::repeatOnce else null,
         )
         if (repeat != null && expanded) {
             Row(
-                Modifier.fillMaxWidth().clickable(role = Role.Button) { onRepeat(repeat) }
+                Modifier.fillMaxWidth().clickable(role = Role.Button) { repeatOnce() }
                     .heightIn(min = 48.dp).padding(start = 59.dp, end = 20.dp, top = 6.dp, bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -269,6 +301,7 @@ private fun PhotoEntryRow(
     e: FoodEntryEntity,
     fresh: Boolean,
     onClick: () -> Unit,
+    onWeight: () -> Unit,
     onAgain: () -> Unit = {},
     onDelete: () -> Unit = {},
     onMove: (Meal) -> Unit = {},
@@ -355,19 +388,19 @@ private fun PhotoEntryRow(
             .liftDrag(lift, e.id, coords = { coords }, onDown = { grab[0] = it.x; grab[1] = it.y })
             .heightIn(min = 48.dp),
     ) {
-        EntryRowContent(e)
+        EntryRowContent(e, onWeight = onWeight)
     }
     }
 }
 
 /** Содержимое строки записи используется и в меню переноса. */
 @Composable
-internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier, lifted: Boolean = false) {
+internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier, lifted: Boolean = false, onWeight: (() -> Unit)? = null) {
     val cs = MaterialTheme.colorScheme
     val ink = if (lifted) Color.White else cs.onSurface
     val muted = if (lifted) Color.White.copy(alpha = 0.85f) else cs.onSurfaceVariant
     val details = listOfNotNull(
-        if (e.grams > 0) "${fmtInt(e.grams)} г" else null,
+        if (e.grams > 0 && onWeight == null) "${fieldText(e.grams)} г" else null,
         "Б ${fmtInt(e.protein)}", "Ж ${fmtInt(e.fat)}", "У ${fmtInt(e.carbs)}",
     ).joinToString(" · ")
     Row(modifier.padding(start = 24.dp, end = 22.dp, top = 8.dp, bottom = 10.dp),
@@ -382,6 +415,10 @@ internal fun EntryRowContent(e: FoodEntryEntity, modifier: Modifier = Modifier, 
             Text(details, style = MaterialTheme.typography.bodySmall, color = muted)
         }
         Spacer(Modifier.width(10.dp))
+        if (onWeight != null && e.grams > 0) TextButton(onClick = onWeight,
+            modifier = Modifier.semantics { contentDescription = "Изменить вес · ${e.name}" }) {
+            Text("${fieldText(e.grams)} г")
+        }
         Text("${fmtApprox(e.kcal, e.spread)} ккал", style = MaterialTheme.typography.bodyMedium, color = ink)
     }
 }
@@ -588,4 +625,27 @@ internal val MonogramText = TextStyle(fontFamily = Golos, fontWeight = FontWeigh
 internal fun foodEmoji(name: String): String {
     val n = name.lowercase().replace(RAW, "") + " "
     return EMOJI.firstOrNull { (keys, _) -> keys.any { it in n } }?.second ?: "🍽️"
+}
+
+@Composable
+internal fun InlinePortion(entry: FoodEntryEntity, cancel: () -> Unit, save: (FoodEntryEntity) -> Unit) {
+    var text by rememberSaveable(entry.id, entry.grams) { mutableStateOf(fieldText(entry.grams)) }
+    val grams = parseNumber(text)?.takeIf { it in .1..10000.0 }
+    val preview = grams?.let { entry.reweigh(it) }
+    val cs = MaterialTheme.colorScheme
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
+        .clip(RoundedCornerShape(16.dp)).background(cs.surfaceContainerLow).padding(13.dp),
+        verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        Text(entry.name, style = MaterialTheme.typography.titleMedium, color = cs.onSurface)
+        GramField(text, { text = it }, Modifier.fillMaxWidth(), start = entry.grams, foodName = entry.name)
+        if (preview != null) {
+            Text("${fmtApprox(preview.kcal, preview.spread)} ккал    Б ${fmtInt(preview.protein)}    Ж ${fmtInt(preview.fat)}    У ${fmtInt(preview.carbs)}",
+                style = MaterialTheme.typography.titleSmall, color = cs.onSurface)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(onClick = cancel) { Text("Отмена") }
+            Spacer(Modifier.width(10.dp))
+            Button(onClick = { if (preview != null) save(preview) }, enabled = preview != null) { Text("Сохранить") }
+        }
+    }
 }

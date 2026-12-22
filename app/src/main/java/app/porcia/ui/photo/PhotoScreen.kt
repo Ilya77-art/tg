@@ -145,7 +145,7 @@ private const val NANO_TIMEOUT = 60_000L
 /** Блюдо на тарелке: запись справочника и масса, которую можно поправить. */
 @Stable
 class PlateItem(val food: CatalogFood, grams: Double = food.portionGrams) {
-    var grams by mutableStateOf(fmtInt(grams).replace(" ", ""))
+    var grams by mutableStateOf(app.porcia.ui.food.fieldText(grams))
     val g: Double get() = parseNumber(grams) ?: 0.0
     val kcal get() = food.kcal(g)
     val protein get() = food.protein(g)
@@ -353,14 +353,14 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         }
         // Второй проход по частям кадра — ответ уже на экране, «ещё на тарелке» появится следом.
         val shown = state as? PhotoState.Result ?: return
-        val extras = try {
-            container.foodRecognizer.lookCloser(bitmap, shown.recognition)
+        val reviewed = try {
+            container.foodRecognizer.review(bitmap, shown.recognition)
         } catch (e: VisionException) {
-            emptyList()
+            shown.recognition
         }
         val now = state
         if (now is PhotoState.Result && now.file == shown.file) {
-            state = now.copy(recognition = now.recognition.withExtras(extras), looking = false)
+            state = now.copy(recognition = reviewed, looking = false)
         }
     }
 
@@ -558,6 +558,7 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
     }
 
     suspend fun save() {
+        if (items.isEmpty() || items.any { it.g !in 0.1..10000.0 }) return
         val file = when (val st = state) {
             is PhotoState.Result -> st.file
             is PhotoState.Failed -> st.file
@@ -585,7 +586,8 @@ class PhotoViewModel(private val container: AppContainer, private val day: Local
         // Учим распознавание: что человек оставил на тарелке при этом ответе модели и этом снимке.
         val recognition = (state as? PhotoState.Result)?.recognition ?: return
         val ids = items.filter { it.g > 0 }.map { it.food.id }
-        recognition.choiceKey?.let { container.diary.rememberPhotoChoice(listOf(it), ids) }
+        // Если выбрано несколько блюд, нельзя считать каждое из них исправлением главного.
+        if (ids.size == 1) recognition.choiceKey?.let { container.diary.rememberPhotoChoice(listOf(it), ids) }
         recognition.embedding?.let { container.diary.rememberPhoto(it, ids) }
         // Обведённое вручную — отдельная память: так соус или хлеб с краю узнаются и в целом кадре.
         learned.filter { it.second in ids }.forEach { (e, id) -> container.diary.rememberPhoto(e, listOf(id)) }
@@ -930,6 +932,7 @@ private fun ResultContent(
             when {
                 recognition.notFood -> "Снимите тарелку крупнее или найдите блюдо в справочнике."
                 candidates.isEmpty() -> "Найдите блюдо в справочнике или снимите крупнее."
+                recognition.checkedParts -> "Сначала показаны блюда, которые видны в нескольких частях фото. Выберите подходящие."
                 candidates.any { it.personal } ->
                     "Отметьте всё, что есть на тарелке. Учтены ваши прошлые фото и исправления."
                 else -> "Отметьте всё, что есть на тарелке. Процент — насколько ответ выделяется среди других блюд."
@@ -938,7 +941,7 @@ private fun ResultContent(
         if (candidates.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                candidates.forEach { c -> CandidateChip(c, selected = vm.isOnPlate(c.food)) { vm.toggle(c.food) } }
+                candidates.forEach { c -> CandidateChip(c, selected = vm.isOnPlate(c.food), showScore = !recognition.checkedParts) { vm.toggle(c.food) } }
             }
         }
         ExtrasRow(vm, recognition.extras, looking = s.looking)
@@ -1001,7 +1004,7 @@ internal fun PlateTotal(vm: PhotoViewModel, onSave: () -> Unit) {
         }
         Button(
             onClick = onSave,
-            enabled = total.any { it.g > 0 },
+            enabled = total.isNotEmpty() && total.all { it.g > 0 },
             modifier = Modifier.fillMaxWidth().height(52.dp),
         ) { Text("Добавить в дневник") }
     }
@@ -1119,7 +1122,7 @@ private fun PlateItemCard(item: PlateItem, onRemove: () -> Unit) {
         )
         Spacer(Modifier.height(8.dp))
         // Граммы во всю ширину, итог — строкой ниже: на узком экране макросы не ломаются в столбик.
-        GramField(item.grams, { item.grams = it }, Modifier.fillMaxWidth(), start = food.portionGrams)
+        GramField(item.grams, { item.grams = it }, Modifier.fillMaxWidth(), start = food.portionGrams, foodName = food.name, serving = food.portionGrams)
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("${fmtApprox(item.kcal, Spread.photo(food))} ккал", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))

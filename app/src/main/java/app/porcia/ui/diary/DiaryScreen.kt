@@ -61,6 +61,8 @@ import app.porcia.ui.theme.PorciaMotion
 import app.porcia.ui.theme.pressScale
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -831,6 +833,7 @@ fun DiaryScreen(
                                 entries = entries,
                                 fresh = freshIds,
                                 onOpen = { editing = it },
+                                onWeight = { vm.update(it) },
                                 onAgain = { e ->
                                     scope.launch {
                                         val ids = vm.again(e)
@@ -1102,16 +1105,16 @@ private fun EntrySheet(
     onDelete: () -> Unit,
 ) {
     val byGrams = entry.grams > 0
-    var value by remember(entry.id) { mutableStateOf(fmtInt(if (byGrams) entry.grams else entry.kcal).replace(" ", "")) }
+    var value by remember(entry.id) { mutableStateOf(app.porcia.ui.food.fieldText(if (byGrams) entry.grams else entry.kcal)) }
     var meal by remember(entry.id) { mutableStateOf(entry.meal) }
-    val v = parseNumber(value)?.takeIf { it > 0 && it < 5000 }
+    val v = parseNumber(value)?.takeIf { it in 0.1..10000.0 }
     val k = v?.let { if (byGrams) it / entry.grams else it / entry.kcal.coerceAtLeast(1.0) } ?: 1.0
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(entry.name, style = MaterialTheme.typography.titleLarge)
             if (byGrams) {
                 // Граммы — степпером: держать «+» — порция растёт всё быстрее, круглые 100 и 200 г чувствуются щелчком.
-                GramField(value, { value = it }, Modifier.fillMaxWidth(), start = entry.grams, error = if (v == null) "Введите число" else null)
+                GramField(value, { value = it }, Modifier.fillMaxWidth(), start = entry.grams, foodName = entry.name, error = if (v == null) "Введите число" else null)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(fmtKcal(entry.kcal * k), style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
                     MacroLegendInline(entry.protein * k, entry.fat * k, entry.carbs * k)

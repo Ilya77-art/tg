@@ -92,6 +92,7 @@ import app.porcia.ui.components.KeyValueRow
 import app.porcia.ui.components.MacroLegendInline
 import app.porcia.ui.components.NoteText
 import app.porcia.ui.components.NumberField
+import app.porcia.ui.components.GramField
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.components.RepeatStepButton
 import app.porcia.ui.components.SectionCard
@@ -192,7 +193,7 @@ class RecipeViewModel(private val container: AppContainer, private val id: Strin
 
     fun setGrams(key: Long, text: String) {
         val at = lines.indexOfFirst { it.key == key }
-        if (at >= 0) lines[at] = lines[at].copy(grams = text.filter { it.isDigit() || it == ',' || it == '.' }.take(6))
+        if (at >= 0) lines[at] = lines[at].copy(grams = text.filter { it.isDigit() || it == ',' || it == '.' }.take(9))
     }
 
     fun changePortions(by: Int): Boolean {
@@ -485,6 +486,7 @@ private fun IngredientRow(line: RecipeLine, index: Int, onGrams: (String) -> Uni
             enter.animateTo(1f, tween(PorciaMotion.MEDIUM, easing = PorciaMotion.EmphasizedDecelerate))
         }
     }
+    var editing by remember(line.key) { mutableStateOf(false) }
     val grams = parseNumber(line.grams)?.takeIf { it > 0 }
     val (catalogId, barcode) = thumbOf(line.item.ref)
     Row(
@@ -508,11 +510,14 @@ private fun IngredientRow(line: RecipeLine, index: Int, onGrams: (String) -> Uni
             )
         }
         Spacer(Modifier.width(8.dp))
-        NumberField("Граммы", line.grams, onGrams, Modifier.width(104.dp), suffix = "г", decimal = false)
+        androidx.compose.material3.TextButton({ editing = !editing }) {
+            Text(if (editing) "Готово" else grams?.let { "${fieldText(it)} г" } ?: "Вес")
+        }
         IconButton(onClick = onRemove) {
             Icon(PlateIcons.Close, contentDescription = "Убрать «${line.item.name}»", modifier = Modifier.size(20.dp))
         }
     }
+    if (editing) GramField(line.grams, onGrams, Modifier.fillMaxWidth(), start = line.item.grams, foodName = line.item.name)
 }
 
 @Composable

@@ -22,6 +22,9 @@ import kotlinx.coroutines.flow.first
 import app.porcia.domain.BmrMethod
 import app.porcia.domain.GoalType
 import app.porcia.domain.NutritionPlan
+import app.porcia.ui.food.*
+import app.porcia.ui.components.GramField
+import app.porcia.data.vision.FoodRecognition
 import app.porcia.ui.MainTopBar
 import app.porcia.ui.TopPill
 import app.porcia.ui.TopTab
@@ -101,6 +104,12 @@ class PhotoDiaryTest {
         compose.onNodeWithContentDescription("Осталось 660", substring = true).assertExists()
         compose.onNodeWithText("Каша с ягодами, 250 г").assertIsDisplayed()
         capture("diary")
+        compose.onNodeWithText("Каша с ягодами, 250 г").performClick()
+        compose.onNode(hasSetTextAction()).performClick().performTextReplacement("250+75")
+        compose.onNodeWithText("= 325 г").assertIsDisplayed()
+        capture("inline")
+        compose.onNodeWithText("Отмена").performClick()
+        compose.onNodeWithText("Завтрак").performClick()
         compose.runOnIdle { dark.value = true }
         capture("dark")
         compose.runOnIdle { dark.value = false; empty.value = true }
@@ -296,6 +305,126 @@ class PhotoDiaryTest {
             assertEquals(true, hits.all { it.source == ProductSource.OPEN_FOOD_FACTS })
             println("Проверены оба источника. Всего штрихкодов ${app.barcodes.size}")
         }
+    }
+
+    @Test fun calculatorRejectsBrokenAndExcessiveValues() {
+        assertEquals(325.0, PortionMath.value("250+75")!!, .0001)
+        assertEquals(175.0, PortionMath.value("350/2")!!, .0001)
+        assertEquals(162.5, PortionMath.value("175 − 2,5 × 5")!!, .0001)
+        assertEquals(7.5, PortionMath.grams("1÷2","15")!!, .0001)
+        assertEquals(500.0, PortionMath.grams("0.5+1,5", "250")!!, .0001)
+        for (invalid in listOf("0","-100","100−100","200+","2/0","1 2","1.1.1","1e4","NaN","10001","1".repeat(49))) {
+            assertEquals(null, PortionMath.grams(invalid, "1"))
+        }
+        assertEquals(null, PortionUnit.PIECE.defaultMass("Пирожок",null))
+        assertEquals(15.0, PortionUnit.LARGE.defaultMass("Молоко", null)!!,.001)
+    }
+
+    @Test fun inlineSaveKeepsIdentityAndScalesAllNutrients() {
+        val original = sample().asEntry().copy(id = 12L, photoPath = "test.jpg")
+        var saved: FoodEntryEntity? = null
+        compose.setContent {
+            PorciaTheme(darkTheme = false) { InlinePortion(original, {}, { saved = it }) }
+        }
+        compose.onNode(hasSetTextAction()).performTextReplacement("350/0")
+        compose.onNodeWithText("Сохранить").assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performTextReplacement("350/2")
+        compose.onNodeWithText("Сохранить").performClick()
+        compose.runOnIdle {
+            assertEquals(original.id, saved!!.id)
+            assertEquals(175.0,saved!!.grams,.001)
+            assertEquals(192.5,saved!!.kcal,.001)
+            assertEquals("fib=3.5",saved!!.micros)
+            assertEquals("test.jpg",saved!!.photoPath)
+        }
+    }
+
+    @Test fun changeUnitAndCorrectOneMeasure() {
+        val weight = mutableStateOf("100")
+        compose.setContent {
+            PorciaTheme(darkTheme = false) {
+                GramField(weight.value, { weight.value = it }, foodName = "Молоко", serving = 180.0)
+            }
+        }
+        compose.onNodeWithContentDescription("Единица измерения").performClick()
+        compose.onNodeWithText("Столовые ложки").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("1+2")
+        compose.runOnIdle { assertEquals("45", weight.value) }
+        compose.onAllNodes(hasSetTextAction())[1].performTextReplacement("14")
+        compose.runOnIdle { assertEquals("42", weight.value) }
+        compose.onNodeWithContentDescription("Единица измерения").performClick()
+        compose.onNodeWithText("Штуки").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("2")
+        compose.runOnIdle { assertEquals("360", weight.value) }
+        compose.onNodeWithContentDescription("Единица измерения").performClick()
+        compose.onNodeWithText("Миллилитры").performClick()
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("250")
+        compose.runOnIdle { assertEquals("250", weight.value) }
+    }
+
+    @Test fun repeatUsesOneTap() {
+        var repeated = 0
+        val day = LocalDate.ofEpochDay(tuesday)
+        val prev = RepeatMeal(day.minusDays(1), listOf(sample().asEntry()))
+        compose.setContent {
+            PorciaTheme(darkTheme = false) { EmptyMealCard(Meal.BREAKFAST, prev, day, {}, { repeated++ }) }
+        }
+        compose.onNodeWithText("Повторить").performClick()
+        compose.runOnIdle { assertEquals(1, repeated) }
+    }
+
+    @Test fun selectionAcrossSearchesAndSingleCommit() {
+        val app = RuntimeEnvironment.getApplication().container
+        val day = LocalDate.of(2026, 12, 14)
+        val foods = listOf("oatmeal","yogurt","apple").map { requireNotNull(app.catalog[it]).asProduct() }
+        runBlocking(Dispatchers.IO) { foods.forEach { app.diary.saveProduct(it) } }
+        val vm = SearchViewModel(app, day, Meal.BREAKFAST)
+        var finished = false
+        var check by mutableStateOf(false)
+        compose.setContent {
+            PorciaTheme(darkTheme = false) {
+                if (!check) SearchScreen(vm, {}, {}, {}, onAdded = {})
+                else Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 12.dp)) {
+                    SelectionContent(vm.selection,vm.meal,{ vm.meal = it },{},{
+                        vm.commitMeal { finished = true }
+                        vm.commitMeal { error("Запись повторилась") }
+                    })
+                }
+            }
+        }
+        compose.waitUntil(10000) { vm.results.value.size >= 3 }
+        for (food in foods) {
+            compose.onNodeWithContentDescription("Выбрать · ${food.name}").performClick()
+        }
+        compose.runOnIdle { vm.query.value = "я" }
+        compose.waitUntil(10000) { vm.results.value.any { it.id == foods.last().id } }
+        compose.runOnIdle { vm.query.value = "" }
+        compose.waitUntil(10000) { vm.results.value.size >= 3 }
+        capture("search")
+        compose.runOnIdle { assertEquals(3,vm.selection.picks.size); check = true }
+        compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("350/2")
+        capture("portions")
+        compose.onNodeWithText("В дневник · ", substring = true).performClick()
+        compose.waitUntil(10000) { finished }
+        val logged = runBlocking(Dispatchers.IO) { app.diary.entries(day).first() }
+        assertEquals(3,logged.size)
+        assertEquals(175.0,logged.first { it.name == foods.first().name }.grams,.001)
+        assertEquals(true,logged.all { it.meal == Meal.BREAKFAST })
+    }
+
+    @Test fun twoRegionsCanRecoverASideDishWithoutChangingThePlate() {
+        val book = RuntimeEnvironment.getApplication().container.catalog
+        val first = FoodCandidate(book["oatmeal"]!!, .50f, .07f)
+        val side = FoodCandidate(book["apple"]!!, .44f, .04f)
+        val weak = FoodCandidate(book["coffee"]!!, .39f, .03f)
+        val evidence = RegionEvidence.collect(listOf(listOf(side),listOf(side),listOf(weak)))
+        assertEquals(listOf(side),evidence.extraFor(listOf(first)))
+        assertEquals(emptyList<FoodCandidate>(),evidence.extraFor(listOf(first,side)))
+        assertEquals(side,evidence.order(listOf(first,side)).first())
+        val strong = first.copy(score = .9f)
+        assertEquals(strong,evidence.order(listOf(strong,side)).first())
+        assertEquals(false, FoodRecognition(listOf(strong),notFood = true).confident)
+        assertEquals(false, FoodRecognition(listOf(strong.copy(food = book["gen_soup"]!!))).confident)
     }
 
     private fun capture(name: String) {

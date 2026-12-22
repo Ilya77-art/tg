@@ -151,6 +151,7 @@ import app.porcia.data.remote.ProductSearch
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Alignment
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -220,24 +221,46 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CatalogHits.EMPTY)
 
     /** Блюдо справочника становится своим продуктом: дальше — обычный экран продукта с выбором граммов. */
-    suspend fun fromCatalog(food: CatalogFood): String {
-        val id = ProductEntity.CUSTOM_PREFIX + "catalog:" + food.id
-        container.diary.saveProduct(
-            ProductEntity(
-                id = id,
-                name = food.name,
-                brand = null,
-                kcal100 = food.kcal100,
-                protein100 = food.protein100,
-                fat100 = food.fat100,
-                carbs100 = food.carbs100,
-                servingGrams = food.portionGrams,
-                source = ProductSource.USER,
-                micros = food.micros.ifEmpty { null },
-                spread = Spread.of(food),
-            ),
-        )
-        return id
+    suspend fun fromCatalog(food: CatalogFood) = container.diary.keepProduct(food.asProduct())
+
+    internal val selection = MealSelection()
+    private var recent = emptyList<FoodEntryEntity>()
+
+    init {
+        viewModelScope.launch {
+            recent = withContext(Dispatchers.IO) {
+                container.diary.entriesBetween(day.minusDays(45), day).first()
+                    .filter { it.grams in .1..10000.0 }.sortedByDescending { it.createdAt }
+            }
+        }
+    }
+
+    internal fun select(p: ProductEntity) {
+        val history = recent.filter { it.barcode == p.barcode && (it.barcode != null || it.name == p.name) }
+        val last = (history.firstOrNull { it.meal == meal } ?: history.firstOrNull())?.grams
+        selection.toggle(p, last)
+    }
+
+    internal fun commitMeal(done: () -> Unit) {
+        if (!selection.ready) return
+        val rows = selection.entries(day.toEpochDay(), meal)
+        val products = selection.picks.map { it.product }
+        selection.saving = true
+        selection.error = null
+        viewModelScope.launch {
+            try {
+                for (p in products) container.diary.keepProduct(p)
+                // Одна вставка Room для всего приёма. Повторный тап не запускает вторую запись.
+                container.diary.log(rows)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                selection.error = "Не удалось записать продукты. Попробуйте ещё раз."
+                return@launch
+            } finally { selection.saving = false }
+            selection.picks.clear()
+            done()
+        }
     }
 
     /** Список еды текстом («гречка 200 г, курица 150 г») — разбираем так же, как сказанное вслух. */
@@ -263,7 +286,7 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
 }
 
 /** Сколько продуктов в большой базе — для заголовка; точное число не важно. */
-const val CATALOG_SIZE_LABEL = "15 000"
+const val CATALOG_SIZE_LABEL = "40 000"
 
 sealed interface OnlineState {
     data object Idle : OnlineState
@@ -286,8 +309,11 @@ fun SearchScreen(
     val results by vm.results.collectAsState()
     val online by vm.online.collectAsState()
     var quick by remember { mutableStateOf(false) }
+    var review by rememberSaveable { mutableStateOf(false) }
+    val selection = vm.selection
+    val selecting = selection.picks.isNotEmpty()
     val hits by vm.catalog.collectAsState()
-    val catalog = hits.foods
+    val catalog = hits.foods.filter { f -> results.none { it.id == "custom:catalog:" + f.id } }
     val packaged by vm.brands.collectAsState()
     val brands = if (packaged.first == query) packaged.second.filter { p -> results.none { it.id == p.id } } else emptyList()
     // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
@@ -376,7 +402,7 @@ fun SearchScreen(
                 )
                 Spacer(Modifier.height(12.dp))
                 // Три способа завести своё: продукт с этикетки, блюдо из ингредиентов, только калории.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!selecting) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     val hues = LocalHues.current
                     CreateButton("Продукт", PlateIcons.Plus, hues.sage, onNewProduct, "Новый продукт", Modifier.weight(1f))
                     CreateButton("Рецепт", PlateIcons.Pot, hues.clay, onRecipe, "Рецепт из ингредиентов", Modifier.weight(1f))
@@ -384,7 +410,7 @@ fun SearchScreen(
                 }
                 // «Вставить из буфера» и «Записать списком»: появляются мягко, не сдвигая поле поиска.
                 AnimatedVisibility(
-                    visible = query.isBlank() && pasteOffer || typedList,
+                    visible = !selecting && (query.isBlank() && pasteOffer || typedList),
                     enter = fadeIn(tween(PorciaMotion.MEDIUM, delayMillis = 80, easing = PorciaMotion.EmphasizedDecelerate)) + expandVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)),
                     exit = fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)) + shrinkVertically(tween(PorciaMotion.SHORT + 60, delayMillis = 60, easing = PorciaMotion.Emphasized)),
                 ) {
@@ -409,7 +435,7 @@ fun SearchScreen(
                 }
                 pasteNote?.let { NoteText(it, Modifier.padding(bottom = 10.dp)) }
             }
-            LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp), flingBehavior = heavyFling()) {
+            LazyColumn(Modifier.weight(1f).nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp), flingBehavior = heavyFling()) {
                 if (results.isNotEmpty()) {
                     item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
                 } else if (query.isBlank()) {
@@ -420,9 +446,12 @@ fun SearchScreen(
                 items(results, key = { it.id }) { p ->
                     val share = "own:" + p.id
                     ListItem(
+                        trailingContent = { SelectProduct(selection, p) { vm.select(p) } },
                         onClick = {
+                            if (selecting) vm.select(p) else {
                             sheets?.handoff = share
                             onProduct(p.id)
+                            }
                         },
                         leadingContent = { DishThumb(p.name, Modifier.sheetShared("photo-$share"), catalogId = catalogIdOf(p.id), barcode = p.barcode) },
                         supportingContent = { Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г").joinToString(" · ")) },
@@ -447,7 +476,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    if (catalog.isEmpty() && brands.isEmpty()) {
+                    if (catalog.isEmpty() && brands.isEmpty() && results.isEmpty()) {
                         item {
                             NoteText(
                                 "В справочнике нет совпадений.",
@@ -458,7 +487,8 @@ fun SearchScreen(
                     if (brands.isNotEmpty()) {
                         items(brands.take(if (catalog.isEmpty()) 6 else 3), key = { "brand:" + it.id }) { p ->
                             ListItem(
-                                onClick = { scope.launch { onProduct(vm.fromOnline(p)) } },
+                                trailingContent = { SelectProduct(selection, p) { vm.select(p) } },
+                                onClick = { if (selecting) vm.select(p) else scope.launch { onProduct(vm.fromOnline(p)) } },
                                 leadingContent = { DishThumb(p.name, barcode = p.barcode) },
                                 supportingContent = {
                                     Text(listOfNotNull(p.brand, "${fmtKcal(p.kcal100)} на 100 г", p.id).joinToString(" · "))
@@ -469,9 +499,11 @@ fun SearchScreen(
                     }
                     items(catalog, key = { "c:" + it.id }) { f ->
                         val share = "c:" + f.id
+                        val product = remember(f) { f.asProduct() }
                         ListItem(
+                            trailingContent = { SelectProduct(selection, product) { vm.select(product) } },
                             onClick = {
-                                scope.launch {
+                                if (selecting) vm.select(product) else scope.launch {
                                     val id = vm.fromCatalog(f)
                                     sheets?.handoff = share
                                     onProduct(id)
@@ -536,8 +568,9 @@ fun SearchScreen(
                             items(fresh, key = { "o:" + it.id }) { p ->
                                 val share = "o:" + p.id
                                 ListItem(
+                                    trailingContent = { SelectProduct(selection, p) { vm.select(p) } },
                                     onClick = {
-                                        scope.launch {
+                                        if (selecting) vm.select(p) else scope.launch {
                                             val id = vm.fromOnline(p)
                                             sheets?.handoff = share
                                             onProduct(id)
@@ -562,6 +595,17 @@ fun SearchScreen(
                     }
                 }
             }
+            if (selecting) SelectionBar(selection, vm.meal) {
+                keyboard?.hide()
+                focusManager.clearFocus()
+                review = true
+            }
+        }
+    }
+
+    if (selecting && review) {
+        SelectionSheet(selection, vm.meal, { vm.meal = it }, { review = false }) {
+            vm.commitMeal { review = false; onAdded() }
         }
     }
 

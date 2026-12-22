@@ -1,6 +1,18 @@
 package app.porcia.ui.components
 
 import app.porcia.ui.theme.PorciaMotion
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.TextRange
+import app.porcia.domain.food.PortionMath
+import app.porcia.domain.food.PortionUnit
+import app.porcia.ui.food.fieldText
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -157,10 +169,7 @@ fun RepeatStepButton(
     }
 }
 
-/**
- * Поле массы с «−» и «+» по бокам: можно напечатать число, а можно держать кнопку — граммы побегут,
- * всё быстрее. Пустое поле «+» начинает с [start].
- */
+/** Родитель получает только граммы. Пустая строка блокирует запись незавершённого выражения. */
 @Composable
 fun GramField(
     value: String,
@@ -169,25 +178,126 @@ fun GramField(
     label: String = "Масса",
     start: Double = 100.0,
     error: String? = null,
+    foodName: String = "",
+    serving: Double? = null,
 ) {
-    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    val current by rememberUpdatedState(value)
-    fun step(up: Boolean, phase: Int) {
-        val g = app.porcia.ui.parseNumber(current)
-        val next = when {
-            g == null || g <= 0 -> if (up) start else return
-            else -> stepGrams(g, up, phase)
+    val haptics = LocalHapticFeedback.current
+    fun editor(s: String) = TextFieldValue(s, TextRange(s.length))
+    fun clean(s: String) = s.replace("\u00a0","").replace("\u202f","").trim()
+    var unit by rememberSaveable(foodName) { mutableStateOf(PortionUnit.GRAM) }
+    var mass by rememberSaveable(foodName) { mutableStateOf("1") }
+    var input by rememberSaveable(foodName, stateSaver = TextFieldValue.Saver) { mutableStateOf(editor(clean(value))) }
+    var sent by rememberSaveable(foodName) { mutableStateOf(value) }
+    var focused by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf(false) }
+    LaunchedEffect(value,foodName) {
+        if (value != sent) {
+            input = editor(clean(value))
+            unit = PortionUnit.GRAM
+            mass = "1"
+            sent = value
         }
-        // Удержанием до нуля не уводим: ноль граммов — это уже не порция.
-        if (next <= 0 || next == g || next > 5000) return
-        onValueChange(app.porcia.ui.fmtInt(next).replace(" ", ""))
+    }
+    fun publish(next: TextFieldValue, factor: String = mass) {
+        if (next.text.length > PortionMath.LIMIT) return
+        input = next
+        mass = factor
+        val g = PortionMath.grams(next.text, factor)
+        val out = g?.let(::fieldText).orEmpty()
+        if (out != sent) {
+            sent = out
+            onValueChange(out)
+        }
+    }
+    fun changeUnit(next: PortionUnit) {
+        menu = false
+        if (unit == next) return
+        val g = PortionMath.grams(input.text,mass)
+        val factor = next.defaultMass(foodName, serving)
+        val amount = when (next) {
+            PortionUnit.GRAM -> g?.let(::fieldText).orEmpty()
+            PortionUnit.ML -> if (factor != null && g != null) fieldText(g / factor) else ""
+            else -> "1"
+        }
+        unit = next
+        publish(editor(amount), factor?.let(::fieldText).orEmpty())
+    }
+    fun step(up: Boolean, phase: Int) {
+        val n = PortionMath.value(input.text) ?: 0.0
+        val next = when {
+            unit == PortionUnit.PIECE || unit.volume > 1 -> n + if (up) 1 else -1
+            n == 0.0 && up -> start
+            else -> stepGrams(n,up,phase)
+        }
+        if (next !in .01..10000.0 || (PortionMath.value(mass) ?: 0.0) * next > 10000.0) return
+        publish(editor(fieldText(next)))
         haptics.gramTick(next)
     }
-    androidx.compose.foundation.layout.Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        RepeatStepButton(PlateIcons.Minus, "Меньше", enabled = (app.porcia.ui.parseNumber(value) ?: 0.0) > 5, onStep = { step(false, it) }, filled = true)
-        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-        NumberField(label, value, onValueChange, Modifier.weight(1f), suffix = "г", decimal = false, error = error)
-        androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-        RepeatStepButton(PlateIcons.Plus, "Больше", enabled = true, onStep = { step(true, it) }, filled = true)
+    val g = PortionMath.grams(input.text, mass)
+    val hasOperator = input.text.any { it in "+-*/×÷−" }
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            RepeatStepButton(PlateIcons.Minus, "Меньше", (PortionMath.value(input.text) ?: 0.0) > 0,
+                { step(false,it) }, filled = true)
+            Spacer(Modifier.width(6.dp))
+            OutlinedTextField(
+                value = input, onValueChange = { publish(it) },
+                modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused },
+                label = { Text(if (unit == PortionUnit.GRAM) label else "Количество") },
+                singleLine = true, isError = g == null && input.text.isNotBlank() && mass.isNotBlank(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                trailingIcon = {
+                    Box {
+                        TextButton({ menu = true }, contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.semantics { contentDescription = "Единица измерения" }) {
+                            Text(unit.short)
+                            Icon(PlateIcons.ChevronDown, null, Modifier.size(16.dp))
+                        }
+                        DropdownMenu(menu, { menu = false }) {
+                            PortionUnit.entries.forEach { u ->
+                                DropdownMenuItem(text = { Text(u.title) }, onClick = { changeUnit(u) })
+                            }
+                        }
+                    }
+                },
+            )
+            Spacer(Modifier.width(6.dp))
+            RepeatStepButton(PlateIcons.Plus, "Больше", true, { step(true,it) }, filled = true)
+        }
+        if (focused) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                listOf("+","−","×","÷").forEach { op ->
+                    TextButton({
+                        val text = input.text
+                        val a = input.selection.min
+                        val b = input.selection.max
+                        if (a > 0 && text[a - 1] !in "+-*/×÷−") {
+                            publish(TextFieldValue(text.replaceRange(a,b,op), TextRange(a + 1)))
+                        }
+                    }, modifier = Modifier.weight(1f)) { Text(op, style = MaterialTheme.typography.titleLarge) }
+                }
+                TextButton({ publish(editor("")) }, modifier = Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) {
+                    Text("Сброс")
+                }
+            }
+        }
+        if (unit != PortionUnit.GRAM) {
+            Row(Modifier.fillMaxWidth().padding(top = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(mass, { publish(input,it) }, Modifier.weight(1f),
+                    label = { Text("Вес 1 ${unit.short}, г") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+                Text(if (mass.isBlank()) "Укажите вес" else if (g == null) "Проверьте меру" else "≈ ${fieldText(g)} г",
+                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 12.dp).widthIn(max = 125.dp))
+            }
+            Text("Проверьте вес одной меры по упаковке или весам.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else if (hasOperator && g != null) {
+            Text("= ${fieldText(g)} г", style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(start = 52.dp, top = 4.dp))
+        }
+        if (g == null && mass.isNotBlank() && (input.text.isNotEmpty() || error != null)) {
+            Text(if (hasOperator) "Проверьте выражение" else error ?: "Укажите от 0,1 до 10 000 г",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
     }
 }

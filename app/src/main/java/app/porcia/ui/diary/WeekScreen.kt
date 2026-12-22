@@ -421,7 +421,7 @@ internal fun PortionSheet(row: PlannedFood, dismiss: () -> Unit, saved: (Long) -
                 Text("Выберите один или несколько дней. Вес указан на один приём пищи.", style = MaterialTheme.typography.bodyMedium)
             } else Text(fmtDate(LocalDate.ofEpochDay(row.epochDay)))
             MealChoice(meal, { meal = it })
-            GramField(value, { value = it }, Modifier.fillMaxWidth(), start = row.grams,
+            GramField(value, { value = it }, Modifier.fillMaxWidth(), start = row.grams, foodName = row.name,
                 error = if (g == null) "Укажите от 0,1 до 10 000 г" else null)
             if (g != null) {
                 Text("${fmtApprox(row.kcal100 * ratio, row.spread)} ккал", style = MaterialTheme.typography.headlineSmall)

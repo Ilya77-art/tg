@@ -9,6 +9,7 @@ import app.porcia.domain.food.FoodRanking
 import app.porcia.domain.food.FoodTextIndex
 import app.porcia.domain.food.PhotoMemory
 import app.porcia.domain.food.RememberedPhoto
+import app.porcia.domain.food.RegionEvidence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,8 +40,10 @@ class FoodRecognition(
     val notFood: Boolean = false,
     /** Считала видеокарта (true), процессор (false) или неизвестно (null, например в тестах). */
     val gpu: Boolean? = null,
+    val checkedParts: Boolean = false,
 ) {
-    val confident: Boolean get() = FoodRanking.isConfident(candidates)
+    val confident: Boolean get() = !notFood && candidates.firstOrNull()?.food?.isGeneric == false &&
+        FoodRanking.isConfident(candidates)
 
     fun withExtras(extras: List<FoodCandidate>) = FoodRecognition(candidates, extras, choiceKey, embedding, notFood, gpu)
 }
@@ -91,12 +94,13 @@ class FoodRecognizer(
         val key = plain.firstOrNull()?.let { FoodRanking.choiceKey(it.food.id) }
         val past = runCatching { memory() }.getOrDefault(emptyList())
         val picked = if (key != null) runCatching { choices(listOf(key)) }.getOrDefault(emptyMap()) else emptyMap()
-        val ranked = FoodRanking.rank(probabilities, food, choices = picked, memory = PhotoMemory.boosts(embedding, past))
+        val similar = PhotoMemory.boosts(embedding, past)
+        val ranked = FoodRanking.rank(probabilities, food, choices = picked, memory = similar)
         FoodRecognition(
             candidates = ranked,
             choiceKey = key,
             embedding = embedding,
-            notFood = FoodRanking.looksLikeNotFood(probabilities) && ranked.none { it.personal },
+            notFood = FoodRanking.looksLikeNotFood(probabilities) && similar.values.none { it >= .6f },
             gpu = gpu,
         )
     }
@@ -105,23 +109,31 @@ class FoodRecognizer(
      * Второй проход: центр и четыре перекрывающиеся четверти кадра. Блюдо, уверенно узнанное в части
      * снимка и не попавшее в основной ответ, — «ещё на тарелке». Общие категории сюда не берём.
      */
-    suspend fun lookCloser(bitmap: Bitmap, main: FoodRecognition): List<FoodCandidate> = withContext(Dispatchers.Default) {
-        if (main.notFood) return@withContext emptyList()
-        val vectors = lock.withLock {
+    suspend fun lookCloser(bitmap: Bitmap, main: FoodRecognition): List<FoodCandidate> =
+        review(bitmap, main).extras
+
+    suspend fun review(bitmap: Bitmap, main: FoodRecognition): FoodRecognition = withContext(Dispatchers.Default) {
+        if (main.notFood) return@withContext main
+        val (idx, vectors) = lock.withLock {
             vision {
-                val enc = ready().first
-                PARTS.map { enc.encode(bitmap, region = it) }
+                val (enc, text) = ready()
+                text to PARTS.map { enc.encode(bitmap, region = it) }
             }
         }
         val food = catalog()
-        val shown = main.candidates.map { it.food.id }.toSet()
-        vectors
-            .mapNotNull { v -> FoodRanking.rank(index!!.probabilities(v), food).takeIf { FoodRanking.isConfident(it) }?.first() }
-            .filter { it.food.id !in shown && !it.food.isGeneric && it.probability >= EXTRA_PROBABILITY }
-            .groupBy { it.food.id }
-            .map { (_, same) -> same.maxBy { it.probability } }
-            .sortedByDescending { it.probability }
-            .take(3)
+        // Для отдельной области подходит память одиночных блюд и ручных обводок.
+        // Подпись общего фото с гарниром нельзя присваивать каждому фрагменту.
+        val single = runCatching { memory() }.getOrDefault(emptyList()).filter { it.foodIds.size == 1 }
+        val parts = vectors.map { v ->
+            val probabilities = idx.probabilities(v)
+            val personal = PhotoMemory.boosts(v, single).filterValues { it >= .6f }
+            if (FoodRanking.looksLikeNotFood(probabilities) && personal.isEmpty()) emptyList()
+            else FoodRanking.rank(probabilities, food, memory = personal)
+        }
+        val evidence = RegionEvidence.collect(parts)
+        val ordered = evidence.order(main.candidates)
+        FoodRecognition(ordered, evidence.extraFor(ordered), main.choiceKey, main.embedding,
+            main.notFood, main.gpu, checkedParts = ordered != main.candidates)
     }
 
     private inline fun <T> vision(block: () -> T): T = try {
@@ -167,7 +179,6 @@ class FoodRecognizer(
     companion object {
         const val TEXT_ASSET = "models/food_text.bin"
         private const val IDLE_MILLIS = 5 * 60_000L
-        private const val EXTRA_PROBABILITY = 0.05f
         private val PARTS = listOf(
             RectF(0.15f, 0.15f, 0.85f, 0.85f),
             RectF(0f, 0f, 0.6f, 0.6f),

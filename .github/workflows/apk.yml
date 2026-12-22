@@ -73,7 +73,7 @@ jobs:
           python3 tools/barcodes/expand.py app/src/main/assets/barcodes .fdc/*.zip
 
       - name: Проверка справочника, аналитики и дневника
-        run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
+        run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.FoodRankingTest" --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
 
       - name: Результаты тестов
         if: always()

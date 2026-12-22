@@ -7,6 +7,7 @@ import app.porcia.ui.sheet.SheetNavIcon
 import app.porcia.ui.sheet.sheetBarColors
 import app.porcia.ui.sheet.sheetBarInsets
 import app.porcia.ui.components.GramField
+import app.porcia.domain.food.portion
 import app.porcia.ui.components.SkeletonCard
 import androidx.compose.material.icons.outlined.Inventory2
 import app.porcia.ui.theme.LocalHues
@@ -608,24 +609,8 @@ class ProductViewModel(
      */
     fun addToDiary(onDone: () -> Unit) = viewModelScope.launch {
         val p = (state as? ProductState.Ready)?.product ?: return@launch
-        val g = parseNumber(grams)?.takeIf { it > 0 } ?: return@launch
-        val f = g / 100.0
-        container.diary.log(
-            FoodEntryEntity(
-                epochDay = day.toEpochDay(),
-                meal = meal,
-                name = p.name,
-                grams = g,
-                kcal = p.kcal100 * f,
-                protein = p.protein100 * f,
-                fat = p.fat100 * f,
-                carbs = p.carbs100 * f,
-                source = if (p.barcode != null) FoodSource.BARCODE else FoodSource.MANUAL,
-                barcode = p.barcode,
-                micros = Nutrients.decode(p.micros).scaled(f).encode(),
-                spread = p.spread,
-            ),
-        )
+        val g = parseNumber(grams)?.takeIf { it in 0.1..10000.0 } ?: return@launch
+        container.diary.log(p.portion(day.toEpochDay(), meal, g))
         container.diary.touchProduct(p.id)
         onDone()
     }
@@ -795,7 +780,7 @@ fun ProductScreen(
                         p.brand?.let { NoteText(it) }
                         Spacer(Modifier.height(12.dp))
                         Text("Ваша порция", style = MaterialTheme.typography.labelLarge)
-                        GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0)
+                        GramField(vm.grams, { vm.grams = it }, Modifier.fillMaxWidth(), start = p.servingGrams ?: 100.0, foodName = p.name, serving = p.servingGrams)
                         val g = parseNumber(vm.grams) ?: 0.0
                         val f = g / 100.0
                         Spacer(Modifier.height(8.dp))
@@ -821,7 +806,7 @@ fun ProductScreen(
                         MealChoice(vm.meal, { vm.meal = it })
                         var planning by rememberSaveable(p.id) { mutableStateOf(false) }
                         Spacer(Modifier.height(8.dp))
-                        OutlinedButton(onClick = { planning = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                        OutlinedButton(onClick = { planning = true }, enabled = g in 0.1..10000.0, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
                             Text("Запланировать на другие дни")
                         }
                         if (planning) {
@@ -1124,7 +1109,7 @@ private fun AddBar(vm: ProductViewModel, p: ProductEntity, onAdded: () -> Unit) 
             HorizontalDivider(color = LocalPlateColors.current.rowDivider)
             Button(
                 onClick = { vm.addToDiary(onAdded) },
-                enabled = grams > 0,
+                enabled = grams in 0.1..10000.0,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
             ) {
                 Text(if (grams > 0) "Добавить в дневник · ${fmtKcal(p.kcal100 * grams / 100.0)}" else "Добавить в дневник")
