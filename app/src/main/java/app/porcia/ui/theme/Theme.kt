@@ -22,59 +22,52 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import app.porcia.R
 
-/*
- * Направление «Тарелка» (макет в Claude Design): кость и овсянка как поверхности,
- * тёплые чернила для текста, терракота — единственный акцент (главное действие,
- * выбранный день, кольцо калорий). Тёмная тема в макете не нарисована — она собрана
- * из тех же оттенков: тёплый почти чёрный, карточки чуть светлее, терракота светлее,
- * чтобы держать контраст. Все пары текст/фон проходят WCAG AA.
- */
-
+/** Единый акцент для основных действий и нейтральные поверхности. */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFFA5472B),
-    onPrimary = Color(0xFFFDFBF7),
-    primaryContainer = Color(0xFFF1DDD2),
-    onPrimaryContainer = Color(0xFFA5472B),
-    secondary = Color(0xFF6B5B4E),
-    onSecondary = Color(0xFFFDFBF7),
-    secondaryContainer = Color(0xFFEBE2D2),
-    onSecondaryContainer = Color(0xFF2B2521),
+    primary = Color(0xFF205844),
+    onPrimary = Color(0xFFFFFFFF),
+    primaryContainer = Color(0xFFE0ECE4),
+    onPrimaryContainer = Color(0xFF205844),
+    secondary = Color(0xFF59645F),
+    onSecondary = Color(0xFFFFFFFF),
+    secondaryContainer = Color(0xFFE9ECE7),
+    onSecondaryContainer = Color(0xFF1B2822),
     tertiary = Color(0xFF005B8A),
-    onTertiary = Color(0xFFFDFBF7),
+    onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFD9E6EE),
     onTertiaryContainer = Color(0xFF00334F),
     error = Color(0xFFA4262C),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFF7DCD8),
     onErrorContainer = Color(0xFF410006),
-    background = Color(0xFFF7F3EC),
-    onBackground = Color(0xFF2B2521),
-    surface = Color(0xFFF7F3EC),
-    onSurface = Color(0xFF2B2521),
-    surfaceVariant = Color(0xFFEBE2D2),
-    onSurfaceVariant = Color(0xFF5E5349),
+    background = Color(0xFFF8F9F6),
+    onBackground = Color(0xFF1B2822),
+    surface = Color(0xFFF8F9F6),
+    onSurface = Color(0xFF1B2822),
+    surfaceVariant = Color(0xFFE9ECE7),
+    onSurfaceVariant = Color(0xFF5C6861),
     surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFFDFBF7),
-    surfaceContainer = Color(0xFFF2ECE0),
-    surfaceContainerHigh = Color(0xFFEBE2D2),
-    surfaceContainerHighest = Color(0xFFE6DDCC),
-    outline = Color(0xFF857766),
-    outlineVariant = Color(0xFFE8DFCF),
-    inverseSurface = Color(0xFF332C27),
-    inverseOnSurface = Color(0xFFF7F3EC),
-    inversePrimary = Color(0xFFE0896A),
+    surfaceContainerLow = Color(0xFFFFFFFF),
+    surfaceContainer = Color(0xFFF0F2ED),
+    surfaceContainerHigh = Color(0xFFE9ECE7),
+    surfaceContainerHighest = Color(0xFFE0E6DF),
+    outline = Color(0xFF79847D),
+    outlineVariant = Color(0xFFDCE2DA),
+    inverseSurface = Color(0xFF1F2F27),
+    inverseOnSurface = Color(0xFFF8F9F6),
+    inversePrimary = Color(0xFF97D0B7),
     scrim = Color(0xFF000000),
 )
 
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFFE0896A),
-    onPrimary = Color(0xFF2B1208),
-    primaryContainer = Color(0xFF4A2A1E),
-    onPrimaryContainer = Color(0xFFF6CDBB),
-    secondary = Color(0xFFCDBFAE),
-    onSecondary = Color(0xFF2E261F),
-    secondaryContainer = Color(0xFF3A322A),
-    onSecondaryContainer = Color(0xFFF0E9DF),
+    primary = Color(0xFF97D0B7),
+    onPrimary = Color(0xFF0C3023),
+    primaryContainer = Color(0xFF214635),
+    onPrimaryContainer = Color(0xFFD2EFDF),
+    secondary = Color(0xFFC2CEC6),
+    onSecondary = Color(0xFF17251E),
+    secondaryContainer = Color(0xFF2A3830),
+    onSecondaryContainer = Color(0xFFEBF1EB),
     tertiary = Color(0xFF8CBBE0),
     onTertiary = Color(0xFF0B2A40),
     tertiaryContainer = Color(0xFF1F3A50),
@@ -83,22 +76,22 @@ private val DarkColors = darkColorScheme(
     onError = Color(0xFF601410),
     errorContainer = Color(0xFF8C1D18),
     onErrorContainer = Color(0xFFF9DEDC),
-    background = Color(0xFF1B1714),
-    onBackground = Color(0xFFF0E9DF),
-    surface = Color(0xFF1B1714),
-    onSurface = Color(0xFFF0E9DF),
-    surfaceVariant = Color(0xFF312A23),
-    onSurfaceVariant = Color(0xFFB8AB9C),
-    surfaceContainerLowest = Color(0xFF14110F),
-    surfaceContainerLow = Color(0xFF26211D),
-    surfaceContainer = Color(0xFF211C18),
-    surfaceContainerHigh = Color(0xFF312A23),
+    background = Color(0xFF131915),
+    onBackground = Color(0xFFEBF1EB),
+    surface = Color(0xFF131915),
+    onSurface = Color(0xFFEBF1EB),
+    surfaceVariant = Color(0xFF232D26),
+    onSurfaceVariant = Color(0xFFADBDB2),
+    surfaceContainerLowest = Color(0xFF161F19),
+    surfaceContainerLow = Color(0xFF1A241D),
+    surfaceContainer = Color(0xFF1E2823),
+    surfaceContainerHigh = Color(0xFF232D26),
     surfaceContainerHighest = Color(0xFF3A332C),
-    outline = Color(0xFF8F8274),
-    outlineVariant = Color(0xFF362F29),
-    inverseSurface = Color(0xFFF0E9DF),
-    inverseOnSurface = Color(0xFF2B2521),
-    inversePrimary = Color(0xFFA5472B),
+    outline = Color(0xFF859A8E),
+    outlineVariant = Color(0xFF303F36),
+    inverseSurface = Color(0xFFEBF1EB),
+    inverseOnSurface = Color(0xFF1B2822),
+    inversePrimary = Color(0xFF205844),
     scrim = Color(0xFF000000),
 )
 
@@ -123,23 +116,22 @@ data class DataColors(
     val carbs get() = series3
 }
 
-// Палитра главного экрана (макет 2.4): калории — оранжевый, белки — синий, жиры — коралловый,
-// углеводы — бирюзовый. Это метки, не текст: рядом с цветом всегда подпись.
+// Цвета графиков всегда дублируются подписями.
 private val LightData = DataColors(
-    series1 = Color(0xFF2F7ED8),
-    series2 = Color(0xFFEF6448),
-    series3 = Color(0xFF1FB3CC),
-    surface = Color(0xFFFDFBF7),
-    grid = Color(0xFFEFE7D8),
-    kcal = Color(0xFFF2901F),
+    series1 = Color(0xFF286650),
+    series2 = Color(0xFFB56338),
+    series3 = Color(0xFF6075A2),
+    surface = Color(0xFFFFFFFF),
+    grid = Color(0xFFDCE2DA),
+    kcal = Color(0xFF3A7860),
 )
 
 private val DarkData = DataColors(
     series1 = Color(0xFF5A9BE6),
     series2 = Color(0xFFF2785F),
     series3 = Color(0xFF3CC3D8),
-    surface = Color(0xFF26211D),
-    grid = Color(0xFF362F29),
+    surface = Color(0xFF1A241D),
+    grid = Color(0xFF303F36),
     kcal = Color(0xFFF5A23F),
 )
 
@@ -163,11 +155,11 @@ data class PlateColors(
 )
 
 private val LightPlate = PlateColors(
-    oat = Color(0xFFEBE2D2),
+    oat = Color(0xFFE9ECE7),
     ringTrack = Color(0xFFD8CBB3),
     plateRim = Color(0xFFDCCFB8),
-    meterTrack = Color(0xFFE6DDCC),
-    rowDivider = Color(0xFFEFE7D8),
+    meterTrack = Color(0xFFE0E6DF),
+    rowDivider = Color(0xFFDCE2DA),
     ringStart = Color(0xFFE0973A),
 )
 
@@ -282,7 +274,7 @@ private val AppTypography = Typography(
     headlineMedium = number(28, 36, -0.02),
     headlineSmall = number(24, 32, -0.01),
     // Заголовки приёмов пищи и карточек.
-    titleLarge = geologica(FontWeight.Medium, 18, 24, -0.01),
+    titleLarge = golos(FontWeight.SemiBold, 18, 24),
     titleMedium = golos(FontWeight.Medium, 16, 22),
     titleSmall = golos(FontWeight.SemiBold, 14, 20),
     bodyLarge = golos(FontWeight.Normal, 16, 24),
@@ -301,8 +293,8 @@ val ItemTitle = TextStyle(fontFamily = Golos, fontWeight = FontWeight.Medium, fo
 
 /** Заголовок экрана в верхней панели. */
 val ScreenTitle = TextStyle(
-    fontFamily = Geologica,
-    fontWeight = FontWeight.Normal,
+    fontFamily = Golos,
+    fontWeight = FontWeight.SemiBold,
     fontSize = 22.sp,
     lineHeight = 28.sp,
     letterSpacing = (-0.01).em,
@@ -311,9 +303,9 @@ val ScreenTitle = TextStyle(
 private val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(8.dp),
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(24.dp),
-    extraLarge = RoundedCornerShape(32.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(22.dp),
 )
 
 @Composable

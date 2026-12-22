@@ -1,46 +1,23 @@
 package app.porcia.ui
 
-import androidx.compose.runtime.getValue
-import app.porcia.ui.theme.LocalHues
-import app.porcia.ui.theme.LocalReducedMotion
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.GraphicsLayerScope
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import app.porcia.ui.theme.PorciaMotion
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
@@ -51,25 +28,22 @@ import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import kotlinx.coroutines.launch
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -77,22 +51,20 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.porcia.ui.components.PlateIcons
 import app.porcia.ui.theme.Golos
-import app.porcia.ui.theme.pressScale
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-/** Зелёный акцент навигации: черта под выбранным разделом и кольцо вокруг профиля. */
 @Composable
-internal fun navAccent(): Color =
-    if (MaterialTheme.colorScheme.background.luminance() < 0.4f) Color(0xFF4CC47E) else Color(0xFF009E5C)
+internal fun navAccent(): Color = MaterialTheme.colorScheme.primary
 
-private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 18.sp, letterSpacing = 0.sp, fontFeatureSettings = "tnum")
-private val PillLabel = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, lineHeight = 18.sp, fontFeatureSettings = "tnum")
+private val TabText = TextStyle(fontFamily = Golos, fontSize = 14.sp, lineHeight = 19.sp)
+private val PillLabel = TabText.copy(fontWeight = FontWeight.SemiBold)
 
 private val SHORT_MONTHS = listOf("янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек")
 private val LONG_MONTHS = listOf(
@@ -135,11 +107,7 @@ internal fun spokenDate(d: LocalDate, today: LocalDate = diaryToday()): String {
 
 internal data class TopTab(val title: String, val route: String)
 
-/**
- * Верх главных разделов: слева — то, что относится к разделу (день дневника, «+ Вес»), справа —
- * капсула разделов и профиль. Выбранный раздел — белая плашка с зелёной чертой, она переезжает
- * к нажатому разделу.
- */
+/** Одна строка навигации. На узком экране вкладки можно прокрутить. */
 @Composable
 internal fun MainTopBar(
     tabs: List<TopTab>,
@@ -194,27 +162,48 @@ internal fun MainTopBar(
             }
             .statusBarsPadding(),
     ) {
-        // На узких экранах (360 dp и меньше) дата сокращается, чтобы всё поместилось в строку.
         val compact = maxWidth < 355.dp
+        val leadingLimit = maxWidth * 0.31f
         Row(
-            Modifier.fillMaxWidth().height(TopBarHeight).padding(start = 12.dp, end = 8.dp),
+            Modifier.fillMaxWidth().height(TopBarHeight).padding(start = 16.dp, end = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Уходят вверх по очереди — сначала левая плашка, следом капсула; возвращаются в обратном порядке.
-            Box(Modifier.graphicsLayer { chromeOut(hide(), 0, statusTop.toPx() + TopBarHeight.toPx()) }) { leading(compact) }
-            Spacer(Modifier.weight(1f).width(6.dp))
-            Box(Modifier.graphicsLayer { chromeOut(hide(), 1, statusTop.toPx() + TopBarHeight.toPx()) }) {
-                TabsPill(
-                    tabs,
-                    selected,
-                    onTab = { i ->
-                        // Лёгкий щелчок под пальцем — как переключатель.
-                        haptics.performHapticFeedback(if (i == selected) HapticFeedbackType.ContextClick else HapticFeedbackType.SegmentTick)
-                        onTab(i)
-                    },
-                    onProfile = onProfile,
-                    profileBadge = profileBadge,
-                )
+            Box(Modifier.widthIn(max = leadingLimit).graphicsLayer {
+                chromeOut(hide(), 0, statusTop.toPx() + TopBarHeight.toPx())
+            }) { leading(compact) }
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                Row(Modifier.graphicsLayer { chromeOut(hide(), 1, statusTop.toPx() + TopBarHeight.toPx()) }
+                    .horizontalScroll(rememberScrollState())) {
+                    val cs = MaterialTheme.colorScheme
+                    tabs.forEachIndexed { index, tab ->
+                        val active = index == selected
+                        Box(
+                            Modifier.height(48.dp).widthIn(min = 48.dp)
+                                .clickable(role = Role.Tab) {
+                                    haptics.performHapticFeedback(if (active) HapticFeedbackType.ContextClick else HapticFeedbackType.SegmentTick)
+                                    onTab(index)
+                                }.semantics { this.selected = active }
+                                .padding(horizontal = if (compact) 6.dp else 9.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                tab.title, style = TabText,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (active) cs.onSurface else cs.onSurfaceVariant, maxLines = 1,
+                            )
+                            if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
+                                .width(22.dp).height(2.dp).background(cs.primary, CircleShape))
+                        }
+                    }
+                }
+            }
+            Box(Modifier.size(48.dp).graphicsLayer { chromeOut(hide(), 1, statusTop.toPx() + TopBarHeight.toPx()) }
+                .clip(CircleShape).clickable(role = Role.Button, onClick = onProfile), contentAlignment = Alignment.Center) {
+                Icon(PlateIcons.Profile, if (profileBadge) "Профиль, есть обновление" else "Профиль и норма",
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
+                if (profileBadge) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 8.dp)
+                    .size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             }
         }
     }
@@ -232,172 +221,20 @@ private fun GraphicsLayerScope.chromeOut(p: Float, order: Int, lift: Float) {
 }
 
 @Composable
-private fun TabsPill(tabs: List<TopTab>, selected: Int, onTab: (Int) -> Unit, onProfile: () -> Unit, profileBadge: Boolean = false) {
-    val cs = MaterialTheme.colorScheme
-    val dark = cs.background.luminance() < 0.4f
-    val accent = navAccent()
-    val chip = if (dark) cs.surfaceContainerHighest else cs.surfaceContainerLowest
-    // Где лежит каждый раздел внутри капсулы — плашка выбранного переезжает к нему.
-    val bounds = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
-    val target = bounds[selected]
-    val xAnim = remember { Animatable(0f) }
-    val wAnim = remember { Animatable(0f) }
-    LaunchedEffect(target) {
-        val (tx, tw) = target ?: return@LaunchedEffect
-        // Первый раз плашка сразу на месте; дальше — переезжает к выбранному разделу.
-        if (wAnim.value == 0f) {
-            xAnim.snapTo(tx)
-            wAnim.snapTo(tw)
-        } else {
-            val spec = spring<Float>(dampingRatio = 0.82f, stiffness = 520f)
-            launch { xAnim.animateTo(tx, spec) }
-            wAnim.animateTo(tw, spec)
-        }
-    }
-    Row(
-        Modifier
-            .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
-            .clip(CircleShape)
-            .background(if (dark) cs.surfaceContainerHigh else Color(0xFFF2EBDE))
-            .drawBehind {
-                // Читается при рисовании, а не при компоновке: переезд плашки не пересобирает капсулу.
-                val x = xAnim.value
-                val w = wAnim.value
-                if (w <= 0f) return@drawBehind
-                // Разделы — во всю высоту капсулы (48 dp — удобно попасть пальцем), плашка — чуть меньше.
-                val inset = 5.dp.toPx()
-                val h = size.height - inset * 2
-                // Положение разделов отсчитано от содержимого капсулы — внутри её отступа слева.
-                val left = x + 4.dp.toPx()
-                drawRoundRect(chip, Offset(left, inset), Size(w, h), CornerRadius(h / 2))
-                val line = 18.dp.toPx()
-                drawRoundRect(
-                    accent,
-                    Offset(left + (w - line) / 2, size.height - inset - 5.dp.toPx()),
-                    Size(line, 2.5.dp.toPx()),
-                    CornerRadius(2.dp.toPx()),
-                )
-            }
-            .height(48.dp)
-            .padding(start = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        tabs.forEachIndexed { i, tab ->
-            val on = i == selected
-            Box(
-                Modifier
-                    .onPlaced { bounds[i] = it.positionInParent().x to it.size.width.toFloat() }
-                    .clip(CircleShape)
-                    .clickable(role = Role.Tab, onClick = { onTab(i) })
-                    .semantics { this.selected = on }
-                    .height(48.dp)
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    tab.title,
-                    style = TabText,
-                    fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (on) cs.onSurface else cs.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
-        }
-        ProfileButton(onProfile, profileBadge)
-    }
-}
-
-/** Профиль — кружок с зелёным кольцом в конце капсулы разделов. */
-@Composable
-private fun ProfileButton(onClick: () -> Unit, badge: Boolean = false) {
-    val cs = MaterialTheme.colorScheme
-    val accent = navAccent()
-    val source = remember { MutableInteractionSource() }
-    val badgeColor = LocalHues.current.clay.accent
-    // Точка «есть новое» не выскакивает, а вырастает с лёгкой отдачей.
-    val dot by animateFloatAsState(
-        if (badge) 1f else 0f,
-        if (LocalReducedMotion.current) snap() else PorciaMotion.detent(),
-        label = "badge",
-    )
-    Box(
-        Modifier
-            .size(48.dp)
-            .pressScale(source, 0.92f)
-            .clip(CircleShape)
-            .clickable(interactionSource = source, indication = ripple(bounded = false, radius = 22.dp), role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = if (badge) "Профиль и норма. Есть обновление" else "Профиль и норма" }
-            .drawWithContent {
-                drawContent()
-                if (dot > 0.01f) {
-                    val r = 4.5.dp.toPx() * dot
-                    val c = Offset(size.width / 2 + 13.dp.toPx(), size.height / 2 - 13.dp.toPx())
-                    drawCircle(cs.surfaceContainerHighest, radius = r + 2.dp.toPx() * dot, center = c)
-                    drawCircle(badgeColor, radius = r, center = c)
-                }
-            },
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier
-                .size(38.dp)
-                .border(2.dp, accent, CircleShape)
-                .padding(3.dp)
-                .clip(CircleShape)
-                .background(cs.surfaceContainerHighest),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(PlateIcons.Profile, contentDescription = null, tint = cs.onSurfaceVariant, modifier = Modifier.size(20.dp))
-        }
-    }
-}
-
-/** Плашка слева в верхней строке: день дневника или «+ Вес». */
-@Composable
 internal fun TopPill(
     text: String,
     description: String,
     onClick: () -> Unit,
     icon: ImageVector? = null,
-    /** Порядок значения (например, номер дня): новое большее значение въезжает снизу, меньшее — сверху. */
     order: Long = 0,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val dark = cs.background.luminance() < 0.4f
-    val source = remember { MutableInteractionSource() }
-    Box(Modifier.height(48.dp), contentAlignment = Alignment.Center) {
-        Row(
-            Modifier
-                .pressScale(source, 0.95f)
-                .shadow(if (dark) 0.dp else 4.dp, CircleShape, ambientColor = Color(0x14000000), spotColor = Color(0x26000000))
-                .clip(CircleShape)
-                .background(if (dark) cs.surfaceContainerHigh else Color(0xFFF2EBDE))
-                .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = description }
-                .height(44.dp)
-                .padding(start = if (icon != null) 10.dp else 14.dp, end = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (icon != null) {
-                Icon(icon, contentDescription = null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-            }
-            // Смена дня — «перелистывание» цифр: следующий день въезжает снизу, прошлый — сверху;
-            // ширина плашки подстраивается плавно.
-            AnimatedContent(
-                targetState = text to order,
-                transitionSpec = {
-                    val forward = targetState.second >= initialState.second
-                    (slideInVertically(PorciaMotion.spatial()) { h -> if (forward) h / 2 else -h / 2 } + fadeIn(tween(PorciaMotion.SHORT, delayMillis = 60)))
-                        .togetherWith(slideOutVertically(PorciaMotion.spatial()) { h -> if (forward) -h / 2 else h / 2 } + fadeOut(tween(PorciaMotion.QUICK, easing = PorciaMotion.EmphasizedAccelerate)))
-                        .using(SizeTransform(clip = true))
-                },
-                label = "pill",
-            ) { (t, _) ->
-                Text(t, style = PillLabel, color = cs.onSurface, maxLines = 1, softWrap = false)
-            }
-        }
+    val ink = MaterialTheme.colorScheme.primary
+    Row(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp))
+        Text(text, style = PillLabel, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false))
+        if (icon == null) Icon(PlateIcons.ChevronDown, null, tint = ink, modifier = Modifier.size(18.dp))
     }
 }
 

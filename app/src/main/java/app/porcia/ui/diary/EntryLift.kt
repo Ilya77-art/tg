@@ -492,7 +492,7 @@ private fun LiftedCopy(lift: LiftState, l: Lifted) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = tint }.background(Brush.linearGradient(m.backdrop)))
         }
         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.12f)))
-        EntryRowContent(l.entry, Modifier.fillMaxSize())
+        EntryRowContent(l.entry, Modifier.fillMaxSize(), lifted = true)
     }
 }
 

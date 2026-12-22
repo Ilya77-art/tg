@@ -840,7 +840,7 @@ fun ProductScreen(
                             NoteText("Свой рецепт · ${recipe.portionCount} ${plural(recipe.portionCount, "порция", "порции", "порций")} по ${fmtInt(recipe.portionGrams)} г")
                         }
                         if (p.source == ProductSource.OPEN_FOOD_FACTS) {
-                            NoteText("Карточку заполнили покупатели. Если на упаковке другие цифры — нажмите карандаш и исправьте.")
+                            NoteText("Данные внесли покупатели. Их можно сверить с упаковкой и исправить.")
                         }
                     }
                     // Оценка вредности — для покупного; у домашнего блюда нет ни состава с упаковки, ни добавок.
@@ -852,10 +852,10 @@ fun ProductScreen(
                     }
                     if (recipe != null) RecipeIngredientsCard(recipe, onEdit = onEditRecipe?.let { { it(p.id) } })
                     (vm.analysis as? ProductAnalysis.Ready)?.takeIf { recipe == null && it.composition?.ingredients.isNullOrBlank() && !it.offline }?.let {
-                        SectionCard(title = "Нет состава", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
+                        SectionCard(title = "Состав не указан", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
                             NoteText(
-                                "Без состава не видно добавок, аллергенов и степени обработки. Снимите состав на упаковке — " +
-                                    "прочитаем его на телефоне и пересчитаем оценку.",
+                                "Если есть упаковка, сфотографируйте список ингредиентов. " +
+                                    "Текст можно проверить перед сохранением.",
                             )
                             Spacer(Modifier.height(12.dp))
                             IngredientsShot(

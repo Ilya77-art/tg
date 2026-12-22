@@ -41,7 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import app.porcia.data.vision.ModelState
-import app.porcia.data.vision.FoodModelStore
+import app.porcia.data.vision.FoodModelSource
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.AlertDialog
 import androidx.lifecycle.viewModelScope
@@ -93,6 +93,11 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
         container.body.latestMeasurement,
     ) { p, w, m -> ProfileUi(true, p, w?.weightKg, m?.finalPercent) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProfileUi())
+
+    val ring = container.profileStore.ringSummary
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), true)
+
+    fun setRing(on: Boolean) = viewModelScope.launch { container.profileStore.setRingSummary(on) }
 
     val theme: StateFlow<ThemeMode> = container.profileStore.themeMode
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ThemeMode.SYSTEM)
@@ -156,6 +161,7 @@ fun ProfileScreen(
     onPantry: () -> Unit = {},
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val ring by vm.ring.collectAsStateWithLifecycle()
     val theme by vm.theme.collectAsStateWithLifecycle()
     val summaryOn by vm.eveningSummary.collectAsStateWithLifecycle()
     val foodModel by vm.foodModel.collectAsStateWithLifecycle()
@@ -246,10 +252,19 @@ fun ProfileScreen(
                 Spacer(Modifier.height(8.dp))
                 HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                 SettingsSwitch(
+                    PlateIcons.Progress,
+                    LocalHues.current.sage,
+                    "Кольцо калорий",
+                    "Показывать круговую шкалу в дневнике",
+                    checked = ring,
+                    onChange = { vm.setRing(it) },
+                )
+                HorizontalDivider(color = LocalPlateColors.current.rowDivider)
+                SettingsSwitch(
                     PlateIcons.Dinner,
                     LocalHues.current.plum,
                     "Итог дня в 21:00",
-                    "Уведомление: как прошёл день и что сделать завтра",
+                    "Краткая сводка из дневника",
                     checked = summaryOn,
                     onChange = { on -> if (on) enableSummary() else scope.launch { disableEveningSummary(context) } },
                 )
@@ -334,12 +349,12 @@ fun ProfileScreen(
 }
 
 private fun ModelState.describe(): String {
-    val mb = FoodModelStore.MB
+    val mb = 1_000_000L
     return when (this) {
         ModelState.Ready -> "Модель скачана, работает без интернета"
-        is ModelState.Downloading -> "Качается: ${bytes / mb} из ${total / mb} МБ"
-        is ModelState.Waiting -> if (wifiOnly) "Ждёт Wi-Fi: ${bytes / mb} из ${total / mb} МБ" else "Ждёт связь: ${bytes / mb} из ${total / mb} МБ"
-        is ModelState.Missing -> "Модель не скачана · ${total / mb} МБ"
+        is ModelState.Downloading -> "Загружено ${bytes / mb} из ${(total + mb / 2) / mb} МБ"
+        is ModelState.Waiting -> if (wifiOnly) "Ожидание Wi-Fi · ${bytes / mb} из ${(total + mb / 2) / mb} МБ" else "Ожидание сети · ${bytes / mb} из ${(total + mb / 2) / mb} МБ"
+        is ModelState.Missing -> "Модель не скачана · ${(total + mb / 2) / mb} МБ"
     }
 }
 
@@ -401,15 +416,15 @@ private fun FoodModelDialog(
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val mb = FoodModelStore.MB
+    val mb = 1_000_000L
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Модель распознавания") },
         text = {
             Text(
                 when (state) {
-                    ModelState.Ready -> "Модель занимает 306 МБ. Если удалить, фото еды распознаваться не будут, пока не скачаете снова."
-                    is ModelState.Missing -> "Модель весит ${state.total / mb} МБ и скачивается один раз. Фото распознаются на телефоне и никуда не отправляются."
+                    ModelState.Ready -> "Модель занимает ${(FoodModelSource.PARTS.sumOf { it.size } + mb / 2) / mb} МБ. После удаления для распознавания понадобится повторная загрузка."
+                    is ModelState.Missing -> "Модель весит ${(state.total + mb / 2) / mb} МБ и скачивается один раз. Фото распознаются на телефоне и никуда не отправляются."
                     else -> "Загрузка идёт в фоне и продолжится после обрыва связи."
                 },
             )

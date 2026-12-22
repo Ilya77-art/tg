@@ -403,18 +403,11 @@ fun SearchScreen(
                 pasteNote?.let { NoteText(it, Modifier.padding(bottom = 10.dp)) }
             }
             LazyColumn(Modifier.nestedScroll(hideKeyboardOnScroll), contentPadding = PaddingValues(bottom = 24.dp), flingBehavior = heavyFling()) {
-                item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
-                if (results.isEmpty()) {
+                if (results.isNotEmpty()) {
+                    item { ListHeader(if (query.isBlank()) "Недавние" else "Мои продукты") }
+                } else if (query.isBlank()) {
                     item {
-                        NoteText(
-                            if (query.isBlank()) {
-                                "Здесь появятся продукты, которые вы сканировали или создавали. " +
-                                    "Начните вводить название — найдём и в справочнике блюд."
-                            } else {
-                                "Среди своих продуктов нет."
-                            },
-                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                        )
+                        NoteText("Введите название или отсканируйте штрихкод.", Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
                     }
                 }
                 items(results, key = { it.id }) { p ->
@@ -430,13 +423,13 @@ fun SearchScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (query.isNotBlank()) {
-                    item { ListHeader("Справочник · блюда и ${CATALOG_SIZE_LABEL} продуктов") }
+                    item { ListHeader("Справочник") }
                     hits.shownFor?.let { fixed ->
                         item(key = "shownFor") {
                             // Как в поиске на телефоне: честно говорим, что исправили, и не заставляем перепечатывать.
                             Text(
                                 buildAnnotatedString {
-                                    append("Показаны результаты для ")
+                                    append("Похожие названия для ")
                                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)) {
                                         append("«$fixed»")
                                     }
@@ -450,7 +443,7 @@ fun SearchScreen(
                     if (catalog.isEmpty()) {
                         item {
                             NoteText(
-                                "Не нашлось. Создайте продукт или отсканируйте штрихкод.",
+                                "В справочнике нет совпадений.",
                                 Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                             )
                         }

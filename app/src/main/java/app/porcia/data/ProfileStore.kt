@@ -90,7 +90,7 @@ class ProfileStore(private val context: Context) {
         context.dataStore.edit { it[Keys.eveningSummary] = on }
     }
 
-    val ringSummary: Flow<Boolean> = context.dataStore.data.map { it[Keys.ringSummary] ?: false }
+    val ringSummary: Flow<Boolean> = context.dataStore.data.map { it[Keys.ringSummary] ?: true }
 
     suspend fun setRingSummary(on: Boolean) {
         context.dataStore.edit { it[Keys.ringSummary] = on }

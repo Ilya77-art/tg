@@ -60,6 +60,7 @@ import app.porcia.ui.theme.LocalReducedMotion
 import app.porcia.ui.theme.PorciaMotion
 import app.porcia.ui.theme.pressScale
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -254,9 +255,7 @@ class DiaryViewModel(
     val foodModelState = container.foodModelState
 
     val ringSummary = container.profileStore.ringSummary
-        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
-
-    fun setRing(on: Boolean) = viewModelScope.launch { container.profileStore.setRingSummary(on) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
 
     fun toggleHero() = viewModelScope.launch { container.profileStore.setHeroEaten(!heroEaten.value) }
 
@@ -353,9 +352,10 @@ class DiaryViewModel(
         ideas?.takeIf { it.ideas.isNotEmpty() }?.let { IdeasUi(it, left.kcal, left.protein, pantry.size) }
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Быстрое добавление: свои частые блюда за месяц, а пока их мало — простые продукты. */
-    val quick: StateFlow<List<QuickFood>> = container.diary.entriesBetween(diaryToday().minusDays(30), diaryToday())
-        .map { quickFoods(it, container.catalog) }
+    /** Повтор недавней записи из собственного дневника. */
+    val quick: StateFlow<List<QuickFood>> = day.flatMapLatest { selected ->
+        container.diary.entriesBetween(selected.minusDays(30), selected.minusDays(1))
+    }.map { quickFoods(it, container.catalog) }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
@@ -431,16 +431,6 @@ fun defaultMeal(now: LocalTime = LocalTime.now()): Meal = when (now.hour) {
 
 enum class AddMethod { PHOTO, BARCODE, MANUAL }
 
-/** Простые продукты для первых дней, пока своих частых блюд нет: id справочника и подпись кнопки. */
-private val STARTERS = listOf(
-    "apple" to "Яблоко",
-    "yogurt" to "Йогурт",
-    "coffee" to "Кофе",
-    "tvorog" to "Творог",
-    "chicken_breast" to "Куриная грудка",
-    "boiled_egg" to "Яйцо",
-)
-
 /** Подпись кнопки: длинное название обрезается по слову. */
 internal fun chipLabel(name: String, max: Int = 22): String {
     val clean = name.trim().replace(Regex("\\s+"), " ")
@@ -449,35 +439,16 @@ internal fun chipLabel(name: String, max: Int = 22): String {
     return "$cut…"
 }
 
-/**
- * Что предложить кнопками «+ …»: свои блюда, записанные за месяц хотя бы дважды (чаще и недавние —
- * раньше, порция — как в последний раз), а пока их меньше трёх — дополнить простыми продуктами.
- */
-internal fun quickFoods(recent: List<FoodEntryEntity>, catalog: FoodCatalog, max: Int = 6): List<QuickFood> {
-    val mine = recent.asSequence()
-        .filter { it.kcal > 0 && it.name.isNotBlank() }
-        .groupBy { it.name.trim().lowercase() }
-        .values
-        .filter { it.size >= 2 }
-        .sortedWith(compareByDescending<List<FoodEntryEntity>> { it.size }.thenByDescending { l -> l.maxOf { it.createdAt } })
-        .map { l ->
-            val e = l.maxBy { it.createdAt }
+/** Только то, что человек уже записывал. Сохраняем массу последней порции. */
+internal fun quickFoods(recent: List<FoodEntryEntity>, catalog: FoodCatalog, max: Int = 6): List<QuickFood> =
+    recent.asSequence()
+        .filter { it.kcal > 0 && it.name.isNotBlank() && it.grams > 0 }
+        .sortedByDescending { it.createdAt }
+        .distinctBy { it.barcode ?: FoodCatalog.normalize(it.name) }
+        .take(max.coerceAtLeast(0))
+        .map { e ->
             QuickFood(chipLabel(e.name), e.name.trim(), e.grams, e.kcal, e.protein, e.fat, e.carbs, e.micros, e.barcode, e.spread)
-        }
-        .take(max)
-    if (mine.size >= 3) return mine
-    val taken = mine.map { it.name.lowercase() }.toSet()
-    val starters = STARTERS.mapNotNull { (id, label) ->
-        val c = catalog[id] ?: return@mapNotNull null
-        val g = c.portionGrams
-        QuickFood(
-            label, c.name, g, c.kcal(g), c.protein(g), c.fat(g), c.carbs(g),
-            micros = c.nutrients100().scaled(g / 100).encode(),
-            spread = Spread.of(c),
-        )
-    }.filter { it.name.lowercase() !in taken }
-    return (mine + starters).take(max.coerceAtLeast(4))
-}
+        }.toList()
 
 /** Запись дневника из быстрого блюда. */
 internal fun QuickFood.entry(day: LocalDate, meal: Meal) = FoodEntryEntity(
@@ -581,6 +552,7 @@ fun DiaryScreen(
     val today = diaryToday()
     val afterMidnight = day == today && isAfterMidnight()
     // Нижняя строка и быстрые кнопки добавляют в приём по времени суток; в прошлый день — в обед.
+    var showExtras by rememberSaveable(day.toEpochDay()) { mutableStateOf(false) }
     val addMeal = if (day == today) defaultMeal() else Meal.LUNCH
 
     /** Удалить и предложить вернуть: и из листа записи, и после смахивания. */
@@ -702,8 +674,8 @@ fun DiaryScreen(
     }
 
     val byMeal = ui.entries.groupBy { it.meal }
-    // Основные приёмы всегда на месте. Перекус появляется при добавлении записи.
-    val meals = Meal.entries.filter { it != Meal.SNACK || it in byMeal }
+    // Все четыре приёма доступны и для первой записи, и при переносе еды.
+    val meals = Meal.entries
 
     // Только что записали (с камеры, из поиска, кнопкой) — список сам доезжает до карточки, куда
     // легла еда, если её не видно. Один раз на запись; старые записи при возврате не трогают.
@@ -756,7 +728,7 @@ fun DiaryScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets(0),
-        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 138.dp + navBottom)) },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.padding(bottom = 86.dp + navBottom)) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).nestedScroll(pull.connection)) {
             LazyColumn(
@@ -765,7 +737,7 @@ fun DiaryScreen(
                     .graphicsLayer { if (!reduced) translationY = pull.visual },
                 state = list,
                 // Открыт прошлый день — снизу ещё и «К сегодня»: последняя карточка не прячется под ней.
-                contentPadding = PaddingValues(top = topSpace, bottom = 154.dp + navBottom + if (day != today) TodayPillHeight else 0.dp),
+                contentPadding = PaddingValues(top = topSpace, bottom = 102.dp + navBottom + if (day != today) TodayPillHeight else 0.dp),
                 // Список с весом: после взмаха проезжает меньше и раньше оседает.
                 flingBehavior = app.porcia.ui.theme.heavyFling(),
             ) {
@@ -836,11 +808,11 @@ fun DiaryScreen(
                 }
                 meals.forEachIndexed { i, meal ->
                     val entries = byMeal[meal]
-                    val top = if (i == 0) 7.dp else 6.dp
+                    val top = if (i == 0) 8.dp else 0.dp
                     item(key = meal.name) {
                         val cardModifier = Modifier
                             .animateItem()
-                            .padding(start = 10.dp, end = 10.dp, top = top)
+                            .padding(top = top)
                             .then(daySlide)
                         if (entries != null) {
                             MealPhotoCard(
@@ -892,69 +864,66 @@ fun DiaryScreen(
                         )
                     }
                 }
-                item(key = "tip") {
-                    // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
-                    // раскрывается и схлопывается вместе с ней.
-                    var last by remember { mutableStateOf(tip) }
-                    if (tip != null) last = tip
-                    AnimatedVisibility(
-                        visible = tip != null,
-                        enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
-                            fadeIn(tween(PorciaMotion.MEDIUM)),
-                        exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
-                    ) {
-                        last?.let { t ->
-                            TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-                        }
-                    }
-                }
-                ui.review?.let { review ->
-                    item(key = "review") {
-                        DayReviewCard(
-                            review,
-                            onNotify = if (summaryOn) null else onEnableSummary,
-                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
-                        )
-                    }
-                }
-                ideas?.takeIf { ui.day == today }?.let { ideasUi ->
-                    item(key = "ideas") {
-                        MealIdeasCard(
-                            ideasUi,
-                            onPantry = onPantry,
-                            onAdd = { idea ->
-                                val meal = ideasUi.plan.slot.meal
-                                scope.launch {
-                                    val ids = vm.addIdea(idea, meal)
-                                    undoable("${meal.title}: добавлено ${fmtKcal(idea.kcal)}", ids)
-                                }
-                            },
-                            modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
-                        )
-                    }
-                }
                 ui.nutrients?.let { report ->
                     item(key = "nutrients") {
                         NutrientsTeaser(report, Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide)) { onNutrients(day) }
                     }
                 }
-                item(key = "summary-style") {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-                            Text("Кольцо калорий и полосы БЖУ", style = MaterialTheme.typography.titleSmall)
-                            Text("Меняет вид сводки вверху дневника", style = MaterialTheme.typography.bodySmall)
+                if (tip != null || ui.review != null || (ideas != null && day == today)) {
+                    item(key = "details") {
+                        Row(
+                            Modifier.fillMaxWidth().clickable { showExtras = !showExtras }
+                                .heightIn(min = 54.dp).padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(if (day == today) "Итоги и идеи на день" else "Итоги дня",
+                                style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                            Icon(if (showExtras) PlateIcons.ChevronUp else PlateIcons.ChevronDown,
+                                if (showExtras) "Свернуть" else "Раскрыть", modifier = Modifier.size(18.dp))
                         }
-                        androidx.compose.material3.Switch(
-                            checked = ring,
-                            onCheckedChange = { enabled ->
-                                vm.setRing(enabled)
-                                scope.launch { if (reduced) list.scrollToItem(0) else list.animateScrollToItem(0) }
-                            },
-                            modifier = Modifier.semantics { contentDescription = "Кольцо калорий и полосы БЖУ" },
-                        )
+                    }
+                }
+                if (showExtras) {
+                    item(key = "tip") {
+                        // Подсказка въезжает сбоку и уходит туда же, куда её смахнули; место под ней
+                        // раскрывается и схлопывается вместе с ней.
+                        var last by remember { mutableStateOf(tip) }
+                        if (tip != null) last = tip
+                        AnimatedVisibility(
+                            visible = tip != null,
+                            enter = expandVertically(PorciaMotion.spatial()) + slideInHorizontally(PorciaMotion.spatial()) { it / 3 } +
+                                fadeIn(tween(PorciaMotion.MEDIUM)),
+                            exit = shrinkVertically(tween(PorciaMotion.MEDIUM, easing = PorciaMotion.Emphasized)) + fadeOut(tween(PorciaMotion.SHORT)),
+                        ) {
+                            last?.let { t ->
+                                TipCard(t.tip, t.about, onDismiss = vm::dismissTip, modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
+                            }
+                        }
+                    }
+                    ui.review?.let { review ->
+                        item(key = "review") {
+                            DayReviewCard(
+                                review,
+                                onNotify = if (summaryOn) null else onEnableSummary,
+                                modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
+                            )
+                        }
+                    }
+                    ideas?.takeIf { ui.day == today }?.let { ideasUi ->
+                        item(key = "ideas") {
+                            MealIdeasCard(
+                                ideasUi,
+                                onPantry = onPantry,
+                                onAdd = { idea ->
+                                    val meal = ideasUi.plan.slot.meal
+                                    scope.launch {
+                                        val ids = vm.addIdea(idea, meal)
+                                        undoable("${meal.title}: добавлено ${fmtKcal(idea.kcal)}", ids)
+                                    }
+                                },
+                                modifier = Modifier.animateItem().padding(start = 16.dp, end = 16.dp, top = 12.dp).then(daySlide),
+                            )
+                        }
                     }
                 }
             }
@@ -969,7 +938,7 @@ fun DiaryScreen(
                     androidx.compose.animation.slideInVertically(PorciaMotion.spatial()) { it / 2 },
                 exit = fadeOut(tween(PorciaMotion.SHORT)) + scaleOut(tween(PorciaMotion.SHORT), targetScale = 0.9f) +
                     androidx.compose.animation.slideOutVertically(tween(PorciaMotion.SHORT)) { it / 2 },
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 139.dp + navBottom),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 86.dp + navBottom),
             ) {
                 TodayPill(onClick = { goTo(diaryToday()) })
             }
@@ -1052,10 +1021,14 @@ fun DiaryScreen(
         ModalBottomSheet(onDismissRequest = { sheetMeal = null }) {
             Column(Modifier.padding(bottom = 24.dp)) {
                 Text(
-                    "Добавить: ${meal.title.lowercase()}",
+                    meal.title,
                     style = MaterialTheme.typography.titleLarge,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
                 )
+                SheetOption("Найти продукт", "Из справочника или вручную", PlateIcons.Search) {
+                    sheetMeal = null
+                    onAdd(AddMethod.MANUAL, day, meal)
+                }
                 SheetOption("Сфотографировать еду", note, PlateIcons.Camera) {
                     sheetMeal = null
                     onAdd(AddMethod.PHOTO, day, meal)
@@ -1063,10 +1036,6 @@ fun DiaryScreen(
                 SheetOption("Сканировать штрихкод", "Найдём продукт по коду на упаковке", PlateIcons.Barcode) {
                     sheetMeal = null
                     onAdd(AddMethod.BARCODE, day, meal)
-                }
-                SheetOption("Найти или ввести вручную", "Справочник блюд, свои продукты, только калории", PlateIcons.Pencil) {
-                    sheetMeal = null
-                    onAdd(AddMethod.MANUAL, day, meal)
                 }
             }
         }

@@ -1,33 +1,32 @@
 package app.porcia.ui.diary
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import app.porcia.R
 import app.porcia.domain.NutritionPlan
 import app.porcia.domain.food.Spread
 import app.porcia.ui.fmtInt
@@ -35,22 +34,43 @@ import app.porcia.ui.theme.Golos
 import app.porcia.ui.theme.LocalDataColors
 import kotlin.math.abs
 
-private val Forest = Color(0xFF0C331D)
-private val Sage = Color(0xFFD9E2C2)
+private val BigNumber = TextStyle(
+    fontFamily = Golos, fontSize = 62.sp, fontWeight = FontWeight.Medium,
+    letterSpacing = (-2).sp, fontFeatureSettings = "tnum",
+)
 
+/** Шкала показывает съеденную долю. Превышение видно числом, длина шкалы ограничена 100%. */
 @Composable
-private fun Figure(label: String, size: Int, modifier: Modifier = Modifier, bold: Boolean = false) {
-    BasicText(
-        label,
-        modifier,
-        style = TextStyle(
-            fontFamily = Golos, fontSize = size.sp, color = Forest,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
-            fontFeatureSettings = "tnum",
-        ),
-        maxLines = 1,
-        autoSize = TextAutoSize.StepBased(minFontSize = minOf(11, size).sp, maxFontSize = size.sp, stepSize = 0.5.sp),
-    )
+private fun EnergyScale(energy: DayArc, ring: Boolean, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val accent = if (energy.eaten > energy.target) cs.secondary else cs.primary
+    val empty = cs.outlineVariant
+    val ticks = if (ring) 60 else 80
+    val progress = energy.fraction * ticks
+    Box(modifier, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.matchParentSize()) {
+            repeat(ticks) { i ->
+                val ink = lerp(empty, accent, (progress - i).coerceIn(0f, 1f))
+                val length = (if (i % 5 == 0) 14.dp else 9.dp).toPx()
+                if (ring) {
+                    rotate(360f * i / ticks) {
+                        drawLine(ink, Offset(center.x, 1.dp.toPx()), Offset(center.x, length), 2.4.dp.toPx(), StrokeCap.Round)
+                    }
+                } else {
+                    val x = (i + 0.5f) * size.width / ticks
+                    drawLine(ink, Offset(x, size.height - length), Offset(x, size.height), 1.8.dp.toPx())
+                }
+            }
+        }
+        if (ring) {
+            BasicText(
+                "${energy.percent}%", Modifier.fillMaxWidth(0.61f), maxLines = 1,
+                style = TextStyle(fontFamily = Golos, fontWeight = FontWeight.SemiBold, fontSize = 22.sp,
+                    textAlign = TextAlign.Center, color = cs.primary, fontFeatureSettings = "tnum"),
+                autoSize = TextAutoSize.StepBased(12.sp, 22.sp, 0.5.sp),
+            )
+        }
+    }
 }
 
 /** Одни данные и одно переключение «съедено / осталось» в обоих видах. */
@@ -72,77 +92,50 @@ internal fun DaySummary(ui: DiaryUi, plan: NutritionPlan, eaten: Boolean, ring: 
         range?.let { append(" По оценке съедено от ${fmtInt(it.first)} до ${fmtInt(it.last)} ккал.") }
         values.drop(1).forEach { append(" ${it.name} ${fmtInt(it.eaten)} из ${fmtInt(it.target)} г.") }
     }
+    val cs = MaterialTheme.colorScheme
+    val energy = values.first()
+    val scale = LocalDensity.current.fontScale
     Column(
-        Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            .fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Sage)
+        Modifier.fillMaxWidth()
             .clickable(onClick = onToggle)
             .clearAndSetSemantics {
                 contentDescription = spoken
                 onClick(if (eaten) "Показать остаток" else "Показать съеденное") { onToggle(); true }
-            },
+            }.padding(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 16.dp),
     ) {
-        if (ring) {
-            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                val energy = values.first()
-                Box(Modifier.size(116.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.matchParentSize().padding(6.dp)) {
-                        val pen = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round)
-                        drawCircle(Forest.copy(alpha = 0.12f), style = pen)
-                        if (energy.fraction > 0) drawArc(
-                            if (left < 0) Color(0xFFA64725) else Forest, -90f, 360f * energy.fraction, false, style = pen,
-                        )
-                    }
-                    Column(Modifier.widthIn(max = 86.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Figure(title, 13)
-                        Figure(main, 26, bold = true)
-                        Figure("ккал", 13)
-                    }
-                }
-                Spacer(Modifier.width(18.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Figure("Цель $target ккал", 16, bold = true)
-                    values.drop(1).forEach { item ->
-                        Column {
-                            Figure("${item.name}  ${fmtInt(item.eaten)} / ${fmtInt(item.target)} г", 14)
-                            Spacer(Modifier.height(4.dp))
-                            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(Forest.copy(alpha = 0.12f))) {
-                                Box(Modifier.fillMaxWidth(item.fraction).fillMaxHeight().clip(CircleShape).background(item.color))
-                            }
-                        }
-                    }
-                }
-            }
-            Figure(subtitle, 15, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 14.dp))
-        } else {
-            BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val photoHeight = (maxWidth * 0.38f).coerceIn(118.dp, 192.dp)
-                Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.455f).height(photoHeight)) {
-                    Image(
-                        painterResource(R.drawable.diary_salad), null,
-                        Modifier.matchParentSize(), contentScale = ContentScale.Crop, alignment = Alignment.CenterStart,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, color = cs.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.Bottom) {
+                    BasicText(
+                        main, Modifier.weight(1f, fill = false), style = BigNumber.copy(color = cs.onSurface),
+                        autoSize = TextAutoSize.StepBased(22.sp, 62.sp, 1.sp), maxLines = 1,
                     )
-                    Box(Modifier.matchParentSize().background(Brush.horizontalGradient(0f to Sage, 0.08f to Color.Transparent)))
+                    Text("ккал", modifier = Modifier.padding(start = 8.dp, bottom = 9.dp),
+                        fontFamily = Golos, fontWeight = FontWeight.Medium, fontSize = 20.sp,
+                        color = cs.onSurfaceVariant)
                 }
-                Column(
-                    Modifier.fillMaxWidth(0.55f).heightIn(min = photoHeight).padding(start = 16.dp, end = 2.dp, top = 12.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Figure(title, 18)
-                    Figure("$main ккал", 37, bold = true)
-                    Spacer(Modifier.height(3.dp))
-                    Figure(subtitle, 15)
-                    if (eaten) Figure("Цель $target ккал", 13)
-                }
+                Text(if (eaten) "$subtitle · Цель $target" else subtitle, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             }
-            Box(Modifier.padding(horizontal = 12.dp).fillMaxWidth().height(1.dp).background(Forest.copy(alpha = 0.14f)))
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 9.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                values.drop(1).forEachIndexed { index, item ->
-                    if (index > 0) Box(Modifier.width(1.dp).height(20.dp).background(Forest.copy(alpha = 0.15f)))
-                    Box(Modifier.weight(if (index == 2) 1.24f else 1f).padding(horizontal = 5.dp), contentAlignment = Alignment.Center) {
-                        Figure("${item.name}  ${fmtInt(item.eaten)} г", 15, bold = true)
+            if (ring) {
+                Spacer(Modifier.width(10.dp))
+                EnergyScale(energy, true, Modifier.size(if (scale > 1.2f) 84.dp else 105.dp))
+            }
+        }
+        if (!ring) EnergyScale(energy, false, Modifier.padding(top = 12.dp).fillMaxWidth().height(15.dp))
+        Spacer(Modifier.height(22.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+            values.drop(1).forEach { item ->
+                Column(Modifier.weight(1f)) {
+                    Text(item.name, color = cs.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Row(Modifier.padding(top = 2.dp)) {
+                        Text(fmtInt(item.eaten), color = cs.onSurface,
+                            modifier = Modifier.alignByBaseline(), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                        Text(" / ${fmtInt(item.target)} г", style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant, modifier = Modifier.alignByBaseline())
+                    }
+                    Box(Modifier.padding(top = 7.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(cs.outlineVariant)) {
+                        Box(Modifier.fillMaxWidth(item.fraction).fillMaxHeight().clip(CircleShape).background(item.color))
                     }
                 }
             }

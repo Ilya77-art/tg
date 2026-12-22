@@ -3,6 +3,7 @@ package app.porcia.ui.diary
 import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -55,9 +56,11 @@ class PhotoDiaryTest {
         val ui = DiaryUi(day, meals, plan)
         var added: Meal? = null
         var method = ""
-        val ring = mutableStateOf(false)
+        val ring = mutableStateOf(true)
+        val dark = mutableStateOf(false)
+        val empty = mutableStateOf(false)
         compose.setContent {
-            PorciaTheme(darkTheme = false) {
+            PorciaTheme(darkTheme = dark.value) {
                 val catalog = LocalContext.current.container.catalog
                 var eaten by remember { mutableStateOf(false) }
                 Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -65,15 +68,25 @@ class PhotoDiaryTest {
                         listOf(TopTab("Дневник", "diary"), TopTab("Прогресс", "progress"), TopTab("Тело", "body")),
                         0, {}, {},
                     ) { TopPill("Сегодня", "Сегодня", onClick = {}) }
-                    DaySummary(ui, plan, eaten = eaten, ring = ring.value) { eaten = !eaten }
-                    meals.forEach { entry ->
-                        MealPhotoCard(
-                            entry.meal, listOf(entry), emptySet(), {}, {}, { added = entry.meal },
-                            Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
+                    val visible = if (empty.value) ui.copy(entries = emptyList()) else ui
+                    val recent = remember(catalog) {
+                        quickFoods(listOf(
+                            QuickFood("Эспрессо", "Эспрессо", 30.0, 3.0, 0.1, 0.1, 0.3).entry(day.minusDays(1), Meal.BREAKFAST),
+                            QuickFood("Кефир 2,5%", "Кефир 2,5%", 200.0, 106.0, 6.0, 5.0, 8.0).entry(day.minusDays(2), Meal.SNACK),
+                        ), catalog)
                     }
-                    QuickAddRow(quickFoods(emptyList(), catalog), {}, {}, Modifier.padding(top = 8.dp))
-                    Spacer(Modifier.weight(1f))
+                    LazyColumn(Modifier.weight(1f)) {
+                        item(key = "summary") { DaySummary(visible, plan, eaten = eaten, ring = ring.value) { eaten = !eaten } }
+                        Meal.entries.forEachIndexed { index, meal ->
+                            item(key = meal.name) {
+                                val entries = visible.entries.filter { it.meal == meal }
+                                val spacing = Modifier.padding(top = if (index == 0) 8.dp else 0.dp)
+                                if (entries.isEmpty()) EmptyMealCard(meal, null, day, { added = meal }, {}, spacing)
+                                else MealPhotoCard(meal, entries, emptySet(), {}, {}, { added = meal }, spacing)
+                            }
+                        }
+                        if (!empty.value) item { QuickAddRow(recent, {}, {}, Modifier.padding(top = 10.dp)) }
+                    }
                     DiarySearchBar({ method = "search" }, {}, { method = "photo" }, {})
                 }
             }
@@ -81,17 +94,40 @@ class PhotoDiaryTest {
         compose.onNodeWithText("Завтрак").assertIsDisplayed()
         compose.onNodeWithText("Ужин").assertIsDisplayed()
         compose.onNodeWithContentDescription("Осталось 660", substring = true).assertExists()
-        capture("photo")
+        compose.onNodeWithText("Каша с ягодами, 250 г").assertIsDisplayed()
+        capture("diary")
+        compose.runOnIdle { dark.value = true }
+        capture("dark")
+        compose.runOnIdle { dark.value = false; empty.value = true }
+        compose.onNodeWithText("Добавить снова").assertDoesNotExist()
+        compose.onNodeWithText("Перекус").performClick()
+        compose.runOnIdle { assertEquals(Meal.SNACK, added) }
+        capture("empty")
+        compose.runOnIdle { empty.value = false }
+        compose.onNodeWithText("Завтрак").performClick()
+        compose.onNodeWithText("Каша с ягодами").assertIsDisplayed()
+        compose.onNodeWithText("Завтрак").performClick()
+
         compose.onNodeWithText("Найти продукт").performClick()
         compose.runOnIdle { assertEquals("search", method) }
-        compose.onNodeWithText("Сфотографировать еду").performClick()
+        compose.onNodeWithContentDescription("Сфотографировать еду").performClick()
         compose.runOnIdle { assertEquals("photo", method) }
         compose.onNodeWithContentDescription("Добавить в обед").performClick()
-        compose.runOnIdle { assertEquals(Meal.LUNCH, added); ring.value = true }
+        compose.runOnIdle { assertEquals(Meal.LUNCH, added); ring.value = false }
         compose.waitForIdle()
-        capture("ring")
+        capture("linear")
         compose.onNodeWithContentDescription("Осталось 660", substring = true).performClick()
         compose.onNodeWithContentDescription("Съедено", substring = true).assertExists()
+    }
+
+    @Test fun quickAddContainsOnlyRealFoodsInMostRecentPortions() {
+        val catalog = RuntimeEnvironment.getApplication().container.catalog
+        assertEquals(0, quickFoods(emptyList(), catalog).size)
+        val day = LocalDate.of(2026, 12, 21)
+        val milk = QuickFood("Молоко", "Молоко", 200.0, 96.0, 6.0, 5.0, 8.0).entry(day, Meal.LUNCH)
+        val recent = quickFoods(listOf(milk.copy(createdAt = 1), milk.copy(grams = 250.0, createdAt = 2)), catalog)
+        assertEquals(1, recent.size)
+        assertEquals(250.0, recent.single().grams, 0.0)
     }
 
     @Test fun firstPhotoOffersManualSearchBeforeCameraAccess() {
