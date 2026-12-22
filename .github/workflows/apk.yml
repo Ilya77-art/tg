@@ -18,7 +18,37 @@ permissions:
   contents: write
 
 jobs:
+  regional:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Проверка источников карточки продукта
+        run: git ls-files '*.kt' | grep -Ei 'Nutr|Food|Additiv|Harm|Repositor|Composit|Profile|Diary' | head -160
+      - name: Региональная выборка Open Food Facts
+        id: region
+        uses: actions/cache@v4
+        with:
+          path: .markets/region.tsv.gz
+          key: off-regions-2026-12-v1
+      - name: Выбор товаров по странам продажи
+        if: steps.region.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .markets
+          curl -fLsS --retry 2 --max-time 500 -A "Porcia/3.5 (https://github.com/Ilya77-art/tg)" https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz -o .markets/off.gz
+          python3 tools/barcodes/region_extract.py .markets/off.gz .markets/region.tsv.gz
+          rm .markets/off.gz
+      - name: Источник данных Open Food Facts (ODbL)
+        uses: actions/upload-artifact@v4
+        with:
+          name: regional-data
+          path: .markets/region.tsv.gz
+          if-no-files-found: error
+          retention-days: 14
   build:
+    if: "!contains(github.event.head_commit.message, '[region]')"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
