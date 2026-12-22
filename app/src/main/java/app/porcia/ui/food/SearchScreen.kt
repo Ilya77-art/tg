@@ -172,8 +172,14 @@ class SearchViewModel(private val container: AppContainer, private val day: Loca
 
     @OptIn(FlowPreview::class)
     val brands = query.debounce(130).mapLatest { input ->
-        input to container.packaged.find(input)
+        val isCode = app.porcia.domain.food.AdditiveBook.key(input).isNotEmpty()
+        input to container.packaged.find(input, if (isCode) 24 else 6)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList<ProductEntity>())
+
+    @OptIn(FlowPreview::class)
+    val incomplete = query.debounce(230).mapLatest { input ->
+        input to container.packaged.labels(input)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "" to emptyList<app.porcia.data.barcode.LabelHit>())
 
     private val retry = MutableStateFlow(0)
 
@@ -314,6 +320,10 @@ fun SearchScreen(
     val selecting = selection.picks.isNotEmpty()
     val hits by vm.catalog.collectAsState()
     val catalog = hits.foods.filter { f -> results.none { it.id == "custom:catalog:" + f.id } }
+    val incomplete by vm.incomplete.collectAsState()
+    val labels = if (!selecting && incomplete.first == query) incomplete.second.filter { p -> results.none { it.id == p.code } } else emptyList()
+    var showLabels by remember(query) { mutableStateOf(false) }
+    val codeQuery = remember(query) { app.porcia.domain.food.AdditiveBook.key(query) }
     val packaged by vm.brands.collectAsState()
     val brands = if (packaged.first == query) packaged.second.filter { p -> results.none { it.id == p.id } } else emptyList()
     // Подсвечиваем буквы, по которым нашлось: и в справочнике, и в своих продуктах.
@@ -459,7 +469,11 @@ fun SearchScreen(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 }
                 if (query.isNotBlank()) {
-                    item { ListHeader("Справочник") }
+                    item { ListHeader(if (codeQuery.isNotEmpty()) "В составе · ${codeQuery.uppercase()}" else "Справочник") }
+                    if (codeQuery.isNotEmpty()) item {
+                        NoteText("Совпадения по тексту и меткам Open Food Facts. Покрытие неполное, состав стоит сверить с упаковкой.",
+                            Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
                     hits.shownFor?.let { fixed ->
                         item(key = "shownFor") {
                             // Как в поиске на телефоне: честно говорим, что исправили, и не заставляем перепечатывать.
@@ -476,7 +490,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    if (catalog.isEmpty() && brands.isEmpty() && results.isEmpty()) {
+                    if (catalog.isEmpty() && brands.isEmpty() && results.isEmpty() && labels.isEmpty()) {
                         item {
                             NoteText(
                                 "В справочнике нет совпадений.",
@@ -485,7 +499,7 @@ fun SearchScreen(
                         }
                     }
                     if (brands.isNotEmpty()) {
-                        items(brands.take(if (catalog.isEmpty()) 6 else 3), key = { "brand:" + it.id }) { p ->
+                        items(brands.take(if (codeQuery.isNotEmpty()) 24 else if (catalog.isEmpty()) 6 else 3), key = { "brand:" + it.id }) { p ->
                             ListItem(
                                 trailingContent = { SelectProduct(selection, p) { vm.select(p) } },
                                 onClick = { if (selecting) vm.select(p) else scope.launch { onProduct(vm.fromOnline(p)) } },
@@ -495,6 +509,23 @@ fun SearchScreen(
                                 },
                             ) { Text(highlighted(p.name, ownTerms)) }
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        }
+                    }
+                    if (labels.isNotEmpty()) {
+                        item(key = "more-labels") {
+                            androidx.compose.material3.TextButton(onClick = { showLabels = !showLabels },
+                                modifier = Modifier.fillMaxWidth()) {
+                                Text(if (showLabels) "Скрыть товары без КБЖУ" else "Ещё товары · нужны данные с этикетки")
+                            }
+                        }
+                        if (showLabels) items(labels, key = { "label:" + it.code }) { p ->
+                            ListItem(
+                                onClick = { onProduct("label:" + p.code) },
+                                supportingContent = {
+                                    Text(listOf(p.brand, p.code, "В продаже · " + p.markets).filter { it.isNotBlank() }.joinToString(" · "))
+                                },
+                                leadingContent = { Icon(PlateIcons.Plus, null) },
+                            ) { Text(p.name) }
                         }
                     }
                     items(catalog, key = { "c:" + it.id }) { f ->
@@ -515,6 +546,7 @@ fun SearchScreen(
                                     listOfNotNull(
                                         "${fmtKcal(f.kcal100)} на 100 г",
                                         "порция ${fmtInt(f.portionGrams)} г".takeIf { f.portionGrams != 100.0 },
+                                        "пример рецепта".takeIf { f.template != null },
                                         "есть данные о составе".takeIf { f.micros.isNotBlank() },
                                     ).joinToString(" · "),
                                 )
@@ -529,7 +561,7 @@ fun SearchScreen(
                         OnlineState.Idle -> if (query.trim().length < 3) {
                             item {
                                 NoteText(
-                                    "Введите хотя бы 3 буквы — поищем и в открытой базе продуктов.",
+                                    "Введите название, бренд или Е-код, например Е330.",
                                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                                 )
                             }

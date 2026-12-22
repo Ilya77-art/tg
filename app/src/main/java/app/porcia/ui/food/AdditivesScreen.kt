@@ -49,7 +49,7 @@ import app.porcia.ui.theme.ScreenTitle
 
 /**
  * Справочник пищевых добавок: поиск по коду, названию и назначению, фильтр по риску.
- * Подвиды (E322(i)) скрыты — их описание совпадает с основной добавкой.
+ * Отдельный режим разбора текста упаковки, включая подвиды.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -57,8 +57,12 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
     var query by rememberSaveable { mutableStateOf("") }
     var risk by rememberSaveable { mutableStateOf<AdditiveRisk?>(null) }
     var open by rememberSaveable { mutableStateOf(initial) }
-    val main = remember(book) { book.all.filter { '(' !in it.code } }
-    val shown = remember(main, query, risk) { filter(main, book, query, risk) }
+    var analyze by rememberSaveable { mutableStateOf(false) }
+    var paste by rememberSaveable { mutableStateOf("") }
+    val shown = remember(book, query, risk, paste, analyze) {
+        if (analyze) book.findInText(paste) else filter(book.all, book, query, risk)
+    }
+    val unknown = remember(paste, book) { book.unrecognized(paste) }
 
     Scaffold(
         topBar = {
@@ -73,6 +77,29 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
         LazyColumn(Modifier.fillMaxSize().padding(padding), flingBehavior = heavyFling()) {
             item {
                 Column(Modifier.padding(horizontal = 16.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(selected = !analyze, onClick = { analyze = false }, label = { Text("Справочник") })
+                        FilterChip(selected = analyze, onClick = { analyze = true }, label = { Text("Разобрать состав") })
+                    }
+                    if (analyze) {
+                        OutlinedTextField(
+                            value = paste, onValueChange = { paste = it.take(5000) },
+                            label = { Text("Состав с упаковки") },
+                            placeholder = { Text("Например, вода, Е330, сорбат калия") },
+                            minLines = 3, maxLines = 5, modifier = Modifier.fillMaxWidth(),
+                            trailingIcon = if (paste.isBlank()) null else {
+                                { IconButton(onClick = { paste = "" }) { Icon(PlateIcons.Close, "Очистить состав") } }
+                            },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        if (unknown.isNotEmpty()) NoteText("Проверьте обозначения на упаковке. Нет в справочнике — " + unknown.joinToString())
+                        NoteText(when {
+                            paste.isBlank() -> "Вставьте список ингредиентов. Проверка работает на устройстве."
+                            shown.isEmpty() -> "Совпадений нет. Часть добавок может быть указана другим названием."
+                            else -> "Найдено совпадений — ${shown.size}. Нажмите на добавку, чтобы узнать её назначение."
+                        })
+                        if (paste.isNotBlank()) NoteText("По названию возможны совпадения с обычными ингредиентами. Количество вещества по коду определить нельзя.")
+                    } else {
                     OutlinedTextField(
                         value = query,
                         onValueChange = { query = it.take(40) },
@@ -98,10 +125,11 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
                     NoteText(
                         when {
                             shown.isEmpty() -> "Ничего не нашлось. Проверьте код: у добавок он из трёх-четырёх цифр, например E330."
-                            risk != null -> "${risk!!.title}: ${risk!!.explanation.replaceFirstChar { it.lowercase() }} Найдено: ${shown.size}."
-                            else -> "${shown.size} ${plural(shown.size, "добавка", "добавки", "добавок")}. Цвет кода — уровень риска: зелёный безопасна, бирюзовый низкий, жёлтый умеренный, красный высокий."
+                            risk != null -> "${risk!!.explanation} Найдено — ${shown.size}."
+                            else -> "В справочнике ${book.all.size} записей с подвидами. Найдено — ${shown.size}. Цвет отражает оценку приложения."
                         },
                     )
+                    }
                     Spacer(Modifier.height(4.dp))
                 }
             }
@@ -124,7 +152,7 @@ internal fun filter(all: List<Additive>, book: AdditiveBook, query: String, risk
     val base = all.filter { risk == null || it.risk == risk }
     val found = when {
         q.isEmpty() -> base
-        code.isNotEmpty() -> base.filter { it.key.startsWith(code) }.ifEmpty { listOfNotNull(book.find(code)).filter { it in base } }
+        code.isNotEmpty() -> base.filter { it.key == code || it.key.startsWith(code) && it.key.getOrNull(code.length)?.isLetter() == true }
         q.all { it.isDigit() } -> base.filter { it.key.removePrefix("e").startsWith(q) }
         else -> base.filter { a ->
             a.name.lowercase().replace('ё', 'е').contains(q) ||
@@ -133,9 +161,9 @@ internal fun filter(all: List<Additive>, book: AdditiveBook, query: String, risk
         }
     }
     return if (q.isEmpty()) {
-        found.sortedWith(compareByDescending<Additive> { it.level }.thenBy { number(it) })
+        found.sortedWith(compareBy<Additive> { number(it) }.thenBy { it.key })
     } else {
-        found.sortedBy { number(it) }
+        found.sortedWith(compareBy<Additive> { it.key != code }.thenBy { number(it) }.thenBy { it.key })
     }
 }
 

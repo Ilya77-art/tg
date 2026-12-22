@@ -27,6 +27,7 @@ data class OfflineProduct(
     val servingGrams: Double?,
     val drink: Boolean,
     val usda: Boolean = false,
+    val composition: String? = null,
 ) {
     val hasNutrition: Boolean get() = kcal != null
 }
@@ -43,6 +44,11 @@ interface ShardSource {
  * одного блока (~45 КБ) — около миллисекунды.
  */
 class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
+    private var loadLabels: () -> Map<Long,String> = { emptyMap() }
+    private val labels by lazy { runCatching { loadLabels() }.getOrDefault(emptyMap()) }
+
+    fun label(code: String): String? = gtin(code)?.let { labels[it] }
+
     private class Shard(
         val src: ShardSource,
         val version: Int,
@@ -70,7 +76,9 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
             if (block < 0) continue
             val raw = shard.src.read(shard.dataStart + shard.offsets[block], shard.lengths[block])
             val data = if (shard.version >= 2) unlzma(raw) else inflate(raw)
-            find(data, shard.firsts[block], gtin)?.let { return it }
+            find(data, shard.firsts[block], gtin)?.let { product ->
+                return labels[gtin]?.let { product.copy(composition = it) } ?: product
+            }
         }
         return null
     }
@@ -161,20 +169,24 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
             return c.toLong().takeIf { it > 0 }
         }
 
+        private fun readLabels(reader: java.io.BufferedReader): Map<Long,String> = reader.useLines { lines ->
+            lines.associate { line -> line.substringBefore('\t').toLong() to line.substringAfter('\t') }
+        }
+
         /** База из assets. Файлы хранятся несжатыми (noCompress), поэтому читаются через mmap без распаковки. */
         fun fromAssets(assets: AssetManager): OfflineBarcodes = OfflineBarcodes {
             assets.list(ASSET_DIR).orEmpty()
                 .filter { it.startsWith("barcodes-") && it.endsWith(".bin") }
                 .sorted()
                 .map { AssetShard(assets, "$ASSET_DIR/$it") }
-        }
+        }.also { it.loadLabels = { readLabels(assets.open("$ASSET_DIR/labels.tsv").bufferedReader()) } }
 
         /** База из папки на диске (тесты и проверка сборки). */
         fun fromDirectory(dir: File): OfflineBarcodes = OfflineBarcodes {
             dir.listFiles { f -> f.name.startsWith("barcodes-") && f.name.endsWith(".bin") }.orEmpty()
                 .sortedBy { it.name }
                 .map { FileShard(it) }
-        }
+        }.also { it.loadLabels = { readLabels(File(dir, "labels.tsv").bufferedReader()) } }
 
         private fun lastAtMost(a: LongArray, x: Long): Int {
             var lo = 0

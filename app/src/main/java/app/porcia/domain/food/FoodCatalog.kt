@@ -16,6 +16,7 @@ data class CatalogFood(
     val nameEn: String = "",
     /** Витамины, минералы, жирные кислоты, кофеин на 100 г в формате [Nutrients.encode]; пусто — нет данных. */
     val micros: String = "",
+    val template: Recipe? = null,
 ) {
     /** Общая категория («Суп», «Мясное блюдо»), а не конкретное блюдо. */
     val isGeneric: Boolean get() = id.startsWith(GENERIC_PREFIX)

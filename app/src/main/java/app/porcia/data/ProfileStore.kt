@@ -55,11 +55,17 @@ class ProfileStore(private val context: Context) {
         val calibration = doublePreferencesKey("tdee_calibration")
         val calibratedDay = longPreferencesKey("calibrated_day")
         val theme = stringPreferencesKey("theme")
+        val focus = stringPreferencesKey("focus_nutrient")
         val eveningSummary = booleanPreferencesKey("evening_summary")
         val ringSummary = booleanPreferencesKey("ring_summary")
         val heroEaten = booleanPreferencesKey("hero_eaten")
         val challenges = stringPreferencesKey("challenges")
         val challengesDone = stringPreferencesKey("challenges_done")
+    }
+
+    val focusNutrient: Flow<String?> = context.dataStore.data.map { it[Keys.focus] }
+    suspend fun focus(key: String?) {
+        context.dataStore.edit { p -> if (key == null) p.remove(Keys.focus) else p[Keys.focus] = key }
     }
 
     /** Начатые челленджи (идущие и законченные, пока их не убрали с экрана). */

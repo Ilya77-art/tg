@@ -18,37 +18,7 @@ permissions:
   contents: write
 
 jobs:
-  regional:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - name: Проверка источников карточки продукта
-        run: git ls-files '*.kt' | grep -Ei 'Nutr|Food|Additiv|Harm|Repositor|Composit|Profile|Diary' | head -160
-      - name: Региональная выборка Open Food Facts
-        id: region
-        uses: actions/cache@v4
-        with:
-          path: .markets/region.tsv.gz
-          key: off-regions-2026-12-v1
-      - name: Выбор товаров по странам продажи
-        if: steps.region.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p .markets
-          curl -fLsS --retry 2 --max-time 500 -A "Porcia/3.5 (https://github.com/Ilya77-art/tg)" https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz -o .markets/off.gz
-          python3 tools/barcodes/region_extract.py .markets/off.gz .markets/region.tsv.gz
-          rm .markets/off.gz
-      - name: Источник данных Open Food Facts (ODbL)
-        uses: actions/upload-artifact@v4
-        with:
-          name: regional-data
-          path: .markets/region.tsv.gz
-          if-no-files-found: error
-          retention-days: 14
   build:
-    if: "!contains(github.event.head_commit.message, '[region]')"
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -81,6 +51,27 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Региональная выборка Open Food Facts
+        id: region
+        uses: actions/cache@v4
+        with:
+          path: .markets/region.tsv.gz
+          key: off-regions-2026-12-v1
+      - name: Выбор товаров по странам продажи
+        if: steps.region.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .markets
+          curl -fLsS --retry 2 --max-time 500 -A "Porcia/3.5 (https://github.com/Ilya77-art/tg)" https://static.openfoodfacts.org/data/en.openfoodfacts.org.products.csv.gz -o .markets/off.gz
+          python3 tools/barcodes/region_extract.py .markets/off.gz .markets/region.tsv.gz
+          rm .markets/off.gz
+      - name: Источник данных Open Food Facts (ODbL)
+        uses: actions/upload-artifact@v4
+        with:
+          name: regional-data
+          path: .markets/region.tsv.gz
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Кэш открытой базы USDA
         id: fdc
         uses: actions/cache@v4
@@ -101,9 +92,10 @@ jobs:
           fi
           ls -lh .fdc/*.zip
           python3 tools/barcodes/expand.py app/src/main/assets/barcodes .fdc/*.zip
+          python3 tools/barcodes/region.py app/src/main/assets/barcodes .markets/region.tsv.gz
 
       - name: Проверка справочника, аналитики и дневника
-        run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.FoodRankingTest" --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
+        run: ./gradlew -PporciaPreview :app:testDebugUnitTest --tests "app.porcia.domain.food.FoodRankingTest" --tests "app.porcia.domain.food.AdditiveBookTest" --tests "app.porcia.domain.food.DiaryQualityTest" --tests "app.porcia.domain.food.FoodCatalogTest" --tests "app.porcia.domain.food.NutrientsTest" --tests "app.porcia.ui.diary.PhotoDiaryTest"
 
       - name: Результаты тестов
         if: always()
@@ -132,18 +124,18 @@ jobs:
         run: |
           APK=$(find app/build/outputs/apk -name '*arm64-v8a*.apk' | head -1)
           echo "APK: $APK"
-          mkdir -p out && cp "$APK" out/porcia-3.4-preview-arm64.apk
+          mkdir -p out && cp "$APK" out/porcia-3.5-preview-arm64.apk
           BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/aapt dump badging out/porcia-3.4-preview-arm64.apk > out/badging.txt
-          grep "^package: name='app.porcia.preview34'" out/badging.txt
-          grep "^application-label:'Порция 3.4'" out/badging.txt
-          sha256sum out/porcia-3.4-preview-arm64.apk
-          $BT/apksigner verify --print-certs out/porcia-3.4-preview-arm64.apk | grep SHA-256
+          $BT/aapt dump badging out/porcia-3.5-preview-arm64.apk > out/badging.txt
+          grep "^package: name='app.porcia.preview35'" out/badging.txt
+          grep "^application-label:'Порция 3.5'" out/badging.txt
+          sha256sum out/porcia-3.5-preview-arm64.apk
+          $BT/apksigner verify --print-certs out/porcia-3.5-preview-arm64.apk | grep SHA-256
 
       - uses: actions/upload-artifact@v4
         with:
           name: porcia-apk
-          path: out/porcia-3.4-preview-arm64.apk
+          path: out/porcia-3.5-preview-arm64.apk
           retention-days: 14
 
       # Черновик (draft) релиза не публикуется и не создаёт тег — это просто место, откуда APK
@@ -153,7 +145,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="apk-34-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" out/porcia-3.4-preview-arm64.apk --draft --target "$GITHUB_SHA" \
+          TAG="apk-35-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" out/porcia-3.5-preview-arm64.apk --draft --target "$GITHUB_SHA" \
             --title "APK для проверки ($GITHUB_REF_NAME, ${GITHUB_SHA::7})" \
             --notes "Сборка для проверки на телефоне. Не релиз."

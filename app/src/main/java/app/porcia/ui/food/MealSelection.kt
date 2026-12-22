@@ -26,7 +26,7 @@ import app.porcia.ui.theme.LocalHues
 internal fun CatalogFood.asProduct() = ProductEntity(
     id = "custom:catalog:$id", name = name, brand = null, kcal100 = kcal100, protein100 = protein100,
     fat100 = fat100, carbs100 = carbs100, servingGrams = portionGrams, source = ProductSource.USER,
-    micros = micros.ifEmpty { null }, spread = Spread.of(this),
+    micros = micros.ifEmpty { null }, spread = Spread.of(this), recipe = template?.encode(),
 )
 
 internal class MealSelection {

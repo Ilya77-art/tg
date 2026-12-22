@@ -110,7 +110,10 @@ object HarmScoring {
         val additives = LinkedHashMap<String, Additive>()
         c.additives.forEach { code -> book.find(code)?.let { additives.putIfAbsent(it.key, it) } }
         if (text.isNotBlank()) book.findInText(text).forEach { additives.putIfAbsent(it.key, it) }
-        val additiveList = additives.values.toList()
+        val additiveList = book.specific(additives.values.toList())
+        val unknown = book.unrecognized(text, c.additives)
+        if (unknown.isNotEmpty()) missing += "нет в справочнике — " + unknown.joinToString()
+        if (additiveList.any { it.risk == AdditiveRisk.UNRATED }) missing += "для части добавок известна только функция"
 
         // 1. Пищевая ценность
         val sugars = input.nutrients[Nutrient.SUGARS]
@@ -174,10 +177,10 @@ object HarmScoring {
                 AdditiveRisk.HIGH -> HIGH_RISK_POINTS
                 AdditiveRisk.MODERATE -> MODERATE_RISK_POINTS
                 AdditiveRisk.LOW -> LOW_RISK_POINTS
-                AdditiveRisk.SAFE -> 0
+                AdditiveRisk.SAFE, AdditiveRisk.UNRATED -> 0
             }
             additivePoints += p
-            if (a.risk >= AdditiveRisk.MODERATE) {
+            if (a.risk == AdditiveRisk.MODERATE || a.risk == AdditiveRisk.HIGH) {
                 factors += HarmFactor(
                     HarmPart.ADDITIVES, FactorKind.BAD, "${a.code} ${a.name}",
                     a.risk.title + (a.tagList.firstOrNull()?.let { " · ${it.badge.lowercase()}" } ?: ""),
@@ -186,8 +189,8 @@ object HarmScoring {
             }
         }
         additivePoints = additivePoints.coerceAtMost(HarmPart.ADDITIVES.max)
-        if (hasIngredients && additiveList.isEmpty()) {
-            factors += HarmFactor(HarmPart.ADDITIVES, FactorKind.GOOD, "Без добавок", "В составе нет пищевых добавок с E-кодами.")
+        if (text.isNotBlank() && additiveList.isEmpty() && unknown.isEmpty()) {
+            factors += HarmFactor(HarmPart.ADDITIVES, FactorKind.INFO, "Совпадений нет", "В доступном тексте не удалось распознать добавки. Проверьте этикетку.")
         }
 
         // 4. Особые ингредиенты

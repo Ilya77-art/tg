@@ -83,4 +83,29 @@ class AdditiveBookTest {
         assertEquals("Е-211", text.substring(ranges[0].first))
         assertEquals("нитрит натрия", text.substring(ranges[1].first))
     }
+
+    @Test fun wholeEaeuIndexAndAllSubtypesAreReachable() {
+        assertEquals(343, EaeuCodes.index.size)
+        val mapped = book.all.map { it.key }.toSet()
+        assertEquals(book.all.size, mapped.size)
+        assertTrue("Missing codes " + (EaeuCodes.index.keys - mapped), mapped.containsAll(EaeuCodes.index.keys))
+        for (a in book.all) {
+            assertEquals(a.code, a, book.find(a.code))
+            assertEquals(a.code, listOf(a.code), codes(a.code))
+            assertEquals(a.code, a, app.porcia.ui.food.filter(book.all, book, a.code, null).first())
+        }
+        println("ADDITIVES=${mapped.size} EAEU_INDEX=${EaeuCodes.index.size}")
+    }
+
+    @Test fun unknownCodesArePreservedWithoutInventingAParentOrRisk() {
+        assertEquals(listOf("E160z", "E9988"), book.unrecognized("E160z, Е‑9988, E9988, E‑330"))
+        assertNull(book.find("E160z"))
+        assertEquals(listOf("E423", "E386", "E479", "E450(iii)"), codes("Е‑423, ЭДТА динатрий, Е479, Е 450(III)"))
+        assertEquals(listOf("E100", "E1000"), book.specific(listOf(Additive("E100","а",0),Additive("E1000","б",0))).map { it.code })
+        val score = HarmScoring.score(HarmInput("Тест", 100.0, 0.0, 0.0, 25.0, Nutrients.decode(null),
+            ProductComposition(ingredients="Е423, Е9988")), book)
+        assertEquals(0, score.parts.getValue(HarmPart.ADDITIVES))
+        assertTrue(score.missing.any { "E9988" in it })
+        assertFalse(score.complete)
+    }
 }

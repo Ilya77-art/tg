@@ -102,6 +102,7 @@ val AdditiveRisk.hue: Hue
             AdditiveRisk.LOW -> it.mint
             AdditiveRisk.MODERATE -> it.saffron
             AdditiveRisk.HIGH -> it.clay
+            AdditiveRisk.UNRATED -> it.berry
         }
     }
 
@@ -144,7 +145,7 @@ fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
         }
         Spacer(Modifier.height(16.dp))
         HarmScale(score.value)
-        NoteText("Баллы за состав продукта не меняются при выборе порции.")
+        NoteText("Это шкала приложения для сравнения составов. По ней нельзя определить риск для здоровья от порции.")
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             score.nutri?.let { n ->
@@ -161,7 +162,7 @@ fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
                 Pill("NOVA $nova · $what", novaHue(nova))
             }
             val high = score.additives.count { it.risk == AdditiveRisk.HIGH }
-            if (high > 0) Pill("$high ${app.porcia.ui.plural(high, "опасная добавка", "опасные добавки", "опасных добавок")}", AdditiveRisk.HIGH.hue)
+            if (high > 0) Pill("Особые отметки · $high", AdditiveRisk.HIGH.hue)
         }
     }
 }
@@ -393,7 +394,7 @@ private fun HowWeScore() {
             style = body,
         )
         Text(
-            "• Добавки, до 30 — по справочнику: высокий риск 14 баллов, умеренный 5, низкий 1. Уровни — по оценкам " +
+            "• Добавки, до 30 — по справочнику: особая отметка даёт 14 баллов, промежуточная 5, низкая 1. Уровни — по оценкам " +
                 "EFSA, Международного агентства по изучению рака (МАИР), ВОЗ и исследованиям последних лет.",
             style = body,
         )
@@ -403,7 +404,7 @@ private fun HowWeScore() {
             style = body,
         )
         Text(
-            "Добавка высокого риска не даёт оценке опуститься ниже 41, а переработанное мясо, трансжиры и алкоголь — ниже 61.",
+            "Добавка с особой отметкой не даёт оценке опуститься ниже 41, а переработанное мясо, трансжиры и алкоголь — ниже 61.",
             style = body,
         )
         NoteText(
@@ -456,6 +457,11 @@ fun CompositionCard(
             }
         }
 
+        val unknown = remember(composition, book) { book.unrecognized(composition?.ingredients.orEmpty(), composition?.additives.orEmpty()) }
+        if (unknown.isNotEmpty()) NoteText("Сверьте с упаковкой. Нет в справочнике — " + unknown.joinToString())
+        if (!text.isNullOrBlank() || !composition?.additives.isNullOrEmpty()) {
+            NoteText("Совпадения по названиям и меткам могут быть неточными. При аллергии проверьте состав и предупреждения на самой упаковке.")
+        }
         val allergens = composition?.allergens.orEmpty()
         val traces = composition?.traces.orEmpty().filter { it !in allergens }
         if (allergens.isNotEmpty()) {
@@ -580,6 +586,10 @@ fun AdditiveDetails(a: Additive, onOpenBook: (() -> Unit)? = null) {
             Text(a.name, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f).semantics { heading() })
         }
         if (a.functions.isNotEmpty()) NoteText(a.functions.joinToString(", "))
+        app.porcia.domain.food.EaeuCodes.reference(a)?.let { row ->
+            NoteText("Индекс $row есть в приложении 2 ТР ТС 029/2012 от 27.02.2024. Условия зависят от вида продукта и количества добавки.")
+        }
+        NoteText("Е-код обозначает вещество. Его количество в порции обычно неизвестно.")
         Surface(shape = MaterialTheme.shapes.medium, color = hue.container, contentColor = MaterialTheme.colorScheme.onSurface) {
             Column(Modifier.fillMaxWidth().padding(12.dp)) {
                 Text(a.risk.title, style = MaterialTheme.typography.titleMedium, color = hue.content)

@@ -49,10 +49,10 @@ class AppContainer(private val context: Context) {
     val barcodes: OfflineBarcodes by lazy { OfflineBarcodes.fromAssets(context.assets) }
 
     val packaged by lazy {
-        app.porcia.data.barcode.PackagedSearch(barcodes) {
-            runCatching { context.assets.open("barcodes/names.tsv").bufferedReader().use { it.readLines() } }
-                .getOrElse { emptyList() }
-        }
+        fun lines(name: String) = runCatching {
+            context.assets.open("barcodes/$name.tsv").bufferedReader().use { it.readLines() }
+        }.getOrElse { emptyList() }
+        app.porcia.data.barcode.PackagedSearch(barcodes, { lines("names") }, { lines("partial") }, { lines("codes") })
     }
 
     private val nameEstimator by lazy {
@@ -102,7 +102,7 @@ class AppContainer(private val context: Context) {
             val extra = runCatching {
                 context.assets.open(FOOD_DATABASE).bufferedReader().useLines { FoodCatalog.parseDatabase(it) }
             }.getOrElse { emptyList() }
-            catalog.plus(extra)
+            catalog.plus(app.porcia.domain.food.RegionalMeals.from(catalog) + extra)
         }
     }
 

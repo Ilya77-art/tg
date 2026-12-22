@@ -216,7 +216,29 @@ class ProductViewModel(
     var handScale by mutableStateOf(1.0)
         private set
 
+    var dayReport by mutableStateOf<app.porcia.domain.food.NutrientReport?>(null)
+        private set
+    var focus by mutableStateOf<Nutrient?>(null)
+        private set
+    fun focusOn(value: Nutrient?) {
+        focus = value
+        viewModelScope.launch { container.profileStore.focus(value?.key) }
+    }
+
     init {
+        viewModelScope.launch {
+            focus = container.profileStore.focusNutrient.first()?.let { Nutrient.forKey(it) }
+            val profile = container.userProfile.first()?.takeIf { it.age >= 18 } ?: return@launch
+            val energy = app.porcia.domain.NutritionCalculator.plan(profile).tdee.toDouble()
+            val norms = app.porcia.domain.food.NutrientNorms.forPerson(profile.sex,profile.age,energy)
+            container.diary.entries(day).collectLatest { entries ->
+                dayReport = withContext(Dispatchers.Default) {
+                    app.porcia.domain.food.NutrientAnalysis.report(entries.map {
+                        app.porcia.domain.food.NutrientIntake(it.epochDay,it.kcal,it.micros)
+                    },norms)
+                }
+            }
+        }
         load()
         watchPreview()
         viewModelScope.launch {
@@ -292,6 +314,17 @@ class ProductViewModel(
                 is BarcodeLookup.Failed -> {
                     lookupError = r.message
                     state = ProductState.Form(barcode, "Пока нет связи, можно найти похожий продукт в справочнике приложения.")
+                }
+            }
+            productId != null && productId.startsWith("label:") -> {
+                val code = productId.removePrefix("label:")
+                val saved = container.diary.product(code)
+                val label = withContext(Dispatchers.IO) { container.barcodes.lookup(code) }
+                when {
+                    saved != null -> ready(saved)
+                    label != null -> partial(BarcodeLookup.Partial(code, label.name, label.brand, label.servingGrams,
+                        composition = ProductComposition.decode(label.composition)))
+                    else -> state = ProductState.Form(code, "Заполните данные с упаковки")
                 }
             }
             productId != null -> container.diary.product(productId)?.let { ready(it) }
@@ -821,6 +854,8 @@ fun ProductScreen(
                             }
                         }
                     }
+                    PortionInsightsCard(p.id, parseNumber(vm.grams), remember(p.micros) { Nutrients.decode(p.micros) },
+                        vm.dayReport, vm.focus, vm::focusOn)
                     SectionCard {
                         val code = p.barcode
                         // Пришли из строки поиска — картинка и название перелетают оттуда сюда.
@@ -839,7 +874,8 @@ fun ProductScreen(
                         m[Nutrient.SAT_FAT]?.let { KeyValueRow("Насыщенные жиры", "${fieldText(it)} г") }
                         m[Nutrient.SODIUM]?.let { KeyValueRow("Соль", "${fieldText(it * LabelParser.SALT_PER_SODIUM / 1000)} г") }
                         if (recipe != null) {
-                            NoteText("Свой рецепт · ${recipe.portionCount} ${plural(recipe.portionCount, "порция", "порции", "порций")} по ${fmtInt(recipe.portionGrams)} г")
+                            if (p.id.startsWith("custom:catalog:region_")) NoteText("Пример домашнего рецепта. Вода учтена в выходе блюда. Уточните ингредиенты и вес после готовки.")
+                            NoteText("Рецепт · ${recipe.portionCount} ${plural(recipe.portionCount, "порция", "порции", "порций")} по ${fmtInt(recipe.portionGrams)} г")
                         }
                         if (p.source == ProductSource.USDA) {
                             NoteText("USDA FoodData Central · данные производителя. Сверьте с упаковкой.")
@@ -875,6 +911,9 @@ fun ProductScreen(
                         HarmBreakdownCard(a.harm, onAdditive = { vm.openAdditive = it }, offline = a.offline, onRetry = vm::retryComposition)
                         CompositionCard(a.composition, a.book, onAdditive = { vm.openAdditive = it }, onEdit = vm::edit)
                         AdditivesCard(a.harm.additives, onAdditive = { vm.openAdditive = it })
+                        if (onAdditives != null) OutlinedButton(onClick = onAdditives, modifier = Modifier.fillMaxWidth()) {
+                            Text("Справочник Е-добавок")
+                        }
                         NoteText(
                             "Состав, добавки и группа NOVA — из Open Food Facts (ODbL) или с упаковки; оценки добавок — EFSA, МАИР, ВОЗ.",
                             Modifier.padding(horizontal = 4.dp),

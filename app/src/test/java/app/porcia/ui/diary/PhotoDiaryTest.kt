@@ -437,6 +437,75 @@ class PhotoDiaryTest {
         assertEquals(false, FoodRecognition(listOf(strong.copy(food = book["gen_soup"]!!))).confident)
     }
 
+    @Test fun regionalProductsAreSearchableWithoutInventingCalories() {
+        val app = RuntimeEnvironment.getApplication().container
+        if (RuntimeEnvironment.getApplication().assets.list("barcodes")?.contains("barcodes-cis.bin") != true) return
+        val products = runBlocking { app.packaged.find("Е‑330") }
+        assertEquals(true, products.isNotEmpty())
+        products.forEach {
+            val label = requireNotNull(ProductComposition.decode(it.composition))
+            assertEquals(true, "e330" in label.additives || app.additives.findInText(label.ingredients.orEmpty()).any { a -> a.key == "e330" })
+        }
+        val partial = runBlocking { app.packaged.labels("Россия") }
+        assertEquals(true, partial.isNotEmpty())
+        partial.forEach { assertEquals(false, app.barcodes.lookup(it.code)?.hasNutrition) }
+        assertEquals(true, runBlocking { app.packaged.find("Казахстан") }.isNotEmpty())
+    }
+
+    @Test fun allRegionalRecipesCanBeAdjusted() {
+        val app = RuntimeEnvironment.getApplication().container
+        val dishes = RegionalMeals.from(app.catalog)
+        assertEquals(30, dishes.map { it.id }.distinct().size)
+        for (f in dishes) {
+            val dish = requireNotNull(Recipe.decode(f.asProduct().recipe))
+            assertEquals(true, dish.kcal100 in 10.0..700.0 && dish.portionGrams > 0)
+            assertEquals(dish.kcal, dish.kcal100 * dish.yieldGrams / 100.0, .001)
+        }
+        val catalog = app.catalog.plus(dishes)
+        assertEquals(true, catalog.find("боорсок").foods.any { it.id == "region_baursak" })
+    }
+
+    @Test fun portionKnowsHowMuchOfTheDayIsRecorded() {
+        val norms = NutrientNorms.forPerson(app.porcia.domain.Sex.MALE, 30, 2000.0)
+        val day = NutrientAnalysis.report(listOf(
+            NutrientIntake(1, 200.0, "fib=3;na=200;ca=150"),
+            NutrientIntake(1, 320.0, "fib=6;na=160")
+        ), norms)
+        val micros = Nutrients.decode("fib=4;na=210;ca=120;sug=3.1;mg=35")
+        val lines = portionLines(micros, 150.0, day, Nutrient.CALCIUM)
+        assertEquals(Nutrient.CALCIUM, lines.first().nutrient)
+        assertEquals(180.0, lines.first().portion, .001)
+        assertEquals(null, lines.first().projected)
+        assertEquals(15.0, lines.first { it.nutrient == Nutrient.FIBER }.projected!!, .001)
+        assertEquals(null, lines.first { it.nutrient == Nutrient.SUGARS }.share)
+        assertEquals(true, portionLines(micros, null, day, null).isEmpty())
+        assertEquals(true, lines.none { it.nutrient == Nutrient.IRON })
+        compose.setContent {
+            PorciaTheme(darkTheme = false) {
+                var focus by remember { mutableStateOf<Nutrient?>(null) }
+                Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(14.dp)) {
+                    PortionInsightsCard("test", 150.0, micros, day, focus) { focus = it }
+                }
+            }
+        }
+        compose.onNodeWithText("Клетчатка").performClick()
+        compose.onNodeWithText("Показывать первым в продуктах").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("★  Клетчатка").assertExists()
+        capture("nutrients")
+    }
+
+    @Test fun pasteIngredientsShowsSubtypesAndUnknowns() {
+        val book = RuntimeEnvironment.getApplication().container.additives
+        compose.setContent { PorciaTheme(darkTheme = false) { AdditivesScreen(book, {}) } }
+        compose.onNodeWithText("Разобрать состав").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("Вода, лимонная кислота, Е423, Е450(iii), Е9988")
+        compose.waitForIdle()
+        compose.onNodeWithText("E9988", substring = true).assertExists()
+        compose.onNodeWithText("E450(iii)").assertExists()
+        capture("composition")
+    }
+
     private fun capture(name: String) {
         val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
         val out = File("build/diary-previews").apply { mkdirs() }

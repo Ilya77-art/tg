@@ -177,7 +177,7 @@ class DiaryRepository(
             return remote
         }
         val partial = remote as? BarcodeLookup.Partial
-            ?: local?.takeIf { it.name.isNotBlank() }?.let { BarcodeLookup.Partial(code, it.name, it.brand, it.servingGrams) }
+            ?: local?.takeIf { it.name.isNotBlank() }?.let { BarcodeLookup.Partial(code, it.name, it.brand, it.servingGrams, composition = ProductComposition.decode(it.composition)) }
             ?: return remote
         val guess = estimator?.let { e -> withContext(Dispatchers.Default) { e().estimate(partial.name) } }
         return partial.copy(estimate = guess)
@@ -215,6 +215,10 @@ class DiaryRepository(
         if (!refresh) ProductComposition.decode(product.composition)?.let { return it }
         val code = product.barcode?.takeIf { it.all(Char::isDigit) } ?: return null
         if (product.source != ProductSource.OPEN_FOOD_FACTS && !refresh) return null
+        if (!refresh) {
+            val label = withContext(Dispatchers.IO) { ProductComposition.decode(offline?.label(code)) }
+            if (label != null) return label
+        }
         return when (val remote = off.lookup(code)) {
             is BarcodeLookup.Found -> {
                 val c = ProductComposition.decode(remote.product.composition) ?: ProductComposition()
@@ -272,6 +276,7 @@ internal fun OfflineProduct.toEntity(code: String) = ProductEntity(
     fat100 = fat ?: 0.0,
     carbs100 = carbs ?: 0.0,
     servingGrams = servingGrams,
+    composition = composition,
     source = if (usda) ProductSource.USDA else ProductSource.OPEN_FOOD_FACTS,
     micros = Nutrients.of(
         Nutrient.SUGARS to sugars,

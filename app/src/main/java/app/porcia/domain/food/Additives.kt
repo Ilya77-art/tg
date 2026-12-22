@@ -5,10 +5,11 @@ import kotlinx.serialization.json.Json
 
 /** Насколько добавка может навредить: шкала справочника, 0–3. */
 enum class AdditiveRisk(val title: String, val explanation: String) {
-    SAFE("Безопасна", "Вещество из обычной еды или самого организма."),
-    LOW("Низкий риск", "Разрешена, опасений при обычном потреблении нет."),
-    MODERATE("Умеренный риск", "Есть ограничения или вопросы у учёных: лучше не злоупотреблять."),
-    HIGH("Высокий риск", "Доказанный или вероятный вред, запреты в ряде стран."),
+    SAFE("Без особых отметок", "Справочник не содержит специальных предупреждений."),
+    LOW("Низкий балл", "У этой добавки небольшой вес в оценке состава."),
+    MODERATE("Есть особенности", "Обратите внимание на условия применения и количество."),
+    HIGH("Обратите внимание", "У этой добавки высокий балл по шкале приложения. Фактическое воздействие зависит от дозы."),
+    UNRATED("Без оценки", "Известна технологическая функция. Данных для оценки по шкале приложения нет."),
 }
 
 /** Особые свойства добавки: короткая метка и пояснение. */
@@ -90,7 +91,7 @@ data class Additive(
     val palm: String? = null,
 ) {
     val key: String get() = AdditiveBook.key(code)
-    val risk: AdditiveRisk get() = AdditiveRisk.entries[level.coerceIn(0, 3)]
+    val risk: AdditiveRisk get() = if (level in 0..3) AdditiveRisk.entries[level] else AdditiveRisk.UNRATED
     val tagList: List<AdditiveTag> get() = tags.mapNotNull(AdditiveTag::forKey)
     val isSweetener: Boolean get() = "Подсластитель" in functions || AdditiveTag.SWEETENER.key in tags
 
@@ -113,13 +114,22 @@ class AdditiveBook(val all: List<Additive>) {
 
     /** «en:e250», «E250», «Е-250» (кириллица), «e322i», «E 160 a», «E100(i)». */
     fun find(code: String): Additive? {
-        val k = key(code)
-        if (k.isEmpty()) return null
-        byKey[k]?.let { return it }
-        // Подвид без своей записи («e322ii») — к основной добавке.
-        val noRoman = k.replace(Regex("(?<=\\d|[a-z])[ivx]+$"), "")
-        byKey[noRoman]?.let { return it }
-        return byKey[noRoman.replace(Regex("[a-z]$"), "")]
+        return byKey[key(code)]
+    }
+
+    /** Не заменяем неизвестный буквенный индекс похожей добавкой. */
+    fun unrecognized(text: String, tags: List<String> = emptyList()): List<String> {
+        val explicit = CODE_IN_TEXT.findAll(normalizeText(text)).map(::codeOf).toList()
+        return (explicit + tags).map { key(it) }.filter { it.isNotEmpty() && it !in byKey }
+            .distinct().map { "E" + it.drop(1) }
+    }
+
+    fun specific(items: List<Additive>): List<Additive> {
+        val unique = items.distinctBy { it.key }
+        return unique.filter { a -> unique.none { b ->
+            val base = b.code.substringBefore('(')
+            b !== a && (base == a.code || (base.last().isLetter() && base.dropLast(1) == a.code))
+        } }
     }
 
     /**
@@ -128,8 +138,7 @@ class AdditiveBook(val all: List<Additive>) {
      * добавка, остаётся подвид.
      */
     fun findInText(text: String): List<Additive> {
-        val list = codeRanges(text).map { it.second }.distinctBy { it.key }
-        return list.filter { a -> list.none { other -> other !== a && other.key.startsWith(a.key) && other.key.length > a.key.length } }
+        return specific(codeRanges(text).map { it.second })
     }
 
     /**
@@ -159,8 +168,8 @@ class AdditiveBook(val all: List<Additive>) {
         /** Нормальный ключ кода: «e250», «e160a», «e322i». Пусто — не код добавки. */
         fun key(raw: String): String {
             val s = raw.trim().lowercase().removePrefix("en:")
-                .replace('е', 'e').replace('а', 'a').replace('с', 'c')
-                .replace(Regex("[\\s\\-()]"), "")
+                .replace('е', 'e').replace('а', 'a').replace('с', 'c').replace('і', 'i')
+                .replace(Regex("[\\s\\p{Zs}\\-‐‑–—−()]"), "")
             return if (Regex("^e\\d{3,4}[a-z]?[ivx]*$").matches(s)) s else ""
         }
 
@@ -173,7 +182,7 @@ class AdditiveBook(val all: List<Additive>) {
                 append(
                     when (c) {
                         'ё', 'Ё' -> 'е'
-                        '-', '‐', '‑', '–' -> ' '
+                        '-', '‐', '‑', '–', '—', '−', '\u00A0', '\u202F' -> ' '
                         else -> c.lowercaseChar()
                     },
                 )
@@ -185,7 +194,7 @@ class AdditiveBook(val all: List<Additive>) {
          * Буква-подвид пишется слитно: в «е322 а также» «а» — союз, а не E322a.
          */
         private val CODE_IN_TEXT = Regex(
-            "(?<![\\p{L}\\d])[eе]\\s{0,3}(\\d{3,4})([a-jа])?(?:\\s?\\(\\s?([ivx]{1,4})\\s?\\)|([ivx]{1,4}))?(?![\\p{L}\\d])",
+            "(?<![\\p{L}\\d])[eе]\\s{0,3}(\\d{3,4})([a-zасеі])?(?:\\s?\\(\\s?([ivxі]{1,4})\\s?\\)|([ivxі]{1,4}))?(?![\\p{L}\\d])",
         )
 
         private fun codeOf(m: MatchResult): String =
@@ -208,7 +217,8 @@ class AdditiveBook(val all: List<Additive>) {
 
         fun parse(text: String): AdditiveBook {
             val file = json.decodeFromString(AdditiveFile.serializer(), text)
-            return AdditiveBook(file.additives.map { a -> if (a.code.contains('а')) a.copy(code = a.code.replace('а', 'a')) else a })
+            val rows = file.additives.map { a -> a.copy(code = a.code.replace('а', 'a')) }
+            return AdditiveBook(rows + EaeuCodes.extra.filter { extra -> rows.none { it.key == extra.key } })
         }
     }
 }

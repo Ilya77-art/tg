@@ -34,7 +34,7 @@ data class ProductComposition(
 ) {
     val isEmpty: Boolean
         get() = ingredients.isNullOrBlank() && additives.isEmpty() && nova == null && nutriScore == null &&
-            allergens.isEmpty() && categories.isEmpty() && ingredientTags.isEmpty()
+            allergens.isEmpty() && traces.isEmpty() && categories.isEmpty() && ingredientTags.isEmpty()
 
     fun encode(): String = json.encodeToString(serializer(), this)
 
