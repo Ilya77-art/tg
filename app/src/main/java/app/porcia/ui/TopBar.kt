@@ -1,6 +1,7 @@
 package app.porcia.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
@@ -162,7 +163,7 @@ internal fun MainTopBar(
             }
             .statusBarsPadding(),
     ) {
-        val compact = maxWidth < 355.dp
+        val compact = maxWidth < 378.dp
         val leadingLimit = maxWidth * 0.31f
         Row(
             Modifier.fillMaxWidth().height(TopBarHeight).padding(start = 16.dp, end = 6.dp),
@@ -180,11 +181,14 @@ internal fun MainTopBar(
                         val active = index == selected
                         Box(
                             Modifier.height(48.dp).widthIn(min = 48.dp)
+                                .padding(vertical = 4.dp)
+                                .clip(CircleShape)
+                                .background(if (active) cs.surfaceContainerLow else Color.Transparent)
                                 .clickable(role = Role.Tab) {
                                     haptics.performHapticFeedback(if (active) HapticFeedbackType.ContextClick else HapticFeedbackType.SegmentTick)
                                     onTab(index)
                                 }.semantics { this.selected = active }
-                                .padding(horizontal = if (compact) 6.dp else 9.dp),
+                                .padding(horizontal = if (compact) 5.dp else 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -192,8 +196,8 @@ internal fun MainTopBar(
                                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (active) cs.onSurface else cs.onSurfaceVariant, maxLines = 1,
                             )
-                            if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp)
-                                .width(22.dp).height(2.dp).background(cs.primary, CircleShape))
+                            if (active) Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 3.dp)
+                                .width(20.dp).height(3.dp).background(cs.primary, CircleShape))
                         }
                     }
                 }
@@ -201,7 +205,7 @@ internal fun MainTopBar(
             Box(Modifier.size(48.dp).graphicsLayer { chromeOut(hide(), 1, statusTop.toPx() + TopBarHeight.toPx()) }
                 .clip(CircleShape).clickable(role = Role.Button, onClick = onProfile), contentAlignment = Alignment.Center) {
                 Icon(PlateIcons.Profile, if (profileBadge) "Профиль, есть обновление" else "Профиль и норма",
-                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(25.dp))
+                    tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(36.dp).border(1.7.dp, MaterialTheme.colorScheme.primary, CircleShape).padding(7.dp))
                 if (profileBadge) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 8.dp)
                     .size(7.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
             }
@@ -230,6 +234,8 @@ internal fun TopPill(
 ) {
     val ink = MaterialTheme.colorScheme.primary
     Row(Modifier.height(48.dp).clickable(role = Role.Button, onClick = onClick)
+        .padding(vertical = 5.dp).background(MaterialTheme.colorScheme.surfaceContainer, CircleShape)
+        .padding(horizontal = 9.dp)
         .semantics { contentDescription = description }, verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, null, tint = ink, modifier = Modifier.size(18.dp))
         Text(text, style = PillLabel, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis,

@@ -73,6 +73,14 @@ class AppContainer(private val context: Context) {
     )
     val body = BodyRepository(db.bodyDao())
     val planner = db.weekDao()
+
+    /** Перенос запускает те же подсказки, что и обычная запись, даже если лист уже закрыт. */
+    suspend fun logPortion(row: app.porcia.data.db.PlannedFood, today: Long): Long? = appScope.async {
+        val id = planner.confirm(row.id, today) ?: return@async null
+        diary.afterLog(listOf(row.asEntry()), setOf(id))
+        id
+    }.await()
+
     val pantry = app.porcia.data.PantryRepository(db.pantryDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */

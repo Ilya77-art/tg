@@ -31,7 +31,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.porcia.R
 import app.porcia.container
 import app.porcia.data.db.*
-import app.porcia.domain.food.*
+import app.porcia.domain.food.monday
+import app.porcia.domain.food.groceries
+import app.porcia.domain.food.Grocery
+import app.porcia.domain.food.Spread
 import app.porcia.ui.*
 import app.porcia.ui.components.GramField
 import app.porcia.ui.components.MacroLegendInline
@@ -61,7 +64,7 @@ internal data class Week(
 private fun weight(g: Double) = if (g < .1) "< 0,1 г" else "${fmt1(g)} г"
 
 @Composable
-private fun weekAt(start: Long): Week {
+internal fun weekAt(start: Long): Week {
     val app = LocalContext.current.container
     return key(start) {
         val week by remember(start) {
@@ -74,8 +77,7 @@ private fun weekAt(start: Long): Week {
 }
 
 @Composable
-internal fun WeekShortcuts(date: LocalDate, open: (Boolean) -> Unit) {
-    val week = weekAt(monday(date.toEpochDay()))
+internal fun WeekShortcuts(week: Week, open: (Boolean) -> Unit) {
     val count = week.rows.size
     WeekLinks(
         if (count == 0) "На неделю" else "$count ${dishWord(count)}",
@@ -113,7 +115,7 @@ internal fun WeekSheet(initialDay: LocalDate, groceriesFirst: Boolean, target: I
                 add = { picking = it }, edit = { editor = it },
                 confirm = { row ->
                     scope.launch {
-                        if (app.planner.confirm(row.id, diaryToday().toEpochDay()) != null) {
+                        if (app.logPortion(row, diaryToday().toEpochDay()) != null) {
                             Toast.makeText(context, "В дневнике · ${row.name}, ${weight(row.grams)}", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -147,6 +149,7 @@ internal fun WeekPage(
     saved: List<ProductEntity>, pantry: List<PantryItem>, close: () -> Unit, onDay: (Long) -> Unit,
     onPage: (Boolean) -> Unit, add: (Meal) -> Unit, edit: (PlannedFood) -> Unit, confirm: (PlannedFood) -> Unit,
     note: (GroceryNote) -> Unit, forget: (GroceryNote) -> Unit,
+    today: LocalDate = diaryToday(),
 ) {
     val start = monday(selected)
     val cs = MaterialTheme.colorScheme
@@ -205,7 +208,8 @@ internal fun WeekPage(
                             Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Добавить блюдо") { add(meal) }
                                 .heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Text(meal.title, fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.weight(1f))
-                                if (foods.isNotEmpty()) Text(fmtKcal(foods.sumOf { it.energy() }), style = MaterialTheme.typography.titleSmall)
+                                if (foods.isNotEmpty()) Text(
+                                    plannedCalories(foods) + " ккал", style = MaterialTheme.typography.titleSmall)
                                 Icon(PlateIcons.Plus, null, Modifier.padding(start = 14.dp).size(32.dp)
                                     .background(cs.primaryContainer, CircleShape).padding(5.dp), tint = cs.primary)
                             }
@@ -225,7 +229,7 @@ internal fun WeekPage(
                                     }
                                     Icon(PlateIcons.ChevronRight, null, tint = cs.onSurfaceVariant, modifier = Modifier.size(18.dp))
                                 }
-                                if (!day.isAfter(diaryToday())) {
+                                if (!day.isAfter(today)) {
                                     TextButton({ confirm(row) }, Modifier.semantics { contentDescription = "В дневник · ${row.name}" }) {
                                         Text("В дневник")
                                     }
@@ -281,6 +285,12 @@ private fun DayStrip(start: Long, chosen: List<Long>, marked: Set<Long>, select:
     }
 }
 
+private fun plannedCalories(foods: List<PlannedFood>): String {
+    val estimate = if (foods.size == 1) foods.first().spread
+        else Spread.ofSum(foods.map { it.energy() to it.spread })
+    return fmtApprox(foods.sumOf { it.energy() }, estimate)
+}
+
 @Composable
 private fun Forecast(rows: List<PlannedFood>, eaten: List<FoodEntryEntity>, target: Int?) {
     val cs = MaterialTheme.colorScheme
@@ -288,6 +298,7 @@ private fun Forecast(rows: List<PlannedFood>, eaten: List<FoodEntryEntity>, targ
     val logged = eaten.sumOf { it.kcal }
     val total = logged + planned
     val estimate = Spread.ofSum(rows.map { it.energy() to it.spread } + eaten.map { it.kcal to it.spread })
+    val loggedText = fmtApprox(logged, Spread.ofSum(eaten.map { it.kcal to it.spread }))
     val empty = rows.isEmpty() && eaten.isEmpty()
     val fill = if (cs.background.luminance() < .4f) Color(0xFF283952) else Color(0xFFDCE7FC)
     Box(Modifier.padding(vertical = 12.dp).fillMaxWidth().clip(RoundedCornerShape(17.dp)).background(fill)) {
@@ -297,7 +308,7 @@ private fun Forecast(rows: List<PlannedFood>, eaten: List<FoodEntryEntity>, targ
                 Text("Что приготовим?", style = MaterialTheme.typography.titleLarge)
                 Text("Добавьте блюдо к приёму пищи. Ингредиенты появятся в покупках.", style = MaterialTheme.typography.bodyMedium)
             } else {
-                Text("Съедено ${fmtInt(logged)} · План ${fmtInt(planned)}", style = MaterialTheme.typography.bodyMedium)
+                Text("Съедено $loggedText · План ${plannedCalories(rows)}", style = MaterialTheme.typography.bodyMedium)
                 Text(fmtApprox(total, estimate) + (target?.let { " из ${fmtInt(it)}" } ?: "") + " ккал",
                     fontSize = 21.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(vertical = 4.dp))
                 val p = eaten.sumOf { it.protein } + rows.sumOf { it.protein100 * it.grams / 100 }
@@ -385,7 +396,7 @@ internal fun PortionSheet(row: PlannedFood, dismiss: () -> Unit, saved: (Long) -
     var value by rememberSaveable { mutableStateOf(fieldText(row.grams)) }
     var busy by remember { mutableStateOf(false) }
     var start by rememberSaveable { mutableLongStateOf(monday(row.epochDay)) }
-    var days by remember { mutableStateOf(listOf(row.epochDay)) }
+    var days by rememberSaveable { mutableStateOf(listOf(row.epochDay)) }
     val g = parseNumber(value)?.takeIf { it in .1..10000.0 }
     val ratio = (g ?: 0.0) / 100
     val date = LocalDate.ofEpochDay(start)
@@ -441,6 +452,27 @@ internal fun PortionSheet(row: PlannedFood, dismiss: () -> Unit, saved: (Long) -
                 busy = true
                 scope.launch { dao.discard(row.id); dismiss() }
             }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Убрать из меню", color = MaterialTheme.colorScheme.error) }
+        }
+    }
+}
+
+/** Порция видна возле приёма до подтверждения. Итог дня по-прежнему считает только записи. */
+@Composable
+internal fun PlannedLine(row: PlannedFood, edit: () -> Unit, log: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)
+        .clip(RoundedCornerShape(12.dp)).background(cs.tertiaryContainer),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(onClickLabel = "Изменить порцию", onClick = edit)
+            .padding(start = 13.dp, top = 9.dp, bottom = 9.dp)) {
+            Text("В меню · ${row.name}", color = cs.onTertiaryContainer, style = MaterialTheme.typography.titleSmall)
+            Text("${weight(row.grams)} · ${fmtApprox(row.energy(), row.spread)} ккал", color = cs.onTertiaryContainer,
+                style = MaterialTheme.typography.bodyMedium)
+        }
+        if (row.epochDay <= diaryToday().toEpochDay()) {
+            TextButton(onClick = log, modifier = Modifier.semantics { contentDescription = "В дневник · ${row.name}" }) {
+                Text("В дневник", color = cs.onTertiaryContainer)
+            }
         }
     }
 }

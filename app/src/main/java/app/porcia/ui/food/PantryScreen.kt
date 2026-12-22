@@ -145,6 +145,8 @@ class PantryViewModel(private val container: AppContainer) : ViewModel() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PantryScreen(vm: PantryViewModel, onBack: () -> Unit, onScan: () -> Unit, onDish: (String) -> Unit) {
+    var shopping by rememberSaveable { mutableStateOf(false) }
+    if (shopping) app.porcia.ui.diary.WeekSheet(app.porcia.ui.diaryToday(), true, null) { shopping = false }
     val items by vm.items.collectAsStateWithLifecycle()
     val dishes by vm.dishes.collectAsStateWithLifecycle()
     var picking by rememberSaveable { mutableStateOf(false) }
@@ -164,6 +166,7 @@ fun PantryScreen(vm: PantryViewModel, onBack: () -> Unit, onScan: () -> Unit, on
         topBar = {
             TopAppBar(
                 title = { Text("Кладовая", style = ScreenTitle) },
+                actions = { TextButton({ shopping = true }) { Text("Список покупок") } },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Назад") }
                 },
@@ -272,13 +275,13 @@ fun PantryScreen(vm: PantryViewModel, onBack: () -> Unit, onScan: () -> Unit, on
 
 @Composable
 private fun EmptyPantry() {
-    SectionCard(title = "Пока пусто", icon = PlateIcons.Leaf, hue = LocalHues.current.sage) {
-        Text(
-            "После магазина отсканируйте покупки подряд — камера не закрывается между кодами.",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(6.dp))
-        NoteText("Советы «Что съесть на оставшееся» начнут предлагать то, что уже есть дома, а здесь появятся блюда, которые можно из этого приготовить.")
+    Column(Modifier.fillMaxWidth().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        androidx.compose.foundation.Image(
+            androidx.compose.ui.res.painterResource(app.porcia.R.drawable.print_basket), null, Modifier.size(130.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Что есть дома?", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(8.dp))
+        NoteText("Отсканируйте покупки или выберите продукты через поиск. Здесь появятся идеи для готовки, а в списке покупок — отметки о запасах.")
     }
 }
 

@@ -229,29 +229,48 @@ class PhotoDiaryTest {
         }
     }
 
+    @Test fun plannedMealHasSeparateEditAndLogActions() {
+        val row = sample().copy(epochDay = app.porcia.ui.diaryToday().toEpochDay())
+        var edits = 0
+        var logs = 0
+        compose.setContent {
+            PorciaTheme(darkTheme = false) { PlannedLine(row, { edits++ }, { logs++ }) }
+        }
+        compose.onNodeWithText("В меню · Овсянка с ягодами").performClick()
+        compose.runOnIdle { assertEquals(1, edits); assertEquals(0, logs) }
+        compose.onNodeWithText("В дневник").performClick()
+        compose.runOnIdle { assertEquals(1, edits); assertEquals(1, logs) }
+    }
+
     @Test fun switchMenuAndCheckGroceries() {
         val base = sample()
         val pantry = listOf(PantryItem(ProductEntity("custom:catalog:oats", "Овсяные хлопья", null,
             350.0, 13.0, 6.0, 61.0, 60.0, ProductSource.USER), 1, 0))
         val rows = listOf(base, base.copy(id = 2, epochDay = tuesday + 1),
-            base.copy(id = 3, meal = Meal.LUNCH, recipe = null, name = "Суп из чечевицы", grams = 350.0, kcal100 = 97.0),
-            base.copy(id = 4, meal = Meal.DINNER, recipe = null, name = "Лосось на гриле", grams = 200.0, kcal100 = 214.0),
-            base.copy(id = 5, meal = Meal.DINNER, recipe = null, name = "Зелёная фасоль", grams = 170.0, kcal100 = 31.0))
+            base.copy(id = 3, meal = Meal.LUNCH, recipe = null, name = "Суп из чечевицы", grams = 350.0, kcal100 = 97.0,
+                protein100 = 6.0, fat100 = 2.0, carbs100 = 13.7, spread = .15),
+            base.copy(id = 4, meal = Meal.DINNER, recipe = null, name = "Лосось на гриле", grams = 200.0, kcal100 = 214.0,
+                protein100 = 23.0, fat100 = 13.5, carbs100 = 0.0, spread = .15),
+            base.copy(id = 5, meal = Meal.DINNER, recipe = null, name = "Зелёная фасоль", grams = 170.0, kcal100 = 31.0,
+                protein100 = 1.8, fat100 = 0.2, carbs100 = 5.5, spread = 0.0))
         val list = groceries(rows, pantry)
         var picked: PlannedFood? = null
+        var logged: PlannedFood? = null
         compose.setContent {
             PorciaTheme(darkTheme = false) {
                 var basket by remember { mutableStateOf(false) }
                 var date by remember { mutableLongStateOf(tuesday) }
                 var notes by remember { mutableStateOf(listOf(GroceryNote(monday(tuesday), "extra:1", "Хлеб на закваске", false))) }
                 WeekPage(date, basket, Week(rows, list, notes), 2000, emptyList(), emptyList(), pantry,
-                    {}, { date = it }, { basket = it }, {}, { picked = it }, {},
-                    { n -> notes = notes.filterNot { it.itemKey == n.itemKey } + n }, { notes = notes - it })
+                    {}, { date = it }, { basket = it }, {}, { picked = it }, { logged = it },
+                    { n -> notes = notes.filterNot { it.itemKey == n.itemKey } + n }, { notes = notes - it }, today = LocalDate.ofEpochDay(tuesday))
             }
         }
         compose.onNodeWithText(base.name).performClick()
         compose.runOnIdle { assertEquals(base, picked) }
         capture("menu")
+        compose.onNodeWithContentDescription("В дневник · Овсянка с ягодами").performClick()
+        compose.runOnIdle { assertEquals(base, logged) }
         compose.onNodeWithText("Покупки").performClick()
         compose.onNodeWithText("Молоко").performClick()
         compose.onNodeWithText("Осталось 6 из 7").assertIsDisplayed()

@@ -138,8 +138,12 @@ class DiaryRepository(
     suspend fun log(entries: List<FoodEntryEntity>): Set<Long> {
         if (entries.isEmpty()) return emptySet()
         val ids = foodDao.insertAll(entries).toSet()
-        logged.value = LoggedFood((logged.value?.seq ?: 0) + 1, entries, ids, System.currentTimeMillis())
+        afterLog(entries, ids)
         return ids
+    }
+
+    internal fun afterLog(entries: List<FoodEntryEntity>, ids: Set<Long>) {
+        logged.value = LoggedFood((logged.value?.seq ?: 0) + 1, entries, ids, System.currentTimeMillis())
     }
 
     suspend fun log(entry: FoodEntryEntity) = log(listOf(entry))

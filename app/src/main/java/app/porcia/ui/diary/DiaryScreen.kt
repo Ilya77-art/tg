@@ -115,6 +115,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import app.porcia.AppContainer
+import app.porcia.container
+import app.porcia.domain.food.monday
+import app.porcia.data.db.PlannedFood
 import app.porcia.data.insights
 import app.porcia.data.dayNutrients
 import app.porcia.data.dayReview
@@ -674,6 +677,10 @@ fun DiaryScreen(
         }
     }
 
+    val week = weekAt(monday(ui.day.toEpochDay()))
+    val planned = week.rows.filter { it.epochDay == ui.day.toEpochDay() }.groupBy { it.meal }
+    var plannedEdit by remember { mutableStateOf<PlannedFood?>(null) }
+    val diaryApp = context.container
     val byMeal = ui.entries.groupBy { it.meal }
     // Все четыре приёма доступны и для первой записи, и при переносе еды.
     val meals = Meal.entries
@@ -698,8 +705,8 @@ fun DiaryScreen(
         val seen = info.visibleItemsInfo.firstOrNull { it.key == key }
         val bottom = info.viewportEndOffset - info.afterContentPadding
         if (seen != null && seen.offset >= 0 && seen.offset + seen.size <= bottom) return@LaunchedEffect
-        // Порядок строк списка: сводка, ночная подсказка (если есть), приёмы пищи.
-        val index = 1 + (if (afterMidnight) 1 else 0) + meals.indexOf(target.meal)
+        // Порядок строк списка: сводка, меню, ночная подсказка (если есть), приёмы пищи.
+        val index = 2 + (if (afterMidnight) 1 else 0) + meals.indexOf(target.meal)
         if (!reduced) list.animateScrollToItem(index) else list.scrollToItem(index)
     }
 
@@ -797,7 +804,7 @@ fun DiaryScreen(
                     }
                 }
                 item(key = "week") {
-                    WeekShortcuts(ui.day) { weekPage = it }
+                    WeekShortcuts(week) { weekPage = it }
                 }
                 // Ночью над первым приёмом — почему запись уходит во вчерашний день.
                 if (afterMidnight) {
@@ -838,7 +845,7 @@ fun DiaryScreen(
                         } else {
                             EmptyMealCard(
                                 meal = meal,
-                                repeat = ui.repeat[meal],
+                                repeat = ui.repeat[meal]?.takeIf { planned[meal].isNullOrEmpty() },
                                 day = ui.day,
                                 onAdd = { sheetMeal = meal },
                                 onRepeat = { from ->
@@ -849,6 +856,11 @@ fun DiaryScreen(
                                 },
                                 modifier = cardModifier,
                             )
+                        }
+                        planned[meal].orEmpty().forEach { portion ->
+                            PlannedLine(portion, edit = { plannedEdit = portion }, log = {
+                                scope.launch { diaryApp.logPortion(portion, diaryToday().toEpochDay()) }
+                            })
                         }
                     }
                 }
@@ -1011,6 +1023,10 @@ fun DiaryScreen(
             },
             onDismiss = { heard = null },
         )
+    }
+
+    plannedEdit?.let { row ->
+        PortionSheet(row, dismiss = { plannedEdit = null }) { plannedEdit = null }
     }
 
     weekPage?.let { basket ->
