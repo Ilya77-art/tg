@@ -373,6 +373,16 @@ class PhotoDiaryTest {
         compose.runOnIdle { assertEquals(1, repeated) }
     }
 
+    // Под Robolectric главный Looper приостановлен. Между запросами в Room даём
+    // выполниться продолжениям viewModelScope и только потом проверяем новое состояние.
+    private fun awaitUi(condition: () -> Boolean) {
+        compose.waitUntil(15000) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            condition()
+        }
+        compose.waitForIdle()
+    }
+
     @Test fun selectionAcrossSearchesAndSingleCommit() {
         val app = RuntimeEnvironment.getApplication().container
         val day = LocalDate.of(2026, 12, 14)
@@ -392,20 +402,20 @@ class PhotoDiaryTest {
                 }
             }
         }
-        compose.waitUntil(10000) { vm.results.value.size >= 3 }
+        awaitUi { vm.results.value.size >= 3 }
         for (food in foods) {
             compose.onNodeWithContentDescription("Выбрать · ${food.name}").performClick()
         }
-        compose.runOnIdle { vm.query.value = "я" }
-        compose.waitUntil(10000) { vm.results.value.any { it.id == foods.last().id } }
+        compose.runOnIdle { vm.query.value = "Яб" }
+        awaitUi { vm.results.value.singleOrNull()?.id == foods.last().id }
         compose.runOnIdle { vm.query.value = "" }
-        compose.waitUntil(10000) { vm.results.value.size >= 3 }
+        awaitUi { vm.results.value.size >= 3 }
         capture("search")
         compose.runOnIdle { assertEquals(3,vm.selection.picks.size); check = true }
         compose.onAllNodes(hasSetTextAction())[0].performTextReplacement("350/2")
         capture("portions")
         compose.onNodeWithText("В дневник · ", substring = true).performClick()
-        compose.waitUntil(10000) { finished }
+        awaitUi { finished }
         val logged = runBlocking(Dispatchers.IO) { app.diary.entries(day).first() }
         assertEquals(3,logged.size)
         assertEquals(175.0,logged.first { it.name == foods.first().name }.grams,.001)

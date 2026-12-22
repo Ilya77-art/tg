@@ -262,7 +262,7 @@ class RecipeViewModel(private val container: AppContainer, private val id: Strin
     /** Сохранить как продукт и отдать его id: дальше — экран продукта, где выбирают порцию. */
     fun save(onSaved: (String) -> Unit) = viewModelScope.launch {
         val r = recipe
-        if (name.isBlank() || r.isEmpty) {
+        if (name.isBlank() || r.isEmpty || r.ingredients.size != lines.size) {
             showErrors = true
             return@launch
         }
@@ -309,9 +309,14 @@ fun RecipeScreen(vm: RecipeViewModel, onBack: () -> Unit, onSaved: (String) -> U
                         HorizontalDivider(color = LocalPlateColors.current.rowDivider)
                         Button(
                             onClick = { vm.save(onSaved) },
+                            enabled = recipe.ingredients.size == vm.lines.size,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).height(52.dp),
                         ) {
-                            Text(if (vm.editing) "Сохранить рецепт" else "Сохранить и выбрать порцию")
+                            Text(when {
+                                recipe.ingredients.size != vm.lines.size -> "Укажите вес каждого ингредиента"
+                                vm.editing -> "Сохранить рецепт"
+                                else -> "Сохранить и выбрать порцию"
+                            })
                         }
                     }
                 }

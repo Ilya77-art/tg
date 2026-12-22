@@ -165,6 +165,10 @@ internal fun MealPhotoCard(
     var expanded by rememberSaveable(day, meal) { mutableStateOf(false) }
     var editId by rememberSaveable(day, meal) { mutableStateOf<Long?>(null) }
     val single = entries.singleOrNull()?.takeIf { it.grams > 0 }
+    val editSingle: () -> Unit = {
+        expanded = true
+        editId = single?.id
+    }
     val description = remember(entries) {
         entries.joinToString(" · ") { entry ->
             if (entries.size == 1 && entry.grams > 0) "${entry.name}, ${fieldText(entry.grams)} г" else entry.name
@@ -174,7 +178,7 @@ internal fun MealPhotoCard(
         MealLine(
             meal, "${fmtApprox(kcal, spread)} ккал", if (expanded) null else description,
             own, expanded, { expanded = !expanded; editId = null }, onAdd,
-            onDetail = single?.let { row -> { expanded = true; editId = row.id } },
+            onDetail = if (single != null) editSingle else null,
         )
         if (expanded) {
             entries.forEach { e ->
@@ -184,19 +188,19 @@ internal fun MealPhotoCard(
                             editId = null
                             onWeight(updated)
                         }
-                        return@key
-                    }
-                    // Смахнуть влево — удалить; подложка проступает только под самой строкой.
-                    SwipeToDelete(onDelete = { onDelete(e) }, actionLabel = "Удалить «${e.name}»", background = Color.Transparent) {
-                        PhotoEntryRow(
-                            e,
-                            fresh = e.id in fresh,
-                            onClick = { onOpen(e) },
-                            onWeight = { editId = e.id },
-                            onAgain = { onAgain(e) },
-                            onDelete = { onDelete(e) },
-                            onMove = { onMove(e, it) },
-                        )
+                    } else {
+                        // Смахнуть влево — удалить; подложка проступает только под самой строкой.
+                        SwipeToDelete(onDelete = { onDelete(e) }, actionLabel = "Удалить «${e.name}»", background = Color.Transparent) {
+                            PhotoEntryRow(
+                                e,
+                                fresh = e.id in fresh,
+                                onClick = { onOpen(e) },
+                                onWeight = { editId = e.id },
+                                onAgain = { onAgain(e) },
+                                onDelete = { onDelete(e) },
+                                onMove = { onMove(e, it) },
+                            )
+                        }
                     }
                 }
             }
@@ -267,7 +271,7 @@ internal fun EmptyMealCard(
 ) {
     var expanded by rememberSaveable(day.toEpochDay(), meal) { mutableStateOf(false) }
     var busy by remember(day, meal) { mutableStateOf(false) }
-    fun repeatOnce() {
+    val repeatOnce: () -> Unit = {
         if (repeat != null && !busy) {
             busy = true
             onRepeat(repeat)
@@ -279,7 +283,7 @@ internal fun EmptyMealCard(
             meal, null, repeat?.let { "Как ${whenLabel(it.from, day)} · ${fmtInt(it.kcal)} ккал" },
             null, if (repeat == null) null else expanded,
             { if (repeat != null) expanded = !expanded else onAdd() }, onAdd,
-            onRepeatQuick = if (repeat != null && !expanded) ::repeatOnce else null,
+            onRepeatQuick = if (repeat != null && !expanded) repeatOnce else null,
         )
         if (repeat != null && expanded) {
             Row(

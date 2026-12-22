@@ -28,8 +28,9 @@ class PackagedSearch(private val db: OfflineBarcodes, private val lines: () -> L
         fun matches(query: String): List<String> {
             val words = norm(query).split(' ').filter(String::isNotEmpty)
             if (words.isEmpty()) return emptyList()
+            val prefixes = words.map { it to " $it" }
             return index.asSequence().filter { (_, text) ->
-                words.all { w -> text.startsWith(w) || text.contains(" $w") }
+                prefixes.all { (first, later) -> text.startsWith(first) || text.contains(later) }
             }.take(limit).map { it.first }.toList()
         }
         matches(q).ifEmpty { KeyboardLayout.toCyrillic(q)?.let(::matches).orEmpty() }.mapNotNull(::read)

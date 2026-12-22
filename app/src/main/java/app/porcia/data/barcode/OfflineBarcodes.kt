@@ -102,13 +102,22 @@ class OfflineBarcodes(private val sources: () -> List<ShardSource>) {
         while (b.hasRemaining()) {
             code += varint(b)
             val mask = b.short.toInt() and 0xFFFF
+            if (code > gtin) return null
+            if (code < gtin) {
+                // Не создаём массивы и строки для сотен соседних товаров.
+                b.position(b.position() + Integer.bitCount(mask and 511) * 2)
+                repeat(2) {
+                    val bytes = varint(b).toInt()
+                    b.position(b.position() + bytes)
+                }
+                continue
+            }
             val values = arrayOfNulls<Double>(9)
             for (f in 0 until 9) {
                 if (mask and (1 shl f) != 0) values[f] = (b.short.toInt() and 0xFFFF) / SCALES[f]
             }
             val name = string(b)
             val brand = string(b)
-            if (code > gtin) return null
             if (code == gtin) {
                 return OfflineProduct(
                     gtin = code,
