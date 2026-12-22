@@ -547,6 +547,7 @@ fun DiaryScreen(
     }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var weekPage by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var sheetMeal by remember { mutableStateOf<Meal?>(null) }
     var editing by remember { mutableStateOf<FoodEntryEntity?>(null) }
     val today = diaryToday()
@@ -795,6 +796,9 @@ fun DiaryScreen(
                         }
                     }
                 }
+                item(key = "week") {
+                    WeekShortcuts(ui.day) { weekPage = it }
+                }
                 // Ночью над первым приёмом — почему запись уходит во вчерашний день.
                 if (afterMidnight) {
                     item(key = "afterMidnight") {
@@ -1007,6 +1011,10 @@ fun DiaryScreen(
             },
             onDismiss = { heard = null },
         )
+    }
+
+    weekPage?.let { basket ->
+        WeekSheet(ui.day, basket, ui.plan?.targetKcal) { weekPage = null }
     }
 
     sheetMeal?.let { meal ->

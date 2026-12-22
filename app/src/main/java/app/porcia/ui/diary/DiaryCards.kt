@@ -150,7 +150,10 @@ internal fun MealPhotoCard(
     val kcal = entries.sumOf { it.kcal }
     val spread = Spread.ofSum(entries.map { it.kcal to it.spread })
     val pictures = LocalContext.current.container.pictures
-    val own = remember(entries) { entries.firstNotNullOfOrNull { pictures.own(it) } }
+    val own = remember(entries) {
+        entries.firstNotNullOfOrNull { pictures.own(it) }
+            ?: entries.firstNotNullOfOrNull { it.barcode?.let(pictures::cachedProduct) ?: pictures.dishByName(it.name) }
+    }
     val day = entries.firstOrNull()?.epochDay
     var expanded by rememberSaveable(day, meal) { mutableStateOf(false) }
     val description = remember(entries) {
@@ -185,7 +188,7 @@ internal fun MealPhotoCard(
 
 @Composable
 private fun MealLine(
-    meal: Meal, amount: String?, detail: String?, photo: File?, expanded: Boolean?,
+    meal: Meal, amount: String?, detail: String?, photo: Any?, expanded: Boolean?,
     onOpen: () -> Unit, onAdd: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -203,16 +206,16 @@ private fun MealLine(
             Modifier.weight(1f)
                 .clickable(role = Role.Button, onClickLabel = label, onClick = onOpen)
                 .semantics { if (expanded != null) stateDescription = if (expanded) "Раскрыто" else "Свёрнуто" }
-                .heightIn(min = if (amount == null) 63.dp else 80.dp)
-                .padding(start = 20.dp, top = 11.dp, bottom = 11.dp),
+                .heightIn(min = if (amount == null) 62.dp else 76.dp)
+                .padding(start = 17.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (photo == null) {
-                Icon(meal.icon, null, tint = cs.primary, modifier = Modifier.size(26.dp))
+                MealStamp(meal)
             } else {
-                AsyncImage(photo, null, Modifier.size(42.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
+                AsyncImage(photo, null, Modifier.size(46.dp).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
             }
-            Spacer(Modifier.width(13.dp))
+            Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(meal.title, fontFamily = Golos, fontSize = 17.sp, lineHeight = 22.sp,
@@ -229,7 +232,7 @@ private fun MealLine(
                 modifier = Modifier.padding(start = 5.dp), maxLines = 1)
         }
         IconButton(onClick = onAdd, modifier = Modifier.size(48.dp)) {
-            Icon(PlateIcons.Plus, "Добавить в ${meal.title.lowercase()}", tint = cs.primary, modifier = Modifier.size(24.dp))
+            Icon(PlateIcons.Plus, "Добавить в ${meal.title.lowercase()}", tint = cs.primary, modifier = Modifier.size(32.dp).clip(CircleShape).background(cs.primaryContainer).padding(5.dp))
         }
     }
 }
@@ -470,11 +473,11 @@ internal fun DiarySearchBar(
                 }
             }
             Box(
-                Modifier.size(56.dp).sheetOrigin("camera").clip(shape).background(cs.primary)
+                Modifier.size(56.dp).sheetOrigin("camera").clip(shape).background(Color(0xFFBC4221))
                     .clickable(role = Role.Button) { sheets?.markOrigin("camera"); onCamera() },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(PlateIcons.Camera, "Сфотографировать еду", tint = cs.onPrimary, modifier = Modifier.size(28.dp))
+                Icon(PlateIcons.Camera, "Сфотографировать еду", tint = Color.White, modifier = Modifier.size(28.dp))
             }
         }
     }

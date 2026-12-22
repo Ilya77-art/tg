@@ -16,8 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         PhotoChoiceEntity::class,
         PhotoMemoryEntity::class,
         PantryEntity::class,
+        PlannedFood::class,
+        GroceryNote::class,
     ],
-    version = 5,
+    version = 6,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -26,6 +28,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun bodyDao(): BodyDao
     abstract fun photoChoiceDao(): PhotoChoiceDao
     abstract fun photoMemoryDao(): PhotoMemoryDao
+    abstract fun weekDao(): WeekDao
     abstract fun pantryDao(): PantryDao
 
     companion object {
@@ -73,9 +76,23 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""CREATE TABLE IF NOT EXISTS planned_foods (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, epochDay INTEGER NOT NULL,
+                    meal TEXT NOT NULL, productId TEXT NOT NULL, name TEXT NOT NULL, grams REAL NOT NULL,
+                    kcal100 REAL NOT NULL, protein100 REAL NOT NULL, fat100 REAL NOT NULL, carbs100 REAL NOT NULL,
+                    micros TEXT, recipe TEXT, spread REAL NOT NULL)""")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_planned_foods_epochDay ON planned_foods(epochDay)")
+                db.execSQL("""CREATE TABLE IF NOT EXISTS grocery_notes (
+                    week INTEGER NOT NULL, itemKey TEXT NOT NULL, label TEXT, done INTEGER NOT NULL,
+                    PRIMARY KEY(week, itemKey))""")
+            }
+        }
+
         fun create(context: Context): AppDatabase =
             Room.databaseBuilder(context, AppDatabase::class.java, "porcia.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

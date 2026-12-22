@@ -14,7 +14,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import app.porcia.PorciaApp
 import app.porcia.container
-import app.porcia.data.db.Meal
+import app.porcia.data.db.*
+import app.porcia.domain.food.*
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import app.porcia.domain.BmrMethod
 import app.porcia.domain.GoalType
 import app.porcia.domain.NutritionPlan
@@ -77,6 +81,7 @@ class PhotoDiaryTest {
                     }
                     LazyColumn(Modifier.weight(1f)) {
                         item(key = "summary") { DaySummary(visible, plan, eaten = eaten, ring = ring.value) { eaten = !eaten } }
+                        item { WeekLinks("На неделю", "Список") {} }
                         Meal.entries.forEachIndexed { index, meal ->
                             item(key = meal.name) {
                                 val entries = visible.entries.filter { it.meal == meal }
@@ -149,6 +154,111 @@ class PhotoDiaryTest {
         } finally {
             container.foodModelState = initial
         }
+    }
+
+    private val tuesday = LocalDate.of(2026, 12, 22).toEpochDay()
+    private fun sample() = PlannedFood(1, tuesday, Meal.BREAKFAST, "custom:kasha", "Овсянка с ягодами",
+        250.0, 110.0, 4.0, 2.0, 19.0, "fib=2", Recipe(listOf(
+            Recipe.Ingredient("Овсяные хлопья", 120.0, 350.0, 13.0, 6.0, 61.0, "catalog:oats"),
+            Recipe.Ingredient("Молоко", 300.0, 50.0, 3.0, 2.0, 5.0),
+            Recipe.Ingredient("Малина", 100.0, 48.0, 0.8, 0.4, 9.0),
+        ), 500.0, 2).encode(), 0.1)
+
+    @Test fun listUsesCookedYieldAndCountsPackagesSeparately() {
+        val oats = ProductEntity("custom:catalog:oats", "Геркулес", null, 350.0, 13.0, 6.0, 61.0,
+            60.0, ProductSource.USER)
+        val rows = listOf(sample(), sample().copy(id = 2, grams = 125.0),
+            sample().copy(id = 3, recipe = null, name = "  МОЛОКО ", grams = 100.0))
+        val list = groceries(rows, listOf(PantryItem(oats, 2, 0)))
+        val flakes = list.single { it.name == "Овсяные хлопья" }
+        assertEquals(2, flakes.packages)
+        assertEquals(90.0, flakes.grams, .001)
+        assertEquals(325.0, list.single { it.name == "Молоко" }.grams, .001)
+        val week = Week(rows, list, listOf(GroceryNote(monday(tuesday), flakes.key, null, true)))
+        assertEquals(2, week.left)
+        assertEquals(false, week.copyText().contains(flakes.name))
+    }
+
+    @Test fun menuSurvivesReopeningAndDoesNotInflateDiary() {
+        val context = RuntimeEnvironment.getApplication()
+        val name = "week-test.db"
+        fun database() = androidx.room.Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(AppDatabase.MIGRATION_5_6).build()
+        runBlocking(Dispatchers.IO) {
+            val seed = database()
+            seed.foodDao().insert(sample().copy(epochDay = tuesday - 1).asEntry())
+            seed.close()
+            // Оставляем схему версии 5 и реальную запись дневника.
+            val sqlite = context.openOrCreateDatabase(name, 0, null)
+            sqlite.execSQL("DROP TABLE grocery_notes")
+            sqlite.execSQL("DROP TABLE planned_foods")
+            sqlite.version = 5
+            sqlite.close()
+
+            val db = database()
+            val start = monday(tuesday)
+            val ids = db.weekDao().save(sample().copy(id = 0), listOf(tuesday, tuesday + 1, tuesday))
+            assertEquals(2, ids.size)
+            val key = groceries(listOf(sample())).first().key
+            db.weekDao().put(GroceryNote(start, key, null, true))
+            db.weekDao().put(GroceryNote(start, "extra:1", "Хлеб", true))
+            db.close()
+            val again = database()
+            try {
+                val dao = again.weekDao()
+                assertEquals(1, again.foodDao().all().size)
+                assertEquals(2, dao.notes(start).first().size)
+                assertEquals(2, dao.menu(start).first().size)
+                assertEquals(0, dao.menu(start + 7).first().size)
+                val updated = dao.byId(ids.first())!!.copy(grams = 300.0)
+                dao.save(updated, listOf(tuesday))
+                assertEquals("Хлеб", dao.notes(start).first().single().label)
+                assertEquals(null, dao.confirm(ids.last(), tuesday))
+                val logged = dao.confirm(ids.first(), tuesday)
+                assertEquals(null, dao.confirm(ids.first(), tuesday))
+                val diary = again.foodDao().all()
+                assertEquals(2, diary.size)
+                val entry = diary.single { it.id == logged }
+                assertEquals("fib=6", entry.micros)
+                assertEquals(330.0, entry.kcal, .001)
+                assertEquals(0.1, entry.spread, .001)
+                dao.discard(ids.last())
+                assertEquals(0, dao.menu(start).first().size)
+                assertEquals(2, again.foodDao().all().size)
+            } finally { again.close() }
+        }
+    }
+
+    @Test fun switchMenuAndCheckGroceries() {
+        val base = sample()
+        val pantry = listOf(PantryItem(ProductEntity("custom:catalog:oats", "Овсяные хлопья", null,
+            350.0, 13.0, 6.0, 61.0, 60.0, ProductSource.USER), 1, 0))
+        val rows = listOf(base, base.copy(id = 2, epochDay = tuesday + 1),
+            base.copy(id = 3, meal = Meal.LUNCH, recipe = null, name = "Суп из чечевицы", grams = 350.0, kcal100 = 97.0),
+            base.copy(id = 4, meal = Meal.DINNER, recipe = null, name = "Лосось на гриле", grams = 200.0, kcal100 = 214.0),
+            base.copy(id = 5, meal = Meal.DINNER, recipe = null, name = "Зелёная фасоль", grams = 170.0, kcal100 = 31.0))
+        val list = groceries(rows, pantry)
+        var picked: PlannedFood? = null
+        compose.setContent {
+            PorciaTheme(darkTheme = false) {
+                var basket by remember { mutableStateOf(false) }
+                var date by remember { mutableLongStateOf(tuesday) }
+                var notes by remember { mutableStateOf(listOf(GroceryNote(monday(tuesday), "extra:1", "Хлеб на закваске", false))) }
+                WeekPage(date, basket, Week(rows, list, notes), 2000, emptyList(), emptyList(), pantry,
+                    {}, { date = it }, { basket = it }, {}, { picked = it }, {},
+                    { n -> notes = notes.filterNot { it.itemKey == n.itemKey } + n }, { notes = notes - it })
+            }
+        }
+        compose.onNodeWithText(base.name).performClick()
+        compose.runOnIdle { assertEquals(base, picked) }
+        capture("menu")
+        compose.onNodeWithText("Покупки").performClick()
+        compose.onNodeWithText("Молоко").performClick()
+        compose.onNodeWithText("Осталось 6 из 7").assertIsDisplayed()
+        capture("shopping")
+        compose.onNodeWithText("Меню недели").performClick()
+        compose.onNodeWithContentDescription("Следующая неделя").performClick()
+        compose.onNodeWithText("Что приготовим?").assertIsDisplayed()
     }
 
     private fun capture(name: String) {

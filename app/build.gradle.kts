@@ -18,8 +18,8 @@ android {
         applicationId = "app.porcia"
         minSdk = 28
         targetSdk = 36
-        versionCode = 27
-        versionName = "3.2"
+        versionCode = 28
+        versionName = "3.3"
 
     }
 
@@ -38,7 +38,7 @@ android {
     buildTypes {
         debug {
             if (porciaPreview) {
-                applicationIdSuffix = ".preview32"
+                applicationIdSuffix = ".preview33"
                 versionNameSuffix = "-preview"
             }
         }

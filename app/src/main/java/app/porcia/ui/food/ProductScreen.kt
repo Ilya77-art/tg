@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.getValue
 import app.porcia.container
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.HorizontalDivider
@@ -140,7 +141,7 @@ sealed interface ProductState {
 
 class ProductViewModel(
     private val container: AppContainer,
-    private val day: LocalDate,
+    internal val day: LocalDate,
     meal: Meal,
     private val productId: String?,
     private val barcode: String?,
@@ -818,6 +819,22 @@ fun ProductScreen(
                         Text("Приём пищи", style = MaterialTheme.typography.labelLarge)
                         Spacer(Modifier.height(6.dp))
                         MealChoice(vm.meal, { vm.meal = it })
+                        var planning by rememberSaveable(p.id) { mutableStateOf(false) }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = { planning = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                            Text("Запланировать на другие дни")
+                        }
+                        if (planning) {
+                            val portion = app.porcia.data.db.PlannedFood.from(p, vm.day.toEpochDay(), vm.meal)
+                            app.porcia.ui.diary.PortionSheet(
+                                portion.copy(grams = g.takeIf { it in 0.1..10000.0 } ?: portion.grams),
+                                dismiss = { planning = false },
+                            ) {
+                                planning = false
+                                android.widget.Toast.makeText(context, "Добавлено в меню недели", android.widget.Toast.LENGTH_SHORT).show()
+                                onBack()
+                            }
+                        }
                     }
                     SectionCard {
                         val code = p.barcode

@@ -24,14 +24,14 @@ import app.porcia.R
 
 /** Единый акцент для основных действий и нейтральные поверхности. */
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF205844),
+    primary = Color(0xFF105C42),
     onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE0ECE4),
-    onPrimaryContainer = Color(0xFF205844),
+    primaryContainer = Color(0xFFDCEBCF),
+    onPrimaryContainer = Color(0xFF105C42),
     secondary = Color(0xFF59645F),
     onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFE9ECE7),
-    onSecondaryContainer = Color(0xFF1B2822),
+    secondaryContainer = Color(0xFFF1EBDE),
+    onSecondaryContainer = Color(0xFF152F26),
     tertiary = Color(0xFF005B8A),
     onTertiary = Color(0xFFFFFFFF),
     tertiaryContainer = Color(0xFFD9E6EE),
@@ -40,21 +40,21 @@ private val LightColors = lightColorScheme(
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFF7DCD8),
     onErrorContainer = Color(0xFF410006),
-    background = Color(0xFFF8F9F6),
-    onBackground = Color(0xFF1B2822),
-    surface = Color(0xFFF8F9F6),
-    onSurface = Color(0xFF1B2822),
-    surfaceVariant = Color(0xFFE9ECE7),
-    onSurfaceVariant = Color(0xFF5C6861),
+    background = Color(0xFFFCF7ED),
+    onBackground = Color(0xFF152F26),
+    surface = Color(0xFFFCF7ED),
+    onSurface = Color(0xFF152F26),
+    surfaceVariant = Color(0xFFF1EBDE),
+    onSurfaceVariant = Color(0xFF5F6459),
     surfaceContainerLowest = Color(0xFFFFFFFF),
     surfaceContainerLow = Color(0xFFFFFFFF),
-    surfaceContainer = Color(0xFFF0F2ED),
-    surfaceContainerHigh = Color(0xFFE9ECE7),
+    surfaceContainer = Color(0xFFF5EFE1),
+    surfaceContainerHigh = Color(0xFFF1EBDE),
     surfaceContainerHighest = Color(0xFFE0E6DF),
-    outline = Color(0xFF79847D),
-    outlineVariant = Color(0xFFDCE2DA),
+    outline = Color(0xFF817D72),
+    outlineVariant = Color(0xFFE2DBCD),
     inverseSurface = Color(0xFF1F2F27),
-    inverseOnSurface = Color(0xFFF8F9F6),
+    inverseOnSurface = Color(0xFFFCF7ED),
     inversePrimary = Color(0xFF97D0B7),
     scrim = Color(0xFF000000),
 )
@@ -90,8 +90,8 @@ private val DarkColors = darkColorScheme(
     outline = Color(0xFF859A8E),
     outlineVariant = Color(0xFF303F36),
     inverseSurface = Color(0xFFEBF1EB),
-    inverseOnSurface = Color(0xFF1B2822),
-    inversePrimary = Color(0xFF205844),
+    inverseOnSurface = Color(0xFF152F26),
+    inversePrimary = Color(0xFF105C42),
     scrim = Color(0xFF000000),
 )
 
@@ -122,7 +122,7 @@ private val LightData = DataColors(
     series2 = Color(0xFFB56338),
     series3 = Color(0xFF6075A2),
     surface = Color(0xFFFFFFFF),
-    grid = Color(0xFFDCE2DA),
+    grid = Color(0xFFE2DBCD),
     kcal = Color(0xFF3A7860),
 )
 
@@ -155,11 +155,11 @@ data class PlateColors(
 )
 
 private val LightPlate = PlateColors(
-    oat = Color(0xFFE9ECE7),
+    oat = Color(0xFFF1EBDE),
     ringTrack = Color(0xFFD8CBB3),
     plateRim = Color(0xFFDCCFB8),
     meterTrack = Color(0xFFE0E6DF),
-    rowDivider = Color(0xFFDCE2DA),
+    rowDivider = Color(0xFFE2DBCD),
     ringStart = Color(0xFFE0973A),
 )
 

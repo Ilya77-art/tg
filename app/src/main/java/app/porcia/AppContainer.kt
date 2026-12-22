@@ -72,6 +72,7 @@ class AppContainer(private val context: Context) {
         estimator = { nameEstimator },
     )
     val body = BodyRepository(db.bodyDao())
+    val planner = db.weekDao()
     val pantry = app.porcia.data.PantryRepository(db.pantryDao())
 
     /** Справочник блюд для распознавания по фото (assets/foods.tsv). */
