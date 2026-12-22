@@ -90,7 +90,8 @@ data class Additive(
     val vegetarian: String? = null,
     val palm: String? = null,
 ) {
-    val key: String get() = AdditiveBook.key(code)
+    @kotlinx.serialization.Transient
+    val key: String = AdditiveBook.key(code)
     val risk: AdditiveRisk get() = if (level in 0..3) AdditiveRisk.entries[level] else AdditiveRisk.UNRATED
     val tagList: List<AdditiveTag> get() = tags.mapNotNull(AdditiveTag::forKey)
     val isSweetener: Boolean get() = "Подсластитель" in functions || AdditiveTag.SWEETENER.key in tags
@@ -165,12 +166,15 @@ class AdditiveBook(val all: List<Additive>) {
     }
 
     companion object {
+        private val trimCode = Regex("[\\s\\p{Zs}\\-‐‑–—−()]")
+        private val validCode = Regex("^e\\d{3,4}[a-z]?[ivx]*$")
+
         /** Нормальный ключ кода: «e250», «e160a», «e322i». Пусто — не код добавки. */
         fun key(raw: String): String {
             val s = raw.trim().lowercase().removePrefix("en:")
                 .replace('е', 'e').replace('а', 'a').replace('с', 'c').replace('і', 'i')
-                .replace(Regex("[\\s\\p{Zs}\\-‐‑–—−()]"), "")
-            return if (Regex("^e\\d{3,4}[a-z]?[ivx]*$").matches(s)) s else ""
+                .replace(trimCode, "")
+            return if (validCode.matches(s)) s else ""
         }
 
         /**

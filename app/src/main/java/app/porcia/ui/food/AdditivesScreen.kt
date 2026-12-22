@@ -100,35 +100,35 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
                         })
                         if (paste.isNotBlank()) NoteText("По названию возможны совпадения с обычными ингредиентами. Количество вещества по коду определить нельзя.")
                     } else {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = { query = it.take(40) },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        leadingIcon = { Icon(PlateIcons.Search, contentDescription = null) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            { IconButton(onClick = { query = "" }) { Icon(PlateIcons.Close, contentDescription = "Очистить") } }
-                        } else {
-                            null
-                        },
-                        label = { Text("Код, название или назначение") },
-                        placeholder = { Text("E250, глутамат, краситель") },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = risk == null, onClick = { risk = null }, label = { Text("Все") })
-                        AdditiveRisk.entries.reversed().forEach { r ->
-                            FilterChip(selected = risk == r, onClick = { risk = if (risk == r) null else r }, label = { Text(r.title) })
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it.take(40) },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            leadingIcon = { Icon(PlateIcons.Search, contentDescription = null) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                { IconButton(onClick = { query = "" }) { Icon(PlateIcons.Close, contentDescription = "Очистить") } }
+                            } else {
+                                null
+                            },
+                            label = { Text("Код, название или назначение") },
+                            placeholder = { Text("E250, глутамат, краситель") },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = risk == null, onClick = { risk = null }, label = { Text("Все") })
+                            AdditiveRisk.entries.reversed().forEach { r ->
+                                FilterChip(selected = risk == r, onClick = { risk = if (risk == r) null else r }, label = { Text(r.title) })
+                            }
                         }
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    NoteText(
-                        when {
-                            shown.isEmpty() -> "Ничего не нашлось. Проверьте код: у добавок он из трёх-четырёх цифр, например E330."
-                            risk != null -> "${risk!!.explanation} Найдено — ${shown.size}."
-                            else -> "В справочнике ${book.all.size} записей с подвидами. Найдено — ${shown.size}. Цвет отражает оценку приложения."
-                        },
-                    )
+                        Spacer(Modifier.height(8.dp))
+                        NoteText(
+                            when {
+                                shown.isEmpty() -> "Ничего не нашлось. Проверьте код: у добавок он из трёх-четырёх цифр, например E330."
+                                risk != null -> "${risk!!.explanation} Найдено — ${shown.size}."
+                                else -> "В справочнике ${book.all.size} записей с подвидами. Найдено — ${shown.size}. Цвет отражает оценку приложения."
+                            },
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                 }
@@ -145,7 +145,7 @@ fun AdditivesScreen(book: AdditiveBook, onBack: () -> Unit, initial: String? = n
     open?.let { key -> book.find(key)?.let { a -> AdditiveSheet(a, onDismiss = { open = null }) } }
 }
 
-/** Поиск: код («250», «е250»), слово из названия, синонима или назначения. По риску — от опасных к безопасным. */
+/** Поиск: код («250», «е250»), слово из названия, синонима или назначения. Сначала точный результат, затем подвиды. */
 internal fun filter(all: List<Additive>, book: AdditiveBook, query: String, risk: AdditiveRisk?): List<Additive> {
     val q = query.trim().lowercase().replace('ё', 'е')
     val code = AdditiveBook.key(if (q.firstOrNull()?.isDigit() == true) "e$q" else q)

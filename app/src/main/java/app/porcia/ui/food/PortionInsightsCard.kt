@@ -26,6 +26,19 @@ private fun amount(v: Double) = when {
 }
 private fun percent(v: Double) = if (v > 0 && v < .01) "<1%" else "${(v * 100).roundToInt()}%"
 
+// NHS, Vitamins and minerals / Good foods to help your digestion.
+// WHO, Healthy diet. NIH ODS, Vitamin C — Health Professional Fact Sheet.
+private fun insight(n: Nutrient) = when (n) {
+    Nutrient.CALCIUM -> "Кальций нужен для костей и сокращения мышц · NHS"
+    Nutrient.IRON -> "Витамин C помогает усваивать железо из растений. К чечевице можно добавить сладкий перец · NIH"
+    Nutrient.VIT_C -> "Витамин C участвует в образовании коллагена и помогает усваивать железо из растений · NIH"
+    Nutrient.FIBER -> "Клетчатка помогает работе кишечника. Её можно получать из разных продуктов в течение дня · NHS"
+    Nutrient.SODIUM -> "Избыток натрия связан с повышенным давлением. Сравните соль в одинаковых порциях · ВОЗ"
+    Nutrient.SUGARS -> "Сахара из молока и цельных фруктов тоже попадают в эту строку. По ней нельзя вычислить свободные сахара · ВОЗ"
+    Nutrient.SAT_FAT -> "Для сравнения продуктов посмотрите, сколько насыщенных жиров приходится на привычную порцию · ВОЗ"
+    else -> null
+}
+
 @Composable
 internal fun PortionInsightsCard(productId: String, grams: Double?, micros: Nutrients,
     day: NutrientReport?, focus: Nutrient?, onFocus: (Nutrient?) -> Unit) {
@@ -69,12 +82,13 @@ internal fun PortionInsightsCard(productId: String, grams: Double?, micros: Nutr
                 if (n == Nutrient.SODIUM) NoteText("Эквивалент соли ≈ ${amount(line.portion * .0025)} г")
                 if (n == Nutrient.SUGARS) NoteText("Все сахара вместе. Доля добавленного сахара неизвестна.")
                 if (opened) {
+                    insight(n)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                     line.reference?.let { target ->
                         NoteText((if (line.limiting) "Дневной предел" else "Ориентир на день") +
                             " · ${amount(target)} ${n.unit} · ${norm?.sources.orEmpty()}")
                     }
                     if (line.hasEntries && !line.fullDay) NoteText("Показатель есть не у всех блюд. Итог дня пока неизвестен.")
-                    NutrientNorms.sourcesOf[n]?.let { NoteText("Другие источники — $it") }
+                    NutrientNorms.sourcesOf[n]?.substringBefore(';')?.let { NoteText("Другие источники — $it") }
                     TextButton(onClick = { onFocus(if (focus == n) null else n); selected = null }) {
                         Text(if (focus == n) "Открепить" else "Показывать первым в продуктах")
                     }

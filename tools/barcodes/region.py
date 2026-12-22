@@ -145,6 +145,10 @@ def main(folder, src):
                 fixed += 1
             elif mask&1:
                 continue
+            else:
+                # The form opened from search reads these fields from the barcode shard.
+                # Preserve the exact same label, including localized names and missing brands.
+                name,brand = n,b
         if details:
             profiles[k] = details
         markets.update(tags)

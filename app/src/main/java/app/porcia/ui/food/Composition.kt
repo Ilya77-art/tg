@@ -122,6 +122,12 @@ private fun shareHue(share: Float): Hue = LocalHues.current.let {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HarmSummaryCard(score: HarmScore, modifier: Modifier = Modifier) {
+    if (score.nutri == null && score.nova == null && score.additives.isEmpty()) {
+        SectionCard(modifier, title = "Состав пока неизвестен", icon = PlateIcons.Shield, hue = LocalHues.current.saffron) {
+            NoteText("Для общей оценки мало данных. Добавьте состав и таблицу пищевой ценности с упаковки.")
+        }
+        return
+    }
     val hue = score.band.hue
     SectionCard(modifier, title = "Оценка состава", icon = PlateIcons.Shield, hue = hue) {
         Row(
@@ -177,19 +183,27 @@ fun HarmBreakdownCard(
     onRetry: (() -> Unit)? = null,
 ) {
     SectionCard(modifier, title = "Почему такая оценка", icon = PlateIcons.Advice, hue = LocalHues.current.berry) {
-        score.parts.forEach { (part, points) -> PartRow(part, points) }
+        score.parts.forEach { (part, points) ->
+            if (points > 0 || score.complete) PartRow(part, points)
+        }
 
-        val bad = score.factors.filter { it.kind != FactorKind.GOOD }
+        val bad = score.factors.filter { it.kind == FactorKind.BAD }
+        val info = score.factors.filter { it.kind == FactorKind.INFO }
         val good = score.factors.filter { it.kind == FactorKind.GOOD }
         if (bad.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SubHeading("Что ухудшает")
+            SubHeading("На что обратить внимание")
             bad.forEach { FactorRow(it, onAdditive) }
         }
         if (good.isNotEmpty()) {
             Spacer(Modifier.height(12.dp))
-            SubHeading("Что хорошо")
+            SubHeading("Сильные стороны")
             good.forEach { FactorRow(it, onAdditive) }
+        }
+        if (info.isNotEmpty()) {
+            Spacer(Modifier.height(12.dp))
+            SubHeading("О составе")
+            info.forEach { FactorRow(it, onAdditive) }
         }
         if (score.missing.isNotEmpty() || offline) {
             Spacer(Modifier.height(12.dp))
@@ -200,7 +214,7 @@ fun HarmBreakdownCard(
             Surface(shape = MaterialTheme.shapes.medium, color = LocalHues.current.saffron.container) {
                 Column(Modifier.fillMaxWidth().padding(12.dp)) {
                     Text("Оценка неполная", style = MaterialTheme.typography.titleSmall)
-                    Text(why.joinToString("; ").replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.bodySmall)
+                    Text(why.joinToString(" · ").replaceFirstChar { it.uppercase() } + ".", style = MaterialTheme.typography.bodySmall)
                     if (onRetry != null && offline) {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = onRetry, modifier = Modifier.heightIn(min = 48.dp)) { Text("Загрузить состав") }

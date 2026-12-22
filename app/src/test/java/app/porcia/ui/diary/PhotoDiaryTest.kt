@@ -446,6 +446,13 @@ class PhotoDiaryTest {
             val label = requireNotNull(ProductComposition.decode(it.composition))
             assertEquals(true, "e330" in label.additives || app.additives.findInText(label.ingredients.orEmpty()).any { a -> a.key == "e330" })
         }
+        val labels = RuntimeEnvironment.getApplication().assets.open("barcodes/labels.tsv")
+            .bufferedReader().use { it.readLines() }
+        val mapped = app.additives.all.map { it.key }.toSet()
+        labels.forEach { row ->
+            val composition = requireNotNull(ProductComposition.decode(row.substringAfter('\t')))
+            assertEquals(true, composition.additives.all { it in mapped })
+        }
         val partial = runBlocking { app.packaged.labels("Россия") }
         assertEquals(true, partial.isNotEmpty())
         partial.forEach { assertEquals(false, app.barcodes.lookup(it.code)?.hasNutrition) }
@@ -492,6 +499,8 @@ class PhotoDiaryTest {
         compose.onNodeWithText("Показывать первым в продуктах").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("★  Клетчатка").assertExists()
+        compose.onNodeWithText("★  Клетчатка").performClick()
+        compose.waitForIdle()
         capture("nutrients")
     }
 
